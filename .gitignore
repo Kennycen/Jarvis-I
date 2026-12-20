@@ -1,0 +1,70 @@
+# Build output (recreated by scripts/setup.sh or scripts/build.sh)
+*.app
+*.dmg
+*.dSYM/
+app/tauri/dist/
+app/tauri/sidecar/dist/
+app/tauri/src-tauri/target/
+app/tauri/src-tauri/voice-win/target/
+app/tauri/src-tauri/hands-win/target/
+app/tauri/src-tauri/binaries/
+app/tauri/src-tauri/vcruntime/
+app/tauri/src-tauri/gen/
+dist/
+target/
+app/tauri/sidecar/coverage/
+coverage/
+htmlcov/
+.coverage
+
+# Dependencies and virtualenvs (recreated by setup / npm ci / python -m venv)
+node_modules/
+.venv/
+venv/
+env/
+ENV/
+skills/.venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.eggs/
+
+# Secrets and machine-local data. Keys live in the macOS keychain;
+# other data lives under ~/Jarvis/Data. Nothing of this belongs here.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+**/token*.json
+**/client_secret*.json
+*credentials*.json
+api_keys.json
+config/api_keys.json
+config/certs/
+
+# OS / editor / logs
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.tmp
+*.swp
+*~
+.vscode/
+.idea/
+.cursor/
+
+# Agent scratch from this project’s build (not source)
+.superpowers/

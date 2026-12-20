@@ -1,0 +1,112 @@
+<!doctype html>
+<!-- The phone remote (served by the agent's phone/server.mjs on the home network). Pair once with the QR code from
+     Jarvis → Settings → Phone; then ask, talk, watch the screen and use the quick buttons. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#051214">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="JARVIS">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="icon" href="icon-192.png">
+  <link rel="stylesheet" href="phone.css">
+  <title>JARVIS</title>
+</head>
+<body>
+  <div id="banner" class="banner" role="status" aria-live="polite" hidden></div>
+
+  <!-- Pairing: the QR code opens this page with ?code=, so only the name is left to fill in. -->
+  <main id="pair" class="pair" hidden>
+    <canvas class="orb orb-pair" id="pair-orb" width="160" height="160" aria-hidden="true"></canvas>
+    <h1 class="word">JARVIS</h1>
+    <p class="lede">Link this phone to your Mac. You do this once.</p>
+    <form id="pair-form" class="pair-form" autocomplete="off">
+      <label class="field">
+        <span>Pairing code</span>
+        <input id="pair-code" class="px-in" inputmode="text" autocapitalize="characters" spellcheck="false" maxlength="11" placeholder="ABCD 2345" required>
+      </label>
+      <label class="field">
+        <span>Name for this phone</span>
+        <input id="pair-name" class="px-in" maxlength="40" placeholder="My phone" required>
+      </label>
+      <button class="btn btn-main" type="submit" id="pair-go">Link this phone</button>
+      <p class="err" id="pair-err" role="alert"></p>
+      <p class="hint">The code is in Jarvis on your Mac: Settings → Phone. It works for 5 minutes.</p>
+    </form>
+  </main>
+
+  <!-- The remote. -->
+  <main id="app" class="app" hidden>
+    <header class="top">
+      <h1 class="word word-sm">JARVIS</h1>
+      <p class="link" id="link"><i class="dot" aria-hidden="true"></i><span id="link-text">Connecting…</span></p>
+      <button class="icon-btn" id="menu-btn" aria-label="Options" aria-expanded="false" aria-controls="menu">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="7" width="2" height="2"/><rect x="7" y="7" width="2" height="2"/><rect x="12" y="7" width="2" height="2"/></svg>
+      </button>
+    </header>
+
+    <section class="screen" id="screen" hidden aria-label="Your Mac's screen">
+      <div class="screen-frame">
+        <img id="screen-img" alt="Your Mac's screen, updating about once a second">
+        <span class="tap-mark" id="tap-mark" aria-hidden="true"></span>
+      </div>
+      <p class="screen-note" id="screen-note">Watching your screen.</p>
+    </section>
+
+    <section class="log" id="log" aria-live="polite" aria-label="Conversation">
+      <p class="empty" id="empty">Ask me anything. I'll do it on your Mac.</p>
+    </section>
+
+    <footer class="dock">
+      <div class="quick" role="toolbar" aria-label="Quick buttons">
+        <button class="q" data-q="play_pause" aria-label="Play or pause"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h2v10H3zM7 4h1v8H7zM8 5h1v6H8zM9 6h1v4H9zM10 7h1v2h-1zM12 3h1.5v10H12zM14 3h1.5v10H14z"/></svg></button>
+        <button class="q" data-q="vol_down" aria-label="Volume down"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h3v4H2zM5 5h1v6H5zM6 4h1v8H6zM7 3h1v10H7zM10 7h5v2h-5z"/></svg></button>
+        <button class="q" data-q="vol_up" aria-label="Volume up"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h3v4H2zM5 5h1v6H5zM6 4h1v8H6zM7 3h1v10H7zM10 7h5v2h-5zM11.5 5.5h2v5h-2z"/></svg></button>
+        <button class="q" data-q="mute" aria-label="Mute or unmute"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h3v4H2zM5 5h1v6H5zM6 4h1v8H6zM7 3h1v10H7zM10 5h1v1h-1zM11 6h1v1h-1zM12 7h1v2h-1zM13 9h1v1h-1zM14 10h1v1h-1zM14 5h1v1h-1zM13 6h1v1h-1zM11 9h1v1h-1zM10 10h1v1h-1z"/></svg></button>
+        <button class="q" data-q="lock" aria-label="Lock the Mac"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2h6v1H5zM4 3h1v4H4zM11 3h1v4h-1zM3 7h10v7H3zM7 9h2v3H7z" fill-rule="evenodd"/></svg></button>
+        <button class="q" data-q="stop_talking" aria-label="Stop Jarvis"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4h8v8H4z"/></svg></button>
+        <button class="q q-view" id="view-btn" aria-pressed="false" aria-label="Show my screen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 3h14v8H1zM3 5v4h10V5zM6 12h4v1H6zM4 13h8v1H4z" fill-rule="evenodd"/></svg></button>
+      </div>
+      <form class="say" id="say-form" autocomplete="off">
+        <input id="say-text" class="px-in" placeholder="Type a request" enterkeyhint="send" maxlength="4000" aria-label="Type a request">
+        <button class="btn btn-send" type="submit" aria-label="Send"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 7h9v2H2zM9 4h2v1H9zM11 5h1v1h-1zM12 6h1v1h-1zM13 7h1v2h-1zM12 9h1v1h-1zM11 10h1v1h-1zM9 11h2v1H9z"/></svg></button>
+      </form>
+      <div class="talk">
+        <button class="talk-btn" id="talk" aria-label="Hold to talk">
+          <canvas class="orb" id="orb" width="176" height="176" aria-hidden="true"></canvas>
+        </button>
+        <p class="status" id="status">Hold to talk</p>
+      </div>
+    </footer>
+  </main>
+
+  <!-- A yes or no from the Mac ("Delete these files?"). -->
+  <div class="sheet-back" id="sheet" hidden>
+    <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-q">
+      <p class="sheet-from">Jarvis is asking</p>
+      <p class="sheet-q" id="sheet-q"></p>
+      <form id="sheet-form" class="sheet-text" hidden><input id="sheet-input" class="px-in" maxlength="2000"><button class="btn btn-main" type="submit">Send answer</button></form>
+      <div class="sheet-btns" id="sheet-btns">
+        <button class="btn" id="sheet-no"></button>
+        <button class="btn btn-main" id="sheet-yes"></button>
+      </div>
+    </section>
+  </div>
+
+  <div class="sheet-back" id="menu" hidden>
+    <section class="sheet" role="dialog" aria-modal="true" aria-label="Options">
+      <label class="row"><span>Read replies aloud on this phone<small>The Mac still speaks too, if its voice is on.</small></span><input type="checkbox" id="opt-speak" class="switch"></label>
+      <p class="row-note" id="taps-note"></p>
+      <button class="btn" id="unpair">Unlink this phone</button>
+      <button class="btn btn-main" id="menu-close">Done</button>
+    </section>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <script src="phone.js"></script>
+</body>
+</html>
