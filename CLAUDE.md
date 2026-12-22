@@ -11,12 +11,13 @@ Update it before every commit.
 
 | Folder | What it is |
 |---|---|
-| `app/tauri/src-tauri` | Shell: Rust (Tauri 2). Windows, tray icon, global keys. `build.rs` compiles the Swift helpers |
-| `app/tauri/src-tauri/hands`, `voice`, `shared` | macOS helpers in Swift: clicking/reading apps, microphone and speech |
-| `app/tauri/src-tauri/hands-win`, `voice-win` | The Windows twins in Rust. Kept, not built or tested here |
-| `app/tauri/sidecar` | Agent: Node, ES modules. Conversation, models, tools, safety, memory. Tests in `test/` |
-| `app/jarvis` | Overlay: the orb, pointing, drawings and cards, in plain browser JS |
-| `app/panel`, `app/onboarding`, `app/phone` | Settings window, first-run guide, phone page |
+| `apps/desktop/src-tauri` | Shell: Rust (Tauri 2). Windows, tray icon, global keys. `build.rs` compiles the Swift helpers |
+| `apps/desktop/native/macos` | Swift helpers: `hands` (clicking, reading apps), `voice` (microphone, speech), `shared` |
+| `apps/desktop/native/windows` | Their Windows twins in Rust. Kept, not built or tested here |
+| `apps/desktop/ui` | Plain browser JS: `overlay` (orb, drawings, cards), `panel` (settings), `onboarding` (first run) |
+| `apps/phone` | The page the phone opens |
+| `agent/src` | Agent: Node, ES modules, sorted by job (`core`, `models`, `voice`, `screen`, `safety`, ...) |
+| `agent/tests` | Its tests, in the same folders, plus `ui` and `e2e` |
 | `skills/` | Python MCP server with 10 skills. Being replaced by Node |
 
 ## Commands
@@ -24,17 +25,18 @@ Update it before every commit.
 ```sh
 scripts/setup.sh                       # once: installs everything, builds, copies Jarvis.app to /Applications
 scripts/build.sh dev                   # web files + agent bundle + debug build
-scripts/build.sh                       # release Jarvis.app
-cd app/tauri/sidecar && npm ci         # agent dependencies
-cd app/tauri/sidecar && npm test       # all agent tests, about 30 s; `npm test -- safety mcp` runs only those files
-cd app/tauri/src-tauri && cargo test   # shell tests (first: . "$HOME/.cargo/env")
+scripts/build.sh                       # release Jarvis.app, signed with this Mac's own certificate
+scripts/check.sh                       # every check: lint, types, all tests, old paths. About 90 s
+cd agent && npm ci                     # agent dependencies
+cd agent && npm test                   # agent tests, about 30 s; `npm test -- safety mcp` runs only those files
+cd apps/desktop/src-tauri && cargo test   # shell tests (first: . "$HOME/.cargo/env")
 ```
 
-Open `app/panel/index.html` or `app/onboarding/index.html` in a browser to see the UI with sample data, without the app.
+Open `apps/desktop/ui/panel/index.html` (or `onboarding`) in a browser to see the UI with sample data, without the app.
 
 ## How a request flows
 
-1. `voice/main.swift` hears the talk keys and turns speech into text. Typed text comes from the overlay or the panel.
+1. `native/macos/voice/main.swift` hears the talk keys and turns speech into text. Typed text comes from the overlay or the panel.
 2. The shell (`src/main.rs`, `src/voice.rs`) passes it to the agent as one JSON line per message.
 3. `sidekick.mjs` runs the turn: picks the model, streams the reply, sends drawing and speech events back.
 4. The model calls tools from `tools.mjs`. Every risky one passes `safety.mjs` first: `SAFE`, `ASK` or `BLOCK`.
@@ -45,7 +47,7 @@ Gemini Live calls skip steps 1 and 3: `live.mjs`, `livebrain.mjs` and `livecall.
 ## Rules
 
 - **Safety gate.** Any tool that touches files, commands, links or other apps goes through `safety.mjs`. Every rule
-  change gets a case in `test/safety.test.mjs`. Never loosen a rule to make something work; ask the owner.
+  change gets a case in `tests/safety/safety.test.mjs`. Never loosen a rule to make something work; ask the owner.
 - **No secrets in this folder.** Keys live in the macOS keychain (`secrets.mjs`), other data in `~/Jarvis/Data`.
 - **Tests stay green** after every change. Write the failing test first.
 - **Gemini is the recommended model** because it has a free tier. Never make a feature Gemini-only without saying so in
@@ -59,14 +61,15 @@ Gemini Live calls skip steps 1 and 3: `live.mjs`, `livebrain.mjs` and `livecall.
 ## Code style
 
 - Agent: `.mjs`, small files with one job, a comment at the top saying what the file is for. JSDoc types on new exports.
-  Pure logic goes in its own module so it can be tested without the app.
-- UI: plain scripts, no framework, no bundler. Colours and fonts come from the variables in `onboarding/onboarding.css`.
+  New files start with `// @ts-check`. Pure logic goes in its own module so it can be tested without the app.
+- UI: plain scripts, no framework, no bundler. Colours and fonts come from the variables in `ui/onboarding/onboarding.css`.
 - New UI needs keyboard access, visible focus, screen-reader labels, reduced motion and right-to-left text.
 - Text people see: short, plain, no jargon.
 
 ## Traps
 
-- With the basic (ad-hoc) signature, macOS forgets the screen, microphone and accessibility permissions after a rebuild.
+- A debug build isn't signed with our certificate, so macOS may ask for its permissions again after a rebuild.
+  Release builds keep them.
 - Many tests read source files as text and match exact lines. If one fails after a harmless edit, read what it guards.
 - UI files are loaded by `<script>` order and share `window.Jarvis`; a file can't use what loads after it.
 - `sidekick.mjs` is bundled into one file, so paths built from `import.meta.url` must work from source and from `dist/`.

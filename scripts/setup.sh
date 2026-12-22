@@ -12,8 +12,6 @@ fail() { echo; echo "✗ $1"; [ -n "${2:-}" ] && echo "  $2"; exit 1; }
 [ "$(uname)" = "Darwin" ] || fail "JARVIS builds on a Mac only." "This folder is set up for macOS."
 [ "$(uname -m)" = "arm64" ] || fail "This needs a Mac with Apple silicon (M1 or newer)." ""
 
-# Use the ad-hoc signature unless the owner chose another one.
-export APPLE_SIGNING_IDENTITY="${APPLE_SIGNING_IDENTITY:--}"
 # Only Jarvis.app is installed, so skip the .dmg: making it can fail on its own ("Resource busy" unmounting).
 export TAURI_BUNDLES="${TAURI_BUNDLES:-app}"
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
@@ -41,7 +39,7 @@ if ! cargo tauri --version >/dev/null 2>&1; then
 fi
 
 step "Installing the assistant's parts (npm)"
-( cd app/tauri/sidecar && npm ci --no-audit --no-fund >/dev/null 2>&1 ) || fail "Could not install the assistant's parts." "Check your internet connection and run this script again."
+( cd agent && npm ci --no-audit --no-fund >/dev/null 2>&1 ) || fail "Could not install the assistant's parts." "Check your internet connection and run this script again."
 
 step "Setting up the skills (Python)"
 if [ -f skills/requirements.txt ]; then
@@ -53,20 +51,20 @@ else
   echo "  (no skills list yet, skipping)"
 fi
 
-step "Signing: using a basic signature. macOS will ask for permissions again after each rebuild."
+step "Signing with this Mac's own certificate, so permissions survive rebuilds (macOS asks once more after this change)"
 
 step "Building JARVIS (the first time takes several minutes)"
 "$ROOT/scripts/build.sh" >/tmp/jarvis-build.log 2>&1 || fail "The build failed." "The details are in /tmp/jarvis-build.log"
-APP="$(ls -d "$ROOT"/app/tauri/src-tauri/target/release/bundle/macos/Jarvis.app 2>/dev/null | head -1)"
+APP="$(ls -d "$ROOT"/apps/desktop/src-tauri/target/release/bundle/macos/Jarvis.app 2>/dev/null | head -1)"
 [ -n "$APP" ] || fail "The build finished but Jarvis.app was not found." "Look in /tmp/jarvis-build.log"
 
 step "Copying Jarvis to Applications"
 rm -rf /Applications/Jarvis.app
 ditto "$APP" /Applications/Jarvis.app || fail "Could not copy Jarvis.app to /Applications." ""
 
-if [ -f app/tauri/sidecar/markskills.mjs ]; then
+if [ -f agent/src/skills/markskills.mjs ]; then
   step "Connecting the extra skills"
-  node app/tauri/sidecar/markskills.mjs register "$ROOT" || fail "Could not connect the extra skills." "Run this script again; if it keeps failing, see docs/ARCHITECTURE.md."
+  node agent/src/skills/markskills.mjs register "$ROOT" || fail "Could not connect the extra skills." "Run this script again; if it keeps failing, see docs/ARCHITECTURE.md."
 fi
 
 echo

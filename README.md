@@ -27,7 +27,7 @@ cd ~/Desktop/Jarvis-I
 
 It prints one plain line for each step, installs what is missing (Rust, tools, the skills), builds the app and puts **Jarvis** in your Applications folder. The first build takes a while. If a step fails it tells you what to do.
 
-One thing to know: the app is signed with a basic signature, so **macOS will ask for permissions again (screen, microphone, accessibility) each time you rebuild**. Just click Allow.
+The first build makes a signing certificate for this Mac, kept in its own keychain. Because of it, **macOS asks for permissions (screen, microphone, accessibility) once**, not after every rebuild. If you had an older build installed, it asks one more time.
 
 ## First run
 

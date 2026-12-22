@@ -14,8 +14,8 @@ Mac, Windows and Linux, for people who aren't technical.
 | Phase | What | State |
 |---|---|---|
 | 0 | Docs for the next developer or AI | done |
-| 1 | New folder layout, stable signing, lint and one check command | **next** |
-| 2 | Centre command centre, Gemini-first model picker | |
+| 1 | New folder layout, stable signing, lint and one check command | done |
+| 2 | Centre command centre, Gemini-first model picker | **next** |
 | 3 | Modes (Dry-run, Background, Drive, Guide), Esc twice, wider risk checks | |
 | 4 | Instant commands, early start, voice without Gemini | |
 | 5 | Password masking, Private mode, "who gets what", app notes | |
@@ -49,8 +49,7 @@ Technical decisions and their reasons are in [decisions/](decisions/).
 
 ```sh
 git log --oneline -5
-cd app/tauri/sidecar && npm test
-cd app/tauri/src-tauri && . "$HOME/.cargo/env" && cargo test
+scripts/check.sh
 ```
 
 ## Known problems
@@ -60,7 +59,21 @@ cd app/tauri/src-tauri && . "$HOME/.cargo/env" && cargo test
 - In the background, Jarvis still borrows the real pointer for some steps (phase 3).
 - Live voice and phone voice notes only work with Gemini (phase 4).
 
+- `npm audit` lists 4 old library problems (`cross-spawn`, `css-what`, `node-forge`, `semver`), all with a fix. The
+  critical one, `cross-spawn`, only affects Windows. Update them in a commit of their own, before phase 8 at the latest.
+
 ## Log
+
+### 2026-12-22: Phase 1
+
+- Moved everything to `apps/`, `agent/src` and `agent/tests` with `git mv`. No behaviour changes. The folder map is in
+  [ARCHITECTURE.md](ARCHITECTURE.md); old and new names are easiest to match with `git log --follow <file>`.
+- `scripts/local-identity.sh` (adapted from Freefall) makes a "Jarvis Self-Signed" certificate in its own keychain.
+  `build.sh` uses it for release builds and puts the keychain search list back afterwards.
+- Added ESLint, type checks for files that start with `// @ts-check`, clippy, and `scripts/check.sh`, which runs
+  everything. ESLint found 16 leftovers (unused variables and the old pixel-letter code in `overlay/agent.js`); removed.
+- **Differs from the plan:** `sidekick.mjs` is not split yet. Many tests match its source text, so each part is moved
+  out in the phase that changes it. `cargo fmt` isn't part of the checks: it would rewrite 208 places in old files.
 
 ### 2026-12-22: Phase 0
 

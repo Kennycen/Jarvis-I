@@ -15,8 +15,9 @@ You need a Mac with Apple silicon, Xcode's command line tools, Node 22 or newer 
 
 1. Write a test that fails for the right reason.
 2. Make it pass with the smallest change that reads well.
-3. Run `npm test` in `app/tauri/sidecar`, and `cargo test` in `app/tauri/src-tauri` if you touched Rust or Swift.
-4. Try it in the real app: `scripts/build.sh dev`, then run `app/tauri/src-tauri/target/debug/jarvis`.
+3. Run `scripts/check.sh`: lint, types, every test and the path check, in about a minute and a half. While you work,
+   `npm test -- safety` in `agent/` runs only the test files with "safety" in their path.
+4. Try it in the real app: `scripts/build.sh dev`, then run `apps/desktop/src-tauri/target/debug/jarvis`.
 5. Update `docs/HANDOFF.md`, and the docs that describe what you changed.
 
 Commit messages say what changed and why: `feat: open the panel in the middle of the screen`.
@@ -25,13 +26,19 @@ Commit messages say what changed and why: `feat: open the panel in the middle of
 
 | To add | Put it in | Also |
 |---|---|---|
-| A tool the model can use | `app/tauri/sidecar/tools.mjs` | A check in `safety.mjs` and a case in `test/safety.test.mjs` |
-| A safety rule | `app/tauri/sidecar/safety.mjs` | Tests for what it blocks and for what it must still allow |
-| A chat model provider | Nothing, if the `gg-core` library knows it | Its key page in `KEY_LINKS`, `providers.mjs` |
-| A voice service | A module like `gemini.mjs` or `fish.mjs` | Wire it in `speaker.mjs`; add it to the Speaking page |
-| A settings page | `app/panel/panel.js` and a button in `index.html` | `panelpages.test.mjs` |
-| A card or drawing | `app/jarvis/ink.js` | Its shape in `draw.mjs`, with tests in `draw.test.mjs` |
-| Something the Mac must do | `app/tauri/src-tauri/hands/main.swift` | A `check(...)` in its `--self-test` |
+| A tool the model can use | `agent/src/core/tools.mjs` | A check in `safety.mjs` and a case in `agent/tests/safety/safety.test.mjs` |
+| A safety rule | `agent/src/safety/safety.mjs` | Tests for what it blocks and for what it must still allow |
+| A chat model provider | Nothing, if the `gg-core` library knows it | Its key page in `KEY_LINKS`, `agent/src/models/providers.mjs` |
+| A voice service | `agent/src/voice/`, like `gemini.mjs` or `fish.mjs` | Wire it in `speaker.mjs`; add it to the Speaking page |
+| A settings page | `apps/desktop/ui/panel/panel.js` and a button in `index.html` | `panelpages.test.mjs` |
+| A card or drawing | `apps/desktop/ui/overlay/ink.js` | Its shape in `draw.mjs`, with tests in `draw.test.mjs` |
+| Something the Mac must do | `apps/desktop/native/macos/hands/main.swift` | A `check(...)` in its `--self-test` |
+
+## Style checks
+
+ESLint only reports real mistakes (`agent/eslint.config.mjs`); it doesn't judge formatting. To have a new `.mjs` file's
+JSDoc types checked, put `// @ts-check` on its first line. Older files aren't checked. Don't run `cargo fmt` on existing
+Rust files: they were never formatted with it, and it would bury your change.
 
 ## Code from elsewhere
 
