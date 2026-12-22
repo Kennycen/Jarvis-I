@@ -69,9 +69,3 @@ Ready-made settings you can copy into `~/Jarvis/Data/settings.json` (keys stay i
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the parts fit together and where to add a skill, and [AGENTS.md](AGENTS.md) for the working rules. The design notes are in `docs/design/`.
 
-## Credits
-
-- **Eric Tech**: [EricTechPro/jarvis](https://github.com/EricTechPro/jarvis), the app this is built on (voice, screen pointing, drawing, setup guide, settings).
-- **Ken Kai**: [Roamies](https://github.com/KenKaiii/Roamies), which Eric's Jarvis is based on, and the [gg-framework](https://github.com/KenKaiii/gg-framework) agent; art by Ken Kai.
-- **FatihMakes**: [Mark LV](https://github.com/FatihMakes/Mark-LIV), the source of the extra skills.
-- Licences are in [LICENSES/](LICENSES/). Not affiliated with Marvel or Disney.

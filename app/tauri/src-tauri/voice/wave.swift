@@ -1,4 +1,4 @@
-// The listening indicator: a small pixel pill of voice bars that rides beside the cursor while ⌃⌥ is
+// The listening indicator: a small HUD pill of voice bars that rides beside the cursor while ⌃⌥ is
 // talking, so nothing else pops up. Bars follow the mic level; after letting go they shrink to dots that
 // keep following and pulse until the sidekick starts answering (handoff), which then appears on that spot
 // and stays put. Never takes the mouse, follows the cursor across screens.
@@ -51,21 +51,22 @@ final class Wave {
         view.wantsLayer = true
         let root = view.layer!
         let pill = CAShapeLayer()
-        pill.path = Self.pixelPill(CGRect(origin: .zero, size: size).insetBy(dx: 0.5, dy: 0.5))
-        pill.fillColor = CGColor(srgbRed: 0x05 / 255, green: 0x12 / 255, blue: 0x14 / 255, alpha: 0.94)
-        pill.strokeColor = CGColor(srgbRed: 0x4f / 255, green: 0xbf / 255, blue: 0xa9 / 255, alpha: 1)
+        pill.path = Self.hudPill(CGRect(origin: .zero, size: size).insetBy(dx: 0.5, dy: 0.5))
+        pill.fillColor = CGColor(srgbRed: 0x02 / 255, green: 0x0c / 255, blue: 0x16 / 255, alpha: 0.9)
+        pill.strokeColor = CGColor(srgbRed: 0x4f / 255, green: 0xa6 / 255, blue: 0xcc / 255, alpha: 1)
         pill.lineWidth = 1
         root.addSublayer(pill)
         let host = CALayer()
         host.frame = root.bounds
-        host.shadowColor = CGColor(srgbRed: 0x78 / 255, green: 1, blue: 0xe2 / 255, alpha: 1)
-        host.shadowOpacity = 0.8
-        host.shadowRadius = 3
+        host.shadowColor = CGColor(srgbRed: 0x6f / 255, green: 0xd6 / 255, blue: 1, alpha: 1)
+        host.shadowOpacity = 0.9
+        host.shadowRadius = 4
         host.shadowOffset = .zero
         root.addSublayer(host)
         let bars: [CALayer] = (0 ..< Self.shape.count).map { _ in
             let b = CALayer()
-            b.backgroundColor = CGColor(srgbRed: 0x78 / 255, green: 1, blue: 0xe2 / 255, alpha: 1)
+            b.backgroundColor = CGColor(srgbRed: 0x9f / 255, green: 0xe3 / 255, blue: 1, alpha: 1)
+            b.cornerRadius = Self.barW / 2
             host.addSublayer(b)
             return b
         }
@@ -91,15 +92,11 @@ final class Wave {
         }
     }
 
-    /// The Jarvis pixel frame: corners cut in two 2-pt steps (same as the setup guide's .px boxes).
-    private static func pixelPill(_ r: CGRect) -> CGPath {
-        let s: CGFloat = 2, (x0, y0, x1, y1) = (r.minX, r.minY, r.maxX, r.maxY)
-        let pts: [(CGFloat, CGFloat)] = [
-            (x0 + 2 * s, y0), (x1 - 2 * s, y0), (x1 - 2 * s, y0 + s), (x1 - s, y0 + s), (x1 - s, y0 + 2 * s), (x1, y0 + 2 * s),
-            (x1, y1 - 2 * s), (x1 - s, y1 - 2 * s), (x1 - s, y1 - s), (x1 - 2 * s, y1 - s), (x1 - 2 * s, y1), (x0 + 2 * s, y1),
-            (x0 + 2 * s, y1 - s), (x0 + s, y1 - s), (x0 + s, y1 - 2 * s), (x0, y1 - 2 * s), (x0, y0 + 2 * s), (x0 + s, y0 + 2 * s),
-            (x0 + s, y0 + s), (x0 + 2 * s, y0 + s),
-        ]
+    /// The Jarvis HUD frame: top-left and bottom-right corners cut at 45° (same as the setup guide's .px boxes).
+    /// Layer space has y up, so the top is maxY.
+    private static func hudPill(_ r: CGRect) -> CGPath {
+        let k: CGFloat = 6, (x0, y0, x1, y1) = (r.minX, r.minY, r.maxX, r.maxY)
+        let pts: [(CGFloat, CGFloat)] = [(x0, y0), (x1 - k, y0), (x1, y0 + k), (x1, y1), (x0 + k, y1), (x0, y1 - k)]
         let p = CGMutablePath()
         p.addLines(between: pts.map { CGPoint(x: $0.0, y: $0.1) })
         p.closeSubpath()
@@ -198,8 +195,8 @@ final class Wave {
                 let idle: CGFloat = still ? 0 : CGFloat(1 + sin(t * 3 + Double(i) * 0.9)) // a gentle breath while quiet
                 bh = Self.minH + idle + (Self.maxH - Self.minH) * min(1, level * 1.3) * Self.shape[i] * wob
             }
-            bh = max(Self.minH, (bh / 2).rounded() * 2) // whole 2-pt steps, like the pixel art
-            b.frame = CGRect(x: x0 + CGFloat(i) * (Self.barW + Self.gap), y: ((Self.h - bh) / 2).rounded(), width: Self.barW, height: bh)
+            bh = max(Self.minH, bh)
+            b.frame = CGRect(x: x0 + CGFloat(i) * (Self.barW + Self.gap), y: (Self.h - bh) / 2, width: Self.barW, height: bh)
             b.opacity = alpha
         }
         CATransaction.commit()

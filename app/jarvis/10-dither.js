@@ -47,13 +47,12 @@
       // Size: 'default', 'small' (half the body) or 'cursor' (a pixel arrow pointer). Text keeps its size either way.
       let form = (typeof location !== 'undefined' && new URLSearchParams(location.search).get('form')) || 'default', lastEnv = null;
       let userForm = form;
-      // Look: 'jarvis' (jarvis/jarvis.js: a globe of points with a lit heart, and a HUD reticle at cursor size, the
-      // default) or a character from jarvis/people.js ('sarah', 'adrian', 'rita', 'ultren', 'glayos'). Moves, sizes and
-      // everything else are shared. Any other look (a gone one) is JARVIS; 'classic', the goo blob and its arrow, is
-      // only drawn when a page has no jarvis.js.
-      const drawn = (l) => (l === 'jarvis' ? Jarvis.jarvis : Jarvis.people?.[l]);
-      const pickLook = (l) => (drawn(l) ? l : drawn('jarvis') ? 'jarvis' : 'classic');
-      let look = pickLook(typeof location !== 'undefined' ? new URLSearchParams(location.search).get('look') : null);
+      // Look: 'jarvis' (jarvis/jarvis.js: a globe of LED points with a lit heart, and a HUD reticle at cursor size).
+      // Any saved look (the gone characters too) is JARVIS; 'classic', the goo blob and its arrow, is only drawn when
+      // a page has no jarvis.js.
+      const drawn = (l) => (l === 'jarvis' ? Jarvis.jarvis : null);
+      const pickLook = () => (drawn('jarvis') ? 'jarvis' : 'classic');
+      let look = pickLook();
       const jst = { spin: 0, dt: 0.016 };
       // Each hand springs to its pose in the body's own space (o: its offset from the body), so it moves with the body
       // however fast that goes, and only eases between poses. x, y: where that puts it now.
@@ -478,8 +477,7 @@
         if (toCursor) sparks(true, Math.round(rand(14, 24)), R * rand(1.6, 2.4));
       });
 
-      // A drawn look: JARVIS's globe (or reticle at cursor size), or a character, with what it's doing passed in
-      // for its motion and face.
+      // JARVIS's globe (or reticle at cursor size), with what it's doing passed in for its motion.
       const drawLook = (bx, by, env) => {
         const J = drawn(look);
         if (!J) return;
@@ -492,13 +490,7 @@
           brow: pose ? pose.brow : A === 'upset' ? 'angry' : A === 'motivate' ? 'determined' : A === 'remind' ? 'raised' : null,
           rest: pose?.rest ?? null, feel: pose?.feel ?? null, // the voice's feeling: the mouth between words, and JARVIS's heart
         });
-        // The globe's points overlap (the brightest wins); a character is drawn in layers (the last one wins).
-        if (look !== 'jarvis') {
-          const k = { put, L, th };
-          if (form === 'cursor') J.cursor(k, Math.round(bx / P), Math.round(by / P), Math.round(bx / P) - AX, Math.round(by / P) - AY, jst);
-          else J.body(k, bx / P, by / P, R / P, jst);
-          return;
-        }
+        // The globe's points overlap: the brightest wins.
         const k = { put: jput, L, th };
         if (form === 'cursor') J.cursor(k, Math.round(bx / P), Math.round(by / P), Math.round(bx / P) - AX, Math.round(by / P) - AY, jst);
         else {
@@ -592,7 +584,7 @@
         ghost: () => !!plug?.ghost?.(),
         morph,
         get look() { return look; },
-        setLook(l) { look = pickLook(l); jst.spin = 0; jst.tail = null; },
+        setLook() { look = pickLook(); jst.spin = 0; jst.tail = null; },
         resize(env) {
           lastEnv = env;
           const S = Jarvis.unit(env);

@@ -9,7 +9,7 @@
   let token = localStorage.getItem(TOKEN);
   let taps = false, wantView = false, linkName = '';
 
-  // ---------- the orb: a dot-matrix face, like the app icon ----------
+  // ---------- the orb: a dot-matrix globe in the HUD blues, like the sidekick's LED orb ----------
   // state: idle | listen | think | speak | off. level: the mic's loudness while listening (0–1).
   const orbs = [];
   function makeOrb(canvas) {
@@ -29,12 +29,9 @@
       else if (o.state === 'think') b += 0.35 * Math.max(0, Math.cos(Math.atan2(y, x) - t / 260));
       else if (o.state === 'speak') b += 0.3 * Math.max(0, Math.sin(t / 120 + gy));
       else if (o.state === 'off') b = 0.16;
-      // The face: two eyes and a smile, a little darker, as on the icon.
-      const eye = Math.hypot(Math.abs(x) - 0.34, y + 0.22) < 0.15;
-      const smile = y > 0.14 && y < 0.55 && Math.abs(Math.hypot(x, y + 0.02) - 0.44) < 0.1 && Math.abs(x) < 0.42;
-      if ((eye || smile) && o.state !== 'off') b *= o.state === 'listen' && smile ? 0.5 + o.level * 0.4 : 0.26;
       const a = Math.min(1, Math.max(0.1, b));
-      ctx.fillStyle = `rgba(120, 255, 226, ${a})`;
+      // The brightest cells go from Arc to Ice, the way the sidekick's hottest LEDs do.
+      ctx.fillStyle = a > 0.8 ? `rgba(228, 248, 255, ${a})` : `rgba(111, 214, 255, ${a})`;
       const p = cell * 0.16;
       ctx.fillRect(gx * cell + p, gy * cell + p, cell - p * 2, cell - p * 2);
     }

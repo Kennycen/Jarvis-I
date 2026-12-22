@@ -14,6 +14,8 @@ fail() { echo; echo "✗ $1"; [ -n "${2:-}" ] && echo "  $2"; exit 1; }
 
 # Use the ad-hoc signature unless the owner chose another one.
 export APPLE_SIGNING_IDENTITY="${APPLE_SIGNING_IDENTITY:--}"
+# Only Jarvis.app is installed, so skip the .dmg: making it can fail on its own ("Resource busy" unmounting).
+export TAURI_BUNDLES="${TAURI_BUNDLES:-app}"
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
 
 step "Checking Xcode command line tools"

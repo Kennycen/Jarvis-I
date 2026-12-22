@@ -1,5 +1,5 @@
 /* The panel that opens from the menu bar or tray icon. Built on the setup guide's stylesheet (fonts, colours,
-   pixel frames, buttons, switches, fields), so it's the same LED-panel world; this file only lays it out.
+   HUD frames, buttons, switches, fields), so it's the same HUD; this file only lays it out.
    One accent fill per view: the header's update button when there is one, otherwise Ask. */
 :root {
   --gut: 16px;      /* the one inline gutter: header, pages and note */
@@ -17,24 +17,25 @@ html, body { height: 100%; background: transparent; }
 .frame {
   height: 100%; display: flex; flex-direction: column; overflow: hidden;
   background:
-    radial-gradient(circle at 50% 50%, rgba(80, 210, 190, 0.07) 0.9px, transparent 1.3px) 0 0 / 8px 8px,
+    radial-gradient(circle at 50% 50%, rgba(111, 214, 255, 0.07) 0.9px, transparent 1.3px) 0 0 / 8px 8px,
     var(--bg);
   color: var(--ink);
   border: 1px solid var(--line-hi);
+  box-shadow: inset 0 0 0 1px rgba(2, 8, 16, 0.6), inset 0 0 40px rgba(111, 214, 255, 0.05);
   transform-origin: 50% 0;
 }
 /* Above the icon (a taskbar at the bottom): it opens from its bottom edge. */
 .frame.from-bottom { transform-origin: 50% 100%; }
 
-/* Opening: a bright line at the icon's edge that opens out into the panel, like a CRT switching on. */
-.frame.opening { animation: crt-on var(--open) steps(8, end) both; }
+/* Opening: a bright line at the icon's edge that opens out into the panel, the HUD switching on. */
+.frame.opening { animation: crt-on var(--open) cubic-bezier(.2, .8, .2, 1) both; }
 @keyframes crt-on {
   0% { transform: scaleY(0.012); filter: brightness(2.6); opacity: 0.4; }
   40% { transform: scaleY(1.01); filter: brightness(1.5); opacity: 1; }
   100% { transform: none; filter: none; opacity: 1; }
 }
 /* Closing: it folds back into the line and goes dark. */
-.frame.shutting { animation: crt-off var(--shut) steps(5, end) both; pointer-events: none; }
+.frame.shutting { animation: crt-off var(--shut) cubic-bezier(.6, 0, .8, .3) both; pointer-events: none; }
 @keyframes crt-off {
   0% { transform: none; filter: none; opacity: 1; }
   60% { transform: scaleY(0.012); filter: brightness(2.6); opacity: 1; }
@@ -42,48 +43,38 @@ html, body { height: 100%; background: transparent; }
 }
 .frame.shut { opacity: 0; }
 
-/* Rows dissolve in through an LED dither, one after another from top to bottom, and nothing slides: a
-   quarter of the dots, then half (a checkerboard), then three quarters, then the whole row. --i: the row's
-   place, set by panel.js (capped, so a long list doesn't wait). */
-:root {
-  --d1: conic-gradient(#000 0 25%, transparent 0);
-  --d2: conic-gradient(#000 0 25%, transparent 0 50%, #000 0 75%, transparent 0);
-  --d3: conic-gradient(transparent 0 25%, #000 0);
-}
-.pane.enter > *, .pane.enter .list > li { animation: dissolve-in 200ms step-end both; animation-delay: calc(var(--i, 0) * 26ms); }
+/* Rows light up one after another from top to bottom, and nothing slides: each fades in with a brief flare, like
+   a HUD readout coming on. --i: the row's place, set by panel.js (capped, so a long list doesn't wait). */
+.pane.enter > *, .pane.enter .list > li { animation: dissolve-in 200ms ease-out both; animation-delay: calc(var(--i, 0) * 26ms); }
 @keyframes dissolve-in {
-  0% { opacity: 0; }
-  25% { opacity: 1; -webkit-mask: var(--d1) 0 0 / 2px 2px; mask: var(--d1) 0 0 / 2px 2px; }
-  50% { opacity: 1; -webkit-mask: var(--d2) 0 0 / 2px 2px; mask: var(--d2) 0 0 / 2px 2px; }
-  75% { opacity: 1; -webkit-mask: var(--d3) 0 0 / 2px 2px; mask: var(--d3) 0 0 / 2px 2px; }
-  100% { opacity: 1; -webkit-mask: none; mask: none; }
+  0% { opacity: 0; filter: brightness(1.8); }
+  100% { opacity: 1; filter: none; }
 }
-/* A row being taken away (removed, forgotten, done, dropped) dissolves out the same way, then the list closes up. */
-.list > li.leaving { animation: dissolve-out 200ms step-end both; pointer-events: none; }
+/* A row being taken away (removed, forgotten, done, dropped) fades out the same way, then the list closes up. */
+.list > li.leaving { animation: dissolve-out 200ms ease-in both; pointer-events: none; }
 .list > li.gone { display: none; }
 @keyframes dissolve-out {
-  0% { -webkit-mask: var(--d3) 0 0 / 2px 2px; mask: var(--d3) 0 0 / 2px 2px; }
-  33% { -webkit-mask: var(--d2) 0 0 / 2px 2px; mask: var(--d2) 0 0 / 2px 2px; }
-  67% { -webkit-mask: var(--d1) 0 0 / 2px 2px; mask: var(--d1) 0 0 / 2px 2px; }
+  0% { opacity: 1; }
+  30% { filter: brightness(1.8); }
   100% { opacity: 0; }
 }
 
 /* ---------- header: who, and what it's doing right now ---------- */
 .head { display: flex; align-items: center; gap: 8px; padding: 6px var(--gut) 6px 4px; }
 .head-text { min-width: 0; flex: 1; display: grid; }
-/* Jarvis stands on a small LED pad, like the setup guide's. */
-.avatar { flex: none; width: 100px; height: 74px; margin-inline-end: -10px; background: radial-gradient(closest-side, rgba(120, 255, 226, 0.10), transparent) 50% 92% / 70% 22% no-repeat; }
+/* Jarvis floats over a soft glow, like the setup guide's pad. */
+.avatar { flex: none; width: 100px; height: 74px; margin-inline-end: -10px; background: radial-gradient(closest-side, rgba(111, 214, 255, 0.10), transparent) 50% 92% / 70% 22% no-repeat; }
 /* Something it says (a new look, an update; not the setup guide's .quip bubble): in the status line's place for a moment, typed in its own font. */
 .head-text .by, .head-text .saying { grid-area: 2 / 1; }
 .saying {
-  margin: 4px 0 0; font: 700 var(--t-body)/1.4 var(--display); letter-spacing: 0.03em; color: var(--accent);
+  margin: 4px 0 0; font: 600 var(--t-body)/1.4 var(--display); letter-spacing: 0.06em; color: var(--accent);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; visibility: hidden;
 }
-.saying.on { visibility: visible; animation: dissolve-in 200ms step-end both; }
+.saying.on { visibility: visible; animation: dissolve-in 200ms ease-out both; }
 .by.quiet { visibility: hidden; }
 .who { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .who h1 {
-  margin: 0; font: 900 22px/1.1 var(--display); letter-spacing: 0.02em; color: var(--ink);
+  margin: 0; font: 600 20px/1.1 var(--display); font-stretch: 112.5%; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 /* The version and the one update button beside the name: Check for updates, then Update to x (the one accent
@@ -95,17 +86,6 @@ html, body { height: 100%; background: transparent; }
 /* Quit, top right: asks first (the .arm Confirm, like Forget). */
 .head-quit { flex: none; margin-inline-start: auto; font-size: var(--t-small); }
 
-/* ---------- look tiles: each look, live ---------- */
-.looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
-.looktile {
-  appearance: none; border: 0; cursor: pointer; display: grid; justify-items: center; gap: 2px; padding: 6px 4px 8px;
-  --bc: var(--line); --fill: var(--panel); color: var(--ink-2);
-}
-.looktile canvas { display: block; width: 104px; height: 76px; }
-.looktile .name { font: 700 var(--t-small)/1.25 var(--mono); font-stretch: 87.5%; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
-.looktile:hover { --bc: var(--line-hi); color: var(--ink); }
-.looktile[aria-checked="true"] { --bc: var(--accent); --fill: #0a2a28; color: var(--accent); }
-
 /* ---------- About: who made it ---------- */
 
 /* ---------- sidebar: one page per concern ---------- */
@@ -113,20 +93,20 @@ html, body { height: 100%; background: transparent; }
 :root { --side: 148px; }
 .side { display: flex; flex-direction: column; gap: 4px; padding: 12px 10px var(--gut); border-right: 1px dashed var(--line); overflow-y: auto; }
 .nav { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
-/* A page link: quiet text until it's hovered or current; the current one sits in the accent LED frame. */
+/* A page link: quiet text until it's hovered or current; the current one sits in the accent frame. */
 .navi {
   appearance: none; border: 0; cursor: pointer; width: 100%;
   display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 7px 8px; text-align: start;
-  font: 500 var(--t-body)/1.25 var(--mono); color: var(--ink-2); white-space: nowrap;
-  --bc: transparent; --fill: transparent;
-  transition: color 120ms steps(2, end);
+  font: 500 var(--t-body)/1.25 var(--sans); color: var(--ink-2); white-space: nowrap;
+  --bc: transparent; --bh: transparent; --fill: transparent;
+  transition: color 120ms var(--ease);
 }
-.navi:hover { color: var(--ink); --fill: rgba(120, 255, 226, 0.05); }
-.navi[aria-current="page"] { color: var(--accent); font-weight: 700; --fill: #0a2a28; --bc: var(--accent); }
-/* Needs you (an update, no account): one small LED at the end, nothing more. */
-.navi .dot { display: none; width: 6px; height: 6px; margin-inline-start: auto; background: var(--accent); }
+.navi:hover { color: var(--ink); --fill: rgba(111, 214, 255, 0.05); }
+.navi[aria-current="page"] { color: var(--accent); font-weight: 600; --fill: #082a44; --bc: rgba(111, 214, 255, 0.6); --bh: var(--accent-hi); }
+/* Needs you (an update, no account): one small light at the end, nothing more. */
+.navi .dot { display: none; width: 6px; height: 6px; margin-inline-start: auto; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
 .navi.flag .dot { display: block; }
-.navi.ping { animation: navi-ping 240ms steps(3, end); }
+.navi.ping { animation: navi-ping 240ms ease-out; }
 @keyframes navi-ping { 0% { filter: brightness(1.9); } 100% { filter: none; } }
 
 /* ---------- panes ---------- */
@@ -168,8 +148,8 @@ html, body { height: 100%; background: transparent; }
 .mhead .link { flex: none; }
 .tab {
   appearance: none; border: 0; background: none; cursor: pointer; padding: 4px 0 6px; display: flex; align-items: baseline; gap: 8px;
-  font: 700 var(--t-body)/1.3 var(--mono); font-stretch: 87.5%; color: var(--ink-3); white-space: nowrap;
-  box-shadow: inset 0 -2px 0 transparent; transition: color 120ms steps(2, end), box-shadow 120ms steps(2, end);
+  font: 600 var(--t-body)/1.3 var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap;
+  box-shadow: inset 0 -2px 0 transparent; transition: color 120ms var(--ease), box-shadow 120ms var(--ease);
 }
 .tab:hover { color: var(--ink-2); }
 .tab[aria-selected="true"] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent); }
@@ -177,12 +157,12 @@ html, body { height: 100%; background: transparent; }
 .group { display: grid; gap: var(--step); min-width: 0; }
 .group[hidden] { display: none; }
 .ghead { display: grid; gap: 3px; min-width: 0; }
-.ghead h2 { display: flex; align-items: baseline; gap: 8px; font-size: var(--t-head); }
+.ghead h2 { display: flex; align-items: baseline; gap: 8px; font-size: var(--t-head); letter-spacing: 0.12em; text-transform: uppercase; }
 .ghead h2 .n { font-weight: 500; color: var(--ink-3); }
 /* A description reads at the same size as the rows under it; it's quieter by colour, not by size. */
 /* A section's description wraps rather than being cut off: it's the only place that says what the section is for. */
 .ghead p { margin: 0; font-size: var(--t-body); line-height: 1.4; color: var(--ink-3); overflow-wrap: break-word; text-wrap: pretty; }
-.sub { margin: 0; font: 700 var(--t-small)/1.3 var(--mono); font-stretch: 87.5%; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+.sub { margin: 0; font: 600 var(--t-small)/1.3 var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); }
 
 /* Buttons here are a size down from the guide's; mini ones (header, footer, row ends) a size down again. */
 .body .btn, .head .btn { padding: 8px 12px; font-size: var(--t-small); line-height: 1.25; white-space: nowrap; }
@@ -204,22 +184,22 @@ html, body { height: 100%; background: transparent; }
 .item .text small { display: block; font-size: var(--t-small); line-height: 1.3; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; }
 .item.ask .text { color: var(--ink-2); }
 .item.bad .text, .item .text small.late { color: var(--danger); }
-.mark { width: 8px; height: 8px; justify-self: center; background: #1e3f3d; }
+.mark { width: 7px; height: 7px; justify-self: center; border-radius: 50%; background: #12324a; }
 
 /* ---------- What's new: one change per row, the title and its kind on one line, the date, then a line or two ---------- */
 .item.wn { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 3px; padding: 8px 0; }
 .wn-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.wn-title { min-width: 0; font: 700 var(--t-body)/1.3 var(--mono); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* The kind: a solid LED fill and its word (never colour alone), brightest for New. */
-.wn-kind { flex: none; margin-inline-start: auto; padding: 2px 6px; font: 700 var(--t-small)/1.25 var(--mono); font-stretch: 87.5%; letter-spacing: 0.06em; text-transform: uppercase; }
+.wn-title { min-width: 0; font: 600 var(--t-body)/1.3 var(--sans); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The kind: a solid fill and its word (never colour alone), brightest for New. */
+.wn-kind { flex: none; margin-inline-start: auto; padding: 2px 6px; font: 600 var(--t-small)/1.25 var(--sans); letter-spacing: 0.1em; clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px); text-transform: uppercase; }
 .wn-kind.k-new { background: var(--accent); color: var(--accent-ink); }
 .wn-kind.k-improved { background: var(--line-hi); color: var(--ink); }
 .wn-kind.k-fixed { background: var(--line); color: var(--ink); }
-.wn-kind.k-removed { background: #12302e; color: var(--ink-2); }
+.wn-kind.k-removed { background: #0b2a40; color: var(--ink-2); }
 .wn-date { font-size: var(--t-small); line-height: 1.3; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .wn-text { margin: 0; min-height: 2.8em; font-size: var(--t-small); line-height: 1.4; color: var(--ink-2); } /* two lines kept, so every row is one height */
 /* This update's changes: lit like the current page in the sidebar, the rest as they were. */
-.item.wn.fresh { padding-inline: 10px; background: #0a2a28; color: var(--ink); border-bottom-color: var(--bg); }
+.item.wn.fresh { padding-inline: 10px; background: #082a44; color: var(--ink); border-bottom-color: var(--bg); }
 .item.did .mark { background: var(--accent-lo); }
 .item.bad .mark { background: var(--danger); }
 /* A question: two stacked bars, like a quote, instead of a dot. */
@@ -237,11 +217,11 @@ html, body { height: 100%; background: transparent; }
 /* A row action that asks first: Forget turns into Confirm in the same spot, then goes back if left alone.
    Both words sit in the same cell so the row never shifts or wraps. */
 .arm { display: inline-grid; justify-items: end; }
-.arm > span { grid-area: 1 / 1; padding: 1px 6px; transition: opacity 90ms steps(2, end); }
+.arm > span { grid-area: 1 / 1; padding: 1px 6px; transition: opacity 90ms var(--ease); }
 .arm > .yes { opacity: 0; }
 .arm[aria-pressed="true"] > .no { opacity: 0; }
-.arm[aria-pressed="true"] > .yes { opacity: 1; color: var(--accent-ink); background: var(--danger); animation: arm-blink 600ms steps(2, end) 2; }
-@keyframes arm-blink { 50% { background: #ff8a78; } }
+.arm[aria-pressed="true"] > .yes { opacity: 1; color: var(--accent-ink); background: var(--danger); animation: arm-blink 600ms ease-in-out 2; }
+@keyframes arm-blink { 50% { background: #ff5a6e; } }
 
 /* Memory and commitment rows: no marker, just the text and its tick (done) and X (forget, drop). Pressed, a tick or
    X becomes Confirm in place and the row's other one folds away; both ease in and out. */
@@ -254,7 +234,7 @@ html, body { height: 100%; background: transparent; }
 }
 .ibtn:first-child { margin-inline-start: 0; }
 .ibtn:hover { color: var(--accent-hi); }
-.ibtn.danger:hover { color: #ffcbc2; }
+.ibtn.danger:hover { color: #ffb0b9; }
 .ibtn > span { display: inline-flex; align-items: center; overflow: hidden; transition: max-width .2s var(--ease), opacity .16s var(--ease), padding .2s var(--ease); }
 .ibtn > .no { max-width: 14px; }
 .ibtn > .no svg { display: block; flex: none; }
@@ -280,11 +260,11 @@ html, body { height: 100%; background: transparent; }
 .body .field.select { flex: 1 1 auto; }
 /* Same size as the buttons beside them. Desktop webviews only, so the iOS zoom-on-focus rule doesn't apply. */
 .body select, .body input { font-size: var(--t-small); padding: 8px 10px; line-height: 1.25; }
-/* The pixel-chevron dropdown (setup no longer has one, so it lives here). */
+/* The chevron dropdown (setup no longer has one, so it lives here). */
 .body select {
   appearance: none; min-width: 0; flex: 1; border: 0; color: var(--ink); padding-inline-end: 30px;
-  font-family: var(--mono); font-weight: 500; font-stretch: 87.5%; cursor: pointer;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h2v2H0zM2 2h2v2H2zM4 4h2v2H4zM6 2h2v2H6zM8 0h2v2H8z' fill='%23b4d8d1'/%3E%3C/svg%3E") no-repeat right 12px center;
+  font-family: var(--sans); font-weight: 500; cursor: pointer;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%239fe3ff' stroke-width='1.3'/%3E%3C/svg%3E") no-repeat right 12px center;
 }
 .body select option { background: var(--panel); color: var(--ink); }
 .body select:focus-visible { outline: none; }
@@ -315,23 +295,23 @@ html, body { height: 100%; background: transparent; }
 .slot { display: grid; gap: 6px; min-width: 0; }
 .effort { --t: 12px; display: grid; gap: 6px; min-width: 0; container-type: inline-size; }
 .effort-none { margin: 0; font-size: var(--t-small); line-height: 1.4; color: var(--ink-3); }
-/* The slider: a slim track in the accent, filled up to the stop (--p, 0 to 1); the thumb is a small square. */
+/* The slider: a slim track in the accent, filled up to the stop (--p, 0 to 1); the thumb is a small glowing square. */
 .effort-range { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 16px; margin: 0; padding: 0; background: transparent; cursor: pointer; }
 .effort-range:focus { outline: none; }
 /* Not the text fields' padding (.body input): the track runs the full width. */
 .body .effort-range { padding: 0; }
 .effort-range::-webkit-slider-runnable-track {
-  height: 4px; margin-top: 6px;
+  height: 2px; margin-top: 7px;
   background: linear-gradient(to right, var(--accent) calc(var(--t) / 2 + (100% - var(--t)) * var(--p, 0)), var(--line) 0);
 }
-/* Centred on the 4px track: (4 - 12) / 2. */
+/* Centred on the 2px track: (2 - 12) / 2. */
 .effort-range::-webkit-slider-thumb {
-  -webkit-appearance: none; appearance: none; width: 12px; height: 12px; margin-top: -4px; border: 0; border-radius: 0;
-  background: var(--accent); box-shadow: 0 0 8px rgba(120, 255, 226, 0.6); cursor: pointer;
+  -webkit-appearance: none; appearance: none; width: 12px; height: 12px; margin-top: -5px; border: 0; border-radius: 0;
+  background: var(--accent); box-shadow: 0 0 8px rgba(111, 214, 255, 0.6); cursor: pointer;
 }
 .effort-range::-moz-range-track { height: 4px; background: var(--line); }
 .effort-range::-moz-range-progress { height: 4px; background: var(--accent); }
-.effort-range::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 0; background: var(--accent); box-shadow: 0 0 8px rgba(120, 255, 226, 0.6); cursor: pointer; }
+.effort-range::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 0; background: var(--accent); box-shadow: 0 0 8px rgba(111, 214, 255, 0.6); cursor: pointer; }
 .effort-range:focus-visible::-webkit-slider-thumb { background: var(--ink); box-shadow: 0 0 0 2px var(--bg); }
 .effort-range:focus-visible::-moz-range-thumb { background: var(--ink); box-shadow: 0 0 0 2px var(--bg); }
 /* The stops' names under their stops (--i of --n): the first and last flush with the ends of the track, the others
@@ -347,19 +327,19 @@ html, body { height: 100%; background: transparent; }
 }
 .effort-hint { margin: 0; }
 
-/* Tooltip: a small LED-framed card against its control, dissolving in like the rows. */
+/* Tooltip: a small HUD-framed card against its control, lighting up like the rows. */
 .tip {
-  position: fixed; z-index: 20; width: max-content; padding: 6px 10px; --bc: var(--line-hi); --fill: #08201f;
+  position: fixed; z-index: 20; width: max-content; padding: 6px 10px; --bc: var(--line-hi); --fill: #04162a;
   font-size: var(--t-small); line-height: 1.45; color: var(--ink);
 }
 .tip[hidden] { display: none; }
-.tip.in { animation: dissolve-in 140ms step-end both; }
+.tip.in { animation: dissolve-in 140ms ease-out both; }
 @media (prefers-reduced-motion: reduce) { .tip.in { animation: none; } }
 
 /* ---------- note: what just happened after something you did here ---------- */
 .note {
   margin: 0; padding: 9px var(--gut); border-top: 1px dashed var(--line);
-  font-size: var(--t-body); animation: dissolve-in 160ms step-end both; line-height: 1.4; color: var(--accent); background: var(--panel);
+  font-size: var(--t-body); animation: dissolve-in 160ms ease-out both; line-height: 1.4; color: var(--accent); background: var(--panel);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 /* With Copy details: the line shortens first, the link stays whole at the end of the row. */
@@ -375,7 +355,7 @@ html, body { height: 100%; background: transparent; }
 }
 
 /* Arabic and Hebrew in a list (dir=auto on the text): the Arabic font first, for its own word spacing. */
-.item .text:dir(rtl) { font-family: "Jarvis Arabic RTL", var(--mono); }
+.item .text:dir(rtl) { font-family: "Jarvis Arabic RTL", var(--sans); }
 
 /* ---------- Phone page: the QR code to link a phone, and how ---------- */
 .qrrow { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 14px; align-items: start; }

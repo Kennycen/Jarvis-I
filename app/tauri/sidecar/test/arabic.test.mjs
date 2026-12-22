@@ -21,10 +21,12 @@ for (const [file, url] of [['desktop.html', 'onboarding/fonts/readex-pro-arabic.
 }
 assert.match(read('onboarding/onboarding.css'), /--mono:\s*"Martian Mono",\s*"Jarvis Arabic"/, 'the panel stack has the Arabic letters after Martian Mono');
 
+assert.match(read('onboarding/onboarding.css'), /--sans:\s*"Saira",\s*"Jarvis Arabic"/, 'and after Saira');
+
 // Where the overlay draws or lays out text, Arabic gets the font: canvas stacks and the card / capsule / ask bar rules.
 const js = (f) => read(`jarvis/${f}`);
 for (const f of ['glass.js', 'ink.js', 'agent.js', 'agent-panel.js', 'agent-home.js', 'ask-bar.js', 'notch.js']) {
-  assert.match(js(f), /"Martian Mono", "Jarvis Arabic"/, `${f}: Arabic letters after Martian Mono`);
+  assert.match(js(f), /"(Martian Mono|Saira)", "Jarvis Arabic"/, `${f}: Arabic letters after the Latin font`);
 }
 assert.match(js('core.js'), /R\.rtlFont = \(s, font\) => \(R\.rtl\(s\) \? String\(font\)\.replace\('"Martian Mono"', '"Jarvis Arabic RTL", "Martian Mono"'\)/, 'right-to-left canvas text puts the Arabic face first');
 assert.match(js('agent.js'), /const rf = R\.rtlFont\(line\.s, fontFor\(0\)\)/, 'the bubble draws Arabic lines with it');

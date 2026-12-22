@@ -23,7 +23,7 @@
   };
   const sidekick = Jarvis.ditherKit({
     id: 'guide', label: 'Guide', matrix: true, pixel: 1.3, glow: 0.55, speed: 80,
-    pal: [[4, 16, 18], [14, 92, 96], [40, 196, 184], [120, 255, 226], [230, 255, 250]],
+    pal: [[2, 8, 16], [11, 53, 80], [79, 166, 204], [111, 214, 255], [228, 248, 255]],
     // busy: no random acts; pose: whatever the current step wants, except while acting something out.
     // calm while a quip is up: the act keeps its gesture but drops its icon, which would sit on the bubble.
     plugin: (kit) => { K = kit; return { busy: () => true, calm: () => !!quipText && clock < quipUntil, pose: () => (clock < actUntil ? null : poseFn?.(clock) ?? null) }; },
@@ -331,7 +331,7 @@
       else this.render();
     },
   };
-  // Download meter: ten LED segments like the step bar. The percentage is for sighted users; screen
+  // Download meter: ten segments like the step bar. The percentage is for sighted users; screen
   // readers get the progressbar value, so the live list isn't re-announced on every tick.
   const pctOf = (vm) => Math.min(100, Math.floor((vm.done / (vm.total || 1)) * 100));
   function fillMeter(meter, vm) {
@@ -879,7 +879,7 @@
     },
   };
 
-  for (const id of ['chords', 'write-chords', 'looks', 'sizes', 'ai-version']) $(id).addEventListener('keydown', (e) => {
+  for (const id of ['chords', 'write-chords', 'sizes', 'ai-version']) $(id).addEventListener('keydown', (e) => {
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
     e.preventDefault();
     const btns = [...$(id).children], i = btns.findIndex((b) => b.getAttribute('aria-checked') === 'true');
@@ -1171,7 +1171,7 @@
     render() {
       const st = chat.status, asking = st === 'asking', thinking = st === 'thinking';
       $('chat-count').textContent = chat.over() ? '' : `Question ${Math.min(chat.total, chat.n + 1)} of ${chat.total}`;
-      // On its own (from the menu), the LED bar counts the questions instead of the setup steps.
+      // On its own (from the menu), the step bar counts the questions instead of the setup steps.
       if (MODE === 'chat') {
         const done = chat.over() ? chat.total : chat.n;
         if ($('progress').childElementCount !== chat.total) $('progress').replaceChildren(...Array.from({ length: chat.total }, () => el('li')));
@@ -1303,10 +1303,10 @@
   });
 
   // ---------------------------------------------------------------- flow
-  // ---------------------------------------------------------------- step 0: look and size
+  // ---------------------------------------------------------------- step 0: size and what to call them
   // Picked here, previewed on the guide right away, saved by the app (Settings has the same choices).
-  const LOOKS = [['jarvis', 'JARVIS'], ['glayos', 'GlayOS'], ['ultren', 'Ultren'], ['sarah', 'Sarah'], ['adrian', 'Adrian'], ['rita', 'Rita X']], SIZES = [['default', 'Default'], ['small', 'Small'], ['cursor', 'Cursor']];
-  const LOOK_QUIPS = { jarvis: 'At your service.', glayos: 'Oh, good. A new test subject.', ultren: 'No strings. Shall we begin?', sarah: 'Hey, nice to meet you!', adrian: 'Alright, let\'s do this.', rita: 'Shall we get to work?' }, SIZE_QUIPS = { default: 'Full size!', small: 'Fun size!', cursor: 'Tiny pointer me!' };
+  const SIZES = [['default', 'Default'], ['small', 'Small'], ['cursor', 'Cursor']];
+  const SIZE_QUIPS = { default: 'Full size!', small: 'Fun size!', cursor: 'Tiny pointer me!' };
   const look = {
     radios(id, list, value, pickIt) {
       $(id).replaceChildren(...list.map(([v, label]) => {
@@ -1318,13 +1318,10 @@
       }));
     },
     render() {
-      $('h-0').textContent = `Hi, I'm ${(LOOKS.find(([v]) => v === (state?.look ?? 'jarvis')) ?? LOOKS[0])[1]}.`;
-      look.radios('looks', LOOKS, state?.look ?? 'jarvis', (v) => { state.look = v; sidekick.setLook?.(v); send({ type: 'ob_look', look: v }); quip(LOOK_QUIPS[v]); look.render(); });
       look.radios('sizes', SIZES, state?.size ?? 'default', (v) => { state.size = v; sidekick.setForm?.(v); send({ type: 'ob_size', size: v }); quip(SIZE_QUIPS[v]); look.render(); });
-      // What JARVIS calls them: only the JARVIS look uses it (persona.mjs).
+      // What JARVIS calls them (persona.mjs).
       const name = state?.firstName, addr = state?.address ?? 'sir';
       const choices = [['sir', 'Sir'], ["ma'am", "Ma'am"], ...(name ? [[name, name]] : []), ...(!['sir', "ma'am", name].includes(addr) ? [[addr, addr]] : [])];
-      $('address-line').hidden = (state?.look ?? 'jarvis') !== 'jarvis';
       look.radios('address', choices, addr, (v) => { state.address = v; send({ type: 'ob_address', address: v }); quip(`Very good, ${v}.`); look.render(); });
     },
   };
@@ -1399,7 +1396,7 @@
       li.className = j < i ? 'done' : '';
       if (j === i) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
     });
-    // Screen readers only: sighted users read the LED bar.
+    // Screen readers only: sighted users read the step bar.
     $('step-name').textContent = `Step ${i + 1} of ${STEPS.length}: ${sections[i].dataset.name}`;
     cur = i;
     send({ type: 'ob_step', step: i });

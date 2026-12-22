@@ -5,7 +5,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-  <meta name="theme-color" content="#051214">
+  <meta name="theme-color" content="#020810">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -45,7 +45,7 @@
       <h1 class="word word-sm">JARVIS</h1>
       <p class="link" id="link"><i class="dot" aria-hidden="true"></i><span id="link-text">Connecting…</span></p>
       <button class="icon-btn" id="menu-btn" aria-label="Options" aria-expanded="false" aria-controls="menu">
-        <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="7" width="2" height="2"/><rect x="7" y="7" width="2" height="2"/><rect x="12" y="7" width="2" height="2"/></svg>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h.01M8 8h.01M13 8h.01" stroke-width="2.4"/></svg>
       </button>
     </header>
 
@@ -63,17 +63,17 @@
 
     <footer class="dock">
       <div class="quick" role="toolbar" aria-label="Quick buttons">
-        <button class="q" data-q="play_pause" aria-label="Play or pause"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h2v10H3zM7 4h1v8H7zM8 5h1v6H8zM9 6h1v4H9zM10 7h1v2h-1zM12 3h1.5v10H12zM14 3h1.5v10H14z"/></svg></button>
-        <button class="q" data-q="vol_down" aria-label="Volume down"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h3v4H2zM5 5h1v6H5zM6 4h1v8H6zM7 3h1v10H7zM10 7h5v2h-5z"/></svg></button>
-        <button class="q" data-q="vol_up" aria-label="Volume up"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h3v4H2zM5 5h1v6H5zM6 4h1v8H6zM7 3h1v10H7zM10 7h5v2h-5zM11.5 5.5h2v5h-2z"/></svg></button>
-        <button class="q" data-q="mute" aria-label="Mute or unmute"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h3v4H2zM5 5h1v6H5zM6 4h1v8H6zM7 3h1v10H7zM10 5h1v1h-1zM11 6h1v1h-1zM12 7h1v2h-1zM13 9h1v1h-1zM14 10h1v1h-1zM14 5h1v1h-1zM13 6h1v1h-1zM11 9h1v1h-1zM10 10h1v1h-1z"/></svg></button>
-        <button class="q" data-q="lock" aria-label="Lock the Mac"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2h6v1H5zM4 3h1v4H4zM11 3h1v4h-1zM3 7h10v7H3zM7 9h2v3H7z" fill-rule="evenodd"/></svg></button>
-        <button class="q" data-q="stop_talking" aria-label="Stop Jarvis"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4h8v8H4z"/></svg></button>
-        <button class="q q-view" id="view-btn" aria-pressed="false" aria-label="Show my screen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 3h14v8H1zM3 5v4h10V5zM6 12h4v1H6zM4 13h8v1H4z" fill-rule="evenodd"/></svg></button>
+        <button class="q" data-q="play_pause" aria-label="Play or pause"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5v9l6-4.5z"/><path d="M11.5 4v8M14 4v8"/></svg></button>
+        <button class="q" data-q="vol_down" aria-label="Volume down"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6.5h2.5L8 3.5v9l-3.5-3H2z"/><path d="M10.5 8h4"/></svg></button>
+        <button class="q" data-q="vol_up" aria-label="Volume up"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6.5h2.5L8 3.5v9l-3.5-3H2z"/><path d="M10.5 8h4M12.5 6v4"/></svg></button>
+        <button class="q" data-q="mute" aria-label="Mute or unmute"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6.5h2.5L8 3.5v9l-3.5-3H2z"/><path d="M10.5 6l4 4M14.5 6l-4 4"/></svg></button>
+        <button class="q" data-q="lock" aria-label="Lock the Mac"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7.5" width="9" height="6"/><path d="M5.5 7.5V5a2.5 2.5 0 0 1 5 0v2.5M8 10v1.5"/></svg></button>
+        <button class="q" data-q="stop_talking" aria-label="Stop Jarvis"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8"/></svg></button>
+        <button class="q q-view" id="view-btn" aria-pressed="false" aria-label="Show my screen"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="8.5"/><path d="M5.5 13.5h5"/></svg></button>
       </div>
       <form class="say" id="say-form" autocomplete="off">
         <input id="say-text" class="px-in" placeholder="Type a request" enterkeyhint="send" maxlength="4000" aria-label="Type a request">
-        <button class="btn btn-send" type="submit" aria-label="Send"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 7h9v2H2zM9 4h2v1H9zM11 5h1v1h-1zM12 6h1v1h-1zM13 7h1v2h-1zM12 9h1v1h-1zM11 10h1v1h-1zM9 11h2v1H9z"/></svg></button>
+        <button class="btn btn-send" type="submit" aria-label="Send"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg></button>
       </form>
       <div class="talk">
         <button class="talk-btn" id="talk" aria-label="Hold to talk">

@@ -88,11 +88,8 @@
   };
   // A row's tick (done) or X (forget, drop) asks first, like Quit: pressed, it turns into Confirm in place while the
   // row's other button steps aside; pressed again it goes, left alone for 4 s it goes back.
-  const PIX = {
-    tick: [[0, 3], [1, 4], [2, 5], [3, 4], [4, 3], [5, 2], [6, 1]],
-    x: [[0, 0], [1, 1], [2, 2], [3, 3], [4, 4], [5, 5], [6, 6], [6, 0], [5, 1], [4, 2], [2, 4], [1, 5], [0, 6]],
-  };
-  const pix = (name) => `<svg viewBox="0 0 14 14" width="14" height="14" shape-rendering="crispEdges" fill="currentColor">${PIX[name].map(([x, y]) => `<rect x="${x * 2}" y="${y * 2}" width="2" height="2"/>`).join('')}</svg>`;
+  const PIX = { tick: 'M2 7.5l3.2 3.2L12 4', x: 'M3 3l8 8M11 3l-8 8' };
+  const pix = (name) => `<svg viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="${PIX[name]}"/></svg>`;
   // Asking, it has no tooltip: the word on it says what it does.
   const armIcon = (b, on) => { b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-label', on ? `Confirm: ${b.dataset.aria}` : b.dataset.aria); if (on) b.removeAttribute('data-tip'); else b.dataset.tip = b.dataset.name; };
   const calmIcons = () => { for (const o of document.querySelectorAll('.pane .ibtn[aria-pressed="true"]')) armIcon(o, false); };
@@ -263,10 +260,9 @@
   }
 
   // ---------------------------------------------------------------- live Jarvis
-  // The same LED renderer as on the desktop and in the setup guide, drawn small: one in the header (Jarvis
-  // you have, reacting to what's going on) and one per look on the Appearance page. One loop draws them all,
-  // only while the panel is up and each canvas is on screen.
-  const LED = [[4, 16, 18], [14, 92, 96], [40, 196, 184], [120, 255, 226], [230, 255, 250]];
+  // The same orb renderer as on the desktop and in the setup guide, drawn small in the header (reacting to what's
+  // going on). One loop draws it, only while the panel is up and its canvas is on screen.
+  const LED = [[2, 8, 16], [11, 53, 80], [79, 166, 204], [111, 214, 255], [228, 248, 255]];
   const live = new Set();
   let pointer = null; // the cursor in page px, for their eyes
   addEventListener('pointermove', (e) => { pointer = [e.clientX, e.clientY]; }, { passive: true });
@@ -277,7 +273,7 @@
     concerned: () => ({ arms: 0.7, tl: [-0.45, 0.95], tr: [0.45, 0.95], mouth: 'frown', brow: 'raised' }),
   };
   // A Jarvis on a canvas of w×h CSS px: the one on screen at half scale (the app's unit, every dot half size), so
-  // each size shows its own art (the full face, the small one, the pointer) at its real size next to the others.
+  // each size shows at its real size.
   const ZOOM = 0.5, UNIT = 340;
   function liveJarvis(canvas, w, h, { look = 'jarvis', y = 0.56, form = 'default' } = {}) {
     if (!window.Jarvis?.ditherKit) return null;
@@ -330,10 +326,9 @@
   }
   requestAnimationFrame(loop);
 
-  // The header's Jarvis: your look, reacting to what's going on. A short line beside it when something changes.
-  // The same size and detail as the look tiles (fewer dots than that and the faces turn to noise).
+  // The header's Jarvis, reacting to what's going on. A short line beside it when something changes.
   const avatar = liveJarvis($('avatar'), 100, 74, { y: 0.55 });
-  const QUIPS = { jarvis: 'At your service.', glayos: 'Oh, good. A new test subject.', ultren: 'No strings. Shall we begin?', sarah: 'Hey, nice to meet you!', adrian: "Alright, let's do this.", rita: 'Shall we get to work?' };
+  const QUIPS = { jarvis: 'At your service.' };
   let quipTimer = 0, seen = { look: null, update: null, opened: 0 };
   function quip(text, secs = 2.6) {
     const q = $('saying'), n = $('by');
@@ -722,45 +717,13 @@
         toggle('Its models can see images', 'Most servers don\'t say, so tell me.', a.images, () => { a.images = !a.images; render(`img:${ADD}`); }, `img:${ADD}`)) : null);
   }
   function appearancePage() {
-    const tabs = [['look', 'Look'], ['size', 'Size']], t = pageTab('appearance', tabs);
-    const head = el('div', { className: 'mhead' }, tabRow('Appearance', 'look-panel', tabs, t, (id) => { ui.tabs.appearance = id; }));
-    return [head, tabPanel('look-panel', t, t === 'look'
-      ? [group(null, 'Each look has its own name and voice.', null, lookTiles()), state.look === 'jarvis' ? addressGroup() : null]
-      : group(null, 'How big I am on your screen.', null, picks('Size', state.sizes, state.size, (x) => act(`size:${x}`), 'size', SIZE_TIPS)))];
+    return [group('Appearance', 'How big I am on your screen.', null, picks('Size', state.sizes, state.size, (x) => act(`size:${x}`), 'size', SIZE_TIPS)), addressGroup()];
   }
   // What JARVIS calls them now and then (persona.mjs): sir, ma'am or their first name.
   function addressGroup() {
     const name = state.firstName, a = state.address ?? 'sir';
     const list = [['sir', 'Sir'], ["ma'am", "Ma'am"], ...(name ? [[name, name]] : []), ...(!['sir', "ma'am", name].includes(a) ? [[a, a]] : [])];
     return group('What I call you', null, null, picks('What I call you', list, a, (x) => act(`address:${x}`), 'address'));
-  }
-  // The looks as live tiles: each one's character, playing, at the size picked below. Kept between renders (a state update mustn't restart
-  // them); hovering or focusing one makes it wave; picking it makes it cheer.
-  const tiles = new Map();
-  function lookTiles() {
-    const g = tiles.get('_group') ?? el('div', { className: 'looks', role: 'radiogroup', 'aria-label': 'Look' });
-    tiles.set('_group', g);
-    g.replaceChildren(...state.looks.map(([id, name]) => {
-      let t = tiles.get(id);
-      if (!t) {
-        const cv = el('canvas', { 'aria-hidden': 'true' });
-        const b = el('button', { className: 'px looktile', type: 'button', role: 'radio', 'data-k': `look:${id}` }, cv, el('span', { className: 'name', textContent: name }));
-        const r = liveJarvis(cv, 104, 76, { look: id, y: 0.55, form: state.size });
-        t = { b, r, waved: 0 };
-        const wave = () => { if (r && Date.now() - t.waved > 3500) { t.waved = Date.now(); r.act('wave'); } };
-        b.addEventListener('pointerenter', wave);
-        b.addEventListener('focus', () => b.matches(':focus-visible') && wave());
-        b.addEventListener('click', () => { if (state.look !== id) { r?.act('hype'); act(`look:${id}`); } });
-        tiles.set(id, t);
-        r?.appear('crt');
-      }
-      t.r?.setForm(state.size);
-      const on = state.look === id;
-      t.b.setAttribute('aria-checked', String(on)); t.b.tabIndex = on ? 0 : -1;
-      t.b.dataset.tip = on ? `I'm ${name} now.` : `Switch me to ${name}, with ${name}'s own voice.`;
-      return t.b;
-    }));
-    return g;
   }
   // VoiceStudio on this computer: whether it's ready (or exactly why not), its engine, the voice, and Check again.
   function studioRows() {
@@ -1407,7 +1370,7 @@
         { name: 'notion', remote: true, where: 'https://mcp.notion.com/mcp', enabled: true, state: 'needs-login', toolCount: 0, error: 'Requires login.' },
         { name: 'everything', remote: false, where: 'npx -y @modelcontextprotocol/server-everything', enabled: true, state: 'error', toolCount: 0, error: 'spawn npx ENOENT' },
         { name: 'files', remote: false, where: 'npx -y @modelcontextprotocol/server-filesystem ~/Desktop', enabled: false, state: 'off', toolCount: 0, error: null }],
-      name: 'JARVIS', look: 'jarvis', looks: [['jarvis', 'JARVIS'], ['glayos', 'GlayOS'], ['ultren', 'Ultren'], ['sarah', 'Sarah'], ['adrian', 'Adrian'], ['rita', 'Rita X']],
+      name: 'JARVIS', look: 'jarvis', looks: [['jarvis', 'JARVIS']],
       size: 'default', sizes: [['default', 'Default'], ['small', 'Small'], ['cursor', 'Cursor']],
       replies: 'voice', fishKey: true, fishModel: 'drama-3', fishFree: false,
       // ?tts=gemini: Gemini as the voice, its key saved.

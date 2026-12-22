@@ -1,4 +1,4 @@
-// The agents' corner in the overlay (app/jarvis/minis.js, agent-home.js): which icon a file gets, the pixel
+// The agents' corner in the overlay (app/jarvis/minis.js, agent-home.js): which icon a file gets, the line
 // icons themselves, and where the home sits. Run: npm test
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -17,15 +17,16 @@ const kinds = {
 for (const [name, kind] of Object.entries(kinds)) assert.equal(fileKind(name), kind, name);
 assert.equal(fileKind('build', true), 'folder', 'a folder by its flag');
 assert.equal(KINDS.length, 13);
-// Each icon: a 12 x 12 grid of crisp cells in the teal family only, different from every other icon.
-const TEAL = new Set(['#051214', '#0e5c60', '#28c4b8', '#78ffe2', '#e6fffa']);
+// Each icon: thin HUD lines on a 24 x 24 box in the blue family only (no pixel cells), different from every other icon.
+const BLUE = new Set(['#6fd6ff', '#e4f8ff', '#4fa6cc']);
 const seen = new Set();
 for (const k of KINDS) {
   const svg = icon(k);
-  assert.match(svg, /^<svg viewBox="0 0 12 12" width="36" height="36" shape-rendering="crispEdges" aria-hidden="true" focusable="false">/, k);
-  const cells = [...svg.matchAll(/<rect x="(\d+)" y="(\d+)" width="1" height="1" fill="(#[0-9a-f]{6})"\/>/g)];
-  assert.ok(cells.length > 20, `${k} has a shape`);
-  for (const [, x, y, fill] of cells) { assert.ok(+x < 12 && +y < 12, `${k} stays in its grid`); assert.ok(TEAL.has(fill), `${k}: ${fill} is a teal-family colour`); }
+  assert.match(svg, /^<svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">/, k);
+  assert.ok(!/crispEdges|width="1" height="1"/.test(svg), `${k} is not pixel art`);
+  const strokes = [...svg.matchAll(/stroke="(#[0-9a-f]{6})"/g)].map((m) => m[1]);
+  assert.ok(strokes.length >= 2, `${k} has a shape`);
+  for (const s of strokes) assert.ok(BLUE.has(s), `${k}: ${s} is a blue-family colour`);
   assert.ok(!seen.has(svg), `${k} looks different from the others`);
   seen.add(svg);
 }

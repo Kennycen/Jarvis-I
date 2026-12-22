@@ -32,7 +32,7 @@ assert.notEqual(ensureCert(certDir, { address: '192.168.1.20' }).cert, tls.cert,
 const page = path.join(TMP, 'page'), fonts = path.join(TMP, 'fonts');
 fs.mkdirSync(page); fs.mkdirSync(fonts);
 fs.writeFileSync(path.join(page, 'index.html'), '<!doctype html><title>JARVIS</title>');
-fs.writeFileSync(path.join(fonts, 'doto.woff2'), 'font');
+fs.writeFileSync(path.join(fonts, 'saira.woff2'), 'font');
 fs.writeFileSync(path.join(TMP, 'secret.json'), '{"no":1}');
 
 const memStore = () => { let data = null; return { read: async () => (data ? JSON.parse(data) : null), write: async (o) => { data = JSON.stringify(o); } }; };
@@ -82,7 +82,7 @@ async function pair(name = 'Test phone') {
   assert.match(r.text, /JARVIS/);
   assert.match(r.headers['content-security-policy'], /default-src 'self'/);
   assert.equal(r.headers['x-content-type-options'], 'nosniff');
-  assert.equal((await request('GET', '/fonts/doto.woff2')).headers['content-type'], 'font/woff2');
+  assert.equal((await request('GET', '/fonts/saira.woff2')).headers['content-type'], 'font/woff2');
   assert.equal((await request('GET', '/../secret.json')).status, 404);
   assert.equal((await request('GET', '/%2e%2e/secret.json')).status, 404);
   assert.equal((await request('GET', '/fonts/../../secret.json')).status, 404);

@@ -24,8 +24,8 @@
        words and their ! . , ? sit a normal distance apart instead of a full monospace cell. */
     unicode-range: U+0020-0021, U+0028-0029, U+002C-002E, U+003A-003B, U+003F, U+00A0, U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F, U+2010-2011, U+204F;
   }
-/* Headings on drawn cards and tickets. */
-  @font-face { font-family: "Doto"; src: url("onboarding/fonts/doto.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+/* Headings on drawn cards, panels and tickets (the HUD's wide sans). */
+  @font-face { font-family: "Saira"; src: url("onboarding/fonts/saira.woff2") format("woff2"); font-weight: 100 900; font-stretch: 50% 125%; font-display: swap; }
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
   /* Sized and moved by core.js to cover just what's drawn. */
   canvas { position: fixed; left: 0; top: 0; display: block; cursor: grab; touch-action: none; transform-origin: 0 0; will-change: transform;
@@ -48,7 +48,6 @@
 <script src="jarvis/agent-cards.js"></script>
 <script src="jarvis/agent-panel.js"></script>
 <script src="jarvis/jarvis.js"></script>
-<script src="jarvis/people.js"></script>
 <script src="jarvis/10-dither.js"></script>
 <script src="jarvis/12-sidekick.js"></script>
 <script>Jarvis.bootDesktop(document.getElementById("stage")); document.fonts.load('500 13px "Martian Mono"'); document.fonts.load('500 13px "Jarvis Arabic"', 'م'); document.fonts.load('500 13px "Jarvis Arabic RTL"', 'م ');</script>
@@ -57,7 +56,7 @@
 <script src="jarvis/ink.js"></script>
 <script src="jarvis/sidebar.js"></script>
 <script src="jarvis/pen.js"></script>
-<script>document.fonts.load('800 16px "Doto"');</script>
+<script>document.fonts.load('700 16px "Saira"');</script>
 <script src="jarvis/ask-bar.js"></script>
 <script src="jarvis/notch.js"></script>
 <script src="jarvis/host.js"></script>

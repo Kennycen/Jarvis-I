@@ -8,7 +8,7 @@
 // neck stretching and splitting off with a couple of droplets, floats just under the notch and plays with the cursor
 // (the lens watches it, a click folds the reply away or opens it again), then rises back and melts
 // into the notch the same way. 'spread' widens sideways out of the notch instead.
-// The lens shows whichever look is picked (JARVIS's globe, a person, or Jarvis blob). While it speaks, a true
+// The lens shows JARVIS's LED globe. While it speaks, a true
 // waveform of its own voice (voice-out.js samples) runs in the status slot; while it listens, one that follows the mic.
 // Screens without a notch get the same capsule hanging from the top edge, with nothing to hide in at rest.
 // The overlay is click-through, so the host asks Jarvis.notchHit(x, y) whether the cursor is over it.
@@ -21,9 +21,9 @@
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
   // ---------- look ----------
-  const INK = '#dcfff6', ACCENT = '#78ffe2';
-  // The LED levels JARVIS is drawn in (12-sidekick.js), level 0 never drawn here: the capsule is the dark.
-  const PAL = [null, 'rgb(14,92,96)', 'rgb(40,196,184)', 'rgb(120,255,226)', 'rgb(230,255,250)'];
+  const INK = '#e4f8ff', ACCENT = '#6fd6ff';
+  // The lens globe's LED levels, the sidekick's blues (12-sidekick.js) without the background: Deep, Meta, Arc, Ice.
+  const PAL = [null, 'rgb(11,53,80)', 'rgb(79,166,204)', 'rgb(111,214,255)', 'rgb(228,248,255)'];
   const L = PAL.length - 1;
   // Fillet where the capsule meets the top edge, flowing into the screen like the notch's own corners.
   const FILLET = 9;
@@ -34,7 +34,7 @@
   const DROP_ROW = 40, GAP = 15;
 
   const css = `
-.nc { --ink: ${INK}; --ink-2: rgba(220,255,246,.62); --ink-3: rgba(220,255,246,.38); --accent: ${ACCENT};
+.nc { --ink: ${INK}; --ink-2: rgba(228,248,255,.62); --ink-3: rgba(228,248,255,.38); --accent: ${ACCENT};
   --w: 180px; --h: 32px; --r: 0px; --f: ${FILLET}px;
   --y: 0px; --gl: .4; --gr: .4; --glow-a: #6fd6ff; --glow-b: #2a6bff;
   position: fixed; top: var(--y); left: 50%; z-index: 9; box-sizing: border-box; width: var(--w); height: var(--h);
@@ -119,16 +119,16 @@
 .nc-glow.r { right: calc(var(--row) * -1.5); --k: var(--gr); }
 .nc:not(.drop) .nc-glow.l { left: calc(var(--f) - var(--row) * 1.5); }
 .nc:not(.drop) .nc-glow.r { right: calc(var(--f) - var(--row) * 1.5); }
-/* Each state has its colour: listening cyan, thinking indigo, responding blue, waiting for an OK a calm teal,
-   trouble amber. The colours ease from one to the next (registered properties, see @property below). */
+/* Each state has its colour: listening cyan, thinking a cooler blue, responding blue, waiting for an OK amber,
+   trouble red. The colours ease from one to the next (registered properties, see @property below). */
 .nc[data-mode="listen"] { --glow-a: #7ff3ff; --glow-b: #1fa8ff; }
-.nc[data-mode="think"], .nc[data-mode="tool"] { --glow-a: #a9b6ff; --glow-b: #5a4dff; }
-.nc[data-mode="ask"] { --glow-a: #8ff5e0; --glow-b: #1fb5a0; }
-.nc[data-mode="error"] { --glow-a: #ffcf86; --glow-b: #ff6a2f; }
+.nc[data-mode="think"], .nc[data-mode="tool"] { --glow-a: #a9c8ff; --glow-b: #3f6bff; }
+.nc[data-mode="ask"] { --glow-a: #ffd59a; --glow-b: #ffb547; }
+.nc[data-mode="error"] { --glow-a: #ff9aa6; --glow-b: #ff5a6e; }
 @property --glow-a { syntax: '<color>'; inherits: true; initial-value: #6fd6ff; }
 @property --glow-b { syntax: '<color>'; inherits: true; initial-value: #2a6bff; }
-.nc-mark { flex: none; color: #fff; font: 800 15px/1 "Doto", "Martian Mono", "Jarvis Arabic", ui-monospace, monospace;
-  letter-spacing: .02em; text-shadow: 0 0 10px rgba(0, 30, 90, .55); white-space: nowrap; }
+.nc-mark { flex: none; color: #fff; font: 600 13px/1 "Saira", "Jarvis Arabic", system-ui, sans-serif; text-transform: uppercase;
+  letter-spacing: .2em; text-shadow: 0 0 10px rgba(0, 30, 90, .55); white-space: nowrap; }
 .nc:not(.drop) .nc-globe { order: -1; }
 .nc:not(.drop) .nc-status { margin-left: auto; }
 .nc-row { position: absolute; left: 0; right: 0; top: 0; height: var(--row); display: flex; align-items: center; gap: 8px;
@@ -163,7 +163,7 @@
 .nc-goo .g-notch { border-radius: 0 0 14px 14px; }
 .nc-goo .g-drop { border-radius: 50%; }
 .nc-goo .g-tongue { border-radius: 0 0 50% 50% / 0 0 16px 16px; }
-.nc[data-mode="error"] .nc-status { color: #ffcf8a; }
+.nc[data-mode="error"] .nc-status { color: #ff9aa6; }
 .nc-body { position: absolute; left: 0; right: 0; top: var(--row); padding: 2px 20px 16px; box-sizing: border-box; opacity: 0;
   transition: opacity .2s ease .18s; }
 /* Words show the frame they arrive: no fade on the way in. */
@@ -175,11 +175,11 @@
    system draws it over the content (macOS's default) or beside it; the words keep the same width either way. */
 .nc-text { --sb: 12px; margin: 0 calc(-1 * var(--sb)) 0 0; padding-right: var(--sb); box-sizing: border-box; scrollbar-gutter: stable;
   max-height: ${MAX_BODY}px; overflow: hidden auto; overscroll-behavior: contain; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink);
-  scrollbar-width: thin; scrollbar-color: rgba(120,255,226,.35) transparent;
+  scrollbar-width: thin; scrollbar-color: rgba(111,214,255,.35) transparent;
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%); }
 /* Long replies scroll (wheel or trackpad); the edges fade only where there's more to see. */
 .nc-text::-webkit-scrollbar { width: 6px; }
-.nc-text::-webkit-scrollbar-thumb { background: rgba(120,255,226,.35); border-radius: 3px; }
+.nc-text::-webkit-scrollbar-thumb { background: rgba(111,214,255,.35); border-radius: 3px; }
 .nc-text::-webkit-scrollbar-track { background: transparent; }
 .nc-text.top { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent 100%); }
 .nc-text.end { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px); }
@@ -188,9 +188,10 @@
 /* Each line is its own paragraph with its own direction (Arabic and Hebrew run right to left, in the Arabic font). */
 .nc-line:dir(rtl) { font-family: "Jarvis Arabic RTL", "Martian Mono", "Jarvis Arabic", ui-monospace, Menlo, monospace; }
 .nc-choices { display: flex; gap: 8px; margin-top: 12px; }
-.nc-choices button { font: inherit; letter-spacing: inherit; border-radius: 999px; padding: 4px 14px; cursor: pointer;
-  border: 1px solid rgba(120,255,226,.45); background: transparent; color: var(--ink); }
-.nc-choices button:first-child { background: var(--accent); border-color: var(--accent); color: #000; }
+.nc-choices button { font: 600 11px/1.6 "Saira", "Jarvis Arabic", system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; padding: 4px 14px; cursor: pointer; border: 0;
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+  background: rgba(111,214,255,.1); box-shadow: inset 0 0 0 1px rgba(111,214,255,.5); color: var(--ink); }
+.nc-choices button:first-child { background: rgba(111,214,255,.85); box-shadow: none; color: #021018; }
 .nc-choices button.sel { outline: 2px solid var(--ink); outline-offset: 2px; }
 .nc-choices button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .nc-keys { align-self: center; margin-left: auto; color: var(--ink-3); }
@@ -481,7 +482,9 @@
   const drawGlobe = (dt) => {
     const dpr = devicePixelRatio || 1, px = Math.max(1, Math.round(dpr));
     if (globe.width !== CELLS * px) { globe.width = globe.height = CELLS * px; }
+    gctx.setTransform(1, 0, 0, 1, 0, 0);
     gctx.clearRect(0, 0, globe.width, globe.height);
+    // The globe's points overlap: the brightest in each cell wins, then they're drawn once.
     const buf = new Map();
     const put = (x, y, l) => {
       const gx = Math.round(x), gy = Math.round(y);
@@ -495,33 +498,12 @@
     jst.voice = playing ? R.voiceOut.level() : null;
     jst.heard = st.mic;
     jst.happy = st.mode === 'done' ? 0.6 : 0;
-    jst.mouth = playing ? (jst.voice > 0.35 ? 'talk2' : jst.voice > 0.08 ? 'talk1' : null) : st.mode === 'error' ? 'frown' : null;
     jst.brow = st.mode === 'think' || st.mode === 'tool' ? 'raised' : null;
-    const k = { put, L, th: () => 0 };
-    const person = R.people?.[st.look];
-    // The lens shows whoever was picked: a person (head and shoulders), else JARVIS's globe (the blob only without jarvis.js).
-    if (person) person.body(k, CELLS / 2 - 0.5, CELLS / 2 + 3, 10, jst);
-    else if (R.jarvis) R.jarvis.body(k, CELLS / 2 - 0.5, CELLS / 2 - 0.5, 10.5, jst);
-    else blob(put, jst);
+    // JARVIS's LED globe at lens size.
+    R.jarvis?.body({ put, L, th: () => 0 }, CELLS / 2 - 0.5, CELLS / 2 - 0.5, 10.5, jst);
     for (const [k, l] of buf) {
       gctx.fillStyle = PAL[clamp(l, 1, L)];
       gctx.fillRect((k % CELLS) * px, Math.floor(k / CELLS) * px, px, px);
-    }
-  };
-
-  // The original Jarvis in the lens: a glowing goo blob that breathes and talks, two dark eyes that blink and look.
-  const blob = (put, s) => {
-    const c = CELLS / 2 - 0.5, v = s.voice ?? (s.mode === 'listen' ? s.heard * 0.6 : 0);
-    const rx = 9 + v * 1.4, ry = 8.2 - v * 0.6 + 0.3 * Math.sin(s.t * 2.2), cy = c + 1.5;
-    const ex = Math.round(s.look[0] * 1.6), ey = Math.round(s.look[1] * 1.2), blink = (s.t % 4.2) < 0.12;
-    for (let y = -11; y <= 11; y++) for (let x = -11; x <= 11; x++) {
-      const d = (x * x) / (rx * rx) + (y * y) / (ry * ry);
-      if (d > 1) continue;
-      // Eyes: holes in the light (2 tall, 1 when blinking); the mouth opens with the voice.
-      const eye = (x === -3 + ex || x === 3 + ex) && (blink ? y === -1 + ey : y >= -2 + ey && y <= -1 + ey);
-      const mouth = v > 0.1 && x >= -1 && x <= 1 && y >= 2 && y <= 2 + Math.round(v * 2.5);
-      if (eye || mouth) continue;
-      put(c + x, cy + y, d < 0.35 ? 4 : d < 0.7 ? 3 : 2);
     }
   };
 
@@ -776,8 +758,8 @@
     get style() { return drop() ? 'drop' : 'spread'; },
     // The name on the capsule: the look's own (JARVIS, Sarah, …).
     set name(v) { $('.nc-mark').textContent = String(v || 'JARVIS'); if (st.open) apply(shape); },
-    // The look in the lens: 'jarvis' (also for any look that's gone) or a person ('sarah', 'adrian', 'rita', 'ultren', 'glayos').
-    set look(v) { st.look = String(v || 'jarvis'); jst.swing = null; },
+    // The lens always shows JARVIS; kept so a host that still sets a look doesn't break.
+    set look(v) { st.look = 'jarvis'; },
     set style(v) {
       const d = v === 'drop';
       if (d === drop()) return;

@@ -1,6 +1,6 @@
 // Pen marks drawn while talking → words for the model. Run: npm test
 import assert from 'node:assert/strict';
-import { describeMarks, placeOf, shapeOf } from '../marks.mjs';
+import { describeMarks, PEN, placeOf, shapeOf } from '../marks.mjs';
 
 const ring = (cx, cy, r, n = 40, turn = 1.05) => Array.from({ length: n }, (_, i) => {
   const a = (i / (n - 1)) * Math.PI * 2 * turn;
@@ -24,10 +24,11 @@ assert.equal(placeOf([880, 300], rect), 'the right');
 assert.equal(placeOf([450, 590], rect), 'the bottom');
 assert.equal(placeOf([-20, 900], rect), 'the bottom left', 'points outside the area clamp to its edge');
 
-assert.equal(describeMarks([ring(450, 300, 80)], rect), "My pen marks are drawn on it in teal: I circled something at the middle. That's what I mean.");
+assert.equal(PEN, process.platform === 'darwin' ? 'blue' : 'teal', 'the colour the pen is drawn in on this system');
+assert.equal(describeMarks([ring(450, 300, 80)], rect), `My pen marks are drawn on it in ${PEN}: I circled something at the middle. That's what I mean.`);
 assert.equal(
   describeMarks([ring(450, 300, 80), line(300, 560, 600, 562), line(100, 100, 800, 500)], rect),
-  "My pen marks are drawn on it in teal: I circled something at the middle, underlined something at the bottom, then drew a line from the top left to the bottom right. That's what I mean.",
+  `My pen marks are drawn on it in ${PEN}: I circled something at the middle, underlined something at the bottom, then drew a line from the top left to the bottom right. That's what I mean.`,
 );
 assert.equal(describeMarks([], rect), '');
 assert.equal(describeMarks(undefined, rect), '');

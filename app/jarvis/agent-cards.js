@@ -5,7 +5,7 @@
   const R = window.Jarvis;
   const { clamp } = R;
   const G = R.glass;
-  const BODY = `400 13px ${G.MONO}`, NOW = `500 13px ${G.MONO}`, SMALL = `400 11px ${G.MONO}`, HEAD = `500 10px ${G.MONO}`;
+  const BODY = `400 13px ${G.MONO}`, NOW = `500 13px ${G.MONO}`, SMALL = `400 11px ${G.MONO}`, HEAD = `600 10px ${G.MONO}`, TITLE = `semi-expanded 600 11px ${G.TITLE}`;
   const now = () => performance.now() / 1000;
 
   // ---------- a card beside the Sidekick: placed and sprung beside it, opening from its top-left corner ----------
@@ -68,10 +68,10 @@
       ctx.globalAlpha *= fade;
       G.chrome(ctx, x, y, Math.max(16, w * e), Math.max(16, L.h * e));
       if (a > 0) {
-        ctx.fillStyle = 'rgba(120,255,226,0.06)'; ctx.fillRect(x + 2, y + 2, w - 4, 24);
+        ctx.fillStyle = 'rgba(111,214,255,0.06)'; ctx.fillRect(x + 2, y + 2, w - 4, 24);
         ctx.fillStyle = G.DEEP; ctx.fillRect(x + 2, y + 26, w - 4, 1);
-        [0, 1].forEach((k) => { ctx.fillStyle = k ? G.DEEP : G.ACC; ctx.fillRect(x + 12 + k * 12, y + 11, 5, 5); });
-        G.typed(ctx, this.head, x + w / 2, y + 14, HEAD, G.DIM, a / 0.4, { anchor: 'middle' });
+        [0, 1].forEach((k) => { ctx.fillStyle = k ? G.DEEP : G.ACC; ctx.fillRect(x + 14 + k * 9, y + 12, 5, 3); });
+        G.typed(ctx, this.head.toUpperCase(), x + w / 2, y + 14, TITLE, G.TEXT, a / 0.4, { anchor: 'middle' });
         const steps = this.steps ?? [], done = steps.filter((s) => s.state === 'ok' || s.state === 'bad').length;
         G.typed(ctx, `${done} of ${steps.length}`, x + w - 14, y + 14, HEAD, G.DIM, 1, { anchor: 'end' });
         ctx.save(); ctx.beginPath(); ctx.rect(x + 2, y + 27, w - 4, L.h - 29); ctx.clip();
@@ -80,8 +80,8 @@
           if (!s || ra <= 0) return;
           const ry = y + r.y;
           if (r.why) { r.why.forEach((ln, j) => G.typed(ctx, ln, x + 40, ry + 8 + j * 16, SMALL, G.NOTE, (ra - 0.1) / 0.4)); return; }
-          const since = t - s.at, ink = s.state === 'ok' ? G.MID : s.state === 'bad' ? G.CORAL : s.state === 'now' ? G.ACC : '#3f8f88';
-          if (s.state === 'now') { ctx.fillStyle = 'rgba(120,255,226,0.07)'; ctx.fillRect(x + 4, ry, w - 8, r.h); }
+          const since = t - s.at, ink = s.state === 'ok' ? G.MID : s.state === 'bad' ? G.CORAL : s.state === 'now' ? G.ACC : '#2c6585';
+          if (s.state === 'now') { ctx.fillStyle = 'rgba(111,214,255,0.07)'; ctx.fillRect(x + 4, ry, w - 8, r.h); }
           G.pen(ctx, G.ringPts(x + 24, ry + 12, 7, r.i * 2.3), ink, 2.2, ra / 0.3);
           const font = s.state === 'now' ? NOW : BODY;
           r.lines.forEach((ln, j) => G.typed(ctx, ln, x + 40, ry + 13 + j * 19, font, s.state === 'ok' || !s.state ? G.DIM : G.TEXT, (ra - 0.1) / 0.4));

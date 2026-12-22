@@ -393,7 +393,7 @@
     // Bubble text: Martian Mono (0.7 em per letter), sized to the bubble's line grid.
     const fontPx = (t) => Math.round(CH * t * 0.64 * 2) / 2;
     const colW = (t) => fontPx(t) * 0.7 + 0.35;
-    const TEXT_INK = '#dcfff6', TEXT_ACCENT = '#78ffe2';
+    const TEXT_INK = '#9fe3ff', TEXT_ACCENT = '#e4f8ff';
     const T = () => clamp(k.P * 0.42, 1.4, 2.4);
     const G = R.glass;
     // Padding inside a bubble. The thinking tag is slim, one line, with its three dots before the words.
@@ -504,7 +504,7 @@
           if (bb.kind === 'speech') {
             if ('.!?'.includes(ch)) bb.wait = 0.2; else if (ch === ',') bb.wait = 0.08; else if (ch === '\n') bb.wait = 0.25;
             if (ch === '!') { k.sq.kick(3); bb.pop.v += 2.5; }
-            if (/[aeiouy]/i.test(ch)) k.S('blip', 0.85 + (ch.charCodeAt(0) % 7) * 0.06);
+            if (i % 3 === 0 && /\w/.test(ch)) k.S('blip', 0.9 + (ch.charCodeAt(0) % 5) * 0.06);
             mouthMode = /[aeiouAEIOU]/.test(ch) ? (/[oO]/.test(ch) ? 'talk2' : 'talk1') : /\s/.test(ch) ? null : 'flat';
             mouthT = 0.09;
           } else if (i % 9 === 0) k.S('tick');
@@ -596,7 +596,7 @@
       }
     };
 
-    // ---- bubbles: the card look, with a stepped tail to the body (or, thinking, two little steps up from it) ----
+    // ---- bubbles: the HUD card beside the body (thinking still draws two little steps up from it) ----
     // The frame as drawn this instant: it pops in and out around the point its tail comes from.
     const bubbleBox = (bb) => {
       const pop = clamp(bb.pop.x, 0, 1.08), beside = bb.side === 'left' || bb.side === 'right';
@@ -611,19 +611,20 @@
       const f = (bb.frame = bubbleBox(bb));
       if (fade <= 0 || f.w < 12 || f.h < 10) return;
       const P = k.P, tip = [bb.tail.x.x, bb.tail.y.x], side = TAIL_SIDE[bb.side] ?? 'bottom', across = side === 'top' || side === 'bottom';
-      const speechTail = 1 - bb.cloud.x;
       ctx.save();
       ctx.globalAlpha *= fade;
       if (bb.cloud.x > 0.05) {
         const base = across ? [clamp(tip[0], f.x + 12, f.x + f.w - 12), side === 'top' ? f.y : f.y + f.h] : [side === 'left' ? f.x : f.x + f.w, clamp(tip[1], f.y + 8, f.y + f.h - 8)];
-        [[0.32, 8], [0.7, 5]].forEach(([u, sz], i) => {
+        [[0.32, 3.2], [0.7, 2]].forEach(([u, sz], i) => {
           if (bb.trail < i * 0.3) return;
           const s = sz * bb.cloud.x, cx = base[0] + (tip[0] - base[0]) * u, cy = base[1] + (tip[1] - base[1]) * u;
-          G.chrome(ctx, cx - s / 2, cy - s / 2, s, s, { corner: i ? 1 : 2, glint: false });
+          ctx.save(); ctx.shadowColor = G.rgba(G.ACC, 0.8); ctx.shadowBlur = 5; ctx.fillStyle = i ? G.ACC : G.HOT;
+          ctx.beginPath(); ctx.arc(cx, cy, s, 0, Math.PI * 2); ctx.fill();
+          ctx.shadowBlur = 0; ctx.strokeStyle = G.rgba(G.ACC, 0.4); ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(cx, cy, s + 2.5, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
         });
       }
-      const tail = speechTail > 0.05 ? { side, at: across ? tip[0] : tip[1], to: tip, w: 14 * speechTail } : null;
-      G.chrome(ctx, f.x, f.y, f.w, f.h, { tail });
+      G.chrome(ctx, f.x, f.y, f.w, f.h);
       // A light running along the top edge while words arrive or it waits for typing.
       const streaming = bb.kind !== 'thought' && (bb.shown < bb.text.length || (bb.input?.focused && !bb.input.processing && !bb.closing));
       if (streaming && f.w > 40) {
@@ -631,14 +632,14 @@
         ctx.save(); ctx.shadowColor = G.rgba(G.ACC, 0.8); ctx.shadowBlur = 6; ctx.fillStyle = G.HOT;
         ctx.fillRect(f.x + 8 + run * u, f.y - 0.25, 16, 1.5); ctx.restore();
       }
-      // Thinking: three small squares, one lit at a time; before the words when there are any.
+      // Thinking: three small dots, one lit at a time; before the words when there are any.
       if (bb.kind === 'thought' && bb.cloud.x > 0.3) {
         const dx = bb.text ? f.x + padX(bb) : f.x + (f.w - DOTS_W) / 2, cy = f.y + f.h / 2, lit = Math.floor(now * 5) % 3;
         for (let i = 0; i < 3; i++) {
           const on = i === lit;
           ctx.save();
           if (on) { ctx.shadowColor = G.rgba(G.ACC, 0.8); ctx.shadowBlur = 6; } else ctx.globalAlpha *= 0.55;
-          ctx.fillStyle = on ? G.ACC : G.MID; ctx.fillRect(Math.round(dx + i * 10), Math.round(cy - 2 - (on ? 1.5 : 0)), 4, 4);
+          ctx.fillStyle = on ? G.HOT : G.MID; ctx.beginPath(); ctx.arc(dx + i * 10 + 2, cy, on ? 2.2 : 1.8, 0, Math.PI * 2); ctx.fill();
           ctx.restore();
         }
       }
@@ -681,8 +682,8 @@
         ctx.fillStyle = G.ACC; ctx.fillRect(bx, t0, 2, tl);
         if (bb.ended && bb.scroll.x < total - bb.rows - 0.05) {
           const cx = f.x + f.w - 20, cy = f.y + f.h - 7 + (Math.sin(now * 6) > 0 ? 1 : 0);
-          ctx.fillStyle = G.HOT;
-          for (const [dx, dy] of [[-4, -2], [-2, 0], [0, 2], [2, 0], [4, -2]]) ctx.fillRect(cx + dx - 1, cy + dy - 1, 2, 2);
+          ctx.save(); ctx.strokeStyle = G.HOT; ctx.lineWidth = 1.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+          ctx.beginPath(); ctx.moveTo(cx - 4, cy - 2); ctx.lineTo(cx, cy + 2); ctx.lineTo(cx + 4, cy - 2); ctx.stroke(); ctx.restore();
         }
       }
       ctx.restore();
@@ -757,7 +758,7 @@
           if (f !== curFont) { tctx.font = f; curFont = f; }
           const age = ph ? 9 : now - (bb.at[idx] ?? 0), x = j * cw + (em ? cw * 0.15 : 0), y = cy;
           const marked = md && st & (md.CODE | md.LINK);
-          tctx.fillStyle = age < 0.12 ? '#ffffff' : marked ? accent : ink;
+          tctx.fillStyle = age < 0.12 ? css(HOT) : marked ? accent : ink;
           tctx.fillText(ch, x, y);
           if (md && st & md.LINK) tctx.fillRect(x, cy + lh * 0.36, cw, Math.max(1, t * 0.4));
           if (em) j += em.n - 1;
@@ -812,24 +813,27 @@
       G.chrome(ctx, g.x, g.y, g.w, g.h, { edge: fail ? G.CORAL : G.ACC });
       const sx = g.x + 20, sy = g.y + g.h / 2;
       if (!st.status) {
-        const head = Math.floor(now * 14) % 8;
-        for (let i = 0; i < 8; i++) {
-          const a = (i / 8) * Math.PI * 2 - Math.PI / 2, d = (head - i + 8) % 8;
-          ctx.fillStyle = d === 0 ? G.HOT : d < 3 ? G.ACC : G.DEEP;
-          ctx.fillRect(Math.round(sx + Math.cos(a) * 5) - 1, Math.round(sy + Math.sin(a) * 5) - 1, 2, 2);
-        }
+        // A little instrument ring: a dim track, an arc turning round it, and a lit core.
+        const a = pen.reduced ? 0 : now * 6;
+        ctx.save(); ctx.lineCap = 'round';
+        ctx.strokeStyle = G.rgba(G.ACC, 0.25); ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(sx, sy, 6, 0, Math.PI * 2); ctx.stroke();
+        ctx.shadowColor = G.rgba(G.ACC, 0.8); ctx.shadowBlur = 5; ctx.strokeStyle = G.ACC; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(sx, sy, 6, a, a + 1.9); ctx.stroke();
+        ctx.fillStyle = G.HOT; ctx.beginPath(); ctx.arc(sx, sy, 1.4, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
         // Its progress along the bottom edge when known, else a light running along it.
         const run = g.w - 32;
         ctx.save(); ctx.shadowColor = G.rgba(G.ACC, 0.8); ctx.shadowBlur = 6; ctx.fillStyle = G.ACC;
         if (st.p != null) ctx.fillRect(g.x + 16, g.y + g.h - 1.5, run * clamp(st.p, 0, 1), 1.5);
         else ctx.fillRect(g.x + 16 + (run - 14) * (pen.reduced ? 0.3 : (now * 0.9) % 1), g.y + g.h - 1.5, 14, 1.5);
         ctx.restore();
-      } else if (!fail) {
-        ctx.fillStyle = G.ACC;
-        for (const [dx, dy] of [[-4, 0], [-3, 1], [-2, 2], [-1, 3], [0, 4], [1, 3], [2, 2], [3, 1], [4, 0], [5, -1], [6, -2]]) ctx.fillRect(sx + dx - 1, sy + dy - 1, 2, 2);
       } else {
-        ctx.fillStyle = G.CORAL;
-        for (let q = -4; q <= 4; q += 2) { ctx.fillRect(sx + q - 1, sy + q - 1, 2, 2); ctx.fillRect(sx + q - 1, sy - q - 1, 2, 2); }
+        ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = 1.8;
+        ctx.strokeStyle = fail ? G.CORAL : G.ACC; ctx.shadowColor = G.rgba(fail ? G.CORAL : G.ACC, 0.7); ctx.shadowBlur = 5;
+        ctx.beginPath();
+        if (fail) { ctx.moveTo(sx - 4, sy - 4); ctx.lineTo(sx + 4, sy + 4); ctx.moveTo(sx + 4, sy - 4); ctx.lineTo(sx - 4, sy + 4); }
+        else { ctx.moveTo(sx - 5, sy); ctx.lineTo(sx - 1.5, sy + 3.5); ctx.lineTo(sx + 5.5, sy - 3.5); }
+        ctx.stroke(); ctx.restore();
       }
       let tx = g.x + 36;
       if (verb) tx += G.typed(ctx, verb, tx, sy + 0.5, TAG_VERB, G.DIM, (st.age - 0.08) / 0.25) + 7;
@@ -1294,7 +1298,7 @@
         }
       },
       gridOver: () => {},
-      // The area drawn off the grid (bubbles, their tails, the task tag), so the patch on screen covers it.
+      // The area drawn off the grid (bubbles, the thinking steps, the task tag), so the patch on screen covers it.
       extent: () => {
         if (!stage()) return null;
         let e = null;

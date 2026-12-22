@@ -1,4 +1,4 @@
-// Drawing on the screen while talking. While the highlight chord (default ⌃⌘) is held, moving the cursor draws teal
+// Drawing on the screen while talking. While the highlight chord (default ⌃⌘) is held, moving the cursor draws arc-blue
 // pen strokes (tapered, faster = thinner, with a soft glow) on a see-through panel over every screen: circle
 // something, no clicking. A stroke counts only once it closes round something: it snaps shut (a glow pulse, a soft
 // click, a trackpad tick) and stays. One circle at a time: after a short rest the cursor draws again, and the next
@@ -9,8 +9,8 @@
 import AppKit
 import QuartzCore
 
-private let accent = CGColor(srgbRed: 0x78 / 255, green: 1, blue: 0xe2 / 255, alpha: 1)
-private let rim = CGColor(srgbRed: 0x03 / 255, green: 0x27 / 255, blue: 0x22 / 255, alpha: 0.6)
+private let accent = CGColor(srgbRed: 0x6f / 255, green: 0xd6 / 255, blue: 1, alpha: 1)
+private let rim = CGColor(srgbRed: 0x02 / 255, green: 0x12 / 255, blue: 0x22 / 255, alpha: 0.6)
 
 /// One pen stroke: points in its view's coordinates (top-left origin), drawn as a filled, tapered outline.
 final class InkStroke {
@@ -143,20 +143,22 @@ enum Loop {
     }
 }
 
-/// The snap: a short, soft two-note chime with a click on the front, made once (quiet triangle tones, like the
-/// app's own sound effects), plus a tick on a Force Touch trackpad.
+/// The snap: the HUD's confirm chirp (G6 then D7 in clean sine tones, the second doubled a touch sharp for shimmer,
+/// like the app's own sound effects), made once, plus a tick on a Force Touch trackpad.
 enum SnapCue {
     static var soundOn = true
     private static let sound: NSSound? = {
-        let rate = 44100.0, n = Int(rate * 0.16)
+        let rate = 44100.0, n = Int(rate * 0.24)
         var pcm = [Int16](repeating: 0, count: n)
-        func tri(_ f: Double, _ t: Double) -> Double { let x = (t * f).truncatingRemainder(dividingBy: 1); return 4 * abs(x - 0.5) - 1 }
+        func sine(_ f: Double, _ t: Double) -> Double { sin(2 * .pi * f * t) }
         for i in 0 ..< n {
             let t = Double(i) / rate
             var v = 0.0
-            if t < 0.004 { v += Double.random(in: -1 ... 1) * 0.10 * (1 - t / 0.004) } // the click
-            if t < 0.05 { v += tri(1318.5, t) * 0.16 * min(1, t / 0.002) * exp(-t * 40) } // E6
-            if t >= 0.035 { let u = t - 0.035; v += tri(1568, u) * 0.14 * min(1, u / 0.003) * exp(-u * 28) } // G6
+            if t < 0.07 { v += sine(1568, t) * 0.16 * min(1, t / 0.002) * exp(-t * 30) } // G6
+            if t >= 0.075 {
+                let u = t - 0.075, env = 0.15 * min(1, u / 0.002) * exp(-u * 20)
+                v += (sine(2349, u) + 0.4 * sine(2349 * 1.007, u)) * env // D7
+            }
             pcm[i] = Int16(max(-1, min(1, v)) * 32767)
         }
         var d = Data()
@@ -172,7 +174,7 @@ enum SnapCue {
         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
         guard soundOn, let s = sound else { return }
         // Output is muted while listening (a setting): lift it just for the chime.
-        OutputMute.lift(for: 0.2)
+        OutputMute.lift(for: 0.3)
         s.stop(); s.play()
     }
 }

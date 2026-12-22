@@ -1290,19 +1290,15 @@ enum Pal {
     static func c(_ hex: Int) -> NSColor {
         NSColor(srgbRed: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
     }
-    static let bg = c(0x051214), panel = c(0x071a1c), ink = c(0xe8fffa), ink2 = c(0xb4d8d1)
-    static let line = c(0x1d4a48), lineHi = c(0x2f7c74), lineHot = c(0x4fbfa9), accent = c(0x78ffe2)
+    static let bg = c(0x020810), panel = c(0x04111d), ink = c(0xe4f8ff), ink2 = c(0x9fe3ff)
+    static let line = c(0x0f3550), lineHi = c(0x1f5f82), lineHot = c(0x4fa6cc), accent = c(0x6fd6ff)
 }
 
-/// The onboarding's pixel frame: corners cut in two steps of `s` points (same polygon as .px in onboarding.css).
-func pixelPath(_ r: NSRect, _ s: CGFloat = 2) -> NSBezierPath {
+/// The HUD frame: top-left and bottom-right corners cut at 45° by `k` points (same polygon as .px in onboarding.css).
+/// Drawn in flipped views, so minY is the top.
+func hudPath(_ r: NSRect, _ k: CGFloat = 8) -> NSBezierPath {
     let (x0, y0, x1, y1) = (r.minX, r.minY, r.maxX, r.maxY)
-    let pts: [(CGFloat, CGFloat)] = [
-        (x0 + 2 * s, y0), (x1 - 2 * s, y0), (x1 - 2 * s, y0 + s), (x1 - s, y0 + s), (x1 - s, y0 + 2 * s), (x1, y0 + 2 * s),
-        (x1, y1 - 2 * s), (x1 - s, y1 - 2 * s), (x1 - s, y1 - s), (x1 - 2 * s, y1 - s), (x1 - 2 * s, y1), (x0 + 2 * s, y1),
-        (x0 + 2 * s, y1 - s), (x0 + s, y1 - s), (x0 + s, y1 - 2 * s), (x0, y1 - 2 * s), (x0, y0 + 2 * s), (x0 + s, y0 + 2 * s),
-        (x0 + s, y0 + s), (x0 + 2 * s, y0 + s),
-    ]
+    let pts: [(CGFloat, CGFloat)] = [(x0 + k, y0), (x1, y0), (x1, y1 - k), (x1 - k, y1), (x0, y1), (x0, y0 + k)]
     let p = NSBezierPath()
     p.move(to: NSPoint(x: pts[0].0, y: pts[0].1))
     for q in pts.dropFirst() { p.line(to: NSPoint(x: q.0, y: q.1)) }
@@ -1310,9 +1306,22 @@ func pixelPath(_ r: NSRect, _ s: CGFloat = 2) -> NSBezierPath {
     return p
 }
 
-func drawFrame(_ r: NSRect, frame: NSColor, fill: NSColor, width: CGFloat = 2) {
-    frame.setFill(); pixelPath(r).fill()
-    fill.setFill(); pixelPath(r.insetBy(dx: width, dy: width)).fill()
+/// A thin frame with brighter cut corners, over dark glass.
+func drawFrame(_ r: NSRect, frame: NSColor, fill: NSColor, width: CGFloat = 1, k: CGFloat = 8) {
+    frame.setFill(); hudPath(r, k).fill()
+    fill.setFill(); hudPath(r.insetBy(dx: width, dy: width), k - width * 0.4).fill()
+    let hot = (frame.blended(withFraction: 0.35, of: .white) ?? frame)
+    hot.setStroke()
+    let (x0, y0, x1, y1) = (r.minX + 0.5, r.minY + 0.5, r.maxX - 0.5, r.maxY - 0.5)
+    for (x, y, d) in [(x0, y0, CGFloat(1)), (x1, y1, CGFloat(-1))] {
+        let p = NSBezierPath()
+        p.lineWidth = 1.5
+        p.move(to: NSPoint(x: x, y: y + d * (k + 6)))
+        p.line(to: NSPoint(x: x, y: y + d * k))
+        p.line(to: NSPoint(x: x + d * k, y: y))
+        p.line(to: NSPoint(x: x + d * (k + 6), y: y))
+        p.stroke()
+    }
 }
 
 func guideEvent(_ o: [String: Any]) {
@@ -1346,10 +1355,10 @@ final class DragPill: NSView, NSDraggingSource {
     override func mouseEntered(with event: NSEvent) { hot = true }
     override func mouseExited(with event: NSEvent) { hot = false }
     override func draw(_ dirtyRect: NSRect) {
-        drawFrame(bounds, frame: hot || dragging ? Pal.accent : Pal.lineHot, fill: Pal.bg)
+        drawFrame(bounds, frame: hot || dragging ? Pal.accent : Pal.lineHot, fill: Pal.bg, k: 6)
         let side = bounds.height - 16
         icon.draw(in: NSRect(x: 10, y: 8, width: side, height: side), from: .zero, operation: .sourceOver, fraction: dragging ? 0.35 : 1, respectFlipped: true, hints: nil)
-        let label = NSAttributedString(string: "Jarvis", attributes: [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .semibold), .foregroundColor: Pal.ink])
+        let label = NSAttributedString(string: "JARVIS", attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold), .kern: 1.6, .foregroundColor: Pal.ink])
         let sz = label.size()
         label.draw(at: NSPoint(x: 10 + side + 8, y: (bounds.height - sz.height) / 2))
     }
@@ -1408,9 +1417,9 @@ final class Guide: NSObject {
             pill = p
             textX = 12 + 132 + 14
         }
-        title.font = .monospacedSystemFont(ofSize: 12, weight: .semibold)
+        title.font = .systemFont(ofSize: 13, weight: .semibold)
         title.textColor = Pal.ink
-        body.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+        body.font = .systemFont(ofSize: 11.5, weight: .regular)
         body.textColor = Pal.ink2
         body.maximumNumberOfLines = 2
         let w = size.width - textX - 14

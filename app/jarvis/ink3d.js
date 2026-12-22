@@ -1,11 +1,10 @@
 // 3D models for drawings: a tiny WebGL renderer (boxes, spheres, cylinders, cones, tori with their own transforms,
-// Lambert light plus a rim light, a slow turn), read back at a small size and dithered into the Sidekick's five LED
-// levels, so a model looks like the rest of it. A part can move (spin, orbit, slide, pulse) to show how a thing works.
-// ink.js draws the cells inside a card. No dependencies.
+// Lambert light plus a rim light, a slow turn), shaded as a light-blue hologram with scanlines, the way JARVIS shows
+// Stark a part. A part can move (spin, orbit, slide, pulse) to show how a thing works. ink.js draws the canvas inside
+// a card. No dependencies.
 (() => {
   const R = window.Jarvis;
   if (!R || typeof document === 'undefined') return;
-  const B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
   const TONE_K = { white: 1.08, accent: 1, teal: 1, sky: 0.95, lime: 0.95, amber: 0.92, lilac: 0.88, coral: 0.85, red: 0.8 };
 
   // ---------------------------------------------------------------- meshes: [positions, normals] as flat triangle lists
@@ -55,11 +54,18 @@
 
   const VS = `attribute vec3 p; attribute vec3 n; uniform mat4 mvp; uniform mat4 model; varying vec3 vn; varying vec3 vp;
     void main(){ vec4 w = model * vec4(p, 1.0); vp = w.xyz; vn = (model * vec4(n, 0.0)).xyz; gl_Position = mvp * vec4(p, 1.0); }`;
-  // glass: a casing with parts inside it is drawn as every other cell, so what moves inside shows through.
-  const FS = `precision mediump float; varying vec3 vn; varying vec3 vp; uniform float k; uniform vec3 eye; uniform float glass;
-    void main(){ if (glass > 0.5 && mod(floor(gl_FragCoord.x / 2.0) + floor(gl_FragCoord.y / 2.0), 2.0) < 0.5) discard; vec3 N = normalize(vn); vec3 L = normalize(vec3(-0.45, 0.75, 0.55)); vec3 Vd = normalize(eye - vp);
+  // Hologram shading: deep blue in shadow to ice in the light, a bright rim, every third row dimmer (scanlines).
+  // glass: a casing with parts inside it is mostly see-through (a faint fill and its rim), so what moves inside shows.
+  const FS = `precision mediump float; varying vec3 vn; varying vec3 vp; uniform float k; uniform vec3 eye; uniform float glass; uniform float dpr;
+    void main(){ vec3 N = normalize(vn); vec3 L = normalize(vec3(-0.45, 0.75, 0.55)); vec3 Vd = normalize(eye - vp);
       float lam = max(dot(N, L), 0.0), rim = pow(1.0 - max(dot(N, Vd), 0.0), 2.2);
-      float v = clamp((0.16 + 0.72 * lam + 0.42 * rim) * k, 0.0, 1.0); gl_FragColor = vec4(v, v, v, 1.0); }`;
+      float v = clamp((0.16 + 0.72 * lam) * k, 0.0, 1.0);
+      vec3 deep = vec3(0.043, 0.208, 0.314), arc = vec3(0.435, 0.839, 1.0), ice = vec3(0.894, 0.973, 1.0);
+      vec3 c = v < 0.6 ? mix(deep, arc, v / 0.6) : mix(arc, ice, (v - 0.6) / 0.4);
+      c += arc * rim * 0.6;
+      float a = glass > 0.5 ? 0.18 + 0.7 * rim : 0.88;
+      if (mod(floor(gl_FragCoord.y / dpr), 3.0) < 1.0) { c *= 0.62; }
+      gl_FragColor = vec4(c * a, a); }`;
 
   // How a part moves, each a loop of `secs` seconds: spin turns it in place about a world axis, orbit carries it round a
   // point (turning with it, like a blade on a hub), slide takes it to `to` and back, pulse swells and shrinks it.
@@ -78,19 +84,19 @@
     return { at, local: mul(T(at[0], at[1], at[2]), turn ? mul(turn, own) : own) };
   }
 
-  /** A model from parts [{shape, at, size, rot (degrees), tone, label, motion}], drawn into a cell grid (3 px cells) w × h px.
-   *  frame(t) → { gw, gh, lv: levels 0 (empty) … 4, labels: [{x, y, text}] in px within the area }. null without WebGL. */
+  /** A model from parts [{shape, at, size, rot (degrees), tone, label, motion}], drawn on a w × h px canvas.
+   *  frame(t) → { canvas (w × h CSS px at 2x), labels: [{x, y, text}] in px within the area }. null without WebGL. */
   function create(parts, w, h) {
-    const gw = Math.max(8, Math.floor(w / 3)), gh = Math.max(8, Math.floor(h / 3)), SS = 2;
+    const SS = 2, gw = Math.max(8, Math.round(w)), gh = Math.max(8, Math.round(h));
     const cv = document.createElement('canvas'); cv.width = gw * SS; cv.height = gh * SS;
-    const gl = cv.getContext('webgl', { antialias: false, preserveDrawingBuffer: true, alpha: true });
+    const gl = cv.getContext('webgl', { antialias: true, preserveDrawingBuffer: true, alpha: true, premultipliedAlpha: true });
     if (!gl) return null;
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
     const prog = gl.createProgram();
     try { gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog); } catch (e) { console.error('ink3d', e); return null; }
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
     gl.useProgram(prog);
-    const loc = { p: gl.getAttribLocation(prog, 'p'), n: gl.getAttribLocation(prog, 'n'), mvp: gl.getUniformLocation(prog, 'mvp'), model: gl.getUniformLocation(prog, 'model'), k: gl.getUniformLocation(prog, 'k'), eye: gl.getUniformLocation(prog, 'eye'), glass: gl.getUniformLocation(prog, 'glass') };
+    const loc = { p: gl.getAttribLocation(prog, 'p'), n: gl.getAttribLocation(prog, 'n'), mvp: gl.getUniformLocation(prog, 'mvp'), model: gl.getUniformLocation(prog, 'model'), k: gl.getUniformLocation(prog, 'k'), eye: gl.getUniformLocation(prog, 'eye'), glass: gl.getUniformLocation(prog, 'glass'), dpr: gl.getUniformLocation(prog, 'dpr') };
     const cache = {};
     const buf = (data) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW); return b; };
     const items = parts.slice(0, 40).map((q) => {
@@ -108,19 +114,24 @@
     // Unit shapes reach about 0.5 from their centre (a box's corner a little more), times their size.
     const rad = Math.max(0.3, ...items.flatMap((it, n) => reach[n].map((q) => Math.hypot(...q.map((v, i) => v - c[i])) + it.r * 0.6)));
     const fit = mul(S(1 / rad, 1 / rad, 1 / rad), T(-c[0], -c[1], -c[2]));
-    const px = new Uint8Array(gw * SS * gh * SS * 4), lv = new Uint8Array(gw * gh);
-    let lastT = -1, out = { gw, gh, lv, labels: [] };
+    let lastT = -1, out = { canvas: cv, labels: [] };
     gl.enable(gl.DEPTH_TEST); gl.viewport(0, 0, gw * SS, gh * SS);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.uniform1f(loc.dpr, SS);
     return {
       frame(t) {
         // A slow turn, redrawn about 30 times a second.
         if (lastT >= 0 && Math.abs(t - lastT) < 1 / 30) return out;
         lastT = t;
         const view = mul(T(0, 0, -3.4), mul(RX(0.38), RY(t * 0.45 + 0.6))), proj = persp(0.62, gw / gh, 0.1, 20), vp = mul(proj, view);
-        gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.depthMask(true); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         gl.uniform3fv(loc.eye, [0, 0, 3.4]);
         const now = items.map((it) => moved(it, t));
-        for (const [n, it] of items.entries()) {
+        // Solid parts first; see-through casings after, without hiding what's behind them.
+        const order = [...items.keys()].sort((a, b) => (items[a].glass ? 1 : 0) - (items[b].glass ? 1 : 0));
+        for (const n of order) {
+          const it = items[n];
+          gl.depthMask(!it.glass);
           const model = mul(view, mul(fit, now[n].local));
           gl.uniformMatrix4fv(loc.model, false, new Float32Array(model));
           gl.uniformMatrix4fv(loc.mvp, false, new Float32Array(mul(proj, model)));
@@ -129,24 +140,15 @@
           gl.bindBuffer(gl.ARRAY_BUFFER, it.g.n); gl.enableVertexAttribArray(loc.n); gl.vertexAttribPointer(loc.n, 3, gl.FLOAT, false, 0, 0);
           gl.drawArrays(gl.TRIANGLES, 0, it.g.count);
         }
-        gl.readPixels(0, 0, gw * SS, gh * SS, gl.RGBA, gl.UNSIGNED_BYTE, px);
-        const W2 = gw * SS;
-        for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
-          let v = 0, a = 0;
-          for (let j = 0; j < SS; j++) for (let i = 0; i < SS; i++) { const o = (((gh - 1 - gy) * SS + j) * W2 + gx * SS + i) * 4; v += px[o]; a += px[o + 3]; }
-          if (a < 255 * SS * SS * 0.4) { lv[gy * gw + gx] = 0; continue; }
-          const lum = v / (255 * SS * SS) + (B4[(gy % 4) * 4 + (gx % 4)] / 16 - 0.5) * 0.24;
-          lv[gy * gw + gx] = Math.max(1, Math.min(4, Math.floor(lum * 4.999)));
-        }
         // Labels follow their part's centre on screen.
         const labels = [];
         for (const [n, it] of items.entries()) {
           if (!it.label) continue;
           const q = apply(mul(vp, fit), now[n].at);
           if (q[3] <= 0) continue;
-          labels.push({ x: ((q[0] / q[3]) * 0.5 + 0.5) * gw * 3, y: (1 - ((q[1] / q[3]) * 0.5 + 0.5)) * gh * 3, text: it.label });
+          labels.push({ x: ((q[0] / q[3]) * 0.5 + 0.5) * gw, y: (1 - ((q[1] / q[3]) * 0.5 + 0.5)) * gh, text: it.label });
         }
-        out = { gw, gh, lv, labels };
+        out = { canvas: cv, labels };
         return out;
       },
     };

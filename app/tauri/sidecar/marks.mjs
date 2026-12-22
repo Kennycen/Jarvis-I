@@ -3,6 +3,8 @@
 // Strokes are [[x, y], ...] in global screen points; rect is the captured area [x, y, w, h] in the same points.
 
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+// The pen's colour on screen: ink.swift draws blue, the Windows pen (voice-win/src/ink.rs) still teal.
+export const PEN = process.platform === 'darwin' ? 'blue' : 'teal';
 
 /** 'dot' | 'circle' | 'scribble' | 'underline' | 'line' | 'curve' */
 export function shapeOf(pts) {
@@ -49,5 +51,5 @@ export function describeMarks(strokes, rect) {
   });
   if (!parts.length) return '';
   const said = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')}, then ${parts[parts.length - 1]}`;
-  return `My pen marks are drawn on it in teal: I ${said}. That's what I mean.`;
+  return `My pen marks are drawn on it in ${PEN}: I ${said}. That's what I mean.`;
 }
