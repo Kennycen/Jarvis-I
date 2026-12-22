@@ -54,6 +54,8 @@ import { becauseOf, createLimits, firstFree, isQuota, limitFrom, untilWords } fr
 import { SLOTS, isSetting, resolveEffort } from './models/effort.mjs';
 import { pickNotch } from './screen/notch.mjs';
 import { FISH_CHOICES } from './voice/fish.mjs';
+import { createOutput, parseOutput } from './voice/output.mjs';
+import { firstService, providerOrder } from './models/pickorder.mjs';
 import { GEMINI_CHOICES, GEMINI_DEFAULT_VOICE, GEMINI_LOOK_VOICES, GEMINI_MODEL, GEMINI_VOICES } from './voice/gemini.mjs';
 import { DEFAULT_ADDRESS, accentFor, cleanAddress, personaLine } from './core/persona.mjs';
 import { createSecrets, retryLoad, runInput } from './safety/secrets.mjs';
@@ -65,7 +67,7 @@ import { transcribe } from './phone/transcribe.mjs';
 import { showTrayIcon } from './platform/wintray.mjs';
 import { createActivity } from './core/activity.mjs';
 import { canCircle, canSnap, cleanMics, highlightChord, talkChords, hasHands, hasHotkeys, hasVoice, hasWakeWord, linuxSession, micTrouble, needsVoiceModel, platformLine, samePair, seesPointer, writeChord, writeChords } from './platform/platform.mjs';
-import { openAuth, accountKeys, fallbackModel, keyCards, keyKinds, seesImages, signInCards } from './models/providers.mjs';
+import { KEY_LINKS, openAuth, accountKeys, fallbackModel, keyCards, keyKinds, seesImages, signInCards } from './models/providers.mjs';
 import { OLLAMA, connectLocal, contextNote, downNote, forgetLocal, isSmallModel, newServer, noModelsNote, serverFor, serverList, syncLocal as syncServers, withWindow } from './models/local.mjs';
 import { activityLogs, buildReport, redact, reportDir, reportName, reveal, run, scrubConfig, tail } from './core/diagnostics.mjs';
 import { detailsText, explain } from './core/errors.mjs';
@@ -134,7 +136,7 @@ const OAUTH = {
 const PROVIDER_LABELS = { ...Object.fromEntries(AUTH_PROVIDERS.map((p) => [p.value, p.label])), local: 'Local models' };
 // What a sign-in is called (the product), where the provider's label is the company.
 const SIGNIN_NAMES = { anthropic: 'Claude', openai: 'ChatGPT' };
-const MENU_PROVIDERS = ['anthropic', 'openai', ...AUTH_PROVIDERS.map((p) => p.value), 'local'].filter((v, i, a) => a.indexOf(v) === i);
+const MENU_PROVIDERS = providerOrder(AUTH_PROVIDERS.map((p) => p.value));
 const FAST = { anthropic: 'claude-haiku-5-5', openai: 'gpt-6-luna', gemini: 'gemini-3.8-flash' };
 
 // ---------- config ----------
@@ -427,7 +429,8 @@ const keyWords = (accel) => accel.replace(/Key|Digit/g, '').split('+')
 const TRAY = MAC ? 'menu bar' : 'system tray';
 // Where settings live now: the panel that opens from the icon (the menu is just the basics). Linux trays don't
 // report clicks, so there it's the icon's menu, or starting Jarvis again (which also works with no tray at all).
-const PANEL = LINUX ? 'the panel (Open Panel… in my tray icon\'s menu, or open Jarvis again from your apps)' : MAC ? `the panel (click my ${TRAY} icon)` : 'the panel (click my icon by the clock, behind the ^ arrow if it isn\'t showing, or open Jarvis again from the Start menu)';
+// The settings pages: every page I send someone to is behind the panel's Settings button.
+const PANEL = LINUX ? 'the panel (Open Panel… in my tray icon\'s menu, or open Jarvis again from your apps, then its Settings button)' : MAC ? `the panel (click my ${TRAY} icon, then its Settings button)` : 'the panel (click my icon by the clock, behind the ^ arrow if it isn\'t showing, or open Jarvis again from the Start menu, then its Settings button)';
 // What the shortcuts are on Wayland: whatever keys they bound to these commands in their desktop's settings.
 // JARVIS_LAUNCH: how this copy is started (the app says: plain jarvis for a package, the AppImage's path for one).
 const LAUNCH = process.env.JARVIS_LAUNCH || 'jarvis';
@@ -551,7 +554,7 @@ function ensureModel() {
   if (config.provider && getModel(config.model) && canRun(config.provider, config.model)) return true;
   // A local model stays picked while its server is closed; the request says to open it.
   if (config.provider === 'local' && parseLocalModelId(config.model ?? '') && signedIn.get('local')) return true;
-  const p = ['anthropic', 'openai', 'gemini', ...MENU_PROVIDERS].find((x) => runnable(x).length);
+  const p = firstService(config.provider, MENU_PROVIDERS, (x) => runnable(x).length > 0);
   if (!p) return false;
   config.provider = p;
   config.model = fallbackModel([config.lastModels?.[p], FAST[p], getDefaultModel(p).id], (id) => canRun(p, id), runnable(p));
@@ -1025,6 +1028,7 @@ function commitmentsText() {
 // ---------- agent ----------
 // The conversation lives in `session` (saved to ~/Jarvis/Data/sessions). The Agent is rebuilt from it
 // whenever settings change, so switching model or toggling a setting never loses the conversation.
+let busySince = 0; // when the request under way started, for the panel's clock
 let agent = null, controller = null, busy = false, quiet = false, running = Promise.resolve();
 const activity = createActivity();
 // Rebuild the agent (same conversation) before the next message. Rarely needed now: memory and settings
@@ -1502,6 +1506,7 @@ const listenSecs = () => listenWait(config.listenSecs);
 const autoListenOn = () => VOICE_OK && !!config.voice && !!config.autoListen && voiceReady() && !intro;
 // The agents' news waits for a quiet moment (desk.tick): nothing running or queued, not listening, the last reply
 // typed out and said (reply_said, or 90 s), no field open, and none of that changing for 1.5 s.
+let voiceListening = false; // the mic is open for a take, for the panel
 let voiceBusy = false, saidPending = false, saidCap = null;
 const desk = newsDesk({
   gates: () => ({ busy, queued, barOpen: !!barAsk, voice: voiceBusy || liveCall.busy(), saidPending, autoListen: !!autoTurn, asking: pending.size > 0, onboarding, intro: !!intro, loggingIn: !!loggingIn }),
@@ -1519,7 +1524,9 @@ const liveCall = createLiveCall({
     const [key] = await voiceKey('gemini').catch(() => [null]);
     return createLiveBrain({ emit, key, model: config.liveModel || DEFAULT_LIVE_MODEL, voice: liveVoiceOf(config, geminiVoice()), tools, system: liveSystem, speechLang: speechLangId });
   },
-  ui, send, ask, anim: (name) => anim(name),
+  // The command centre shows a call too: that it's on, and the words it hears.
+  ui: (m) => { ui(m); if (m.state) panel(); if (m.heard && panelOpen) send({ type: 'panel', msg: { kind: 'voice', type: 'partial', text: m.heard } }); },
+  send, ask, anim: (name) => anim(name),
   toClassic: () => switchVoiceMode('classic'),
   hangUpHint: () => (HOTKEYS_OK ? `tap ${talkWords()} or Esc to hang up` : ''),
   newTurn: startRequest,
@@ -1544,7 +1551,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
   // Told once its turn starts, however it goes: the corner and the live state still have the result, so no retries.
   desk.started(news);
   if (notReady) return say(notReady, 'concerned');
-  busy = true; quiet = false; autoTurn = null;
+  busy = true; busySince = Date.now(); quiet = false; autoTurn = null;
   saidPending = true; clearTimeout(saidCap); stir();
   holdWake(true);
   if (!intro && !text.startsWith('(')) { activity.asked(text); if (via !== 'phone') phone?.broadcast(phoneFeed.you(text, byVoice ? 'voice' : 'desktop')); }
@@ -1936,6 +1943,27 @@ async function setReplies(mode) {
   else say('Text only from now on.', 'happy');
 }
 
+// The command centre's one Output choice (voice/output.mjs): text, or a service and its voice, or a Live call's voice.
+// Settings has these as three controls; here they change together and I speak once, in the new voice.
+const setOutput = createOutput({
+  text: () => setReplies('text'),
+  live: (v) => { if (setLiveVoice(config, v, GEMINI_VOICES)) saveConfig(); menu(); },
+  loaded: () => voiceKeysLoaded,
+  hasKey: (id) => !!TTS[id]?.local || hasVoiceKey(id),
+  needKey: (id) => { openPanel('speaking'); panelNote(`Add a ${TTS[id].name} key first, then I can speak with it.`, true); },
+  setVoice: (id, v) => { if (id === 'gemini') setGeminiVoice(v, { quiet: true }); else if (id === 'voicestudio') setStudioVoice(v, { quiet: true }); },
+  use: async (id) => { if (id === tts().id) return; config.tts = id; agentStale = true; saveConfig(); await useTts(id); menu(); },
+  ready: async (id) => !TTS[id].local || studioReady(),
+  on: () => { config.replies = 'voice'; agentStale = true; saveConfig(); menu(); if (onboarding) obState(); speakLine('This is how I sound.'); },
+});
+
+// The panel's microphone button: a Live call opens or hangs up; otherwise listening starts or stops.
+async function talkFromPanel() {
+  if (voiceModeOf(config) !== 'live') return config.voice ? onCli('talk') : panelNote('Your microphone is off. Pick one next to Microphone first.', true);
+  if (!liveCall.open) { interruptQuietly('live'); speech.stop(); }
+  await liveCall.toggle();
+}
+
 // A line from the app itself (not the model), shown and spoken.
 function speakLine(text, mood = 'happy') {
   say(text, mood);
@@ -1968,7 +1996,7 @@ async function studioReady() {
   return false;
 }
 // 'default': the engine's own voice. Otherwise a saved VoiceStudio voice id; once the list is known, only those.
-function setStudioVoice(id) {
+function setStudioVoice(id, { quiet = false } = {}) {
   const known = speech.local?.voices;
   if (id === 'default') id = null;
   else if (typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(id) || id.includes('..') || (known?.length && !known.some((v) => v.id === id))) return;
@@ -1976,7 +2004,7 @@ function setStudioVoice(id) {
   config.studioVoices = { ...config.studioVoices, [config.look]: id }; saveConfig(); // this look's
   speech.setLocalVoice(id);
   menu(); if (onboarding) obState();
-  if (tts().local && VOICE_ON()) speakLine('This is my new voice.');
+  if (!quiet && tts().local && VOICE_ON()) speakLine('This is my new voice.');
 }
 // VoiceStudio for the Voice page and the guide: checked yet, ready or why not, its engine, and the voices saved there.
 const studioState = () => {
@@ -1985,12 +2013,12 @@ const studioState = () => {
   return { ok: !!l.ok, reason: l.reason ?? null, message: l.message ?? null, engine: l.engineName ?? l.engine ?? null, voices: (l.voices ?? []).slice(0, 200).map((v) => ({ id: v.id, name: v.name })), voice: speech.localVoice };
 };
 
-function setGeminiVoice(v) {
+function setGeminiVoice(v, { quiet = false } = {}) {
   if (!GEMINI_VOICES.some((x) => x.id === v) || v === geminiVoice()) return;
   config.geminiVoices = { ...config.geminiVoices, [config.look]: v }; saveConfig(); // this look's
   if (tts().id === 'gemini') speech.setVoice(v);
   menu(); if (onboarding) obState();
-  if (tts().id === 'gemini' && VOICE_ON()) speakLine('This is how I sound.');
+  if (!quiet && tts().id === 'gemini' && VOICE_ON()) speakLine('This is how I sound.');
 }
 
 async function removeVoiceKey(id = tts().id) {
@@ -2387,7 +2415,7 @@ function panelState() {
     // Wayland: shortcuts are commands bound in the desktop's settings (bind), and there's no Cursor size.
     wayland: WAYLAND, bind: HOTKEYS_OK ? null : BIND,
     status: busy ? { state: 'busy', text: doing ?? 'Thinking' } : loggingIn ? { state: 'busy', text: loginStatus || `Signing in to ${PROVIDER_LABELS[loggingIn]}` } : current ? { state: 'ready', text: 'Ready' } : { state: 'off', text: 'Not signed in' },
-    busy, canNew: !busy && !!session?.messages.length,
+    busy, busySince: busy ? busySince : null, canNew: !busy && !!session?.messages.length,
     // The type-to-ask shortcut, for the Ask button's tooltip (none on Wayland).
     askKeys: HOTKEYS_OK ? writeSymbols() || null : null,
     // The Shortcuts page: the talk pairs, and the other shortcuts as people on this computer say them.
@@ -2420,6 +2448,10 @@ function panelState() {
       return { id: x.id, label: x.label, custom: !!x.custom, baseUrl: x.custom ? x.baseUrl : null, images: !!x.supportsImages, on,
         note: !on || !r ? '' : !r.ok ? downNote(x, r.reason) : r.models.length ? '' : noModelsNote(x, r.all, true) };
     }),
+    listening: liveCall.open ? 'call' : voiceListening ? 'mic' : null,
+    // The model they chose: `model` is the one answering now, which hybrid and backup models change for a while.
+    chosen: defaultPick ? { provider: defaultPick.provider, id: defaultPick.model, name: modelName(defaultPick.model), providerLabel: PROVIDER_LABELS[defaultPick.provider] ?? defaultPick.provider } : null,
+    keyPages: Object.keys(KEY_LINKS), // the services whose key page I can open
     loggingIn,
     recent: activity.recent,
     usage: usageToday.requests ? { requests: usageToday.requests, tokens: usageToday.tokens } : null,
@@ -2431,6 +2463,7 @@ function panelState() {
     look: config.look ?? DEFAULT_LOOK, looks: LOOKS.map(([id, label]) => [id, label]), name: lookName(),
     address: cleanAddress(config.address), firstName: userName, phone: phone.state(),
     size: sizeNow(), sizes: SIZES,
+    liveVoice: liveVoiceOf(config, geminiVoice()), // the voice of a Live call
     voiceMode: voiceModeOf(config), replies: VOICE_ON() ? 'voice' : 'text', tts: tts().id, fishKey: hasVoiceKey('fish'), geminiKey: hasVoiceKey('gemini'),
     fishModel: config.fishModel, fishModels: FISH_CHOICES, fishFree: tts().id === 'fish' && speech.on && speech.model.endsWith('-free'),
     geminiVoice: geminiVoice(), geminiVoices: GEMINI_VOICES, geminiShared: ttsKeys.gemini === 'shared',
@@ -2505,7 +2538,7 @@ const PRIVACY = { microphone: 'Privacy_Microphone', speech: 'Privacy_SpeechRecog
 let mics = { list: [], auto: '' };
 const micPick = () => send({ type: 'voice_mic', id: config.mic ?? '' });
 function onVoice(m) {
-  if (m.type === 'voice_state') { voiceBusy = m.state === 'listening' || m.state === 'processing'; stir(); }
+  if (m.type === 'voice_state') { voiceBusy = m.state === 'listening' || m.state === 'processing'; voiceListening = m.state === 'listening'; stir(); panel(); }
   if (m.type === 'voice_state' && m.state === 'listening') { interruptQuietly('listening'); speech.stop(); warmUp(); if (VOICE_ON()) speech.prewarm(); } // talking over it stops it
   else if (m.type === 'voice_state' && m.state === 'processing') frontSoon = { at: Date.now(), p: whereNow() };
   else if (m.type === 'voice' && m.text?.trim()) {
@@ -2697,6 +2730,9 @@ async function onMenu(id, via) {
   else if (id.startsWith('phone:taps:')) phone.setTaps(id === 'phone:taps:on');
   else if (id.startsWith('phone:remove:')) await phone.remove(id.slice(13));
   else if (/^voicemode_(classic|live)$/.test(id)) switchVoiceMode(id.slice(10));
+  else if (id.startsWith('keypage:') && Object.hasOwn(KEY_LINKS, id.slice(8))) openUrl(KEY_LINKS[id.slice(8)]);
+  else if (id === 'talk') await talkFromPanel();
+  else if (id.startsWith('output:')) await setOutput(parseOutput(id));
   else if (id === 'replies:text') setReplies('text');
   else if (id === 'replies:voice') setReplies('voice');
   else if (id.startsWith('fishmodel:') && FISH_CHOICES.some((c) => c.id === id.slice(10))) {
@@ -3083,6 +3119,8 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   else if (m.type === 'panel_open') { panelOpen = true; panelAt = Date.now(); logLine('panel_open', {}); if (VOICE_OK) send({ type: 'voice_mics' }); Promise.all([refreshAuth(), signedIn.get('local') && syncLocal(), tts().local && speech.checkLocal()]).catch(() => {}).finally(() => { panel(); refreshCatalogs(); }); refreshCodex(); }
   else if (m.type === 'diagnostics') { shellInfo?.(m); shellInfo = null; }
   else if (m.type === 'panel_closed') { panelOpen = false; logLine('panel_closed', { why: String(m.why ?? ''), ms: Date.now() - panelAt }); }
+  // Asked in the command centre: the shell has closed the panel by now, so what's behind it is in view.
+  else if (m.type === 'panel_ask' && typeof m.text === 'string' && m.text.trim()) { frontSoon = { at: Date.now(), p: whereNow() }; enqueue(m.text.trim().slice(0, 8000), { interrupt: true }); }
   else if (m.type === 'panel_key' && typeof m.provider === 'string' && typeof m.key === 'string') {
     const id = typeof m.kind === 'string' ? m.kind : m.provider;
     const label = PROVIDER_LABELS[m.provider] ?? m.provider;

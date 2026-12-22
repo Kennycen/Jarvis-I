@@ -1,4 +1,5 @@
-// The panel that opens from the menu bar or tray icon: a sidebar of pages. Home (what's going on) and Memory,
+// The panel that opens from the menu bar or tray icon. It has two views: the command centre (command.js), which it opens
+// on, and behind its Settings button a sidebar of pages. Home (what's going on) and Memory,
 // then a page per group of settings: Model, Appearance, Speaking, Listening, Shortcuts, General, Second brain, and What's new.
 // The sidecar owns every value: it sends the whole state when the panel opens and after each change, and the
 // panel sends back the same actions the menu used ({type:'menu', id}). Opened in a plain browser it shows a
@@ -9,7 +10,8 @@
   const TAURI = window.__TAURI__?.core?.invoke;
   const invoke = TAURI ?? preview();
   const send = (msg) => invoke('sidecar_send', { msg }).catch(() => {});
-  const hide = () => invoke('panel_hide').catch(() => {});
+  // back: the keyboard returns to the app they were in (not when something else of mine opens next).
+  const hide = (back = false) => invoke('panel_hide', { back }).catch(() => {});
   // An action from the menu's list. away: it happens on the desktop, so the panel steps aside first.
   const act = (id, away = false) => { if (away) hide(); send({ type: 'menu', id }); };
 
@@ -210,7 +212,9 @@
     const s = state.status;
     $('led').className = `led${s.state === 'ready' ? ' on' : s.state === 'busy' ? ' busy' : ''}`;
     const now = $('now');
-    now.replaceChildren(el('b', { textContent: s.text }), state.model ? ` · ${state.model.name}` : s.state === 'off' ? ' · Sign in on the Model page' : '');
+    // The command centre has the model and the task in its own rows, so its header only says how things are.
+    if (view === 'command') now.replaceChildren(el('b', { textContent: state.listening === 'call' ? 'In a call' : state.listening ? 'Listening' : s.state === 'busy' ? 'Working' : s.state === 'off' ? 'No AI connected yet' : s.text }));
+    else now.replaceChildren(el('b', { textContent: s.text }), state.model ? ` · ${state.model.name}` : s.state === 'off' ? ' · Sign in on the Model page' : '');
     now.title = now.textContent;
     $('ver').textContent = `v${state.version}`;
     updateButton();
@@ -252,6 +256,7 @@
     quitTimer = setTimeout(unarmQuit, 4000);
   });
   function mark(page, why) {
+    if (page === 'model') $('open-settings').classList.toggle('flag', !!why || !!state.update.available);
     const b = $(`nav-${page}`);
     b.classList.toggle('flag', !!why);
     let sr = b.querySelector('.sr-only');
@@ -503,12 +508,20 @@
     const save = () => { const v = input.value.trim(); if (!v) return input.focus(); onsave(v, kind?.id); input.value = ''; closeKey(); };
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); else if (e.key === 'Escape') { e.stopPropagation(); closeKey(); } });
     const row = el('div', { className: 'keyform', hidden: ui.key !== id, 'data-anim': `key-${id}` }, el('span', { className: 'px field' }, input), btn('Save', save, { k: `save:${id}` }));
-    if (!kinds) return row;
+    // Where the key comes from. The panel closes when the browser opens, so it says to come back.
+    const page = kind?.id ?? id, free = page === 'gemini';
+    const from = state.keyPages?.includes(page) ? el('p', { className: 'why wrap' }, link(free ? 'Get a free key' : 'Get a key', () => act(`keypage:${page}`), { k: `keypage:${page}`, aria: `Get ${free ? 'a free ' : 'an API key for '}${free ? `${name} key` : name} (opens your browser)` }),
+      ` Copy it there, then come back and paste it here.${free ? ' Google limits how much you can use for free.' : ''}`) : null;
+    if (!kinds) {
+      if (!from) return row;
+      row.hidden = false; delete row.dataset.anim;
+      return el('div', { className: 'keykinds', hidden: ui.key !== id, 'data-anim': `key-${id}` }, row, from);
+    }
     row.hidden = false; delete row.dataset.anim;
     return el('div', { className: 'keykinds', hidden: ui.key !== id, 'data-anim': `key-${id}` },
       picks(`${label} key type`, kinds.map((x) => [x.id, x.label]), kind.id, (v) => { ui.kind[id] = v; render(`kind-${id}:${v}`); }, `kind-${id}`,
         Object.fromEntries(kinds.map((x) => [x.id, x.billing]))),
-      row);
+      row, from);
   }
 
   const signIn = (p) => link('Sign in', () => act(`login:${p.id}`), { k: `login:${p.id}`, aria: `Sign in to ${p.label}`, disabled: !!state.loggingIn });
@@ -572,7 +585,8 @@
   }
   function modelPage() {
     const on = state.providers.filter((p) => p.on);
-    const model = state.model ? `${state.model.provider}:${state.model.id}` : '';
+    const pick = state.chosen ?? state.model; // not the one a job is borrowing
+    const model = pick ? `${pick.provider}:${pick.id}` : '';
     const select = on.length ? el('span', { className: 'px field select' },
       el('select', { 'aria-label': 'Model', 'data-k': 'model', on: { change: (e) => act(`model:${e.target.value}`) } },
         model ? null : el('option', { value: '', textContent: 'Pick a model', disabled: true, selected: true }),
@@ -1157,6 +1171,7 @@
   // focusKey: what to focus after (a data-k, or an element id); otherwise whatever had focus keeps it.
   function render(focusKey, animate = false) {
     if (!state) return;
+    if (view === 'command') { head(); command.update(state); return; }
     const active = document.activeElement;
     // Never rebuild under someone typing a key: catch up when they leave the field.
     if (!focusKey && !animate && active?.tagName === 'INPUT' && active.closest('.pane')) { deferred = true; return; }
@@ -1203,6 +1218,30 @@
   }
 
   // ---------------------------------------------------------------- sidebar and keys
+  // The two views. The window takes each one's size (main.rs: panel_view).
+  let view = 'command';
+  const command = window.JarvisCommand.create({
+    root: $('command'), el, act,
+    ask: (text) => invoke('panel_ask', { text }).then(() => true, () => { note("That didn't send. Try again.", true); return false; }),
+    openSettings: (page, key) => {
+      if (page === 'model' && key) ui.tabs.model = 'accounts';
+      setView('settings'); show(page, true);
+      if (key === 'gemini') { ui.key = 'gemini'; render('key-gemini'); }
+    },
+  });
+  function setView(v, resize = true) {
+    if (v === view) return;
+    view = v;
+    $('frame').dataset.view = v; $('command').hidden = v !== 'command'; $('settings').hidden = v !== 'settings';
+    disarm(); ui.key = null; unarmQuit(); hideTip();
+    if (resize) invoke('panel_view', { settings: v === 'settings' }).catch(() => {});
+  }
+  $('open-settings').addEventListener('click', () => { setView('settings'); render(null, true); navi(tab).focus(); });
+  $('back').addEventListener('click', () => { setView('command'); render(); command.focus(); });
+  $('close-panel').addEventListener('click', () => hide(true));
+  // The header moves the window, like a title bar.
+  $('head').addEventListener('mousedown', (e) => { if (e.button === 0 && !e.target.closest('button')) invoke('drag_window').catch(() => {}); });
+
   const TABS = Object.keys(PANES);
   const navi = (t) => $(`nav-${t}`);
   function show(name, focus = false) {
@@ -1250,7 +1289,7 @@
   // Radio groups: arrows move the choice, like the setup guide's.
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !e.defaultPrevented && tipFor) { e.preventDefault(); hideTip(); return; }
-    if (e.key === 'Escape' && !e.defaultPrevented) { const was = ui.arm; if (ui.key) closeKey(); else if (disarm()) render(was ?? undefined); else hide(); return; }
+    if (e.key === 'Escape' && !e.defaultPrevented) { const was = ui.arm; if (ui.key) closeKey(); else if (disarm()) render(was ?? undefined); else hide(true); return; }
     const tl = e.target.closest?.('[role="tablist"]');
     if (tl && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
       e.preventDefault();
@@ -1280,18 +1319,19 @@
     if (e.animationName === 'crt-on' && body.classList.contains('opening')) body.classList.remove('opening');
     else if (e.animationName === 'crt-off' && body.classList.contains('shutting')) { body.classList.remove('shutting'); body.classList.add('shut'); }
   });
-  window.__panelOpen = (fromBottom = false) => {
+  window.__panelOpen = () => {
+    setView('command', false); // main.rs gives the window this view's size as it opens
     body.classList.remove('shut', 'shutting', 'opening');
     // Jarvis switches on with the panel, and waves if it's been a while.
     if (avatar) { avatar.kit.vanish(null, true); setTimeout(() => { avatar.appear(); if (Date.now() - seen.opened > 10 * 60e3) setTimeout(() => avatar.act('wave'), 500); seen.opened = Date.now(); }, REDUCED.matches ? 0 : 120); }
-    body.classList.toggle('from-bottom', !!fromBottom);
+    setTimeout(() => view === 'command' && command.focus(), 0);
     if (REDUCED.matches) return render(null, false);
     void body.offsetWidth;
     body.classList.add('opening');
     render(null, true);
   };
   window.__panelShut = () => {
-    disarm(); ui.key = null; unarmQuit();
+    disarm(); ui.key = null; unarmQuit(); command.stop();
     body.classList.remove('opening');
     if (REDUCED.matches) { body.classList.add('shut'); return; }
     body.classList.add('shutting');
@@ -1310,8 +1350,9 @@
       const first = !state; state = m.state;
       if (ui.arm && !document.querySelector(`[data-k="${CSS.escape(ui.arm)}"]`)) ui.arm = null;
       render(null, first);
-      if (m.state.tab) show(m.state.tab, true); // opened for a reason (asked with nothing signed in: the Model page)
+      if (m.state.tab) { setView('settings'); show(m.state.tab, true); } // opened for a reason (asked with nothing signed in: the Model page)
     }
+    else if (m.kind === 'voice') { if (m.type === 'final' && view === 'command') hide(true); else command.voice(m); } // heard: out of the way of the answer
     else if (m.kind === 'note') note(m.text, m.bad, m.copy);
     else if (m.kind === 'brain') onBrain(m);
     else if (m.kind === 'copied' && m.which === 'problem') note(m.ok ? 'Copied the error details. Paste them into your report.' : "Couldn't copy the error details. Try Save diagnostics.", !m.ok);
@@ -1332,7 +1373,7 @@
     const CLAUDE_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
     const s = {
       version: '0.9.0', os: /Win/.test(navigator.platform) ? 'win' : 'mac',
-      status: { state: 'ready', text: 'Ready' }, busy: false, canNew: true,
+      status: { state: 'ready', text: 'Ready' }, busy: false, canNew: true, keyPages: ['gemini', 'anthropic', 'openai', 'moonshot', 'kimi-code'],
       model: { provider: 'anthropic', id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', providerLabel: 'Anthropic' },
       providers: [
         { id: 'anthropic', label: 'Anthropic', on: true, method: 'oauth', key: true, signedIn: true, models: [{ id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', levels: CLAUDE_LEVELS }, { id: 'claude-sonnet-5', name: 'Claude Sonnet 5', levels: CLAUDE_LEVELS }] },
@@ -1406,7 +1447,9 @@
         pairing: { code: 'ABCD2345', url: 'https://192.168.1.20:8443/?code=ABCD2345', expiresAt: at + 300e3, qr: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 21" shape-rendering="crispEdges"><path d="M0 0h7v7H0zM14 0h7v7h-7zM0 14h7v7H0zM9 2h2v2H9zM9 9h3v3H9zM15 15h3v3h-3z"/></svg>' } }
         : { enabled: false, running: false, error: null, address: null, port: 8443, taps: false, connected: 0, devices: [], pairing: null },
     };
-    if (q.has('busy')) Object.assign(s, { busy: true, status: { state: 'busy', text: 'Reading notes.md' } });
+    if (q.has('nobody')) { s.model = null; s.status = { state: 'off', text: 'Not signed in' }; s.recent = []; s.canNew = false; s.geminiKey = false; for (const p of s.providers) Object.assign(p, { on: false, models: [] }); }
+    if (q.has('live')) Object.assign(s, { voiceMode: 'live', liveVoice: 'Kore', geminiKey: true });
+    if (q.has('busy')) Object.assign(s, { busy: true, busySince: at - 4000, status: { state: 'busy', text: 'Reading notes.md' } });
     if (q.has('empty')) Object.assign(s, { recent: [], facts: [], commitments: [], jobs: [], skills: [], connections: [], usage: null });
     if (q.has('many')) {
       const things = ['Prefers short answers', 'Drinks oat flat whites', 'Works late on Thursdays', 'Has a cat called Miso', 'Training for a 10k in March', 'Learning Japanese', 'Uses Figma for design', 'Ships on Fridays', 'Allergic to peanuts', 'Sister is called Ana'];
@@ -1432,7 +1475,7 @@
     // ?v=0.1.36&from=0.1.35: What's new as it looks just after updating from one version to the other.
     if (q.get('v')) s.version = q.get('v');
     if (q.get('from')) s.whatsNewFrom = q.get('from');
-    if (q.get('tab')) setTimeout(() => { if (q.get('mtab')) ui.mtab = q.get('mtab'); if (q.get('atab')) ui.tabs.abilities = q.get('atab'); show(q.get('tab')); }, 0);
+    if (q.get('tab')) setTimeout(() => { if (q.get('mtab')) ui.mtab = q.get('mtab'); if (q.get('atab')) ui.tabs.abilities = q.get('atab'); setView('settings'); show(q.get('tab')); render(); }, 0);
     setTimeout(() => window.__panel({ kind: 'state', state: s }), 0);
     return async (cmd, args) => {
       if (cmd === 'pick_folder') return '/Users/you/Documents/Notes';
@@ -1441,6 +1484,18 @@
       // A look change comes back as new state, as from the sidecar, so Jarvis's reaction can be seen.
       if (args.msg?.type === 'copy_problem') setTimeout(() => window.__panel({ kind: 'copied', which: 'problem', ok: q.get('copy') !== 'fail' }), 150);
       const id = args.msg?.id ?? '';
+      // The command centre's pickers.
+      const again = () => setTimeout(() => window.__panel({ kind: 'state', state: s }), 120);
+      const on = s.providers.find((p) => id.startsWith(`model:${p.id}:`)), md = on?.models.find((x) => id === `model:${on.id}:${x.id}`);
+      if (md) { s.model = { provider: on.id, id: md.id, name: md.name, providerLabel: on.label }; again(); }
+      const [, kind, voiceId] = id.match(/^output:(\w+):?(.*)$/) ?? [];
+      if (kind === 'live') { s.liveVoice = voiceId; again(); }
+      else if (kind) { s.replies = kind === 'text' ? 'text' : 'voice'; if (kind !== 'text') s.tts = kind; if (kind === 'gemini') s.geminiVoice = voiceId; again(); }
+      if (id.startsWith('mic:') && s.voice) { s.voice.mic = id.slice(4); again(); }
+      if (id === 'voice' && s.voice) { s.voice.on = !s.voice.on; again(); }
+      if (id.startsWith('voicemode_')) { s.voiceMode = id.slice(10); again(); }
+      if (id === 'stop') { Object.assign(s, { busy: false, status: { state: 'ready', text: 'Ready' } }); again(); }
+      if (id === 'talk') { s.listening = s.listening ? null : s.voiceMode === 'live' ? 'call' : 'mic'; again(); }
       if (id.startsWith('size:')) { s.size = id.slice(5); setTimeout(() => window.__panel({ kind: 'state', state: s }), 120); }
       if (id.startsWith('tts:')) { s.tts = id.slice(4); s.studio = s.tts === 'voicestudio' ? STUDIO[q.get('studio')] ?? STUDIO.on : null; setTimeout(() => window.__panel({ kind: 'state', state: s }), 120); }
       if (id.startsWith('studiovoice:') && s.studio) { s.studio.voice = id.slice(12) === 'default' ? null : id.slice(12); setTimeout(() => window.__panel({ kind: 'state', state: s }), 120); }

@@ -34,6 +34,7 @@ The first build makes a signing certificate for this Mac, kept in its own keycha
 1. Open **Jarvis** from Applications. A setup guide walks you through everything; no Terminal needed from here on.
 2. It asks for an AI key. Get a **free Gemini key** at <https://aistudio.google.com/apikey>, paste it into the window, and you are done. The key is kept in your Mac's keychain, never in this folder.
 3. Hold **⌃ + ⌥** (Control + Option) and talk.
+4. Or click the Jarvis icon in the menu bar: a panel opens in the middle of the screen where you can type, and change the AI model, the voice and the microphone. The sliders button opens all settings.
 
 Other keys (for example for weather or calendar skills) are added the same way: Settings → Connections.
 
@@ -41,7 +42,7 @@ Other keys (for example for weather or calendar skills) are added the same way: 
 
 It is off until you turn it on, either in the setup guide (step "Use me from your phone?") or later:
 
-1. On the Mac, open the Jarvis panel → **Phone** and switch on **Phone remote**.
+1. On the Mac, click the Jarvis icon → **Settings** (the sliders button) → **Phone**, and switch on **Phone remote**.
 2. With the phone on the same Wi-Fi, scan the QR code with its camera and open the link.
 3. **The first time, the phone warns that the connection isn't private.** That's expected: your Mac made its own certificate, so nothing goes through anyone else's server. On iPhone tap **Show Details → Visit this website**; on Android **Advanced → Proceed**.
 4. Tap **Link this phone**. To keep it, use Share → **Add to Home Screen**.

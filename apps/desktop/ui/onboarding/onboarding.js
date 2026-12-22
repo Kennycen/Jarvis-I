@@ -390,7 +390,7 @@
       $('key-toggle').hidden = live;
       $('key-toggle').textContent = ai.mode === 'key' ? 'Sign in instead' : 'Use an API key instead';
       const gem = (state?.apikey ?? []).find((p) => p.id === 'gemini');
-      $('providers').replaceChildren(...(state?.oauth ?? []).map((p) => {
+      $('providers').replaceChildren(...(gem ? [ai.geminiCard(gem)] : []), ...(state?.oauth ?? []).map((p) => {
         const busy = ai.busy === p.id;
         const b = el('button', { className: `px prov${p.connected ? ' on' : ''}${busy ? ' busy' : ''}`, type: 'button' },
           el('span', { textContent: p.name }), led(p.connected ? 'on' : busy ? 'busy' : ''),
@@ -398,7 +398,7 @@
         if (busy) b.setAttribute('aria-label', `${p.name}: ${ai.waitText()}. Click to cancel.`);
         b.onclick = () => (busy ? ai.cancel() : ai.login(p));
         return b;
-      }), ...(gem ? [ai.geminiCard(gem)] : []));
+      }));
       $('key-providers').replaceChildren(...(state?.apikey ?? []).map((p) => {
         const busy = ai.keyBusy === p.id;
         // One line each, so fourteen fit with the key field under them: the light says Connected (and the field's label).
@@ -427,8 +427,8 @@
       const busy = ai.keyBusy === 'gemini', on = g.connected || ai.geminiOn(), open = ai.key === 'gemini';
       const b = el('button', { className: `px prov${on ? ' on' : ''}${busy ? ' busy' : ''}`, type: 'button' },
         el('span', { textContent: 'Gemini' }), led(on ? 'on' : busy ? 'busy' : ''),
-        el('small', { textContent: busy ? 'Checking the key…' : on ? 'Connected' : 'Google' }));
-      b.setAttribute('aria-label', `Gemini, Google${busy ? ', checking the key' : on ? ', connected' : ''}. Opens the key field`);
+        el('small', { textContent: busy ? 'Checking the key…' : on ? 'Connected' : 'Free. Recommended' }));
+      b.setAttribute('aria-label', `Gemini, from Google, free and recommended${busy ? ', checking the key' : on ? ', connected' : ''}. Opens the key field`);
       b.setAttribute('aria-controls', 'key-form');
       b.setAttribute('aria-expanded', String(open));
       b.onclick = () => {

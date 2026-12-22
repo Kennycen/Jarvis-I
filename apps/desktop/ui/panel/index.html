@@ -5,28 +5,41 @@
 <title>Jarvis</title>
 <link rel="stylesheet" href="../onboarding/onboarding.css">
 <link rel="stylesheet" href="panel.css">
+<link rel="stylesheet" href="command.css">
 </head>
 <body>
-<div class="frame shut" id="frame">
-<header class="head">
+<div class="frame shut" id="frame" data-view="command">
+<!-- One header for both views; .cmd-only and .set-only parts show in one of them. -->
+<header class="head" id="head">
+  <button class="hbtn set-only" type="button" id="back" aria-label="Back to the command panel" title="Back"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button>
   <!-- Jarvis itself, in its current look: it reacts to what's going on (decorative; the status line says it). -->
   <canvas class="avatar" id="avatar" aria-hidden="true"></canvas>
   <div class="head-text">
     <div class="who">
       <span class="led" id="led" aria-hidden="true"></span>
       <h1 id="title">Jarvis</h1>
-      <span class="ver" id="ver"></span>
+      <span class="ver set-only" id="ver"></span>
       <!-- Updates, on every page: Check for updates, then Update to x (it installs and restarts), then Done. -->
       <button class="px btn ghost mini" type="button" id="head-update" hidden></button>
       <!-- Quit, at the end of the row: the first press turns it into Confirm for a few seconds. -->
-      <button class="link danger arm head-quit" type="button" id="head-quit" aria-pressed="false" aria-label="Quit Jarvis"><span class="no" aria-hidden="true">Quit</span><span class="yes" aria-hidden="true">Confirm</span></button>
+      <button class="link danger arm head-quit set-only" type="button" id="head-quit" aria-pressed="false" aria-label="Quit Jarvis"><span class="no" aria-hidden="true">Quit</span><span class="yes" aria-hidden="true">Confirm</span></button>
     </div>
     <p class="by" id="by"></p>
     <!-- What it's doing and the model, for screen readers; on screen the status light shows it. -->
     <p class="sr-only" id="now" role="status" aria-live="polite"></p>
     <p class="saying" id="saying" aria-hidden="true"></p>
   </div>
+  <div class="head-btns">
+    <button class="hbtn cmd-only" type="button" id="open-settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 4.5h6M12 4.5h2M8 2.5h4v4H8zM2 11.5h2M8 11.5h6M4 9.5h4v4H4z"/></svg></button>
+    <button class="hbtn" type="button" id="close-panel" aria-label="Close" title="Close"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
+  </div>
 </header>
+
+<!-- The command centre (command.js): what opens when the icon is clicked. -->
+<main class="command" id="command" aria-label="Command panel"></main>
+
+<!-- The settings pages (panel.js), behind the header's Settings button. -->
+<div class="settings" id="settings" hidden>
 
 <div class="split">
   <!-- One page per concern: what's going on, what it remembers, then a page for each group of settings. -->
@@ -61,6 +74,7 @@
     <section class="pane" id="pane-whatsnew" aria-labelledby="nav-whatsnew" hidden></section>
   </main>
 </div>
+</div>
 <p class="note" id="note" role="status" aria-live="polite" hidden></p>
 <!-- Tooltip: what a choice is for and what it costs. The same text is each option's description for screen readers. -->
 <div class="px tip" id="tip" aria-hidden="true" hidden></div>
@@ -69,6 +83,7 @@
 <script src="../overlay/core.js"></script>
 <script src="../overlay/jarvis.js"></script>
 <script src="../overlay/10-dither.js"></script>
+<script src="command.js"></script>
 <script src="panel.js"></script>
 </body>
 </html>

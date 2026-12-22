@@ -6,7 +6,7 @@ JARVIS is one desktop app (a Tauri app) plus a Python skills server and an optio
 flowchart LR
   Overlay["Overlay (apps/desktop/ui/overlay)<br/>orb, drawing, cards"] <--> Shell["Shell (apps/desktop/src-tauri)<br/>Rust windows + macOS helpers"]
   Setup["Setup guide (apps/desktop/ui/onboarding)"] <--> Shell
-  Settings["Settings (apps/desktop/ui/panel)"] <--> Shell
+  Settings["Panel (apps/desktop/ui/panel)"] <--> Shell
   Shell <--> Agent["Agent (agent/)<br/>Node: brain, tools, safety"]
   Agent <--> Gemini["Gemini (free key)"]
   Agent <-->|MCP over stdio| Skills["Skills (skills/)<br/>Python MCP server"]
@@ -21,7 +21,7 @@ flowchart LR
 | `apps/desktop/native` | **Helpers** for each system: `macos/` (Swift), `windows/` (Rust) |
 | `apps/desktop/ui/overlay` | **Overlay** |
 | `apps/desktop/ui/onboarding` | **Setup** guide |
-| `apps/desktop/ui/panel` | **Settings** window |
+| `apps/desktop/ui/panel` | **Panel**: command centre and settings |
 | `apps/desktop/ui/shared` | Fonts used by all pages |
 | `apps/phone` | **Phone** page |
 | `agent/` | **Agent** (Node): `src/`, `tests/`, `scripts/` |
@@ -41,7 +41,7 @@ Inside `agent/src`, `sidekick.mjs` is the program itself and `agentrun.mjs` runs
 
 **Setup (`apps/desktop/ui/onboarding`).** The first-run guide: asks your name, takes the Gemini key in a window, and demos what JARVIS can do.
 
-**Settings (`apps/desktop/ui/panel`).** The settings window: voices, connections and keys, safety switches, and the phone pairing page.
+**Panel (`apps/desktop/ui/panel`).** The window the icon opens, in the middle of the screen. It has two views: the command centre (`command.js`: ask, model, output, microphone, Live voice, what's running) and the settings pages (`panel.js`: voices, connections and keys, safety switches, the phone pairing page). `src/panel_place.rs` works out where it goes, `panel_view` in `main.rs` gives it each view's size, and `panel_ask` closes it before a question is sent, so JARVIS sees the screen behind it. The agent owns every value: it sends the whole state (`panelState()` in `sidekick.mjs`) and gets back one action per change.
 
 **Skills (`skills/`).** Mark LV's skills (weather, web search, system settings, documents, flights, calendar and more) as a Python MCP server. The agent starts it and sees its tools like any other. Secrets are passed in from the keychain, never stored here.
 

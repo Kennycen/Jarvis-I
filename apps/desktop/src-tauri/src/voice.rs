@@ -309,7 +309,11 @@ fn handle_voice(app: &AppHandle, msg: Value) {
         to_onboarding(app, &ui);
         return;
     }
-    match msg.get("type").and_then(Value::as_str) {
+    let kind = msg.get("type").and_then(Value::as_str);
+    if matches!(kind, Some("partial" | "level" | "final")) {
+        to_open_panel(app, &ui);
+    }
+    match kind {
         Some("state") => {
             to_overlays(app, &ui);
             to_sidecar(app, &json!({ "type": "voice_state", "state": msg.get("state") }));

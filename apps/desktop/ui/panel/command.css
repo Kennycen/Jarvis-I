@@ -1,0 +1,66 @@
+/* The command centre: the panel's first view (command.js). Everything it shares with the settings pages (frame, header,
+   fields, switches, buttons) comes from panel.css and onboarding.css. */
+
+/* One header for both views; each shows its own buttons. */
+.frame[data-view="command"] .set-only, .frame[data-view="settings"] .cmd-only { display: none; }
+.frame[data-view="command"] #head-update:not(.primary) { display: none; }
+.head { cursor: default; }
+#back { flex: none; margin-inline-end: -8px; }
+.head-btns { flex: none; display: flex; gap: 2px; align-self: start; margin: 6px -6px 0 auto; }
+.hbtn {
+  appearance: none; border: 0; background: none; cursor: pointer; width: 32px; height: 32px; padding: 0;
+  display: grid; place-items: center; color: var(--ink-3); transition: color 120ms var(--ease); position: relative;
+}
+.hbtn:hover { color: var(--ink); }
+.hbtn:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+/* Settings needs you: an update, or no AI connected. */
+.hbtn.flag::after { content: ""; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+/* What it's doing, under the name (the settings pages say it with the light alone). */
+.frame[data-view="command"] #now {
+  position: static; width: auto; height: auto; clip: auto; grid-area: 2 / 1; margin: 2px 0 0;
+  font-size: var(--t-body); line-height: 1.4; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.frame[data-view="command"] #now b { font-weight: 500; }
+.frame[data-view="command"] .by { display: none; }
+.head-text:has(.saying.on) #now { visibility: hidden; }
+
+.command { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 4px var(--gut) 0; }
+.command[hidden], .settings[hidden] { display: none; }
+.settings { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+/* The ask field is the one big thing here. */
+.cmd-ask { flex: none; align-items: center; min-height: 52px; --bc: var(--line-hot); --k: 12px; padding: 0 8px 0 6px; }
+.cmd-ask input { font: 500 16px/1.3 var(--sans); padding: 14px 8px; }
+.cmd-ask .cmd-go { flex: none; padding: 9px 14px; }
+.cmd-ask .cmd-go:disabled { visibility: hidden; }
+.cmd-mic { appearance: none; border: 0; background: none; cursor: pointer; flex: none; width: 36px; height: 36px; display: grid; place-items: center; color: var(--accent); }
+.cmd-mic[hidden] { display: none; }
+.cmd-mic:hover { color: var(--ink); }
+.cmd-mic:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.cmd-ask:has(button:focus-visible) { --bc: var(--line-hot); --bw: 1px; }
+.cmd-ask.listening { --bc: var(--accent); --bw: 2px; --fill: #06243a; }
+.cmd-ask.listening .cmd-mic { color: var(--accent-ink); background: var(--accent); }
+.cmd-ask.listening input::placeholder { color: var(--ink); }
+
+/* On a very low screen the rows scroll; asking and Stop stay in view. */
+.cmd-rows { display: grid; min-height: 0; overflow-y: auto; margin-inline-end: calc(-1 * var(--gut)); padding-inline-end: var(--gut); }
+.cmd-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 48px; }
+.cmd-row + .cmd-row { border-top: 1px dashed var(--line); }
+.cmd-row:has(.cmd-meter) { grid-template-columns: minmax(0, 1fr) auto auto; }
+.cmd-name { font-size: 13px; line-height: 1.35; color: var(--ink); min-width: 0; }
+.cmd-name small { display: block; font-size: var(--t-small); color: var(--ink-3); }
+.cmd-name small:empty { display: none; }
+.cmd-row .field.select { width: 290px; flex: none; }
+.cmd-row select { width: 100%; font-size: 13px; padding-block: 8px; text-overflow: ellipsis; }
+.cmd-row select:disabled { opacity: 0.6; cursor: default; }
+/* How loud it hears you: lit only while it listens. */
+.cmd-meter { display: inline-flex; gap: 3px; align-items: center; }
+.cmd-meter i { width: 3px; height: 14px; background: #0b2a40; }
+.cmd-meter i.on { background: var(--accent); box-shadow: 0 0 6px rgba(111, 214, 255, 0.6); }
+
+.cmd-now { flex: none; margin: auto calc(-1 * var(--gut)) 0; padding: 0 var(--gut); min-height: 48px; display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--line); background: var(--panel); }
+.cmd-doing { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-body); color: var(--ink-2); }
+.cmd-time { flex: none; font: 500 var(--t-small)/1 var(--mono); color: var(--ink-3); }
+.cmd-now .btn { flex: none; }
+.cmd-now .btn[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .hbtn { transition: none; } }

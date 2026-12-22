@@ -7,6 +7,7 @@
 mod fullscreen;
 #[cfg(target_os = "linux")]
 mod linux;
+mod panel_place;
 mod sidecar;
 #[cfg(target_os = "macos")]
 mod snapshot;
@@ -45,12 +46,9 @@ static PANEL_GEN: AtomicUsize = AtomicUsize::new(0);
 static PANEL_CLOSING: AtomicBool = AtomicBool::new(false);
 /// How long the panel's close animation runs (panel.css: --shut).
 const PANEL_SHUT_MS: u64 = 150;
-/// The panel sits above the icon (a taskbar at the bottom), so it opens from its bottom edge.
-static PANEL_FROM_BOTTOM: AtomicBool = AtomicBool::new(false);
-
-fn panel_open_js() -> String {
-    format!("window.__panelOpen&&__panelOpen({})", PANEL_FROM_BOTTOM.load(Ordering::SeqCst))
-}
+/// The panel shows its settings pages, not the small command view it opens on.
+static PANEL_SETTINGS: AtomicBool = AtomicBool::new(false);
+const PANEL_OPEN_JS: &str = "window.__panelOpen&&__panelOpen()";
 
 struct Sidecar(Mutex<Option<ChildStdin>>);
 struct Roster(Mutex<Vec<String>>);
@@ -115,9 +113,16 @@ fn to_overlays(app: &AppHandle, msg: &Value) {
     }
 }
 
-fn to_panel(app: &AppHandle, msg: &Value) {
+pub(crate) fn to_panel(app: &AppHandle, msg: &Value) {
     if let Some(w) = app.get_webview_window(PANEL_LABEL) {
         let _ = w.eval(format!("window.__panel&&__panel({msg})"));
+    }
+}
+
+/// Listening, for the command view's ask field and microphone row. Only while it's open: levels come 20 times a second.
+pub(crate) fn to_open_panel(app: &AppHandle, msg: &Value) {
+    if app.get_webview_window(PANEL_LABEL).is_some_and(|w| w.is_visible().unwrap_or(false)) {
+        to_panel(app, msg);
     }
 }
 
@@ -400,7 +405,7 @@ fn diagnostics(app: &AppHandle) -> Value {
     };
     let panel = app.get_webview_window(PANEL_LABEL).map(|w| {
         json!({ "visible": w.is_visible().ok(), "at": w.outer_position().ok().map(|p| [p.x, p.y]),
-                "size": w.outer_size().ok().map(|s| [s.width, s.height]), "opens_upward": PANEL_FROM_BOTTOM.load(Ordering::SeqCst) })
+                "size": w.outer_size().ok().map(|s| [s.width, s.height]), "settings": PANEL_SETTINGS.load(Ordering::SeqCst) })
     });
     let mut perms = helper_perms(&["--perms"]);
     if cfg!(target_os = "macos") {
@@ -589,10 +594,43 @@ fn relaunch(app: AppHandle) {
     app.restart();
 }
 
-/// The panel's Esc, or an action that happens somewhere else (asking, the setup guide).
+/// The panel's Esc or close button (`back`: the keyboard goes back to the app that was in front), or an action that
+/// happens somewhere else (an area to pick, the setup guide).
 #[tauri::command]
-fn panel_hide(app: AppHandle) {
-    hide_panel(&app, "panel");
+fn panel_hide(app: AppHandle, back: Option<bool>) {
+    hide_panel(&app, if back == Some(true) { "close" } else { "panel" });
+}
+
+/// The command view or the settings pages: the window takes that view's size, around its own middle.
+#[tauri::command]
+fn panel_view(app: AppHandle, settings: bool) {
+    if let Some(w) = app.get_webview_window(PANEL_LABEL) {
+        resize_panel(&w, settings);
+    }
+}
+
+/// The window takes the size of the settings pages or the command view, around its own middle.
+fn resize_panel(w: &WebviewWindow, settings: bool) {
+    if PANEL_SETTINGS.swap(settings, Ordering::SeqCst) == settings {
+        return;
+    }
+    let screen = w.current_monitor().ok().flatten().or_else(|| w.primary_monitor().ok().flatten());
+    let (Some(m), Ok(at), Ok(size)) = (screen, w.outer_position(), w.outer_size()) else {
+        PANEL_SETTINGS.store(!settings, Ordering::SeqCst); // not done: the next try isn't skipped
+        return;
+    };
+    let now = panel_place::Rect { x: at.x as f64, y: at.y as f64, w: size.width as f64, h: size.height as f64 };
+    set_panel_rect(w, &m, Some(now.middle()));
+}
+
+/// Asked in the command view: the panel goes first, so what's behind it is in view, then the agent gets the text.
+#[tauri::command]
+fn panel_ask(app: AppHandle, text: String) {
+    hide_panel(&app, "ask");
+    thread::spawn(move || {
+        thread::sleep(Duration::from_millis(PANEL_SHUT_MS + 80));
+        to_sidecar(&app, &json!({ "type": "panel_ask", "text": text }));
+    });
 }
 
 /// The panel's "Choose folder…" (the second brain): the system's folder dialog, opened from Rust so the webview needs no
@@ -689,12 +727,13 @@ fn tray_image() -> tauri::image::Image<'static> {
 
 // ---------- panel ----------
 
-// Wide enough for the sidebar beside a page as roomy as the old one-column panel.
-const PANEL_W: f64 = 560.0;
-const PANEL_H: f64 = 560.0;
+/// The command view: one ask field and a few rows.
+const COMMAND_SIZE: (f64, f64) = (520.0, 420.0);
+/// The settings pages: wide enough for the sidebar beside a page.
+const SETTINGS_SIZE: (f64, f64) = (640.0, 600.0);
 
 /// Plays the panel's close animation, then hides it (unless it was opened again meanwhile). why: what closed it,
-/// for the log (blur, icon, esc, panel).
+/// for the log (blur, icon, esc, close, ask, panel).
 pub(crate) fn hide_panel(app: &AppHandle, why: &'static str) {
     let Some(w) = app.get_webview_window(PANEL_LABEL) else { return };
     if !w.is_visible().unwrap_or(false) || PANEL_CLOSING.swap(true, Ordering::SeqCst) {
@@ -713,12 +752,28 @@ pub(crate) fn hide_panel(app: &AppHandle, why: &'static str) {
         if let Some(w) = app.get_webview_window(PANEL_LABEL) {
             let _ = w.hide();
         }
+        // Closed from the keyboard or to ask: the app they were in gets the keyboard back, unless a field of mine has it.
+        if matches!(why, "ask" | "esc" | "close" | "icon") && !ONBOARDING.load(Ordering::Relaxed) && !TYPING.load(Ordering::Relaxed) {
+            step_back(&app);
+        }
         to_sidecar(&app, &json!({ "type": "panel_closed", "why": why }));
     });
 }
 
-/// Opens the panel by the icon (or closes it if it's open). `toggle`: false from the menu's Open Panel, which
-/// only opens. The icon's rect comes with a click; from the menu, it's asked for.
+/// Jarvis stops being the active app, so the one behind it is again.
+fn step_back(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    let _ = app.run_on_main_thread(|| unsafe {
+        use objc2::runtime::AnyObject;
+        use objc2::{class, msg_send};
+        let ns_app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        let _: () = msg_send![ns_app, deactivate];
+    });
+    let _ = app;
+}
+
+/// Opens the panel in the middle of the screen (or closes it if it's open). `toggle`: false from the menu's Open
+/// Panel, which only opens. `rect`: the clicked icon, so it opens on that screen; without one, on the pointer's.
 fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
     let existing = app.get_webview_window(PANEL_LABEL);
     if let Some(w) = &existing {
@@ -733,7 +788,8 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
             }
             PANEL_GEN.fetch_add(1, Ordering::SeqCst);
             PANEL_CLOSING.store(false, Ordering::SeqCst);
-            let _ = w.eval(panel_open_js());
+            resize_panel(w, false); // it opens on the command view, also when it was closing from Settings
+            let _ = w.eval(PANEL_OPEN_JS);
             let _ = w.set_focus();
             return;
         }
@@ -747,7 +803,7 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
         None => {
             let b = WebviewWindowBuilder::new(app, PANEL_LABEL, WebviewUrl::App("panel/index.html".into()))
                 .title("Jarvis")
-                .inner_size(PANEL_W, PANEL_H)
+                .inner_size(COMMAND_SIZE.0, COMMAND_SIZE.1)
                 .resizable(false)
                 .maximizable(false)
                 .minimizable(false)
@@ -782,50 +838,43 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
             }
         }
     };
-    let rect = rect.or_else(|| app.tray_by_id("jarvis").and_then(|t| t.rect().ok().flatten()));
-    PANEL_FROM_BOTTOM.store(place_panel(app, &w, rect), Ordering::SeqCst);
+    PANEL_SETTINGS.store(false, Ordering::SeqCst);
+    place_panel(app, &w, rect);
     PANEL_GEN.fetch_add(1, Ordering::SeqCst);
     PANEL_CLOSING.store(false, Ordering::SeqCst);
-    let _ = w.eval(panel_open_js());
+    let _ = w.eval(PANEL_OPEN_JS);
     let _ = w.show();
     let _ = w.set_focus();
     activate_window(app, PANEL_LABEL);
     to_sidecar(app, &json!({ "type": "panel_open" }));
 }
 
-/// Right under the icon in the menu bar (macOS, or a taskbar at the top), right above it in a taskbar at the
-/// bottom (Windows), kept inside the screen's usable area. True when it's above the icon.
-fn place_panel(app: &AppHandle, w: &WebviewWindow, rect: Option<tauri::Rect>) -> bool {
-    let icon = rect.map(|r| {
-        let p = r.position.to_physical::<f64>(1.0);
-        let z = r.size.to_physical::<f64>(1.0);
-        (p.x, p.y, z.width, z.height)
-    });
+/// In the middle of the screen with the clicked icon, else the one with the pointer, else the main one.
+fn place_panel(app: &AppHandle, w: &WebviewWindow, icon: Option<tauri::Rect>) {
     // The icon is in pixels of its own screen; the lookup takes pixels on Windows and points on macOS.
     let k = tray_scale(app);
-    let monitor = match icon {
-        Some((x, y, iw, ih)) => app.monitor_from_point((x + iw / 2.0) / k, (y + ih / 2.0) / k).ok().flatten(),
-        None => None,
+    let monitor = icon
+        .map(|r| {
+            let (p, z) = (r.position.to_physical::<f64>(1.0), r.size.to_physical::<f64>(1.0));
+            ((p.x + z.width / 2.0) / k, (p.y + z.height / 2.0) / k)
+        })
+        .or_else(|| cursor_global(app))
+        .and_then(|(x, y)| app.monitor_from_point(x, y).ok().flatten())
+        .or_else(|| app.primary_monitor().ok().flatten());
+    if let Some(m) = monitor {
+        set_panel_rect(w, &m, None);
     }
-    .or_else(|| app.primary_monitor().ok().flatten());
-    let Some(m) = monitor else { return false };
+}
+
+/// Gives the panel its view's size on screen `m`, with its middle at `at`, or in the middle of the screen.
+fn set_panel_rect(w: &WebviewWindow, m: &tauri::Monitor, at: Option<(f64, f64)>) {
     let s = m.scale_factor();
     let wa = m.work_area();
-    let (ax, ay, aw, ah) = (wa.position.x as f64, wa.position.y as f64, wa.size.width as f64, wa.size.height as f64);
-    let gap = 6.0 * s;
-    let margin = 8.0 * s;
-    let h = (PANEL_H * s).min(ah - 2.0 * margin);
-    let pw = PANEL_W * s;
-    set_panel_size(w, pw, h, s);
-    let (cx, y, above) = match icon {
-        Some((x, y, iw, ih)) if y + ih / 2.0 < ay + ah / 2.0 => (x + iw / 2.0, (y + ih).max(ay) + gap, false),
-        Some((x, y, iw, _)) => (x + iw / 2.0, y.min(ay + ah) - h - gap, true),
-        None => (ax + aw - pw / 2.0 - margin, ay + gap, false),
-    };
-    let x = (cx - pw / 2.0).clamp(ax + margin, (ax + aw - pw - margin).max(ax + margin));
-    let y = y.clamp(ay + margin.min(gap), (ay + ah - h - margin).max(ay));
-    set_panel_position(w, x, y, s);
-    above
+    let area = panel_place::Rect { x: wa.position.x as f64, y: wa.position.y as f64, w: wa.size.width as f64, h: wa.size.height as f64 };
+    let (pw, ph) = if PANEL_SETTINGS.load(Ordering::SeqCst) { SETTINGS_SIZE } else { COMMAND_SIZE };
+    let r = panel_place::place(area, at.unwrap_or_else(|| area.middle()), (pw * s, ph * s), 8.0 * s);
+    set_panel_size(w, r.w, r.h, s);
+    set_panel_position(w, r.x, r.y, s);
 }
 
 // macOS converts physical sizes with the scale of the screen the window is on now, not the one it's going to,
@@ -1923,7 +1972,7 @@ fn main() {
         .manage(HighlightChord(Mutex::new(vec!["control".into(), "command".into()])))
         .manage(VoiceModel(Mutex::new(None)))
         .manage(PermGuide(Mutex::new(None)))
-        .invoke_handler(tauri::generate_handler![buddy, ink_wait, set_hot, set_hit_rects, sidecar_send, set_typing, perm_status, perm_request, perm_guide, screen_check, open_settings, onboarding_finish, guide_close, panel_hide, pick_folder, esc_watch, relaunch, focus_guide, guide_aside, drag_window])
+        .invoke_handler(tauri::generate_handler![buddy, ink_wait, set_hot, set_hit_rects, sidecar_send, set_typing, perm_status, perm_request, perm_guide, screen_check, open_settings, onboarding_finish, guide_close, panel_hide, panel_view, panel_ask, pick_folder, esc_watch, relaunch, focus_guide, guide_aside, drag_window])
         .on_menu_event(|app, e| match e.id.as_ref() {
             "quit" => app.exit(0),
             "restart" => spawn_sidecar(app),

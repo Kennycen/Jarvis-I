@@ -15,8 +15,8 @@ Mac, Windows and Linux, for people who aren't technical.
 |---|---|---|
 | 0 | Docs for the next developer or AI | done |
 | 1 | New folder layout, stable signing, lint and one check command | done |
-| 2 | Centre command centre, Gemini-first model picker | **next** |
-| 3 | Modes (Dry-run, Background, Drive, Guide), Esc twice, wider risk checks | |
+| 2 | Centre command centre, Gemini-first model picker | done, the owner still has to try it |
+| 3 | Modes (Dry-run, Background, Drive, Guide), Esc twice, wider risk checks | **next** |
 | 4 | Instant commands, early start, voice without Gemini | |
 | 5 | Password masking, Private mode, "who gets what", app notes | |
 | 6 | Macros, MCP server for other agents | |
@@ -63,6 +63,19 @@ scripts/check.sh
   critical one, `cross-spawn`, only affects Windows. Update them in a commit of their own, before phase 8 at the latest.
 
 ## Log
+
+### 2026-12-22: Phase 2
+
+- The icon opens a command centre in the middle of the screen: ask, model, output, microphone, Live voice, what's
+  running. The settings pages are behind its Settings button. Task plan:
+  [superpowers/plans/2026-12-22-phase-2-command-centre.md](superpowers/plans/2026-12-22-phase-2-command-centre.md).
+- Gemini is listed first and is the automatic first pick (`models/pickorder.mjs`). A saved pick that works is never changed.
+- `output:…` is one choice for what Settings splits in three (`voice/output.mjs`). Key fields now link to the page where
+  the key is made (`keypage:…`).
+- Reviewed by a fresh agent; its 11 findings are fixed. Worth knowing: a model that stops working is replaced by another
+  from the same service first, and whether it's listening is part of the panel's state, not an event.
+- Checked in the real app: it opens centred. **Not checked by hand yet:** talking with the panel open, the switch to
+  Settings and back, a second screen, and a Live call started from it.
 
 ### 2026-12-22: Phase 1
 

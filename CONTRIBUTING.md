@@ -30,6 +30,7 @@ Commit messages say what changed and why: `feat: open the panel in the middle of
 | A safety rule | `agent/src/safety/safety.mjs` | Tests for what it blocks and for what it must still allow |
 | A chat model provider | Nothing, if the `gg-core` library knows it | Its key page in `KEY_LINKS`, `agent/src/models/providers.mjs` |
 | A voice service | `agent/src/voice/`, like `gemini.mjs` or `fish.mjs` | Wire it in `speaker.mjs`; add it to the Speaking page |
+| A command centre control | `apps/desktop/ui/panel/command.js` | Its choices in a `…Picker` function, tested in `command-panel.test.mjs` |
 | A settings page | `apps/desktop/ui/panel/panel.js` and a button in `index.html` | `panelpages.test.mjs` |
 | A card or drawing | `apps/desktop/ui/overlay/ink.js` | Its shape in `draw.mjs`, with tests in `draw.test.mjs` |
 | Something the Mac must do | `apps/desktop/native/macos/hands/main.swift` | A `check(...)` in its `--self-test` |

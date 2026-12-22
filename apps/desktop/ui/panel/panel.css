@@ -22,12 +22,10 @@ html, body { height: 100%; background: transparent; }
   color: var(--ink);
   border: 1px solid var(--line-hi);
   box-shadow: inset 0 0 0 1px rgba(2, 8, 16, 0.6), inset 0 0 40px rgba(111, 214, 255, 0.05);
-  transform-origin: 50% 0;
+  transform-origin: 50% 50%;
 }
-/* Above the icon (a taskbar at the bottom): it opens from its bottom edge. */
-.frame.from-bottom { transform-origin: 50% 100%; }
 
-/* Opening: a bright line at the icon's edge that opens out into the panel, the HUD switching on. */
+/* Opening: a bright line across the middle that opens out into the panel, the HUD switching on. */
 .frame.opening { animation: crt-on var(--open) cubic-bezier(.2, .8, .2, 1) both; }
 @keyframes crt-on {
   0% { transform: scaleY(0.012); filter: brightness(2.6); opacity: 0.4; }
@@ -166,7 +164,7 @@ html, body { height: 100%; background: transparent; }
 
 /* Buttons here are a size down from the guide's; mini ones (header, footer, row ends) a size down again. */
 .body .btn, .head .btn { padding: 8px 12px; font-size: var(--t-small); line-height: 1.25; white-space: nowrap; }
-.body .btn.mini, .head .btn.mini { padding: 5px 9px; }
+.body .btn.mini, .head .btn.mini, .cmd-now .btn.mini { padding: 5px 9px; }
 .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .actions .btn { width: 100%; }
 .actions .btn.wide { grid-column: 1 / -1; }
