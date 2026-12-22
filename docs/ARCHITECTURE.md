@@ -35,7 +35,7 @@ Inside `agent/src`, `sidekick.mjs` is the program itself and `agentrun.mjs` runs
 
 **Shell (`apps/desktop/src-tauri`).** The Rust program that owns the windows, the global keys and the menu bar icon. `build.rs` compiles the small Swift helpers in `native/macos`: `hands/` (finds real buttons through macOS accessibility and clicks) and `voice/` (microphone and speech). `native/windows` and the Linux code are Eric's and are not built here.
 
-**Agent (`agent/`).** A Node program started by the shell. It runs the conversation (`sidekick.mjs`), the Gemini voice and chat (`live.mjs`, `gemini.mjs`), the tools (`tools.mjs`), the safety checks that every risky action must pass (`safety.mjs`), memory, jobs and MCP connections (`mcp.mjs`). Its tests run with `npm test`.
+**Agent (`agent/`).** A Node program started by the shell. It runs the conversation (`sidekick.mjs`), Live calls (`live.mjs`), the voices (`speaker.mjs`), the tools (`tools.mjs`), the safety checks that every risky action must pass (`safety.mjs`), memory, jobs and MCP connections (`mcp.mjs`). Its tests run with `npm test`.
 
 **Overlay (`apps/desktop/ui/overlay`).** Plain browser JavaScript drawn full-screen over the desktop: the orb, the pointing, the drawings and the cards (mind map, flow, timeline, map and so on). It talks only to the shell.
 
@@ -55,7 +55,11 @@ Inside `agent/src`, `sidekick.mjs` is the program itself and `agentrun.mjs` runs
 | `phone/cert.mjs` | the self-signed certificate (openssl), in `~/Jarvis/Data/phone/` |
 | `phone/lan.mjs` | picks the Wi-Fi address (skips VPN and virtual adapters) |
 | `phone/feed.mjs` | turns the agent's messages into the phone's chat feed |
-| `phone/transcribe.mjs` | phone voice notes to text with Gemini |
+| `phone/transcribe.mjs`, `phone/devicespeech.mjs` | phone voice notes to text: Gemini, else OpenAI, else speech recognition on this Mac |
+| `core/instant.mjs`, `core/instantrun.mjs` | "scroll down" and the like, done without a model. The first reads the words, the second runs them through the normal tools |
+| `voice/realtime.mjs`, `voice/openaivoice.mjs`, `voice/openailive.mjs` | OpenAI's voices and Live calls. `openailive.mjs` makes OpenAI look like Gemini to `live.mjs` |
+| `voice/macvoice.mjs` | the Mac's own voice (`say`) |
+| `bench/speed.mjs` | how fast Jarvis was, from the `timing` lines in its log |
 | `phone/quick.mjs` | the quick buttons (play/pause, volume, mute, lock) |
 
 Every phone action is checked by `checkPhoneAction` in `safety.mjs`; a tap also goes through the hands helper's `HANDS_OFF` list. Masked asks (keys) never reach a phone.

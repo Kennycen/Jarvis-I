@@ -34,12 +34,16 @@ import { briefNote } from './memory/brief.mjs';
 import { CHECK_MS, DEFAULT_DISTRACTIONS, check as focusCheck, parseDistractions, startBlock } from './planner/focus.mjs';
 import { saveCardImage } from './screen/cardimage.mjs';
 import { cleanWakeName, wakeName } from './voice/wakename.mjs';
-import { DEFAULT_LIVE_MODEL, DEFAULT_VOICE_MODE, liveVoiceOf, setLiveVoice, setVoiceMode, voiceModeOf } from './voice/voicemode.mjs';
+import { MAC_DEFAULT_VOICE, macVoices } from './voice/macvoice.mjs';
+import { openaiConnect } from './voice/openailive.mjs';
+import { OPENAI_DEFAULT_VOICE, OPENAI_LIVE_MODEL, OPENAI_VOICES } from './voice/realtime.mjs';
+import { DEFAULT_LIVE_MODEL, DEFAULT_VOICE_MODE, LIVE_PROVIDERS, liveProviderOf, liveVoiceOf, setLiveVoice, setVoiceMode, voiceModeOf } from './voice/voicemode.mjs';
 import { cancelHighlightOpen, createLiveCall, lookAtArea, openForHighlight } from './voice/livecall.mjs';
 import { listenThenAsk } from './screen/areaask.mjs';
 import { KEY_NAME as SYNC_KEY, MIN_PASSPHRASE, checkFolder, folderReady, merge as syncMerge, newDevice, prepareFolder, readRemotes, suggestFolders, tooMuchGone, writeOwn } from './memory/sync.mjs';
 import { EMOTES, EchoFilter, ReplyStream, ThoughtFilter } from './core/reply.mjs';
 import { downloadModel, isReady, modelDir, sizeLabel, totalBytes } from './voice/voicemodel.mjs';
+import { createInstant } from './core/instantrun.mjs';
 import { createAsks } from './core/asks.mjs';
 import { DEFAULT_MODE, MODES, cleanMode, gateTools, isStronger, modeLine, modeOf } from './safety/modes.mjs';
 import { SLOW_TOOLS, copyText, createTools, expand, fitImage, imageBlock, oneYesNoAtATime, winOpen } from './core/tools.mjs';
@@ -65,7 +69,8 @@ import { createPhoneControl } from './phone/control.mjs';
 import { createFeed } from './phone/feed.mjs';
 import { fileStore } from './phone/pairing.mjs';
 import { runQuick } from './phone/quick.mjs';
-import { transcribe } from './phone/transcribe.mjs';
+import { createTranscriber } from './phone/transcribe.mjs';
+import { createDeviceTranscriber } from './phone/devicespeech.mjs';
 import { showTrayIcon } from './platform/wintray.mjs';
 import { createActivity } from './core/activity.mjs';
 import { canCircle, canSnap, cleanMics, highlightChord, talkChords, hasHands, hasHotkeys, hasVoice, hasWakeWord, linuxSession, micTrouble, needsVoiceModel, platformLine, samePair, seesPointer, writeChord, writeChords } from './platform/platform.mjs';
@@ -162,12 +167,15 @@ const DEFAULTS = {
   efforts: {}, // how hard each model slot thinks: default, each heavy job, backup1, backup2 ('' = automatic, 'off', or a level)
   notch: 'off', // where I appear: 'off' (beside the cursor, default), 'drop' (the capsule) or 'spread' (a Mac's notch; see notchMode)
   onboarded: false, onboardStep: 0, filesAsked: false, keys: DEFAULT_KEYS, muteWhileTalking: true, autoListen: false, listenEvery: false, listenSecs: 8, lite: false, wakeWord: false, setupVersion: 0, size: 'default', look: DEFAULT_LOOK, introDone: false,
-  voiceMode: DEFAULT_VOICE_MODE, // how I talk: 'classic' (speech to text, the brain, text to speech) or 'live' (a Gemini Live call)
+  voiceMode: DEFAULT_VOICE_MODE, // how I talk: 'classic' (speech to text, the brain, text to speech) or 'live' (a call with Gemini or OpenAI)
+  liveProvider: null, // who a Live call is with: 'gemini' or 'openai'; null: Gemini, or OpenAI when that's the only key
   liveVoice: null, // the Gemini Live voice (a prebuilt one); null follows the look's Gemini voice
   liveModel: DEFAULT_LIVE_MODEL, // the Gemini Live model
-  replies: 'text', // 'voice': spoken (with Fish Audio or Gemini) as well as shown
+  replies: 'text', // 'voice': spoken as well as shown
   speechLang: 'auto', // the language talking is recognised in (macOS): 'auto' follows the Mac's language list, or a locale like 'ar-SA'
-  tts: 'fish', // which one speaks: 'fish' (Fish Audio), 'gemini' or 'voicestudio' (the VoiceStudio app on this computer)
+  tts: 'gemini', // which one speaks: 'gemini', 'openai', 'mac' (the Mac's own voice), 'fish' (Fish Audio) or 'voicestudio' (the VoiceStudio app on this computer)
+  openaiVoice: OPENAI_DEFAULT_VOICE, // OpenAI's voice, for replies and Live calls
+  macVoice: MAC_DEFAULT_VOICE, // the Mac's own voice: a name from `say -v ?`
   studioSpeak: 'short', // how much VoiceStudio says out loud: 'short', 'medium' or 'full' (it renders slower than real time)
   studioVoices: {}, // look → its VoiceStudio voice (a saved profile id; none: the selected engine's default voice)
   fishModel: FISH_CHOICES[0].id, // Drama 3 (most expressive) or S2.1 Pro (natural pace, cheaper)
@@ -221,7 +229,7 @@ let diagnosing = false; // a diagnostics file is being made (diagnostics.mjs)
 let shellInfo = null; // resolves the shell's reply to it: screens, tray, panel, helpers, permissions, microphones
 {
   const saved = readJson(CONFIG_PATH, { backup: true }); // an unreadable file is set aside, never overwritten
-  if (saved && typeof saved === 'object' && !Array.isArray(saved)) config = { ...DEFAULTS, ...saved };
+  if (saved && typeof saved === 'object' && !Array.isArray(saved)) config = { ...DEFAULTS, tts: 'fish', ...saved }; // settings from before there was a pick spoke with Fish Audio
   config.mode = cleanMode(config.mode);
   // A look that's gone (the old blob or the anime girl) is JARVIS now.
   if (!LOOKS.some(([id]) => id === config.look)) config.look = DEFAULT_LOOK;
@@ -249,30 +257,34 @@ let turnWords = ''; // what they said this turn, verbatim: attached to every han
 const saveConfig = () => writeJson(CONFIG_PATH, routed && defaultPick ? { ...config, provider: defaultPick.provider, model: defaultPick.model } : config, { backup: true });
 if (brainMigrated) saveConfig();
 
-// ---------- spoken replies (Fish Audio, Gemini or VoiceStudio) ----------
+// ---------- spoken replies (Gemini, OpenAI, the Mac's own voice, Fish Audio or VoiceStudio) ----------
 // The key is the user's own: in the Keychain (macOS), DPAPI-encrypted (Windows) or the desktop's keyring (Linux),
 // never in the config or logs.
 // Each service has its own: secret is its name in that store, site is where a key comes from.
 const TTS = {
   fish: { id: 'fish', name: 'Fish Audio', secret: 'fish-audio', site: 'fish.audio' },
-  gemini: { id: 'gemini', name: 'Gemini', secret: 'gemini-tts', site: 'aistudio.google.com' },
+  gemini: { id: 'gemini', name: 'Gemini', secret: 'gemini-tts', site: 'aistudio.google.com', shares: true },
+  openai: { id: 'openai', name: 'OpenAI', secret: 'openai-voice', site: 'platform.openai.com', shares: true },
+  // The Mac's own voice: free, no key, works offline.
+  ...(process.platform === 'darwin' ? { mac: { id: 'mac', name: 'Mac voice', keyless: true } } : {}),
   // On this computer: no key, never falls back to a paid service when it isn't running.
   voicestudio: { id: 'voicestudio', name: 'VoiceStudio', local: true },
 };
 const tts = () => TTS[config.tts] ?? TTS.fish;
-// Which have a key to speak with: 'own' (saved for the voice), 'shared' (Gemini only: the AI's Gemini key, from the
+// Which have a key to speak with: 'own' (saved for the voice), 'shared' (Gemini and OpenAI: the AI's API key, from the
 // Model page, when no key was saved just for the voice) or false. For the one in use, speech.on says.
-const ttsKeys = { fish: false, gemini: false };
-const hasVoiceKey = (id) => (id === tts().id ? speech.on : !!ttsKeys[id]);
-// The key the AI uses for Gemini, if it's an API key (the same Google AI Studio key speaks too).
-const brainGeminiKey = () => auth.resolveApiKey('gemini').then((c) => c?.accessToken || null).catch(() => null);
+const ttsKeys = { fish: false, gemini: false, openai: false };
+const hasVoiceKey = (id) => (TTS[id]?.keyless ? true : id === tts().id ? speech.on : !!ttsKeys[id]);
+// The API key the AI uses for Gemini or OpenAI, if there is one (it speaks too; a ChatGPT sign-in isn't a key).
+const brainKey = (id) => auth.resolveApiKey(id).then((c) => c?.accessToken || null).catch(() => null);
 // A service's key and which kind it is. Throws while the secret store can't be read.
 async function voiceKey(id) {
+  if (TTS[id].keyless) return [id, 'own'];
   // Linux: reading the keyring can pop up an "unlock your keyring" dialog (an auto-login desktop leaves it locked),
   // so it's only read once a key has been saved there (fishKeySaved, geminiKeySaved).
   const own = LINUX && !config[`${id}KeySaved`] ? null : await secrets.get(TTS[id].secret);
   if (own) return [own, 'own'];
-  const shared = id === 'gemini' ? await brainGeminiKey() : null;
+  const shared = TTS[id].shares ? await brainKey(id) : null;
   return shared ? [shared, 'shared'] : [null, false];
 }
 const secrets = createSecrets({ hands: process.env.JARVIS_HANDS || '', dataDir: DATA_DIR });
@@ -298,13 +310,13 @@ const speech = createSpeaker({
     say(voiceProblemText(what, tts().name), 'concerned');
   },
 });
-// The Gemini voice speaks with the AI's Gemini key unless it has one of its own: after that key is added, changed or
-// removed on the Model page, the voice follows.
-async function syncGeminiVoiceKey() {
-  if (ttsKeys.gemini === 'own') return;
-  mcp.refreshGemini().catch(() => {});
-  if (tts().id === 'gemini') await useTts('gemini');
-  else ttsKeys.gemini = (await voiceKey('gemini').catch(() => [null, false]))[1];
+// The Gemini and OpenAI voices speak with the AI's own key unless they have one of their own: after that key is added,
+// changed or removed on the Model page, the voice follows.
+async function syncVoiceKey(id) {
+  if (!TTS[id]?.shares || ttsKeys[id] === 'own') return;
+  if (id === 'gemini') mcp.refreshGemini().catch(() => {});
+  if (tts().id === id) await useTts(id);
+  else ttsKeys[id] = (await voiceKey(id).catch(() => [null, false]))[1];
 }
 // Point the speaker at a service, with its voice and model. Its key is set after (a change of service clears it).
 function aimSpeaker(id) {
@@ -312,6 +324,8 @@ function aimSpeaker(id) {
   speech.setStudioSpeak?.(config.studioSpeak); // how much VoiceStudio says out loud
   if (TTS[id]?.local) speech.setLocalVoice(studioVoice());
   else if (id === 'gemini') { speech.setVoice(geminiVoice()); speech.setAccent(accentFor(config.look)); speech.setModel(config.geminiModel); }
+  else if (id === 'openai') { speech.setVoice(config.openaiVoice); speech.setAccent(accentFor(config.look)); }
+  else if (id === 'mac') speech.setVoice(config.macVoice);
   else { speech.setVoice(lookVoice()); speech.setModel(config.fishModel); }
 }
 // The same, with its key: the one given, else the saved one.
@@ -694,7 +708,7 @@ const userName = (() => {
 // The open request's voice, if replies are spoken: draw's beat lines are said on it, in order with the reply. In a
 // Live call, she says them after draw answers, and draw's overlay messages wait in the call for her voice (livecall.mjs).
 let turnVoice = null;
-const { tools, hands, stopHands, stopCommands, whereNow, frontNow: frontData, frontBounds, ink, nextTurn } = createTools({
+const { tools, hands, quickAct, stopHands, stopCommands, whereNow, frontNow: frontData, frontBounds, ink, nextTurn } = createTools({
   focus: HANDS_OK ? { start: (m, t) => startFocus(m, t), stop: () => stopFocus() } : null,
   firedReminders: () => firedReminders,
   allowActions: () => config.allowActions, skipAllow: () => !!config.allowActions && !!config.skipAllow, mode: () => config.mode, ask, openUrl, userName,
@@ -804,7 +818,7 @@ phone = createPhoneControl({
   onChange: () => { if (panelOpen) panel(); if (onboarding) obState(); },
   hooks: {
     ask: async (text) => { phone.broadcast(phoneFeed.you(text, 'phone')); enqueue(text, { interrupt: true, via: 'phone' }); },
-    audio: async (buf, mime) => transcribe(buf, mime, (await voiceKey('gemini').catch(() => [null]))[0]),
+    audio: (buf, mime) => phoneWords(buf, mime),
     answer: (id, yes, text) => {
       const choices = phoneAsks.get(id);
       asks.answer(id, text ?? (choices ? choices[yes ? 0 : 1] : yes ? 'yes' : 'no'), { tidy: true });
@@ -925,7 +939,7 @@ function anim(name, args = {}) {
 // How replies are written: for bubbles (text only), or for the ear (spoken with Fish Audio or Gemini, details on screen).
 const VOICE_ON = () => config.replies === 'voice' && speech.on;
 // VoiceStudio's engines would read voice cues out, so its prompt has no cue paragraph (and any cue left is removed).
-const replyStyle = () => (!VOICE_ON() ? TEXT_STYLE : tts().local ? VOICE_STYLE.replace(/^Your voice carries feeling:.*\n/m, '') : VOICE_STYLE);
+const replyStyle = () => (!VOICE_ON() ? TEXT_STYLE : tts().local || tts().keyless ? VOICE_STYLE.replace(/^Your voice carries feeling:.*\n/m, '') : VOICE_STYLE);
 const TEXT_STYLE = `You talk through small speech bubbles, so keep replies short: one to three sentences unless asked for detail. Light markdown shows properly (**bold** for the key word, \`code\` for commands and file names, [links](https://…)), but skip headings and tables in a bubble, and never narrate actions like *waves*. One exception: when the answer is genuinely a list, steps or a breakdown, it shows on a card beside you instead of a bubble. Then start with a one-sentence answer, follow with 3 to 6 short points as "- " lines (one fact each, under 20 words), and if you used the web this turn, end with a line "Sources: " and the site names as [name](url) links. A quick fact from the web (a score, a date, the weather, who someone is) stays a short bubble, with no points and no sources. Markdown renders on the card (bold, \`code\`, links, headings, tables, code blocks), so use what helps, but no preamble. Everything else stays a short bubble with no "- " lines. Amounts, a comparison, a place, dates, a process and maths are drawn, not listed: for those use draw (see "Show, don't just tell") and write no "- " lines; so are the steps of a how-to in an app on their screen (a walkthrough). An emoji now and then is fine; the bubbles show them. `;
 const VOICE_STYLE = `You talk out loud: what you write is spoken in your voice and shown in a small bubble, so write for the ear. Say one to three short sentences, the way you'd talk to a friend: plain words, contractions, about 6 to 20 words each. What you say has no markdown, emoji, links, file paths or code; name the site, file or app instead. Say numbers, times and money the way people say them. Anything to read rather than hear goes below what you say and is never read out: "- " lines for points, options or steps (3 to 6, one fact each, under 20 words), "> " lines for a draft they'll send or copy (an email, message or post), and a \`\`\` block for code. What they asked to hear (a story, a joke, advice) is spoken, not put on screen: say it, short (a story in 4 to 6 sentences). An explanation is spoken too, in a few sentences, with a drawing beside it when a picture carries it (see "Show, don't just tell"). An answer from the web is said like any other: a quick fact (a score, a date, the weather, who someone is) is just your sentences, no points and no sources. Only when the answer is genuinely a list, steps or a breakdown that's easier to read than hear, say it in one or two sentences, then the "- " points, then, if you used the web, a line "Sources: " with the site names as [name](url) links: those show on a card beside you and only your sentences are spoken. Amounts, a comparison, a place, dates, a process and maths are drawn, not listed: for those use draw (see "Show, don't just tell") and write no "- " lines; so are the steps of a how-to in an app on their screen (a walkthrough). Never say "here's a list" or read out what's on screen; a few words pointing to it are enough ("the steps are on screen").
 Your voice carries feeling: start a sentence with a voice cue in square brackets when the moment calls for it, and it's performed, never shown or read out. Moods: ${VOICE_CUES.emotions.filter((e) => !EMOTES.includes(e)).join(', ')}; soften or strengthen one with slightly, very or extremely ("[slightly sad]"), or pair two ("[warm and curious]"). How it's said, placed right before the words: ${VOICE_CUES.tones.join(', ')} ("It's [emphasis] today."). Sounds, followed by the sound in words: ${VOICE_CUES.sounds.join(', ')} ("[chuckling] Heh, fair enough.", "[sighing] Long day."). Pauses and background: ${VOICE_CUES.effects.join(', ')}. You can also describe the delivery in a few plain words when no single cue fits ("[quietly, a little embarrassed]", "[bright and bouncy]"). Act it: your voice really performs these, so let the feeling show. Match what's really happening: laugh at something funny, go gentle with bad news, whisper a secret, hurry when they're in a rush, light up at good news. Most replies want a voice cue somewhere, often on the first sentence, but at most one mood and one sound per sentence, never stack three, never use one just to fill, and keep shouting, screaming, sobbing and the background effects for when they truly fit.
@@ -1174,6 +1188,31 @@ function enqueue(text, { interrupt = false, image = null, note = '', byVoice = f
   running = running.then(() => at === stops && prompt(text, image, note, byVoice, news, listenAfter, via)).catch((e) => console.error('prompt', e))
     .finally(() => { if (--queued === 0) maybeCompact(); });
   return running;
+}
+// Instant commands ("scroll down", "next tab", "open Notes"): done at once, without the model, by the same tools.
+const instant = createInstant({
+  act: (step, signal) => quickAct(step, signal),
+  open: (target, signal) => tools.find((t) => t.name === 'open').execute({ target }, { signal }),
+  mode: () => config.mode, say: (text) => say(text, 'happy'),
+  // Looked up when they start to speak, so "reload" doesn't wait for it.
+  front: async () => { const soon = frontApp; frontApp = null; return (await (soon && Date.now() - soon.at < 8000 ? soon.p : frontData()))?.app ?? ''; },
+  timing: (d) => logLine('timing', { ...d, ...sinceWords() }),
+});
+let frontApp = null; // { at, p }: the app in front, asked for at their first words
+// When the words of a spoken request arrived, and how long after the keys were let go (the voice helper says).
+let words = null;
+const sinceWords = () => (words && Date.now() - words.at < 120_000 ? { heard: words.ms, sinceWords: Date.now() - words.at } : {});
+/** A request in their own words: an instant command is done here, anything else goes to the model. */
+function request(text, opts = {}) {
+  const plain = !opts.image && !opts.note && !onboarding && !intro && !liveCall.open && (opts.interrupt || !busy) && HANDS_OK;
+  if (!opts.byVoice) frontApp = null; // looked up while they talked: not for something typed later
+  if (!plain || !instant.looks(text)) { if (plain) instant.take('').catch(() => {}); return enqueue(text, opts); }
+  if (busy) interruptQuietly('new request');
+  const at = stops;
+  return instant.take(text).then((ok) => {
+    if (ok) { activity.asked(text); logLine('instant', { chars: text.length }); stir(); return menu(); }
+    return at === stops ? enqueue(text, opts) : undefined;
+  }).catch((e) => console.error('instant', e));
 }
 // The welcome tour: job tickets for what it can do and a medal for their goal, spoken when replies are.
 let tourPending = null, tours = 0;
@@ -1531,13 +1570,17 @@ const desk = newsDesk({
   signedIn: () => signedIn.size > 0 && [...signedIn.values()].some(Boolean),
 });
 const stir = desk.stir;
-// Live mode (livecall.mjs): a tap of the talk chord opens a Gemini Live call with this same prompt and these same
-// tools; Classic never makes one. The key is the Gemini voice key (or the Model page's Gemini key).
+// Live mode (livecall.mjs): a tap of the talk chord opens a call with Gemini or OpenAI, with this same prompt and these
+// same tools; Classic never makes one. The key is that service's voice key (or the Model page's).
 const liveSystem = () => { const l = livePrompt('', { live: true }); return `${system()}\n\n${l.turn}\n${l.memory}`; };
+const liveProvider = () => liveProviderOf(config, { gemini: hasVoiceKey('gemini'), openai: hasVoiceKey('openai') });
 const liveCall = createLiveCall({
+  service: () => TTS[liveProvider()].name,
   makeBrain: async (emit) => {
-    const [key] = await voiceKey('gemini').catch(() => [null]);
-    return createLiveBrain({ emit, key, model: config.liveModel || DEFAULT_LIVE_MODEL, voice: liveVoiceOf(config, geminiVoice()), tools, system: liveSystem, speechLang: speechLangId });
+    await voiceKeysLoaded;
+    const openai = liveProvider() === 'openai', [key] = await voiceKey(liveProvider()).catch(() => [null]);
+    const who = openai ? { model: OPENAI_LIVE_MODEL, voice: config.openaiVoice, connect: openaiConnect(key) } : { model: config.liveModel || DEFAULT_LIVE_MODEL, voice: liveVoiceOf(config, geminiVoice()) };
+    return createLiveBrain({ emit, key, ...who, tools, system: liveSystem, speechLang: speechLangId });
   },
   // The command centre shows a call too: that it's on, and the words it hears.
   ui: (m) => { ui(m); if (m.state) panel(); if (m.heard && panelOpen) send({ type: 'panel', msg: { kind: 'voice', type: 'partial', text: m.heard } }); },
@@ -1615,6 +1658,8 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
     });
     const turn = startRequest();
     logLine('request', { turn, model: config.model, chars: text.length, image: !!image, session: session?.id });
+    const first = {}; // when the first words, tool and finished tool came, for the timing line
+    const mark = (k) => { first[k] ??= Date.now() - use.t; };
     const use = { t: Date.now(), model: config.model, calls: 0, tools: 0, in: 0, cacheRead: 0, cacheWrite: 0, out: 0 };
     const learn = { ok: 0, bad: 0, saved: false }; // for the skill pass: tools that worked, ones that failed
     const soon = frontSoon; frontSoon = null;
@@ -1623,7 +1668,8 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
     const brief = intro ? null : briefNote({ on: !!config.morningBrief, lastDay: config.briefDay, byVoice, todoist: !!config.briefTodoist, canRead: HANDS_OK, name: userName });
     if (brief) { config.briefDay = brief.day; saveConfig(); logLine('brief', { todoist: !!config.briefTodoist && HANDS_OK }); }
     const fromPhone = via === 'phone' ? `\n(Sent from ${userName}'s phone: they may be away from the screen, so say in words what you did and what's there rather than pointing at it.)` : '';
-    const onScreen = [takeQuizNote(), ink.listNote()].filter(Boolean).join(' '); // a quiz's score, lists changed on their cards
+    await instant.settled(); // "scroll down and…": the scroll may still be running
+    const onScreen = [takeQuizNote(), ink.listNote(), instant.note()].filter(Boolean).join(' '); // a quiz's score, lists changed on their cards
     // They spoke first: untold news rides along with their message, so it's never announced separately afterwards.
     const along = desk.along(text, { intro: !!intro, news: !!news, agentish });
     const stamped = `[${stampNow()}] ${text}${onScreen ? `\n(${onScreen})` : ''}${along}`;
@@ -1635,7 +1681,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
     const content = image ? [{ type: 'text', text: `${sent}\n(Attached: the area of the screen I ${note ? 'marked' : 'selected'}.${note ? ` ${note}` : ''})` }, image] : sent;
     lastReply = ''; lastFailed = false; lastInput = null;
     let fresh = false; // the reply that matters is the last turn's text (after any tool calls)
-    let writing = null; // the beat timer while a tool call is being written
+    let writing = null, writeFrom = null; // the beat timer while a tool call is being written, and when that began
     const doneWriting = () => { clearTimeout(writing); writing = null; };
     // Nothing back from the model for a long while (a hung connection, Claude Code retrying out of sight): give up
     // and say so, instead of waiting silently forever with every later request queued behind it.
@@ -1659,6 +1705,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
     for await (const e of agentEvents(agent.prompt(content))) {
       watch.event(e);
       if (e.type === 'text_delta') {
+        mark('text');
         const t = echo.push(thoughts.push(e.text));
         if (launched) continue;
         if (hold != null) { hold += t; continue; }
@@ -1686,12 +1733,15 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
       // coming, so say it now rather than once the call has fully streamed (a drawing can take 15 s on some models).
       else if (e.type === 'toolcall_delta') {
         spoken?.flush();
+        writeFrom ??= Date.now();
         // Still writing a tool call after a second with nothing said (a drawing on a slow model): a short beat.
         writing ??= setTimeout(() => { if (busy && turnVoice === voice) voice?.beat(); }, 1000); // not after the request ended
       }
       else if (e.type === 'tool_call_start') {
         if (e.name !== 'send_agent') release();
-        doneWriting();
+        doneWriting(); mark('tool');
+        if (e.name === 'act_in_app' && writeFrom) first.write = (first.write ?? 0) + Date.now() - writeFrom; // what acting while it's still written could save
+        writeFrom = null;
         spoken?.flush(); // a beat before a tool is said now, not after the tool
         releaseBeat(true);
         if (SLOW_TOOLS.has(e.name)) voice?.beat(); // nothing said yet: "One sec." so it's never silent
@@ -1703,6 +1753,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
         ui({ kind: 'agent', e: { type: 'tool', id: e.toolCallId, anim: anim(e.name, e.args ?? {}) } });
         if (activity.start(e.toolCallId, e.name, e.args ?? {})) panel();
       } else if (e.type === 'tool_call_end') {
+        mark('acted');
         if (toolNames.get(e.toolCallId) === 'send_agent') { if (e.isError) release(); else { launched = true; hold = null; hatching = false; } }
         { const n = toolNames.get(e.toolCallId); if (e.isError) learn.bad++; else if (n !== 'plan_steps' && n !== 'use_skill') learn.ok++; if (n === 'save_skill' && !e.isError) learn.saved = true; }
         activity.end(e.toolCallId, e.isError); panel();
@@ -1734,6 +1785,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
     ui({ kind: 'agent', e: stalled ? { type: 'error', message: stallMessage(), speech: voice?.id ?? null } : { type: 'done', speech: voice?.id ?? null, ...(listen ? { listen } : {}) } });
     logUsage({ ...use, ms: Date.now() - use.t });
     learnAfter = !config.lite && shouldLearn({ on: config.learnSkills !== false, okTools: learn.ok, errors: learn.bad, aborted: stalled || controller.signal.aborted, system: !turnWords, saved: learn.saved });
+    logLine('timing', { kind: 'model', heard: byVoice ? words?.ms : undefined, start: byVoice && words ? use.t - words.at : undefined, ...first, done: Date.now() - use.t });
     logLine('request_done', { turn, ms: Date.now() - use.t, calls: use.calls, tools: use.tools, in: use.in, cacheRead: use.cacheRead, cacheWrite: use.cacheWrite, out: use.out });
   } catch (err) {
     lastFailed = true;
@@ -1865,8 +1917,8 @@ async function apiKeyLogin(id, given) {
   await auth.setCredentials(variant?.key ?? provider, { accessToken: key.trim(), refreshToken: '', expiresAt: Date.now() + 100 * 365 * 864e5, ...(baseUrl ? { baseUrl } : {}) });
   await refreshAuth(); ensureModel(); agent = null;
   if (CATALOG_PROVIDERS.includes(provider)) refreshCatalogs(provider);
-  // A Gemini key for the AI speaks too, unless the voice has a key of its own.
-  if (provider === 'gemini') await syncGeminiVoiceKey();
+  // A Gemini or OpenAI key for the AI speaks too, unless the voice has a key of its own.
+  await syncVoiceKey(provider);
   menu();
   if (onboarding) { ob({ kind: 'login', provider: id, phase: 'done' }); obState(); }
   else say(`Got it. ${PROVIDER_LABELS[provider]} is connected.`, 'happy');
@@ -1892,7 +1944,7 @@ async function signOut(provider) {
     say(text, 'concerned'); return panelNote(text, true);
   }
   await refreshAuth();
-  if (provider === 'gemini') await syncGeminiVoiceKey();
+  await syncVoiceKey(provider);
   if (config.provider === provider || !signedIn.get(config.provider)) { config.provider = null; config.model = null; ensureModel(); saveConfig(); }
   agent = null; menu();
   say(`${label} is removed.`, 'happy'); panelNote(`${label} is removed.`);
@@ -1914,7 +1966,8 @@ function setLook(l) {
   // Each look has its own voice with every service.
   if (tts().id === 'fish') speech.setVoice(lookVoice());
   else if (tts().id === 'gemini') { speech.setVoice(geminiVoice()); speech.setAccent(accentFor(l)); }
-  else speech.setLocalVoice(studioVoice());
+  else if (tts().id === 'openai') speech.setAccent(accentFor(l));
+  else if (tts().local) speech.setLocalVoice(studioVoice());
   ui({ kind: 'look', look: l }); menu();
   // Spoken only: the picker shows the words. Not over a reply, and a quick run of picks only says the last one.
   if (changed && VOICE_ON() && !busy) {
@@ -1951,11 +2004,11 @@ async function setReplies(mode) {
 // Settings has these as three controls; here they change together and I speak once, in the new voice.
 const setOutput = createOutput({
   text: () => setReplies('text'),
-  live: (v) => { if (setLiveVoice(config, v, GEMINI_VOICES)) saveConfig(); menu(); },
+  live: (v, service) => { setLiveProvider(service); if (service === 'openai') return setOpenaiVoice(v, { quiet: true }); if (setLiveVoice(config, v, GEMINI_VOICES)) saveConfig(); menu(); },
   loaded: () => voiceKeysLoaded,
   hasKey: (id) => !!TTS[id]?.local || hasVoiceKey(id),
   needKey: (id) => { openPanel('speaking'); panelNote(`Add a ${TTS[id].name} key first, then I can speak with it.`, true); },
-  setVoice: (id, v) => { if (id === 'gemini') setGeminiVoice(v, { quiet: true }); else if (id === 'voicestudio') setStudioVoice(v, { quiet: true }); },
+  setVoice: (id, v) => { if (id === 'gemini') setGeminiVoice(v, { quiet: true }); else if (id === 'openai') setOpenaiVoice(v, { quiet: true }); else if (id === 'mac') setMacVoice(v, { quiet: true }); else if (id === 'voicestudio') setStudioVoice(v, { quiet: true }); },
   use: async (id) => { if (id === tts().id) return; config.tts = id; agentStale = true; saveConfig(); await useTts(id); menu(); },
   ready: async (id) => !TTS[id].local || studioReady(),
   on: () => { config.replies = 'voice'; agentStale = true; saveConfig(); menu(); if (onboarding) obState(); speakLine('This is how I sound.'); },
@@ -2025,27 +2078,65 @@ function setGeminiVoice(v, { quiet = false } = {}) {
   if (!quiet && tts().id === 'gemini' && VOICE_ON()) speakLine('This is how I sound.');
 }
 
+function setOpenaiVoice(v, { quiet = false } = {}) {
+  if (!OPENAI_VOICES.some((x) => x.id === v) || v === config.openaiVoice) return;
+  config.openaiVoice = v; saveConfig();
+  if (tts().id === 'openai') speech.setVoice(v);
+  menu(); if (onboarding) obState();
+  if (!quiet && tts().id === 'openai' && VOICE_ON()) speakLine('This is how I sound.');
+}
+// The voices on this Mac, listed when the panel or the guide opens (more can be downloaded in System Settings).
+let macList = [];
+async function listMacVoices() {
+  if (!TTS.mac) return;
+  macList = await macVoices(speechLangId() === 'auto' ? Intl.DateTimeFormat().resolvedOptions().locale : speechLangId());
+}
+function setMacVoice(v, { quiet = false } = {}) {
+  if (!macList.some((x) => x.id === v) || v === config.macVoice) return;
+  config.macVoice = v; saveConfig();
+  if (tts().id === 'mac') speech.setVoice(v);
+  menu(); if (onboarding) obState();
+  if (!quiet && tts().id === 'mac' && VOICE_ON()) speakLine('This is how I sound.');
+}
+// Who Live calls are with. An open call is hung up: it's with the other one.
+function setLiveProvider(id) {
+  if (!LIVE_PROVIDERS.includes(id) || id === config.liveProvider) return;
+  const was = liveProvider();
+  config.liveProvider = id; saveConfig();
+  if (was !== id) liveCall.hangUp('switch');
+  menu(); if (onboarding) obState();
+}
+// A phone's voice note, as words, and who hears it (said on the Phone page).
+const deviceWords = createDeviceTranscriber({ helper: process.platform === 'darwin' ? process.env.JARVIS_VOICE || '' : '', lang: () => speechLangId() });
+const phoneWords = createTranscriber({ device: deviceWords, log: logLine, keys: async () => { await voiceKeysLoaded; const key = async (id) => (await voiceKey(id).catch(() => [null]))[0]; return { gemini: await key('gemini'), openai: await key('openai') }; } });
+const notesBy = () => (hasVoiceKey('gemini') ? 'Gemini' : hasVoiceKey('openai') ? 'OpenAI' : deviceWords ? 'this Mac' : null);
+// What the panel and the guide show for these voices.
+const voiceChoices = () => ({
+  openaiKey: hasVoiceKey('openai'), openaiShared: ttsKeys.openai === 'shared', openaiVoice: config.openaiVoice, openaiVoices: OPENAI_VOICES,
+  macKey: !!TTS.mac, macVoice: config.macVoice, macVoices: macList.map(({ id, label }) => ({ id, name: label })), liveProvider: liveProvider(),
+});
+
 async function removeVoiceKey(id = tts().id) {
   const t = TTS[id];
-  if (!t) return;
+  if (!t?.secret) return;
   try { await secrets.delete(t.secret); } catch { return say(`I couldn't remove the key${MAC ? ' from your Keychain' : LINUX ? ' from your keyring' : ''}. Try again in a moment.`, 'concerned'); }
   if (config[`${id}KeySaved`]) { config[`${id}KeySaved`] = false; saveConfig(); }
   if (id === 'gemini') mcp.refreshGemini().catch(() => {});
   ttsKeys[id] = false;
   const used = t === tts();
-  if (used) { speech.stop(); await useTts(id); } // Gemini falls back to the AI's Gemini key, if there is one
+  if (used) { speech.stop(); await useTts(id); } // Gemini and OpenAI fall back to the AI's own key, if there is one
   else ttsKeys[id] = (await voiceKey(id).catch(() => [null, false]))[1];
   if (used && !speech.on && config.replies === 'voice') { config.replies = 'text'; saveConfig(); agentStale = true; }
   menu();
-  say(`${t.name} key removed.${ttsKeys[id] === 'shared' ? " I'll use the Gemini key from the Model page." : used ? ' Replies are text only.' : ''}`, 'happy');
+  say(`${t.name} key removed.${ttsKeys[id] === 'shared' ? ` I'll use the ${t.name} key from the Model page.` : used ? ' Replies are text only.' : ''}`, 'happy');
 }
 
-// A key for Fish Audio or Gemini: checked, saved, and that service is then the one that speaks.
+// A key for a voice service: checked, saved, and that service is then the one that speaks.
 // note(text, bad, problem): typed into the panel or the setup guide, so how it went shows there too, next to the field.
 const KEY_STORE = MAC ? 'Keychain' : LINUX ? 'keyring' : '';
 async function voiceKeyLogin({ provider = tts().id, thenVoice = false, given = null, note = null } = {}) {
   const t = TTS[provider];
-  if (!t) return;
+  if (!t?.secret) return;
   const say = note ? (text, mood, p) => { sayOut(text, mood); note(text, mood === 'concerned', p); } : sayOut;
   const key = (given ?? (await ask({ prompt: `Paste your ${t.name} API key`, placeholder: `${t.name} API key`, mask: true })))?.trim();
   if (!key) return note?.(`Paste your ${t.name} key first.`, true);
@@ -2057,8 +2148,8 @@ async function voiceKeyLogin({ provider = tts().id, thenVoice = false, given = n
     await useTts(was);
     return say(a.reason === 'key' ? `That key didn't work. Copy it again from ${t.site} and retry.` : `I couldn't reach ${t.name}. Check the connection and try again.`, 'concerned');
   }
-  // Gemini's account check passes for keys it then won't speak with (a region it refuses, say): try a word first.
-  const tried = t.id === 'gemini' ? await speech.probe() : { ok: true };
+  // Gemini's and OpenAI's account checks pass for keys they then won't speak with (a region, no credit): try a word first.
+  const tried = t.shares ? await speech.probe() : { ok: true };
   if (!tried.ok && tried.status >= 400 && tried.status < 500 && tried.status !== 429) {
     await useTts(was);
     return say(`${t.name} took that key but won't speak with it: ${voiceWhy(tried.message)}.`, 'concerned');
@@ -2420,7 +2511,7 @@ function panelState() {
     // Wayland: shortcuts are commands bound in the desktop's settings (bind), and there's no Cursor size.
     wayland: WAYLAND, bind: HOTKEYS_OK ? null : BIND,
     status: busy ? { state: 'busy', text: doing ?? 'Thinking' } : loggingIn ? { state: 'busy', text: loginStatus || `Signing in to ${PROVIDER_LABELS[loggingIn]}` } : current ? { state: 'ready', text: 'Ready' } : { state: 'off', text: 'Not signed in' },
-    busy, busySince: busy ? busySince : null, canNew: !busy && !!session?.messages.length,
+    busy: busy || instant.busy(), busySince: busy ? busySince : null, canNew: !busy && !!session?.messages.length,
     // The type-to-ask shortcut, for the Ask button's tooltip (none on Wayland).
     askKeys: HOTKEYS_OK ? writeSymbols() || null : null,
     // The Shortcuts page: the talk pairs, and the other shortcuts as people on this computer say them.
@@ -2473,6 +2564,7 @@ function panelState() {
     fishModel: config.fishModel, fishModels: FISH_CHOICES, fishFree: tts().id === 'fish' && speech.on && speech.model.endsWith('-free'),
     geminiVoice: geminiVoice(), geminiVoices: GEMINI_VOICES, geminiShared: ttsKeys.gemini === 'shared',
     geminiModel: config.geminiModel, geminiModels: GEMINI_CHOICES,
+    ...voiceChoices(), phoneNotesBy: notesBy(),
     studio: tts().local ? studioState() : null,
     voice: VOICE_OK ? {
       on: !!config.voice, lang: speechLangId(), langOnline: langInfo && langInfo.id === speechLangId() ? langInfo.online : null, studioSpeak: config.studioSpeak === 'full' || config.studioSpeak === 'medium' ? config.studioSpeak : 'short', keys: HOTKEYS_OK ? talkSymbols() : null, ready: voiceReady(), mac: MAC, mute: config.muteWhileTalking !== false, autoListen: !!config.autoListen, listenEvery: !!config.listenEvery, listenSecs: listenSecs(), listenChoices: LISTEN_SECS, snoozeListen: !!config.snoozeListen, wake: WAKE_OK, wakeWord: !!config.wakeWord, wakeName: wakeName(config),
@@ -2544,14 +2636,17 @@ let mics = { list: [], auto: '' };
 const micPick = () => send({ type: 'voice_mic', id: config.mic ?? '' });
 function onVoice(m) {
   if (m.type === 'voice_state') { voiceBusy = m.state === 'listening' || m.state === 'processing'; voiceListening = m.state === 'listening'; stir(); panel(); }
-  if (m.type === 'voice_state' && m.state === 'listening') { interruptQuietly('listening'); speech.stop(); warmUp(); if (VOICE_ON()) speech.prewarm(); } // talking over it stops it
+  if (m.type === 'voice_state' && m.state === 'listening') { interruptQuietly('listening'); speech.stop(); warmUp(); if (VOICE_ON()) speech.prewarm(); frontApp = null; instant.begin(); } // talking over it stops it
   else if (m.type === 'voice_state' && m.state === 'processing') frontSoon = { at: Date.now(), p: whereNow() };
+  // The words so far, keys still held: which app is in front is looked up now, and "scroll down" needn't wait.
+  else if (m.type === 'voice_partial' && typeof m.text === 'string') { if (!onboarding && !liveCall.open && HANDS_OK) { frontApp ??= { at: Date.now(), p: frontData() }; instant.partial(m.text); } }
   else if (m.type === 'voice' && m.text?.trim()) {
+    words = { at: Date.now(), ms: typeof m.ms === 'number' ? m.ms : undefined };
     // Key release to the words arriving (mic tail and the recogniser finishing), to see what that step costs.
     if (typeof m.ms === 'number') logLine('voice_final', { ms: m.ms, via: String(m.via ?? ''), chars: m.text.trim().length });
     onSpoken(m.text.trim(), m.area);
   }
-  else if (m.type === 'voice_state' && m.state === 'idle' && snap?.waitingVoice) snap.waitingVoice = false;
+  else if (m.type === 'voice_state' && m.state === 'idle') { instant.cancel(); if (snap?.waitingVoice) snap.waitingVoice = false; }
   else if (m.type === 'voice_ready') { micPick(); liveCall.hangUp('helper'); voiceConfig(); } // a restarted helper has no call mic and none of the settings (the live mode among them)
   else if (m.type === 'voice_mics') { mics = cleanMics(m); panel(); }
   else if (m.type === 'voice_lang') { langInfo = { id: String(m.id ?? ''), engine: String(m.engine ?? ''), online: !!m.online }; logLine('speech_lang', langInfo); panel(); }
@@ -2624,7 +2719,7 @@ async function typeToAsk({ interrupt = false, value = '' } = {}) {
   const ctl = barAsk = new AbortController();
   const text = await ask({ placeholder: 'Ask me anything…', bar: true, ...(value ? { value } : {}) }, ctl.signal);
   if (barAsk === ctl) barAsk = null;
-  if (text?.trim()) enqueue(text.trim(), { interrupt });
+  if (text?.trim()) request(text.trim(), { interrupt });
 }
 function onWriteTap() {
   if (onboarding) return;
@@ -2651,7 +2746,7 @@ async function setMode(mode, { by, signal } = {}) {
     : by === 'voice' && isStronger(mode, config.mode) ? `Switch to ${label} mode? ${short}` : '';
   if (question && !isYes(await ask({ placeholder: question, choices: ['Allow', "Don't allow"] }, signal))) { menu(); return false; }
   if (mode === 'drive') config.driveOk = true;
-  if (isStronger(config.mode, mode)) stopHands(); // a plan still running would keep the old mode's freedom
+  if (isStronger(config.mode, mode)) { instant.stop(); stopHands(); } // a plan still running would keep the old mode's freedom
   logLine('mode', { from: config.mode, to: mode, by });
   config.mode = mode; saveConfig(); agents.setMode(mode);
   menu();
@@ -2660,7 +2755,7 @@ async function setMode(mode, { by, signal } = {}) {
 }
 /** Esc twice: the request, what waits behind it, the hands, the voice, the call, open questions and working agents. */
 function stopEverything() {
-  const was = busy || queued > 0, acting = [stopHands(), stopCommands()].some(Boolean), working = agents.stopWorking(), call = liveCall.open, open = asks.size;
+  const was = busy || queued > 0, acting = [instant.stop(), stopHands(), stopCommands()].some(Boolean), working = agents.stopWorking(), call = liveCall.open, open = asks.size;
   stops++;
   endIntro(); controller?.abort(); speech.stop(); ink.stop(was); send({ type: 'listen_cancel' });
   if (call) liveCall.hangUp('esc');
@@ -2674,7 +2769,7 @@ function stopEverything() {
 async function onMenu(id, via) {
   if (id === 'show') ui({ kind: 'summon', show: true });
   else if (id === 'ask') await typeToAsk();
-  else if (id === 'stop') { const cancelled = busy; if (busy) logLine('stopped', { by: via === 'esc' ? 'esc' : 'stop' }); endIntro(); controller?.abort(); stopHands(); speech.stop(); ink.stop(cancelled); }
+  else if (id === 'stop') { instant.stop(); const cancelled = busy; if (busy) logLine('stopped', { by: via === 'esc' ? 'esc' : 'stop' }); endIntro(); controller?.abort(); stopHands(); speech.stop(); ink.stop(cancelled); }
   else if (id.startsWith('mode:')) { const m = id.slice(5); if (MODES.some((x) => x.id === m)) await setMode(m, { by: via === 'panel' ? 'panel' : 'menu' }); }
   else if (id === 'new') {
     endIntro();
@@ -2778,6 +2873,11 @@ async function onMenu(id, via) {
   else if (id === 'fishkey_remove') removeVoiceKey('fish');
   else if (id === 'geminikey') voiceKeyLogin({ provider: 'gemini' });
   else if (id === 'geminikey_remove') removeVoiceKey('gemini');
+  else if (id === 'openaikey') voiceKeyLogin({ provider: 'openai' });
+  else if (id === 'openaikey_remove') removeVoiceKey('openai');
+  else if (id.startsWith('openaivoice:')) setOpenaiVoice(id.slice(12));
+  else if (id.startsWith('macvoice:')) setMacVoice(id.slice(9));
+  else if (id.startsWith('liveprovider:')) setLiveProvider(id.slice(13));
   else if (id.startsWith('tts:')) setTts(id.slice(4));
   else if (id.startsWith('geminivoice:')) setGeminiVoice(id.slice(12));
   else if (id.startsWith('studiovoice:')) setStudioVoice(id.slice(12));
@@ -2863,7 +2963,7 @@ async function onMenu(id, via) {
     say(config.allowActions ? 'File edits and commands are on. I promise to be careful.' : 'File edits and commands are off. Hands to myself!', config.allowActions ? 'determined' : 'happy');
   } else if (id === 'skipallow') {
     config.skipAllow = !config.skipAllow; saveConfig(); menu();
-    say(config.skipAllow ? "I'll go ahead without asking Allow first. Turn it off any time on the General page." : "I'll ask before risky steps again.", config.skipAllow ? 'determined' : 'happy');
+    say(config.skipAllow ? "I'll skip most Allow questions. I still ask before I send, delete, pay or type a password." : "I'll ask before risky steps again.", config.skipAllow ? 'determined' : 'happy');
   } else if (id === 'update') checkUpdates(true);
   else if (id === 'install_update') installUpdate();
   else if (id === 'login') setLogin(!login.on);
@@ -2942,7 +3042,7 @@ async function onHighlight(area) {
 }
 // Words said while the talk or highlight keys were held, maybe with an area circled with the highlight keys.
 async function onSpoken(text, area) {
-  if (!area?.file) return enqueue(text, { interrupt: true, image: takeSnap(), byVoice: true });
+  if (!area?.file) return request(text, { interrupt: true, image: takeSnap(), byVoice: true });
   try {
     await fitImage(area.file);
     const image = await imageBlock(area.file, 'image/png');
@@ -3051,6 +3151,7 @@ function obState() {
     tts: tts().id, fishKey: hasVoiceKey('fish'), geminiKey: hasVoiceKey('gemini'),
     geminiVoice: geminiVoice(), geminiVoices: GEMINI_VOICES, geminiShared: ttsKeys.gemini === 'shared',
     liveVoice: liveVoiceOf(config, geminiVoice()), // the voice a Live call speaks in (the reply step in Live picks it)
+    ...voiceChoices(),
     studio: tts().local ? studioState() : null,
     // The "Your second brain" step: the one saved (its root, or null) and where the default one goes.
     brain: { root: migrateBrain(config.secondBrain)?.root || null, desktop: desktopBrainDir(HOME, BRAIN_NAME) },
@@ -3095,7 +3196,7 @@ async function filesStatus(request) {
 
 let keysBefore = null;
 async function onGuide(m) {
-  if (m.type === 'ob_hello') { onboarding = true; await refreshAuth(); await voiceKeysLoaded; obState(); }
+  if (m.type === 'ob_hello') { onboarding = true; await Promise.all([refreshAuth(), listMacVoices()]); await voiceKeysLoaded; obState(); }
   else if (m.type === 'ob_closed') { onboarding = false; endIntro(); stopShowcase(); if (tourPending) setTimeout(playTour, 800); }
   else if (m.type === 'ob_showcase') playShowcase();
   else if (m.type === 'ob_showcase_warm') warmShowcase();
@@ -3111,12 +3212,15 @@ async function onGuide(m) {
   // A service picked in the guide that already has its key: it speaks from now on (voice goes on if it was text).
   else if (m.type === 'ob_tts') { await setTts(m.provider); if (speech.on && tts().id === m.provider) await setReplies('voice'); }
   else if (m.type === 'ob_geminivoice') setGeminiVoice(m.voice);
+  else if (m.type === 'ob_openaivoice') setOpenaiVoice(m.voice);
+  else if (m.type === 'ob_macvoice') setMacVoice(m.voice);
+  else if (m.type === 'ob_liveprovider') setLiveProvider(m.provider);
   else if (m.type === 'ob_livevoice') { if (setLiveVoice(config, m.voice, GEMINI_VOICES)) saveConfig(); obState(); } // the next Live call speaks in it
   else if (m.type === 'ob_studiovoice' && typeof m.voice === 'string') setStudioVoice(m.voice);
   else if (m.type === 'ob_studiocheck') { await speech.checkLocal(); obState(); }
-  else if ((m.type === 'ob_fishkey' || m.type === 'ob_geminikey') && typeof m.key === 'string') {
+  else if (['ob_fishkey', 'ob_geminikey', 'ob_openaikey'].includes(m.type) && typeof m.key === 'string') {
     const note = (text, bad, p) => ob({ kind: 'fish', ok: !bad, error: bad ? text : null, ...(bad && p ? linked(p) : {}) });
-    await voiceKeyLogin({ provider: m.type === 'ob_geminikey' ? 'gemini' : 'fish', given: m.key.slice(0, 1000), thenVoice: true, note }).catch((e) => { const p = problem('key', e, { store: KEY_STORE }); note(p.text, true, p); });
+    await voiceKeyLogin({ provider: m.type.slice(3, -3), given: m.key.slice(0, 1000), thenVoice: true, note }).catch((e) => { const p = problem('key', e, { store: KEY_STORE }); note(p.text, true, p); });
   }
   else if (m.type === 'ob_login' && OAUTH[m.provider]) oauthLogin(m.provider, typeof m.id === 'string' ? m.id.slice(0, 40) : undefined);
   else if (m.type === 'ob_login_cancel') cancelLogin(typeof m.id === 'string' ? m.id : undefined);
@@ -3152,11 +3256,11 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   let m;
   try { m = JSON.parse(line); } catch { return; }
   if (m.type === 'menu') onMenu(m.id, m.via).catch((e) => console.error('menu', e));
-  else if (m.type === 'panel_open') { panelOpen = true; panelAt = Date.now(); logLine('panel_open', {}); if (VOICE_OK) send({ type: 'voice_mics' }); Promise.all([refreshAuth(), signedIn.get('local') && syncLocal(), tts().local && speech.checkLocal()]).catch(() => {}).finally(() => { panel(); refreshCatalogs(); }); refreshCodex(); }
+  else if (m.type === 'panel_open') { panelOpen = true; panelAt = Date.now(); logLine('panel_open', {}); if (VOICE_OK) send({ type: 'voice_mics' }); Promise.all([refreshAuth(), listMacVoices(), signedIn.get('local') && syncLocal(), tts().local && speech.checkLocal()]).catch(() => {}).finally(() => { panel(); refreshCatalogs(); }); refreshCodex(); }
   else if (m.type === 'diagnostics') { shellInfo?.(m); shellInfo = null; }
   else if (m.type === 'panel_closed') { panelOpen = false; logLine('panel_closed', { why: String(m.why ?? ''), ms: Date.now() - panelAt }); }
   // Asked in the command centre: the shell has closed the panel by now, so what's behind it is in view.
-  else if (m.type === 'panel_ask' && typeof m.text === 'string' && m.text.trim()) { frontSoon = { at: Date.now(), p: whereNow() }; enqueue(m.text.trim().slice(0, 8000), { interrupt: true }); }
+  else if (m.type === 'panel_ask' && typeof m.text === 'string' && m.text.trim()) { frontSoon = { at: Date.now(), p: whereNow() }; request(m.text.trim().slice(0, 8000), { interrupt: true }); }
   else if (m.type === 'panel_key' && typeof m.provider === 'string' && typeof m.key === 'string') {
     const id = typeof m.kind === 'string' ? m.kind : m.provider;
     const label = PROVIDER_LABELS[m.provider] ?? m.provider;
@@ -3165,7 +3269,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       .catch((e) => { const p = problem('key', e, { store: KEY_STORE }); panelNote(p.text, true, p); });
   } else if (m.type === 'panel_local_add' && typeof m.label === 'string' && typeof m.baseUrl === 'string') {
     addServer({ label: m.label.slice(0, 200), baseUrl: m.baseUrl.slice(0, 500), key: typeof m.key === 'string' ? m.key.trim().slice(0, 1000) : '', images: m.images === true }).catch((e) => console.error('add server', e));
-  } else if ((m.type === 'panel_fishkey' || m.type === 'panel_geminikey') && typeof m.key === 'string') voiceKeyLogin({ provider: m.type === 'panel_geminikey' ? 'gemini' : 'fish', given: m.key.slice(0, 1000), note: panelNote }).catch((e) => console.error('voice key', e));
+  } else if (['panel_fishkey', 'panel_geminikey', 'panel_openaikey'].includes(m.type) && typeof m.key === 'string') voiceKeyLogin({ provider: m.type.slice(6, -3), given: m.key.slice(0, 1000), note: panelNote }).catch((e) => console.error('voice key', e));
   else if (m.type === 'answer') { asks.answer(m.id, m.text ?? null); phoneAsks.delete(m.id); phone?.broadcast({ kind: 'ask_done', id: m.id }); }
   else if (m.type === 'ui_ready') {
     retired.then((notes) => { if (notes.length) { retired = Promise.resolve([]); say(`${notes.join(' ')} Do it on the Model page in ${PANEL}.`, 'concerned'); } });

@@ -420,6 +420,24 @@ function unrollLoop(s) {
   return pre + vals.map((x) => body.replace(new RegExp(`\\$\\{?${v}\\}?(?!\\w)`, 'g'), x)).join(' && ') + post;
 }
 
+// Programs that delete or send, and the options that make others do so. Other commands go by the words in them.
+const CANT_UNDO = /(^|[\s;&|(`"'/])(rm|rmdir|unlink|trash|shred|srm|truncate|del|erase|rd|remove-item|mail|mailx|sendmail|mutt|msmtp|send-mailmessage)(?=$|[\s;&|)`"'])|\s-delete\b|\bgit\b.*\s(push|clean|stash\s+(drop|clear)|branch\s+(-\S*[dD]|--delete)|checkout\s+(-f|--)|restore|reset|send-email|tag\s+(-\S*d|--delete))(\s|$)|\s--remove-files\b|\b(publish|unpublish|upload|deploy)\b|\b(curl|wget|http|https)\b.*\s(-d|-F|-T|--data\S*|--form\S*|--json|--upload-file|--post-\S+|(-X|--request)[\s=]*['"]?(POST|PUT|PATCH|DELETE))/i;
+/** Whether a command deletes, sends or pays, as far as its text shows. Such a command asks even with Skip Allow prompts on. */
+export const cantUndo = (cmd) => CANT_UNDO.test(String(cmd ?? '')) || CURL_SENDS.test(String(cmd ?? '')) || !!riskyWord(String(cmd ?? '').replace(/[-/.]+/g, ' '));
+// curl's own options, where a capital matters and several can be joined ("-sd x=1", "-sXPOST"). Only GET and HEAD just look.
+const CURL_SENDS = /\bcurl\b.*\s(-(?!-)[A-Za-z#]*[dFTK]|-(?!-)[A-Za-z#]*X(?!\s*['"]?(GET|HEAD)\b)|--config\b)/;
+// With Skip Allow prompts on, only these go ahead without a question, and only as far as their text shows nothing that
+// deletes, sends or pays. Everything else asks: a script, inline code or a program not named here could do any of it.
+const MAKES = new Set(['cp', 'mv', 'mkdir', 'touch', 'ln', 'chmod', 'tee', 'sed', 'tar', 'zip', 'unzip', 'gzip', 'gunzip', 'curl', 'wget', 'sips', 'ffmpeg', 'convert', 'magick', 'pandoc', 'tsc']);
+const MAKES_WITH = /** @type {Record<string, RegExp>} */ ({
+  git: /^(add|commit|init|clone|fetch|pull|merge|switch|checkout|stash|mv|tag|branch|rebase|cherry-pick|revert)$/,
+  ...Object.fromEntries(['npm', 'pnpm', 'yarn', 'bun', 'pip', 'pip3', 'brew', 'cargo', 'go', 'swift', 'gem', 'bundle', 'uv', 'poetry'].map((x) => [x, /^(install|i|ci|add|test|build|init|new|update|upgrade|fmt|check|clippy|doc|sync|tidy)$/])),
+});
+const canSkip = (text) => {
+  const [prog = '', sub = ''] = words(text);
+  return MAKES.has(prog) || !!(Object.hasOwn(MAKES_WITH, prog) && MAKES_WITH[prog].test(sub));
+};
+
 /** `cwd`: the folder the command starts in (default home); `own`: the runner's own folder (see checkWrite). */
 export function classifyCommand(cmd, home, { exists, cwd: start = null, own = null, readOnly = [] } = {}) {
   home = slash(home);
@@ -429,12 +447,13 @@ export function classifyCommand(cmd, home, { exists, cwd: start = null, own = nu
   if (/:\s*\(\s*\)\s*\{.*:\s*\|\s*:.*\}/.test(s)) return verdict(BLOCK, 'That is a fork bomb.');
   if (/\b(curl|wget|fetch)\b[^|;&]*\|\s*(sudo\s+)?(ba|z|da|k|fi)?sh\b/.test(s) || /\bbase64\s+(-d|--decode|-D)\b[^|]*\|\s*(ba|z)?sh\b/.test(s)) return verdict(BLOCK, 'Downloading a script and running it straight away skips every check.');
   const parts = splitCommand(s);
-  if (!parts) return verdict(ASK, "I couldn't read that command clearly.");
-  let level = SAFE, reason = '';
+  if (!parts) return { ...verdict(ASK, "I couldn't read that command clearly."), always: true };
+  let level = SAFE, reason = '', always = cantUndo(s0) || /\$\(|`|<<|\\[a-z]/i.test(s);
   // The folder each part runs in, so relative paths after a cd are checked where they really point. null: unknown.
   let cwd = start ? norm(start, home) : home;
   for (const p of parts) {
     let v = checkSimple(p.text, p.pipeIn, home, cwd ?? home, { own, readOnly });
+    if (v.level === ASK && !canSkip(p.text)) always = true;
     // Where it runs can't be told (cd into a wildcard or a variable): with read-only folders, nothing that changes.
     if (cwd == null && readOnly?.length && v.level !== SAFE) return verdict(BLOCK, `${READ_ONLY_REASON} I can't tell which folder that runs in, so I won't change anything there.`);
     if (cwd == null && v.level === SAFE) v = verdict(ASK, "I can't tell which folder that runs in.");
@@ -458,7 +477,7 @@ export function classifyCommand(cmd, home, { exists, cwd: start = null, own = nu
   }
   // Command substitution and background jobs change things in ways the parts don't show.
   if (level === SAFE && (/\$\(|`/.test(s) || /(^|\s)&\s*$/.test(s))) level = ASK;
-  return verdict(level, reason);
+  return level === ASK && always ? { ...verdict(level, reason), always: true } : verdict(level, reason);
 }
 
 // ---------- opening things and fetching pages ----------

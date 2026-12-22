@@ -2,7 +2,7 @@
 // as 16 kHz PCM, her voice comes back as 24 kHz PCM, and Gemini's own voice activity detection decides when you've
 // stopped and when you cut in. Calls outlive Google's session limit: the server hands out resumption handles, and a
 // goAway or a drop reconnects with the last good one. The socket is injected (connect has the SDK's shape,
-// ai.live.connect), so tests drive a fake one. Everything Jarvis-specific (prompt, tools, playback, the panel) stays
+// ai.live.connect), so tests drive a fake one, and an OpenAI call (openailive.mjs) looks the same from here. Everything Jarvis-specific (prompt, tools, playback, the panel) stays
 // with the caller; this only reports what happened through emit():
 //   {type:'state', state}          connecting | listening | thinking | speaking | closed
 //   {type:'turn'}                  their new turn: the first words heard after her last turn ended (before its caption)
@@ -81,7 +81,8 @@ export function createLive({ emit, key, model = DEFAULT_LIVE_MODEL, voice, syste
     tries = 0;
     if (m.sessionResumptionUpdate?.resumable && m.sessionResumptionUpdate.newHandle) handle = m.sessionResumptionUpdate.newHandle;
     if (m.goAway) { if (handle) open(true); return; }
-    if (userTurn && m.serverContent?.inputTranscription?.text) { userTurn = false; emit({ type: 'turn' }); }
+    // turnStart: an OpenAI call knows a new turn has begun before it has the words.
+    if (userTurn && (m.turnStart || m.serverContent?.inputTranscription?.text)) { userTurn = false; emit({ type: 'turn' }); }
     if (m.toolCall) {
       setState('thinking');
       emit({ type: 'toolCall', calls: (m.toolCall.functionCalls ?? []).map(({ id, name, args }) => ({ id, name, args: args ?? {} })) });
@@ -130,7 +131,7 @@ export function createLive({ emit, key, model = DEFAULT_LIVE_MODEL, voice, syste
     try { old?.close(); } catch {}
     if (!resuming) setState('connecting');
     const k = val(key);
-    if (!k) return fail('key', 'No Gemini key: add one on the keys card');
+    if (!k) return fail('key', 'No key for the Live call');
     try {
       const s = await (connect ?? geminiConnect(k))({
         model,

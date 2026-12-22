@@ -366,10 +366,11 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
     return `${head}\n${controlList(res.controls, res.texts)}${res.elsewhere?.length ? `\nElsewhere on the page (scrolled out of view): ${res.elsewhere.join(' | ')}` : ''}`;
   }
   // A yes/no in an input bubble. Stop (or the turn ending) counts as no.
-  // Only the yes/no is skipped (skipAllow: the user turned "Skip Allow prompts" on). BLOCK verdicts never reach here.
-  async function confirm(question, ctx) {
-    if (skipAllow()) return true;
-    const answer = await ask({ placeholder: question, choices: ['Allow', "Don't allow"] }, ctx?.signal);
+  // Only the yes/no is skipped (skipAllow: the user turned "Skip Allow prompts" on), and never for what sends, deletes,
+  // pays or types a password (always; the owner's rule). BLOCK verdicts never reach here.
+  async function confirm(question, ctx, always = false) {
+    if (!always && skipAllow()) return true;
+    const answer = await ask({ placeholder: question, choices: ['Allow', "Don't allow"], ...(always ? { always } : {}) }, ctx?.signal);
     return isYes(answer);
   }
 
@@ -381,18 +382,19 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
     const key = !rememberAllow || !app || /^(front|browser)$/i.test(app) ? null : `${app.toLowerCase()}|${kind}`;
     if (key && allowedClicks.keys.has(key)) return true;
     const covers = !key ? '' : kind === 'password' ? ' Allow covers the passwords it types there for the rest of this request.' : ` Allow covers every "${kind}" there for the rest of this request.`;
-    if (!(await confirm(riskQuestion({ kind, label, app, step }) + covers, ctx))) return false;
+    if (!(await confirm(riskQuestion({ kind, label, app, step }) + covers, ctx, true))) return false;
     if (key) allowedClicks.keys.add(key);
     return true;
   }
   // Background mode never takes the pointer by itself, so this is asked even with "Skip Allow prompts" on. A yes is for
   // the task: the rest of this request, in any app.
   let pointerTurn = -1;
-  async function askPointer(app, ctx) {
-    if (rememberAllow && pointerTurn === turn) return true;
+  // once: an instant command, which is a request of its own: an earlier yes doesn't cover it, nor its yes a later one.
+  async function askPointer(app, ctx, once = false) {
+    if (!once && rememberAllow && pointerTurn === turn) return true;
     const where = app && !/^(front|browser)$/i.test(app) ? ` in ${app}` : '';
     const yes = isYes(await ask({ placeholder: `This step${where} needs your mouse. Use it for this task? Your pointer goes back where it was.`, choices: ['Allow', "Don't allow"], always: true }, ctx?.signal));
-    if (yes) pointerTurn = turn;
+    if (yes && !once) pointerTurn = turn;
     return yes;
   }
 
@@ -569,12 +571,12 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
   // there, not that spot on the canvas). Several matches are never guessed between, and words that could delete, pay,
   // send or sign out ask first, as the helper does for click_text. An error after that is marked partial: steps
   // before the click have run, so the plan isn't to be run again whole.
-  async function runAct(plan, ctx, { app = plan.app ?? '' } = {}) {
+  async function runAct(plan, ctx, { app = plan.app ?? '', once = false } = {}) {
     // Every plan goes with the mode. When the helper stops for a yes or the pointer, this asks and sends the rest.
     const send = (p) => runPlan(p, {
       send: (part) => { if (ctx?.signal?.aborted) throw new Error('Stopped.'); return hands('act', JSON.stringify(part), ...(ctx?.signal ? [ctx.signal] : [])); },
       mode, userName, signal: ctx?.signal,
-      askDrive: () => askPointer(app, ctx),
+      askDrive: () => askPointer(app, ctx, once),
       askRisk: (risk) => allowRisk({ ...risk, app }, ctx),
     });
     try { return await send(plan); } catch (err) {
@@ -601,6 +603,15 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
       catch (e) { throw Object.assign(e, { partial: true }); }
       return { ...res, done: [...before, `clicked "${q}" (read off the screen)`, ...(res.done ?? []).slice(1)] };
     }
+  }
+  // One step of an instant command (instantrun.mjs): the model's own route through the mode, the questions and the helper,
+  // but in the window in front and without reading it first where the step needs nothing from it.
+  async function quickAct(step, signal) {
+    const v = checkMode('act_in_app', {}, mode());
+    if (v.level === 'block') throw new Error(v.reason);
+    if (!HANDS) throw new Error("I can't act in apps on this computer.");
+    if (CHANGING.has(step.do)) agentChangesScreen();
+    return runAct({ steps: [step], ...(step.do === 'type' ? {} : { quick: true }) }, { signal }, { app: 'front', once: true });
   }
   // How each kind of place is found. retry: just after a click, when a menu or dialog may still be opening.
   function lookups(spec, retry) {
@@ -1065,7 +1076,7 @@ A drawing stays until the user clears it or the window changes; your next drawin
         const cwd = fileDir() || workdir;
         const v = classifyCommand(command, HOME, { exists: existsSync, cwd, own, readOnly: readOnly() });
         if (v.level === BLOCK) throw new Error(`Blocked for safety: ${v.reason} Don't try to get around this; tell ${userName} what you wanted to do instead.`);
-        if (v.level === ASK && !(await confirm(`Run \`${command.length > 70 ? command.slice(0, 67) + '…' : command}\`?${v.reason ? ' ' + v.reason : ''}`, ctx))) {
+        if (v.level === ASK && !(await confirm(`Run \`${command.length > 70 ? command.slice(0, 67) + '…' : command}\`?${v.reason ? ' ' + v.reason : ''}`, ctx, v.always))) {
           throw new Error(`${userName} said no, so the command didn't run.`);
         }
         const [sh, shArgs, shOpts] = shellFor(command);
@@ -1307,5 +1318,5 @@ A drawing stays until the user clears it or the window changes; your next drawin
     return Array.isArray(b) && b.length === 4 && b.every(Number.isFinite) ? b : null;
   }
   gateTools(tools, mode);
-  return { tools, hands, stopHands, stopCommands, whereNow, frontNow, frontBounds, ink: inkEvents, nextTurn: () => ++turn };
+  return { tools, hands, quickAct, stopHands, stopCommands, whereNow, frontNow, frontBounds, ink: inkEvents, nextTurn: () => ++turn };
 }

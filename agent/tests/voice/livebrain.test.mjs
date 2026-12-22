@@ -123,11 +123,12 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'livebrain-'));
 }
 
 // A risky tool (run_command with rm, an ASK step) raises the same Allow prompt as in Classic: Allow runs it, a no
-// refuses it and tells Gemini so; with skipAllow on, it runs without asking.
+// refuses it and tells Gemini so. It deletes, so it asks with skipAllow on too.
 for (const { skipAllow, answer, runs, asks } of [
   { skipAllow: false, answer: 'Allow', runs: true, asks: 1 },
   { skipAllow: false, answer: null, runs: false, asks: 1 },
-  { skipAllow: true, answer: null, runs: true, asks: 0 },
+  { skipAllow: true, answer: null, runs: false, asks: 1 },
+  { skipAllow: true, answer: 'Allow', runs: true, asks: 1 },
 ]) {
   const dir = tmp();
   fs.writeFileSync(path.join(dir, 'x.txt'), 'hi');

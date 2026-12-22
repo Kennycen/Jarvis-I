@@ -55,6 +55,19 @@ const plans = () => fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boole
   await t.act([{ do: 'key', key: 'cmd+s' }]);
   assert.equal(t.asked.length, 2, 'the next request asks again');
 }
+{ // "Skip Allow prompts" never covers sending, deleting, paying or a password.
+  for (const step of [{ do: 'click_text', text: 'Send' }, { do: 'click_text', text: 'Delete' }, { do: 'key', key: 'return' }, { do: 'fill', field: 'Password', text: 'x' }]) {
+    const t = make({ answer: null, skipAllow: () => true });
+    await assert.rejects(t.act([step]), /said no|didn't answer/, JSON.stringify(step));
+    assert.equal(t.asked.length, 1);
+  }
+}
+{ // An instant command is a request of its own: no earlier yes covers it, and its yes covers nothing after it.
+  const t = make();
+  await t.act([{ do: 'key', key: 'cmd+s' }]); assert.equal(t.asked.length, 1);
+  await t.quickAct({ do: 'key', key: 'cmd+s' }); assert.equal(t.asked.length, 2);
+  await t.quickAct({ do: 'key', key: 'cmd+s' }); assert.equal(t.asked.length, 3);
+}
 { // Not even "Skip Allow prompts" takes the pointer in Background mode.
   const t = make({ answer: null, skipAllow: () => true });
   await assert.rejects(t.act([{ do: 'key', key: 'cmd+s' }]), /Test said no \(or didn't answer\)/);

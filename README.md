@@ -34,7 +34,8 @@ The first build makes a signing certificate for this Mac, kept in its own keycha
 1. Open **Jarvis** from Applications. A setup guide walks you through everything; no Terminal needed from here on.
 2. It asks for an AI key. Get a **free Gemini key** at <https://aistudio.google.com/apikey>, paste it into the window, and you are done. The key is kept in your Mac's keychain, never in this folder.
 3. Hold **⌃ + ⌥** (Control + Option) and talk.
-4. Or click the Jarvis icon in the menu bar: a panel opens in the middle of the screen where you can type, and change the AI model, the voice and the microphone. The sliders button opens all settings.
+4. Simple commands like "scroll down", "next tab" or "open Notes" happen at once, even without internet.
+5. Or click the Jarvis icon in the menu bar: a panel opens in the middle of the screen where you can type, and change the AI model, the voice and the microphone. The sliders button opens all settings.
 
 Other keys (for example for weather or calendar skills) are added the same way: Settings → Connections.
 

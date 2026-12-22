@@ -31,8 +31,17 @@ const server = http.createServer((req, res) => {
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 
+// A hands helper that writes down what it was asked and says it did it.
+const hands = path.join(home, 'hands.mjs'), handsLog = path.join(home, 'hands.log');
+fs.writeFileSync(handsLog, '');
+fs.writeFileSync(hands, `import fs from 'node:fs'; const a = process.argv.slice(2);
+if (a[0] === 'act') { fs.appendFileSync(${JSON.stringify(handsLog)}, a[1] + '\\n'); console.log(JSON.stringify({ ok: true, window: { id: 1, app: 'Notes', title: '' }, done: ['did it'] })); }
+else console.log(JSON.stringify({ ok: true, app: 'Notes', title: 'x' }));`);
+const acted = () => fs.readFileSync(handsLog, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+
 const env = { ...process.env, HOME: home, USERPROFILE: home, JARVIS_DATA_DIR: data };
 for (const k of Object.keys(env)) if (/_API_KEY$|^JARVIS_HANDS$|^JARVIS_AGENT$/.test(k)) delete env[k];
+if (['darwin', 'win32'].includes(process.platform)) env.JARVIS_HANDS = hands;
 const child = spawn(process.execPath, [SIDEKICK], { env, stdio: ['pipe', 'pipe', 'pipe'] });
 const out = []; let buf = '', err = '';
 child.stderr.on('data', (d) => { err += d; });
@@ -102,6 +111,29 @@ try {
   assert.ok(first().closed, 'the reply is cut off');
   await settle(500);
   assert.ok(!asked.some((a) => a.body.includes('the second thing')), 'what was waiting is dropped');
+
+  // An instant command never reaches the model, follows the mode, and starts before the talk keys are let go.
+  if (env.JARVIS_HANDS) {
+    const before = asked.length;
+    at = send({ type: 'panel_ask', text: 'Scroll down.' });
+    await next((m) => /Scrolled down\./.test(JSON.stringify(m)), 'the instant scroll', at);
+    assert.deepEqual(acted().at(-1), { steps: [{ do: 'scroll', direction: 'down', amount: 3 }], quick: true, mode: 'drive' });
+    at = send({ type: 'voice_state', state: 'listening' }); send({ type: 'voice_partial', text: 'next' }); send({ type: 'voice_partial', text: 'next tab' });
+    for (let i = 0; i < 60 && acted().length < 2; i++) await settle(50);
+    assert.equal(acted().length, 2, 'done while they still hold the keys');
+    send({ type: 'voice', text: 'Next tab.', ms: 120 }); send({ type: 'voice_state', state: 'idle' });
+    await next((m) => /Next tab\./.test(JSON.stringify(m)), 'the early tab', at);
+    await settle(300);
+    assert.equal(acted().length, 2, 'and not again when they let go');
+    assert.equal(asked.length, before, 'the model never heard of it');
+    const day = fs.readdirSync(path.join(data, 'Jarvis', 'Data', 'logs')).map((f) => fs.readFileSync(path.join(data, 'Jarvis', 'Data', 'logs', f), 'utf8')).join('');
+    assert.match(day, / timing \{"kind":"instant"/);
+    // The model's next message says what was done, so "do that again" means something to it.
+    send({ type: 'panel_ask', text: 'Tell me a story' });
+    for (let i = 0; i < 200 && asked.length === before; i++) await settle(50);
+    assert.match(asked.at(-1).body, /Already done for them[^)]*Scrolled down\. Next tab\./);
+    send({ type: 'stop_all' });
+  }
 } finally {
   child.stdin.end(); child.kill();
   await new Promise((r) => (child.exitCode != null || child.signalCode ? r() : child.once('exit', r)));

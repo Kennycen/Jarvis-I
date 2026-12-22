@@ -16,8 +16,8 @@ Mac, Windows and Linux, for people who aren't technical.
 | 0 | Docs for the next developer or AI | done |
 | 1 | New folder layout, stable signing, lint and one check command | done |
 | 2 | Centre command centre, Gemini-first model picker | done, tried by the owner |
-| 3 | Modes (Dry-run, Background, Drive, Guide), Esc twice, wider risk checks | built, waiting for the owner to try it |
-| 4 | Instant commands, early start, voice without Gemini | |
+| 3 | Modes (Dry-run, Background, Drive, Guide), Esc twice, wider risk checks | done, tried by the owner |
+| 4 | Instant commands, early start, voice without Gemini | built, waiting for the owner to try it |
 | 5 | Password masking, Private mode, "who gets what", app notes | |
 | 6 | Macros, MCP server for other agents | |
 | 7 | The 10 Python skills rewritten in Node | |
@@ -31,6 +31,7 @@ The full plan is in [superpowers/plans/2026-12-22-freefall-merge.md](superpowers
 - The GitHub repo stays public. `LICENSES/` comes back when the app is ready for other people to try.
 - Clicking the icon opens a compact command centre in the middle of the screen. Full settings sit behind a gear.
 - Default mode is Background: work inside apps, ask only before sending, deleting, paying or entering passwords.
+  Those four are asked even with "Skip Allow prompts" on (22 December 2026).
 - Gemini is recommended (free tier). Every other provider stays a real choice.
 - Keep the blue HUD look.
 
@@ -60,12 +61,38 @@ scripts/check.sh
   do that first in phase 8. It pauses in Drive only between steps, `click_at` doesn't check what is under the spot, and
   Return in a dialog doesn't check which button it presses.
 - Apps that don't say what has the keyboard can't be checked for "Return sends". The list of chat apps covers the usual ones.
-- Live voice and phone voice notes only work with Gemini (phase 4).
-
+- **OpenAI's voices, Live calls and phone notes were never tried against the real service**: there was no key to test with.
+  They are built from OpenAI's docs and tested with a stand-in socket. Try them first when a key is at hand.
+- OpenAI switches off `tts-1` and `gpt-4o-mini-tts` on 6 January 2027 and `gpt-realtime` on 20 January 2027. Jarvis uses
+  `gpt-realtime-2.1`, `gpt-realtime-2.1-mini` and `gpt-transcribe` (names in `voice/realtime.mjs`, `phone/transcribe.mjs`).
+- A dropped OpenAI Live call can't be resumed, as a Gemini one can. It ends and offers Classic. OpenAI also ends one after an hour.
+- The Mac's own voice reads every language with the accent of the voice picked.
 - `npm audit` lists 4 old library problems (`cross-spawn`, `css-what`, `node-forge`, `semver`), all with a fix. The
   critical one, `cross-spawn`, only affects Windows. Update them in a commit of their own, before phase 8 at the latest.
 
 ## Log
+
+### 2026-12-22: Phase 4
+
+- Instant commands in English and Spanish (`core/instant.mjs`, ported from Freefall). They run outside the model's queue but
+  through the same mode, questions and helper. Double and right clicks, and anything unclear, go to the model.
+- While the talk keys are held, scroll, tab and zoom start once the words hold still for 350 ms. The model is told what was
+  already done. No screenshot is taken ahead: requests don't carry one, the model asks for it.
+- `quick` plans in the Mac helper skip reading the window. The Windows helper ignores `quick`, so a click by voice there goes
+  to the model.
+- Spoken replies also by OpenAI and by the Mac's own voice; Live calls also with OpenAI; phone notes also by OpenAI or on this
+  Mac. Gemini stays first. New setups start on Gemini's voice; a saved pick is never changed.
+- "Skip Allow prompts" no longer skips sending, deleting, paying and passwords (`always` in `safety.mjs` and `tools.mjs`).
+  For commands it works the other way round: only programs known to be harmless (`MAKES`, `MAKES_WITH`) skip the question.
+  Scripts, inline code, unreadable commands and unknown programs always ask, because their text doesn't show what they do.
+- `timing` lines in the log and `agent/bench/speed.mjs`. Measured so far: 3 ms from words to the helper, about 35 ms for the
+  helper to start. There are no numbers from before this phase: the log didn't have them.
+- **Not built: acting while the model still writes.** `write` in the timing lines says how much it could save; decide after
+  some days of real use.
+- Reviewed by a fresh agent; its 13 findings are fixed. Worth knowing: an early command is matched by what it does, not by its
+  words, so "next tab… please" runs once; a yes to use the mouse never carries over to an instant command; in an OpenAI call
+  nothing is said while they speak, since OpenAI answers their words by itself.
+- Task plan: [superpowers/plans/2026-12-22-phase-4-speed-and-voice.md](superpowers/plans/2026-12-22-phase-4-speed-and-voice.md).
 
 ### 2026-12-22: Phase 3
 
@@ -83,7 +110,6 @@ scripts/check.sh
 - Fixed on the way: a stopped background agent left its hands helper running, which then finished its clicks alone.
 - Reviewed by a fresh agent; its 11 findings are fixed, except the Windows gaps under Known problems. Worth knowing: a yes
   covers only the button or field it named (`said`), and Esc twice also ends commands with everything they started.
-- "Skip Allow prompts" (off by default) also skips the questions before sending, deleting and paying. Its text says so now.
 
 ### 2026-12-22: Phase 2
 

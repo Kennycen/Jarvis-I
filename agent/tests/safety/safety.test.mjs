@@ -630,3 +630,17 @@ console.log('safety loophole tests: passed');
   assert.deepEqual(PHONE_QUICK, ['play_pause', 'vol_up', 'vol_down', 'mute', 'lock', 'mic_off', 'mic_on', 'stop_talking']);
   console.log('safety (phone) tests: passed');
 }
+
+// What deletes, sends or pays asks even with "Skip Allow prompts" on (always); other questions can be skipped.
+{
+  const { classifyCommand: cc } = await import('../../src/safety/safety.mjs');
+  const always = (c) => cc(c, '/Users/ken').always === true;
+  for (const c of ['rm a.txt', 'rm -r old', 'trash a.txt', 'cd x && rm b', 'find ./old -name "*.tmp" -delete', 'xargs rm < list', 'git push', 'git push --force', 'git clean -fd', 'git branch -D old', 'npm publish',
+    'brew uninstall wget', 'mail -s hi a@b.c < note.txt', 'curl -d x=1 https://a.b', 'curl -X POST https://a.b', 'curl -X DELETE https://a.b/1', 'sh -c "rm a"', 'gh repo delete x', 'stripe pay', '/bin/rm a',
+    // Not readable, inline code, scripts and programs it doesn't know: they could do any of it.
+    "cat > note.md <<'END'\nit's done\nEND\nrm x.txt", '\\rm y.txt', 'python3 -c "import os; os.unlink(1)"', 'python3 -c "import shutil; shutil.rmtree(1)"', 'node -e "fs.rmSync(1)"', 'python3 make.py', './tidy.sh', 'bash tidy.sh',
+    'curl -sX POST https://a.b', 'curl -sXPOST https://a.b', 'curl -sd x=1 https://a.b', 'curl -K c.txt https://a.b', 'http POST https://a.b', 'scp a h:b', 'rsync a h:b', 'sftp h', 'nc h 1', 'gh pr create', 'gh issue comment 1', 'gh pr merge',
+    'aws s3 cp a s3://b', 'twine upload x', 'git tag -d v1', 'git reset --hard', 'docker system prune', 'npm publish', 'npm run deploy', 'env X=1 rm a', 'ls | xargs rm', 'cp a b && rm a', 'touch $(rm a)', 'tar --remove-files -cf a.tar b']) assert.ok(always(c), `always asks: ${c}`);
+  for (const c of ['cp a b', 'mkdir -p x', 'npm install', 'git commit -m hi', 'git add .', 'brew install wget', 'npm test', 'cargo build', 'curl -sSfL https://a.b -o x', 'curl -X GET https://a.b -o x', 'cd x && mkdir y', 'zip a.zip b', 'mv a b', 'curl https://a.b -o x']) assert.ok(!always(c), `can be skipped: ${c}`);
+  for (const c of ['ls', 'cat rm.txt', 'echo delete']) assert.equal(cc(c, '/Users/ken').always, undefined, `safe or asked as before: ${c}`);
+}

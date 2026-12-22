@@ -57,10 +57,10 @@ assert.match(ob, /voiceMode: voiceModeOf\(config\)/, 'obState reports the mode, 
 assert.match(page, /id="ai-version" role="radiogroup"/);
 assert.match(page, /class="providers" id="providers"/, 'three sign-in cards a row, not two');
 assert.match(guide, /send\(\{ type: 'ob_voicemode', mode: id \}\)/);
-assert.match(guide, /\['classic', 'Classic', 'Type or talk, any AI you have'\], \['live', 'Live', 'Talk out loud in real time, uses Gemini'\]/);
+assert.match(guide, /\['classic', 'Classic', 'Type or talk, any AI you have'\], \['live', 'Live', 'Talk out loud in real time, uses Gemini or OpenAI'\]/);
 assert.match(guide, /ver: \(\) => ai\.version \?\? \(state\?\.voiceMode === 'live' \? 'live' : 'classic'\)/, 'Classic unless Live was saved');
-assert.match(guide, /ready: \(\) => \(ai\.ver\(\) === 'live' \? ai\.geminiOn\(\) : !!state\?\.connected\)/, 'Live continues on a Gemini key');
-assert.match(guide, /if \(live\) ai\.key = 'gemini';/, 'Live shows the Gemini key field straight away');
+assert.match(guide, /ready: \(\) => \(ai\.ver\(\) === 'live' \? ai\.liveOn\(\) : !!state\?\.connected\)/, 'Live continues on a key for who it talks through');
+assert.match(guide, /if \(live\) ai\.key = ai\.liveWith\(\);/, 'Live shows the key field straight away');
 assert.match(guide, /\.\.\.\(gem \? \[ai\.geminiCard\(gem\)\] : \[\]\)/, 'Classic lists a Gemini card after the sign-ins');
 assert.match(guide, /name: 'ai',[^\n]*ready: \(\) => ai\.ready\(\)/);
 assert.match(guide, /'sizes', 'ai-version'\]\)/, 'arrow keys move between Classic and Live');
@@ -68,14 +68,14 @@ assert.match(guide, /'sizes', 'ai-version'\]\)/, 'arrow keys move between Classi
 // voice (ob_livevoice → setLiveVoice → config.liveVoice, which the Live call reads), shown from obState's liveVoice.
 assert.match(side, /m\.type === 'ob_livevoice'\) \{ if \(setLiveVoice\(config, m\.voice, GEMINI_VOICES\)\) saveConfig\(\); obState\(\); \}/);
 assert.match(ob, /liveVoice: liveVoiceOf\(config, geminiVoice\(\)\)/, 'obState reports the voice Live speaks in');
-assert.match(side, /voice: liveVoiceOf\(config, geminiVoice\(\)\), tools, system: liveSystem/, 'the Live call speaks in that same voice');
+assert.match(side, /voice: liveVoiceOf\(config, geminiVoice\(\)\) \};\n    return createLiveBrain\(\{ emit, key, \.\.\.who, tools, system: liveSystem/, 'the Live call speaks in that same voice');
 assert.match(guide, /ready: \(\) => replies\.live\(\) \|\| replies\.mode\(\) === 'text' \|\| replies\.on\(\)/, 'Live continues straight away');
 assert.match(guide, /if \(replies\.live\(\)\) return replies\.renderLive\(\);/);
 const rl = guide.slice(guide.indexOf('renderLive() {'), guide.indexOf('choose(id) {'));
 assert.match(rl, /\$\('replies'\)\.hidden = true;/, 'Live hides Text only and Voice + text');
 assert.match(rl, /\['tts-row', 'studio-row', 'fish-form', 'fish-change'\]/, 'and the services and key field');
 assert.match(rl, /\$\('gvoice'\)\.value = state\.liveVoice/);
-assert.match(guide, /if \(replies\.live\(\)\) \{ state\.liveVoice = v; send\(\{ type: 'ob_livevoice', voice: v \}\); \}/);
+assert.match(guide, /else if \(replies\.live\(\)\) \{ state\.liveVoice = v; send\(\{ type: 'ob_livevoice', voice: v \}\); \}/);
 assert.match(page, /<p class="lead" id="voice-lead">/);
 assert.match(src('../../../apps/desktop/ui/onboarding/onboarding.css'), /\.rows\[hidden\] \{ display: none; \}/, 'Live hides the mic rows (a grid ignores hidden)');
 console.log('voice mode tests: passed');

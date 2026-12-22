@@ -280,7 +280,7 @@ export function createMcpTools({ mcp, ask, isYes, allowActions = () => true, ski
       parameters: z.object({ name: z.string().max(32) }),
       execute: async ({ name }, ctx) => {
         if (!mcp.has(name)) throw new Error(`There's no connection called ${name}.`);
-        if (!(await confirm(`Remove the ${name} connection and its keys?`, ctx))) throw new Error(`${userName} said no; ${name} stays.`);
+        if (!(await confirm(`Remove the ${name} connection and its keys?`, ctx, true))) throw new Error(`${userName} said no; ${name} stays.`);
         await mcp.remove(name);
         return `Removed ${name}.`;
       },

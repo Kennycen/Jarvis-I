@@ -100,7 +100,7 @@ export async function startPhone({ port = PHONE_PORT, host = '0.0.0.0', staticDi
         let text;
         try { text = String(await hooks.audio(Buffer.from(m.data, 'base64'), String(m.mime ?? 'audio/wav'))).trim(); } catch (e) {
           c.send({ kind: 'heard', busy: false });
-          const said = e?.code === 'QUOTA' ? QUOTA_MSG : e?.code === 'NO_KEY' ? 'I need your Gemini key first: add it in Jarvis on the Mac (Settings → Model).' : "I couldn't make that out. Try again, or type it.";
+          const said = ['QUOTA', 'NO_KEY', 'KEY'].includes(e?.code) ? e.message || QUOTA_MSG : "I couldn't make that out. Try again, or type it."; // those say what to do
           return c.send({ kind: 'say', id: `q${Date.now().toString(36)}`, text: said, at: Date.now() });
         }
         c.send({ kind: 'heard', busy: false, text });

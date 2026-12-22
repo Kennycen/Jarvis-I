@@ -6,7 +6,11 @@ assert.deepEqual(parseOutput('output:text'), { mode: 'text' });
 assert.deepEqual(parseOutput('output:gemini:Kore'), { mode: 'voice', tts: 'gemini', voice: 'Kore' });
 assert.deepEqual(parseOutput('output:fish'), { mode: 'voice', tts: 'fish', voice: null });
 assert.deepEqual(parseOutput('output:voicestudio:a642.d5_72'), { mode: 'voice', tts: 'voicestudio', voice: 'a642.d5_72' });
-assert.deepEqual(parseOutput('output:live:Charon'), { mode: 'live', voice: 'Charon' });
+assert.deepEqual(parseOutput('output:live:Charon'), { mode: 'live', service: 'gemini', voice: 'Charon' });
+assert.deepEqual(parseOutput('output:live-openai:cedar'), { mode: 'live', service: 'openai', voice: 'cedar' });
+assert.deepEqual(parseOutput('output:openai:marin'), { mode: 'voice', tts: 'openai', voice: 'marin' });
+assert.deepEqual(parseOutput('output:mac:Eddy (English (UK))'), { mode: 'voice', tts: 'mac', voice: 'Eddy (English (UK))' });
+assert.equal(parseOutput('output:mac:-x'), null);
 for (const bad of ['output:', 'output:other', 'output:live', 'output:gemini:../x', 'output:text:x', 'tts:gemini', '', undefined, `output:gemini:${'a'.repeat(101)}`]) assert.equal(parseOutput(bad), null, String(bad));
 // Applying it. The services answer slowly, and people change their mind: only the latest choice counts.
 const setup = ({ ready = true, keys = ['gemini', 'fish', 'voicestudio'] } = {}) => {

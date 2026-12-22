@@ -1898,7 +1898,8 @@ case "act":
         AXUIElementSetAttributeValue(axw, kAXMainAttribute as CFString, kCFBooleanTrue)
         Thread.sleep(forTimeInterval: 0.15)
     }
-    var controls = walk(app, w)
+    let quick = isQuick(plan, steps)
+    var controls = quick ? [] : walk(app, w)
     var done: [String] = []
     progress(["ev": "start", "window": winInfo(w), "steps": steps.count])
     // What a step is about to touch (global points) and what it types. Password fields only send dots.
@@ -1950,7 +1951,7 @@ case "act":
         if what != "wait", let cur = currentWindow(windows(), pinned: w) {
             let moved = cur.id != w.id
             w = cur; bgWin = cur
-            if moved { switched = true; controls = walk(app, w) }
+            if moved { switched = true; if !quick { controls = walk(app, w) } }
         }
         if earlyWaits.contains(i + 1) { sigBefore = pageSig() }
         // A click at a spot only vouches for the typing that follows it (keys like cmd+a and waits in between are fine);
@@ -2261,6 +2262,23 @@ case "act":
                 controls = walk(app, w)
                 continue
             }
+            let pages = s["pages"] as? Double
+            if quick {
+                // What's under the pointer scrolls, as with a wheel; the middle of the window when it's elsewhere.
+                if let m = CGEvent(source: nil)?.location, winRect.contains(m) { p = m }
+                let parts: Int32 = pages == nil ? Int32(n) : 6, dist = pages.map { pageScroll($0, height: Double(w.h)) } ?? 0
+                for k in 0..<parts {
+                    if pages == nil { scrollAt(p, dy: dy, dx: dx) }
+                    else if mayPost() {
+                        moveTo(p)
+                        if let e = CGEvent(scrollWheelEvent2Source: src, units: .pixel, wheelCount: 1, wheel1: dist * (k + 1) / parts - dist * k / parts, wheel2: 0, wheel3: 0) { e.flags = []; sendScroll(e) }
+                    }
+                    Thread.sleep(forTimeInterval: 0.012)
+                }
+                if userBusy || needsDrive || wrongFront != nil { break }
+                done.append("scrolled \(pages.map { $0 < 0 ? "up" : "down" } ?? dir)")
+                continue
+            }
             let before = inBackground ? pageText(app, w, cap: 4000).joined(separator: "|") : ""
             for _ in 0..<n { scrollAt(p, dy: dy, dx: dx); Thread.sleep(forTimeInterval: 0.04) }
             Thread.sleep(forTimeInterval: 0.25)
@@ -2296,8 +2314,13 @@ case "act":
             done.append("pressed \(s["key"]!)")
         case "click_at":
             // Points relative to the window's top-left, or global screen points when "global" is set.
-            guard let x = s["x"] as? Double, let y = s["y"] as? Double else { out(["ok": false, "error": "Step \(i + 1): click_at needs x and y", "done": done]) }
-            let global = s["global"] as? Bool ?? false
+            let mouse = (s["pointer"] as? Bool) == true ? CGEvent(source: nil)?.location : nil // where the user points
+            guard let x = mouse.map({ Double($0.x) }) ?? (s["x"] as? Double), let y = mouse.map({ Double($0.y) }) ?? (s["y"] as? Double) else { out(["ok": false, "error": "Step \(i + 1): click_at needs x and y", "done": done]) }
+            if let mouse, let under = windows().first(where: { CGRect(x: $0.x, y: $0.y, width: $0.w, height: $0.h).contains(mouse) }) {
+                if let name = handsOff(under.pid) { out(["ok": false, "error": "Blocked for safety: that spot is on \(name), and I never click in it.", "done": done]) }
+                if under.pid != w.pid { out(["ok": false, "error": "Step \(i + 1): the pointer is over \(under.app), not \(w.app), so nothing was clicked.", "done": done]) }
+            }
+            let global = mouse != nil || s["global"] as? Bool ?? false
             let p = global ? CGPoint(x: x, y: y) : CGPoint(x: w.x + x, y: w.y + y)
             if let name = buttonAt(w.pid, p) { checkPress(name, s) }
             emitStep(i, "click_at", nil, at: p)
@@ -2329,7 +2352,7 @@ case "act":
     }
     // A click or key may have changed the page: hand back what's there now, so no read_window round trip is needed.
     let changing = steps.contains { ["click", "click_text", "press_button", "key", "click_at", "fill", "choose", "scroll", "set"].contains($0["do"] as? String ?? "") }
-    if changing {
+    if changing, !quick {
         // After a switch to a window the plan opened, show that one while it is still open.
         let w2 = (switched ? windows().first { $0.id == w.id } : nil) ?? resolve(target) ?? w
         let app2 = w2.pid == w.pid ? app : axApp(w2)

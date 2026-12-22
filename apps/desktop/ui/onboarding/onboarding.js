@@ -367,14 +367,17 @@
     busy: null, loginId: null, status: '', timer: null, mode: 'signin', key: null, keyBusy: null,
     version: null, // 'classic' | 'live' once picked here; until then the saved voice mode
     ver: () => ai.version ?? (state?.voiceMode === 'live' ? 'live' : 'classic'),
-    // Live speaks with the Gemini key: its own voice key or the AI's Gemini key, either counts.
+    // A Live call is with Gemini (free tier) or OpenAI. Its own voice key or the AI's key, either counts.
+    liveWith: () => (state?.liveProvider === 'openai' ? 'openai' : 'gemini'),
+    openaiOn: () => !!state?.openaiKey || !!(state?.apikey ?? []).find((p) => p.id === 'openai')?.connected,
+    liveOn: () => (ai.liveWith() === 'openai' ? ai.openaiOn() : ai.geminiOn()),
     geminiOn: () => !!state?.geminiKey || !!(state?.apikey ?? []).find((p) => p.id === 'gemini')?.connected,
-    ready: () => (ai.ver() === 'live' ? ai.geminiOn() : !!state?.connected),
+    ready: () => (ai.ver() === 'live' ? ai.liveOn() : !!state?.connected),
     render() {
       const live = ai.ver() === 'live';
-      if (live) ai.key = 'gemini';
+      if (live) ai.key = ai.liveWith();
       const kept = $('ai-version').contains(document.activeElement); // a re-render keeps keyboard focus on the pick
-      $('ai-version').replaceChildren(...[['classic', 'Classic', 'Type or talk, any AI you have'], ['live', 'Live', 'Talk out loud in real time, uses Gemini']].map(([id, name, sub]) => {
+      $('ai-version').replaceChildren(...[['classic', 'Classic', 'Type or talk, any AI you have'], ['live', 'Live', 'Talk out loud in real time, uses Gemini or OpenAI']].map(([id, name, sub]) => {
         const checked = ai.ver() === id;
         const b = el('button', { className: 'px prov', type: 'button', role: 'radio', tabIndex: checked ? 0 : -1 },
           el('span', { textContent: name }), led(checked ? 'on' : ''), el('small', { textContent: sub }));
@@ -383,12 +386,11 @@
         return b;
       }));
       if (kept) $('ai-version').querySelector('[aria-checked="true"]')?.focus();
-      $('ai-lead').textContent = live ? (ai.geminiOn() ? "Live talks through Gemini. Your Gemini key is connected, you're set." : 'Live talks through Gemini. Paste a Gemini API key, it is free to get.')
+      $('ai-lead').textContent = live ? (ai.liveOn() ? `Live talks through ${TTS[ai.liveWith()].name}. Your key is connected, you're set.` : ai.liveWith() === 'openai' ? 'Live talks through OpenAI. Paste an OpenAI API key. Calls are billed to your OpenAI account.' : 'Live talks through Gemini. Paste a Gemini API key, it is free to get.')
         : ai.mode === 'key' ? 'Pick where your key is from, then paste it.' : "Sign in with an AI account you have. Using GG Coder? You're already in.";
       $('providers').hidden = live || ai.mode !== 'signin';
       $('key-providers').hidden = live || ai.mode !== 'key';
-      $('key-toggle').hidden = live;
-      $('key-toggle').textContent = ai.mode === 'key' ? 'Sign in instead' : 'Use an API key instead';
+      $('key-toggle').textContent = live ? (ai.liveWith() === 'openai' ? 'Use Gemini instead (free)' : 'Use OpenAI instead') : ai.mode === 'key' ? 'Sign in instead' : 'Use an API key instead';
       const gem = (state?.apikey ?? []).find((p) => p.id === 'gemini');
       $('providers').replaceChildren(...(gem ? [ai.geminiCard(gem)] : []), ...(state?.oauth ?? []).map((p) => {
         const busy = ai.busy === p.id;
@@ -413,7 +415,7 @@
       // The key field: Live's Gemini key, the Gemini card's, or the one picked under Use an API key instead.
       $('key-form').hidden = !k || !(live || ai.mode === 'key' || ai.key === 'gemini');
       if (k) {
-        const on = k.connected || (k.id === 'gemini' && ai.geminiOn());
+        const on = k.connected || (k.id === 'gemini' && ai.geminiOn()) || (live && ai.liveOn());
         $('key-label').textContent = on ? `${k.name} is connected. Paste a new key to replace it` : `Paste your ${k.name} API key`;
         $('key-link').hidden = !k.link;
         $('key-link').textContent = k.id === 'gemini' ? 'Get a free key' : 'Get a key';
@@ -440,7 +442,7 @@
     },
     pickVersion(id) {
       if (ai.version === id) return;
-      ai.version = id; ai.mode = 'signin'; ai.key = id === 'live' ? 'gemini' : null;
+      ai.version = id; ai.mode = 'signin'; ai.key = id === 'live' ? ai.liveWith() : null;
       $('login-error').hidden = true;
       send({ type: 'ob_voicemode', mode: id });
       quip(id === 'live' ? 'Ooh, real-time talk!' : 'Classic it is', 2.4);
@@ -516,6 +518,13 @@
     $(id).addEventListener('click', () => { const on = $(id).getAttribute('aria-checked') !== 'true'; $(id).setAttribute('aria-checked', String(on)); send({ type, on }); if (on) quip(line); });
   }
   $('key-toggle').addEventListener('click', () => {
+    if (ai.ver() === 'live') { // who the call is with
+      const provider = ai.liveWith() === 'openai' ? 'gemini' : 'openai';
+      if (state) state.liveProvider = provider;
+      $('login-error').hidden = true; $('key-input').value = '';
+      send({ type: 'ob_liveprovider', provider });
+      return ai.render();
+    }
     ai.mode = ai.mode === 'key' ? 'signin' : 'key';
     $('login-error').hidden = true;
     ai.render();
@@ -545,8 +554,10 @@
   // the UI: the #fish-link button in index.html reads "Get a free key (affiliate link)".
   const FISH_URL = 'https://fish.audio/?fpr=o3gtlu';
   const TTS = {
-    fish: { name: 'Fish Audio', link: FISH_URL, get: 'Get a free key (affiliate link)', note: 'Spoken replies are billed to your own Fish Audio account.', send: 'ob_fishkey' },
     gemini: { name: 'Gemini', link: 'https://aistudio.google.com/apikey', get: 'Get a free key', note: 'Spoken replies are billed to your own Google AI Studio account.', send: 'ob_geminikey' },
+    openai: { name: 'OpenAI', link: 'https://platform.openai.com/api-keys', get: 'Get a key', note: "Billed to your own OpenAI account. A ChatGPT plan doesn't cover it.", send: 'ob_openaikey' },
+    mac: { name: 'Mac voice' }, // free, no key
+    fish: { name: 'Fish Audio', link: FISH_URL, get: 'Get a free key (affiliate link)', note: 'Spoken replies are billed to your own Fish Audio account.', send: 'ob_fishkey' },
     voicestudio: { name: 'VoiceStudio', local: true },
   };
   // A row on this step coming or going: grows into its room and fades in, or the reverse, rather than popping.
@@ -576,6 +587,8 @@
     // Live (picked on the brain step) talks back itself in Gemini's voice: no Text or Voice pick, no service, no key
     // (Live already has its Gemini key), just which voice. It's saved as the Live voice (ob_livevoice).
     live: () => state?.voiceMode === 'live',
+    // The voices of a service, as the picker lists them.
+    voices: (p) => (p === 'gemini' ? (state?.geminiVoices ?? []).map((v) => ({ id: v.id, label: `${v.id} · ${v.style}` })) : (state?.[`${p}Voices`] ?? []).map((v) => ({ id: v.id, label: v.name }))),
     ready: () => replies.live() || replies.mode() === 'text' || replies.on(),
     render() {
       if (replies.live()) return replies.renderLive();
@@ -584,7 +597,7 @@
       const mode = replies.mode(), on = replies.on(), t = TTS[replies.tts()];
       const CARDS = [
         ['text', 'Text only', 'Answers in my bubbles'],
-        ['voice', 'Voice + text', on ? 'Voice is on' : mode === 'voice' ? (t.local ? 'Needs VoiceStudio open' : `Needs a ${t.name} key`) : 'Said out loud too'],
+        ['voice', 'Voice + text', on ? 'Voice is on' : mode === 'voice' ? (t.local ? 'Needs VoiceStudio open' : t.send ? `Needs ${t.name === 'OpenAI' ? 'an' : 'a'} ${t.name} key` : 'Starting…') : 'Said out loud too'],
       ];
       $('replies').replaceChildren(...CARDS.map(([id, name, sub]) => {
         const checked = mode === id;
@@ -597,7 +610,7 @@
       const saved = replies.hasKey();
       if (!saved || mode !== 'voice') replies.changing = false;
       showRow($('tts-row'), mode === 'voice');
-      look.radios('tts', Object.entries(TTS).map(([id, x]) => [id, x.name]), replies.tts(), replies.provider);
+      look.radios('tts', Object.entries(TTS).filter(([id]) => id !== 'mac' || state?.macKey).map(([id, x]) => [id, x.name]), replies.tts(), replies.provider);
       // VoiceStudio: ready (and its engine), or exactly why not.
       const vs = t.local && state?.tts === replies.tts() ? state?.studio : null;
       showRow($('studio-row'), mode === 'voice' && !!t.local);
@@ -606,17 +619,17 @@
       // The voices, once it can speak: Gemini's ("Kore · Firm"), or the ones saved in VoiceStudio.
       showRow($('gvoice-row'), mode === 'voice' && t !== TTS.fish && saved);
       const voices = t.local ? [{ id: 'default', label: 'Engine default' }, ...(vs?.voices ?? []).map((v) => ({ id: v.id, label: v.name }))]
-        : (state?.geminiVoices ?? []).map((v) => ({ id: v.id, label: `${v.id} · ${v.style}` }));
+        : replies.voices(replies.tts());
       const list = JSON.stringify(voices);
       if ($('gvoice').dataset.list !== list) { $('gvoice').dataset.list = list; $('gvoice').replaceChildren(...voices.map((v) => el('option', { value: v.id, textContent: v.label }))); }
-      const picked = t.local ? vs?.voice ?? 'default' : state?.geminiVoice;
+      const picked = t.local ? vs?.voice ?? 'default' : state?.[`${replies.tts()}Voice`];
       if (picked) $('gvoice').value = picked;
       $('fish-link').textContent = t.get ?? '';
       $('fish-note').textContent = t.note ?? '';
-      showRow($('fish-form'), mode === 'voice' && !t.local && (!saved || replies.changing));
-      showRow($('fish-change'), saved && mode === 'voice' && !t.local);
+      showRow($('fish-form'), mode === 'voice' && !t.local && !!t.send && (!saved || replies.changing));
+      showRow($('fish-change'), saved && mode === 'voice' && !t.local && !!t.send);
       // Gemini can already be speaking with the key added for the AI in the step before.
-      $('fish-change').textContent = replies.changing ? 'Keep my current key' : replies.tts() === 'gemini' && state?.geminiShared ? 'Using your Gemini AI key. Use a different one' : 'Change key';
+      $('fish-change').textContent = replies.changing ? 'Keep my current key' : state?.[`${replies.tts()}Shared`] ? `Using your ${t.name} AI key. Use a different one` : 'Change key';
       $('fish-label').textContent = replies.changing ? `New ${t.name} API key` : `${t.name} API key`;
       $('fish-change').setAttribute('aria-expanded', String(replies.changing));
       $('fish-save').disabled = replies.saving;
@@ -629,15 +642,17 @@
       nav();
     },
     renderLive() {
-      $('voice-lead').textContent = "In Live I talk back in real time with Gemini's voice. Pick the one you like.";
+      const who = ai.liveWith();
+      $('voice-lead').textContent = `In Live I talk back in real time with ${TTS[who].name}'s voice. Pick the one you like.`;
       $('replies').hidden = true;
       for (const id of ['tts-row', 'studio-row', 'fish-form', 'fish-change']) showRow($(id), false);
       $('fish-error').hidden = true;
       showRow($('gvoice-row'), true);
-      const voices = (state?.geminiVoices ?? []).map((v) => ({ id: v.id, label: `${v.id} · ${v.style}` }));
+      const voices = replies.voices(who);
       const list = JSON.stringify(voices);
       if ($('gvoice').dataset.list !== list) { $('gvoice').dataset.list = list; $('gvoice').replaceChildren(...voices.map((v) => el('option', { value: v.id, textContent: v.label }))); }
-      if (state?.liveVoice) $('gvoice').value = state.liveVoice;
+      if (who === 'openai') $('gvoice').value = state?.openaiVoice ?? '';
+      else if (state?.liveVoice) $('gvoice').value = state.liveVoice;
       $('talk-rows').hidden = true; // Classic's mic options: a Live call keeps the mic open itself
       nav();
     },
@@ -687,9 +702,10 @@
   $('fish-link').addEventListener('click', () => { send({ type: 'open_link', url: TTS[replies.tts()].link }); quip('Copy it, then paste here'); });
   $('gvoice').addEventListener('change', () => {
     const v = $('gvoice').value;
-    if (replies.live()) { state.liveVoice = v; send({ type: 'ob_livevoice', voice: v }); }
+    if (replies.live() && ai.liveWith() === 'openai') { state.openaiVoice = v; send({ type: 'ob_openaivoice', voice: v }); }
+    else if (replies.live()) { state.liveVoice = v; send({ type: 'ob_livevoice', voice: v }); }
     else if (TTS[replies.tts()].local) { if (state.studio) state.studio.voice = v === 'default' ? null : v; send({ type: 'ob_studiovoice', voice: v }); }
-    else { state.geminiVoice = v; send({ type: 'ob_geminivoice', voice: v }); }
+    else { const p = replies.tts(); state[`${p}Voice`] = v; send({ type: `ob_${p}voice`, voice: v }); }
   });
   $('find-show').addEventListener('click', () => { invoke('open_settings', { pane: 'taskbar' }); quip('Switch me on under Other system tray icons', 4); });
   $('studio-check').addEventListener('click', () => { if (state?.studio) state.studio = { checking: true, voice: state.studio.voice }; replies.render(); send({ type: 'ob_studiocheck' }); });
@@ -1505,7 +1521,9 @@
       bind: q.get('session') === 'wayland' ? Object.fromEntries(['summon', 'talk', 'ask', 'list', 'panel'].map((k) => [k, `'/home/sam/Apps/Jarvis 0.1.33.AppImage' --${k}`])) : null,
       // &voicemode=live: Live picked in an earlier run (the Gemini key field shows straight away).
       voiceMode: q.get('voicemode') === 'live' ? 'live' : 'classic',
-      tts: q.get('tts') === 'gemini' ? 'gemini' : 'fish', geminiKey: q.get('gemini') === '1', geminiVoice: 'Kore', liveVoice: 'Kore',
+      tts: ['gemini', 'openai', 'mac'].includes(q.get('tts')) ? q.get('tts') : 'fish', geminiKey: q.get('gemini') === '1', geminiVoice: 'Kore', liveVoice: 'Kore',
+      openaiKey: q.get('openai') === '1', openaiVoice: 'cedar', openaiVoices: [{ id: 'cedar', name: 'Cedar' }, { id: 'marin', name: 'Marin' }], liveProvider: q.get('openai') === '1' ? 'openai' : 'gemini',
+      macKey: !win, macVoice: 'Daniel', macVoices: [{ id: 'Daniel', name: 'Daniel · British English' }, { id: 'Samantha', name: 'Samantha · American English' }],
       geminiVoices: [['Zephyr', 'Bright'], ['Puck', 'Upbeat'], ['Charon', 'Informative'], ['Kore', 'Firm']].map(([id, style]) => ({ id, style })),
       keys: q.get('platform') === 'win32' ? { talk: ['control', 'option'], write: ['control', 'shift'], summon: 'Control+Shift+KeyS', snap: 'Control+Shift+KeyA' } : { talk: ['control', 'option'], write: win ? ['control', 'shift'] : ['option', 'command'], summon: 'Control+Alt+KeyS', snap: 'Control+Alt+KeyA' }, connected: null,
       voiceModel: win ? { status: q.get('model') || 'missing', done: q.get('model') === 'downloading' ? 281601575 : 0, total: 670479942, error: q.get('model') === 'error' ? 'Download failed. Check your internet.' : null, size: '670 MB' } : null,
@@ -1582,6 +1600,8 @@
       else if (m.type === 'ob_studiocheck') reply({ ...st }, 600);
       else if (m.type === 'ob_studiovoice') { st.studio.voice = m.voice === 'default' ? null : m.voice; reply({ ...st }); reply({ kind: 'say', text: 'This is my new voice.' }, 50); }
       else if (m.type === 'ob_livevoice') { st.liveVoice = m.voice; reply({ ...st }); }
+      else if (m.type === 'ob_liveprovider') { st.liveProvider = m.provider; reply({ ...st }); }
+      else if (m.type === 'ob_openaivoice' || m.type === 'ob_macvoice') { st[m.type === 'ob_macvoice' ? 'macVoice' : 'openaiVoice'] = m.voice; reply({ ...st }); }
       else if (m.type === 'ob_geminivoice') { st.geminiVoice = m.voice; reply({ ...st }); reply({ kind: 'say', text: 'This is how I sound.' }, 50);
       } else if (m.type === 'set_keys') {
         // As the sidecar does: talk and type never share a pair, so picking the other one's pair swaps them.

@@ -29,6 +29,7 @@ scripts/build.sh                       # release Jarvis.app, signed with this Ma
 scripts/check.sh                       # every check: lint, types, all tests, old paths. About 90 s
 cd agent && npm ci                     # agent dependencies
 cd agent && npm test                   # agent tests, about 30 s; `npm test -- safety mcp` runs only those files
+node agent/bench/speed.mjs              # how fast Jarvis was this week, from its own log
 cd apps/desktop/src-tauri && cargo test   # shell tests (first: . "$HOME/.cargo/env")
 ```
 
@@ -44,7 +45,8 @@ Open `apps/desktop/ui/panel/index.html` (or `onboarding`) in a browser to see th
 5. Clicks and typing go to the `jarvis-hands` helper with the mode. It checks again, refuses the apps in `HANDS_OFF`, and
    stops for a yes or the pointer (`needs`); `actplan.mjs` asks and sends the rest.
 
-Gemini Live calls skip steps 1 and 3: `live.mjs`, `livebrain.mjs` and `livecall.mjs` use the same tools and safety.
+Instant commands ("scroll down") skip the model: `core/instant.mjs` reads them, the same tools and safety run them.
+Live calls (Gemini or OpenAI) skip steps 1 and 3: `live.mjs`, `livebrain.mjs` and `livecall.mjs` use the same tools and safety.
 
 ## Rules
 

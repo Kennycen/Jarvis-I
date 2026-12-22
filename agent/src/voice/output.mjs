@@ -3,19 +3,20 @@
 // This reads that choice; sidekick.mjs applies it.
 
 const VOICE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
+const MAC_VOICE_ID = /^[\p{L}\p{N}][\p{L}\p{M}\p{N} ().,'_-]{0,99}$/u; // "Eddy (English (UK))"
 
 /**
- * 'output:text', 'output:<service>', 'output:<service>:<voice>' or 'output:live:<voice>'.
+ * 'output:text', 'output:<service>', 'output:<service>:<voice>', 'output:live:<voice>' (Gemini) or 'output:live-openai:<voice>'.
  * @param {unknown} id
- * @returns {{ mode: 'text' } | { mode: 'live', voice: string } | { mode: 'voice', tts: string, voice: string | null } | null}
+ * @returns {{ mode: 'text' } | { mode: 'live', service: 'gemini' | 'openai', voice: string } | { mode: 'voice', tts: string, voice: string | null } | null}
  */
 export function parseOutput(id) {
   if (id === 'output:text') return { mode: 'text' };
-  const m = /^output:(live|gemini|fish|voicestudio)(?::(.+))?$/s.exec(String(id ?? ''));
+  const m = /^output:(live|live-openai|gemini|openai|mac|fish|voicestudio)(?::(.+))?$/s.exec(String(id ?? ''));
   if (!m) return null;
   const [, kind, voice = null] = m;
-  if (voice !== null && !VOICE_ID.test(voice)) return null;
-  if (kind === 'live') return voice === null ? null : { mode: 'live', voice };
+  if (voice !== null && !(kind === 'mac' ? MAC_VOICE_ID : VOICE_ID).test(voice)) return null;
+  if (kind.startsWith('live')) return voice === null ? null : { mode: 'live', service: kind === 'live' ? 'gemini' : 'openai', voice };
   return { mode: 'voice', tts: kind, voice };
 }
 
@@ -23,7 +24,7 @@ export function parseOutput(id) {
  * Applies a choice. Services can take seconds to answer, so each step first checks that this is still the latest
  * choice, and voice replies are only switched on at the end: a choice that fails or is replaced leaves them alone.
  * @param {{
- *   text: () => Promise<void>, live: (voice: string) => void, loaded: () => Promise<unknown>,
+ *   text: () => Promise<void>, live: (voice: string, service: 'gemini' | 'openai') => void, loaded: () => Promise<unknown>,
  *   hasKey: (tts: string) => boolean, needKey: (tts: string) => void, setVoice: (tts: string, voice: string) => void,
  *   use: (tts: string) => Promise<void>, ready: (tts: string) => Promise<boolean>, on: () => void,
  * }} deps
@@ -35,7 +36,7 @@ export function createOutput(deps) {
     if (!choice) return;
     const mine = ++latest, stale = () => mine !== latest;
     if (choice.mode === 'text') return deps.text();
-    if (choice.mode === 'live') return deps.live(choice.voice);
+    if (choice.mode === 'live') return deps.live(choice.voice, choice.service);
     await deps.loaded();
     if (stale()) return;
     if (!deps.hasKey(choice.tts)) return deps.needKey(choice.tts);

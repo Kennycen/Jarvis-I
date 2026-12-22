@@ -31,17 +31,28 @@
 
   function outputPicker(state) {
     const gemini = (kind) => (state.geminiVoices ?? []).map((v) => ({ value: `output:${kind}:${v.id}`, label: `${v.id}, ${v.style.toLowerCase()}` }));
-    if (state.voiceMode === 'live') return { value: `output:live:${state.liveVoice}`, groups: [{ label: 'Live call voice', items: gemini('live') }] };
+    const openai = (kind) => (state.openaiVoices ?? []).map((v) => ({ value: `output:${kind}:${v.id}`, label: v.name }));
+    if (state.voiceMode === 'live') {
+      // Who the call is with, and its voice: a service without a key isn't offered, except the one it's on now.
+      const withOpenai = state.liveProvider === 'openai', live = [];
+      if (state.geminiKey || !withOpenai) live.push({ label: 'Live call with Gemini', items: gemini('live') });
+      if (state.openaiKey || withOpenai) live.push({ label: 'Live call with OpenAI', items: openai('live-openai') });
+      if (!state.geminiKey || !state.openaiKey) live.push(more('add:voice', 'Use another service…'));
+      return { value: withOpenai ? `output:live-openai:${state.openaiVoice}` : `output:live:${state.liveVoice}`, groups: live };
+    }
     const vs = state.studio?.ok ? state.studio : null, studio = 'output:voicestudio';
     const groups = [{ label: 'No voice', items: [{ value: 'output:text', label: 'Text only' }] }];
     if (state.geminiKey) groups.push({ label: 'Gemini voices', items: gemini('gemini') });
+    if (state.openaiKey) groups.push({ label: 'OpenAI voices', items: openai('openai') });
     if (state.fishKey) groups.push({ label: 'Fish Audio', items: [{ value: 'output:fish', label: `${state.name ?? 'Jarvis'}, Fish Audio` }] });
     const saved = vs?.voices ?? [];
-    const value = state.replies !== 'voice' ? 'output:text' : state.tts === 'gemini' ? `output:gemini:${state.geminiVoice}` : state.tts === 'fish' ? 'output:fish'
+    const value = state.replies !== 'voice' ? 'output:text' : ['gemini', 'openai', 'mac'].includes(state.tts) ? `output:${state.tts}:${state[`${state.tts}Voice`]}` : state.tts === 'fish' ? 'output:fish'
       : saved.some((v) => v.id === vs.voice) ? `${studio}:${vs.voice}` : studio;
-    // Its saved voices; and the app itself, when there are none or it speaks in its engine's own voice.
+    // The Mac's own voice: the one picked, and the rest on the Speaking page (there can be a hundred).
+    if (state.macKey) groups.push({ label: 'Free, on this Mac', items: [{ value: `output:mac:${state.macVoice}`, label: `${(state.macVoices ?? []).find((v) => v.id === state.macVoice)?.name ?? state.macVoice}, Mac voice` }] });
+    // VoiceStudio's saved voices; and the app itself, when there are none or it speaks in its engine's own voice.
     groups.push({ label: 'On this computer', items: [...(!saved.length || value === studio ? [{ value: studio, label: 'VoiceStudio (free app)' }] : []), ...saved.map((v) => ({ value: `${studio}:${v.id}`, label: `${v.name}, VoiceStudio` }))] });
-    if (!state.geminiKey || !state.fishKey) groups.push(more('add:voice', 'Add a voice…'));
+    groups.push(more('add:voice', state.geminiKey && state.openaiKey && state.fishKey ? 'More voices…' : 'Add a voice…'));
     return { value, groups };
   }
 
@@ -70,7 +81,7 @@
   }
 
   // ---------------------------------------------------------------- the view
-  // root: its element. act(id): a menu action. ask(text): resolves to whether it was sent. openSettings(page, key): key 'gemini' opens that key field.
+  // root: its element. act(id): a menu action. ask(text): resolves to whether it was sent. openSettings(page, key): key 'gemini' or 'openai' opens that key field.
   function create({ root, el, act, ask, openSettings }) {
     let state = null, listening = false, words = false, clock = 0; // words: some were heard, and show in the field
     const BARS = 5;
@@ -120,7 +131,7 @@
     const typed = () => { const none = !!state && !state.model; go.textContent = none ? 'Add a free key' : 'Ask'; go.disabled = !none && !field.value.trim(); };
     field.addEventListener('input', typed);
     mic.addEventListener('click', () => act('talk'));
-    liveSwitch.addEventListener('click', () => (state.voiceMode === 'live' ? act('voicemode_classic') : state.geminiKey ? act('voicemode_live') : openSettings('model', 'gemini')));
+    liveSwitch.addEventListener('click', () => (state.voiceMode === 'live' ? act('voicemode_classic') : state[`${state.liveProvider ?? 'gemini'}Key`] ? act('voicemode_live') : openSettings('model', state.liveProvider ?? 'gemini')));
     nowBtn.addEventListener('click', () => act(state.busy ? 'stop' : 'new'));
 
     const placeholder = () => {
@@ -152,7 +163,8 @@
         input.draw(micPicker(s), 'Not available here');
         const isLive = s.voiceMode === 'live';
         liveSwitch.setAttribute('aria-checked', String(isLive));
-        live.hint.textContent = s.geminiKey ? 'A hands-free call, through Gemini' : 'Needs a Gemini key';
+        const who = s.liveProvider === 'openai' ? 'OpenAI' : 'Gemini';
+        live.hint.textContent = s[`${s.liveProvider ?? 'gemini'}Key`] ? `A hands-free call, through ${who}` : who === 'OpenAI' ? 'Needs an OpenAI key' : 'Needs a Gemini key, or pick OpenAI in Settings';
         mic.hidden = !s.voice; if (!listening || !words) field.placeholder = placeholder();
         if (!listening) words = false;
         const micName = isLive ? (s.listening === 'call' ? 'End the call' : 'Start a Live call') : listening ? 'Stop listening' : 'Talk';

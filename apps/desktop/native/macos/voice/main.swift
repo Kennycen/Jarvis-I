@@ -1713,6 +1713,25 @@ if let i = args.firstIndex(of: "--wake-file"), i + 1 < args.count {
     DispatchQueue.main.asyncAfter(deadline: .now() + 60) { report() }
     dispatchMain()
 }
+// --transcribe <file> [--lang ar-SA]: the words in a recording (a phone's voice note), recognised on this Mac only.
+// Prints {"type":"transcript","text":…}, or an "error" when this Mac can't do it without sending it to Apple.
+if let i = args.firstIndex(of: "--transcribe"), i + 1 < args.count {
+    guard let file = try? AVAudioFile(forReading: URL(fileURLWithPath: args[i + 1])) else { emit(["type": "transcript", "error": "can't read the recording"]); exit(2) }
+    let locale = args.firstIndex(of: "--lang").flatMap { $0 + 1 < args.count && args[$0 + 1] != "auto" ? Locale(identifier: args[$0 + 1]) : nil }
+    var heard = ""
+    let cb = RecognizerCallbacks(
+        onText: { heard = $0 },
+        onDone: { emit(["type": "transcript", "text": heard]); exit(0) },
+        onError: { e in emit(heard.isEmpty ? ["type": "transcript", "error": e.localizedDescription] : ["type": "transcript", "text": heard]); exit(heard.isEmpty ? 1 : 0) }
+    )
+    var r: Recognizer?
+    if #available(macOS 26, *), SpeechTranscriber.isAvailable { r = AnalyzerRecognizer(cb, locale: locale) } else { r = LegacyRecognizer(cb, onDeviceOnly: true, locale: locale) }
+    guard let r else { emit(["type": "transcript", "error": "speech recognition isn't available on this Mac"]); exit(2) }
+    while let buf = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 4096), (try? file.read(into: buf)) != nil, buf.frameLength > 0 { r.append(buf) }
+    r.end()
+    DispatchQueue.main.asyncAfter(deadline: .now() + 60) { emit(["type": "transcript", "error": "took too long"]); exit(1) }
+    dispatchMain()
+}
 if args.contains("--perms") { emit(permStatus()); exit(0) }
 if let i = args.firstIndex(of: "--request"), i + 1 < args.count {
     let done = DispatchSemaphore(value: 0)

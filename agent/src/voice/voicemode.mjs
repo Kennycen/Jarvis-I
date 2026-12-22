@@ -1,5 +1,5 @@
 // Voice mode: how Jarvis talks. 'classic' is on-device speech-to-text, the text brain, then text-to-speech; 'live' is a
-// Gemini Live call (speech to speech). Stored in config as voiceMode; read at startup, flipped from Settings.
+// call with Gemini or OpenAI (speech to speech). Stored in config as voiceMode; read at startup, flipped from Settings.
 export const VOICE_MODES = ['classic', 'live'];
 export const DEFAULT_VOICE_MODE = 'classic';
 export const DEFAULT_LIVE_MODEL = 'gemini-3.8-live';
@@ -23,3 +23,8 @@ export function setLiveVoice(config, voice, voices) {
   config.liveVoice = voice;
   return true;
 }
+
+// Who a Live call is with. Their pick when they made one; else Gemini (it has a free tier), or OpenAI when that's the
+// only key there is. keys: { gemini, openai }, whether each has one.
+export const LIVE_PROVIDERS = ['gemini', 'openai'];
+export const liveProviderOf = (config, keys = {}) => (LIVE_PROVIDERS.includes(config?.liveProvider) ? config.liveProvider : !keys.gemini && keys.openai ? 'openai' : 'gemini');

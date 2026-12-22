@@ -13,6 +13,21 @@ func planMode(_ plan: [String: Any]) -> Mode? {
     return (m as? String).flatMap(Mode.init(rawValue:))
 }
 
+/// A quick plan (an instant command like "next tab") reads nothing off the window, so it starts at once. Only keys,
+/// scrolling the window and a click where the pointer is; anything that looks for something needs the window read.
+func isQuick(_ plan: [String: Any], _ steps: [[String: Any]]) -> Bool {
+    (plan["quick"] as? Bool) == true && steps.allSatisfy { s in
+        switch s["do"] as? String ?? "" {
+        case "key": return true
+        case "scroll": return s["id"] == nil && s["text"] == nil && (s["to_end"] as? Bool) != true
+        case "click_at": return (s["pointer"] as? Bool) == true
+        default: return false
+        }
+    }
+}
+/// How far "a page" scrolls, in points: most of the window, so a little of what was there stays. Up is positive.
+func pageScroll(_ pages: Double, height: Double) -> Int32 { Int32((-max(-10, min(10, pages)) * height * 0.85).rounded()) }
+
 /// Whether a Background plan may take the pointer: the user said yes to that for this task.
 var mayBorrow = false
 /// Set when a step needs the real pointer and may not take it: the plan stops before that step and says so.
@@ -345,6 +360,10 @@ func modeChecks(_ check: (String, Bool) -> Void) {
     check("each mode is known", planMode(["mode": "guide"]) == .guide && planMode(["mode": "dry-run"]) == .dryRun && planMode(["mode": "drive"]) == .drive)
     check("an unknown mode is refused", planMode(["mode": "root"]) == nil && planMode(["mode": 3]) == nil)
     let yes: [String: Any] = ["said": [["kind": "delete", "label": "Delete draft"]]]
+    let quick: (([String: Any]) -> Bool) = { isQuick(["quick": true], [$0]) }
+    check("a quick plan is only keys, plain scrolling and a click at the pointer", quick(["do": "key", "key": "ctrl+tab"]) && quick(["do": "scroll", "pages": 1.0]) && quick(["do": "click_at", "pointer": true]))
+    check("anything that looks for something reads the window first", !quick(["do": "click_text", "text": "Send"]) && !quick(["do": "click_at", "x": 1.0, "y": 1.0]) && !quick(["do": "scroll", "text": "Inbox"]) && !quick(["do": "scroll", "to_end": true]) && !quick(["do": "type", "text": "x"]) && !isQuick([:], [["do": "key"]]))
+    check("a page is most of the window, down is negative, and never more than ten", pageScroll(1, height: 1000) == -850 && pageScroll(-0.5, height: 1000) == 425 && pageScroll(99, height: 100) == -850)
     check("a yes covers only what was asked", saidYes(yes, kind: "delete", label: "Delete draft") && !saidYes(yes, kind: "delete", label: "Delete account") && !saidYes(yes, kind: "send", label: "Delete draft") && !saidYes([:], kind: "delete", label: ""))
     check("a yes to one thing isn't a yes to all, even with confirmed beside it", !saidYes(["confirmed": true, "said": [["kind": "send", "label": ""]]], kind: "delete", label: "") && saidYes(["confirmed": true], kind: "delete", label: "x"))
     check("a control whose label changed isn't the one that was allowed", !sameControl(want: "Delete draft", now: "Delete account") && !sameControl(want: "Delete draft", now: nil))

@@ -50,11 +50,19 @@ o = C.outputPicker({ ...out, tts: 'voicestudio', studio: { ok: true, voices: [{ 
 assert.equal(o.value, 'output:voicestudio:a1');
 o = C.outputPicker({ ...out, voiceMode: 'live', liveVoice: 'Puck' });
 assert.equal(o.value, 'output:live:Puck');
-assert.deepEqual(values(o.groups), ['output:live:Kore', 'output:live:Puck'], 'a Live call only speaks in its own voices');
+assert.deepEqual(values(o.groups), ['output:live:Kore', 'output:live:Puck', 'add:voice'], 'a Live call only speaks in its own voices');
+// OpenAI and the Mac's own voice: offered when they can speak, and a Live call can be with either service that has a key.
+const more = { ...out, openaiKey: true, openaiVoice: 'cedar', openaiVoices: [{ id: 'cedar', name: 'Cedar' }], macKey: true, macVoice: 'Daniel', macVoices: [{ id: 'Daniel', name: 'Daniel · British English' }] };
+assert.deepEqual(values(C.outputPicker(more).groups), ['output:text', 'output:gemini:Kore', 'output:gemini:Puck', 'output:openai:cedar', 'output:mac:Daniel', 'output:voicestudio', 'add:voice']);
+assert.equal(C.outputPicker({ ...more, tts: 'mac' }).value, 'output:mac:Daniel'); assert.equal(C.outputPicker({ ...more, tts: 'openai' }).value, 'output:openai:cedar');
+o = C.outputPicker({ ...more, voiceMode: 'live', liveVoice: 'Kore', liveProvider: 'openai' });
+assert.equal(o.value, 'output:live-openai:cedar'); assert.deepEqual(values(o.groups), ['output:live:Kore', 'output:live:Puck', 'output:live-openai:cedar']);
+o = C.outputPicker({ ...more, geminiKey: false, voiceMode: 'live', liveVoice: 'Kore', liveProvider: 'openai' });
+assert.deepEqual(values(o.groups), ['output:live-openai:cedar', 'add:voice'], 'only an OpenAI key: only its voices');
 
 // Every value the picker offers is one the agent understands.
 const { parseOutput } = await import('../../src/voice/output.mjs');
-for (const st of [out, { ...out, fishKey: true }, { ...out, voiceMode: 'live', liveVoice: 'Kore' }, { ...out, tts: 'voicestudio', studio: { ok: true, voices: [{ id: 'a1', name: 'Ben' }], voice: null } }])
+for (const st of [out, more, { ...more, voiceMode: 'live', liveVoice: 'Kore', liveProvider: 'openai' }, { ...out, fishKey: true }, { ...out, voiceMode: 'live', liveVoice: 'Kore' }, { ...out, tts: 'voicestudio', studio: { ok: true, voices: [{ id: 'a1', name: 'Ben' }], voice: null } }])
   for (const v of values(C.outputPicker(st).groups)) if (!v.startsWith('add:')) assert.ok(parseOutput(v), v);
 
 // Microphone: automatic, the ones there are, off; a picked one that's unplugged keeps its place.

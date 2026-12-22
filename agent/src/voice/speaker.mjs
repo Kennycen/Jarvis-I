@@ -1,5 +1,6 @@
-// Speaks replies with Fish Audio, Gemini or VoiceStudio (the user's pick) and hands the audio to the overlay
+// Speaks replies with Gemini, OpenAI, Fish Audio, the Mac's own voice or VoiceStudio (the user's pick) and hands the audio to the overlay
 // ({ kind: 'speech' } messages).
+// - The Mac's own voice (macvoice.mjs) needs no key: its key is just 'mac'.
 // - VoiceStudio is the VoiceStudio app on this computer (voicestudio.mjs): no key, its selected engine, the user's saved
 //   VoiceStudio voice. A reply that fails there is reported and stays text; it never falls back to a paid service.
 //   Beats aren't made in it (each one would hold up the GPU for seconds), so its replies have none.
@@ -16,6 +17,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_VOICE, FISH_MODELS, FREE_MODEL, FishVoice, RATE, fishAccount } from './fish.mjs';
+import { MAC_DEFAULT_VOICE, MAC_RATE, MacVoice } from './macvoice.mjs';
+import { OpenaiVoice } from './openaivoice.mjs';
+import { OPENAI_DEFAULT_VOICE, OPENAI_RATE, OPENAI_SPEAK_MODEL, openaiAccount } from './realtime.mjs';
 import { StudioVoice, studioStatus } from './voicestudio.mjs';
 import { cueFeel } from './speech.mjs';
 import { GEMINI_DEFAULT_VOICE, GEMINI_MODEL, GEMINI_MODELS, GEMINI_PITCH, GEMINI_RATE, GeminiVoice, geminiAccount } from './gemini.mjs';
@@ -27,6 +31,8 @@ import { GEMINI_DEFAULT_VOICE, GEMINI_MODEL, GEMINI_MODELS, GEMINI_PITCH, GEMINI
 export const PROVIDERS = {
   fish: { id: 'fish', name: 'Fish Audio', Voice: FishVoice, account: fishAccount, models: FISH_MODELS, freeModel: FREE_MODEL, rate: RATE, defaultVoice: DEFAULT_VOICE },
   gemini: { id: 'gemini', name: 'Gemini', Voice: GeminiVoice, account: geminiAccount, models: GEMINI_MODELS, pick: GEMINI_MODEL, freeModel: null, rate: GEMINI_RATE, play: Math.round(GEMINI_RATE * GEMINI_PITCH), defaultVoice: GEMINI_DEFAULT_VOICE, warmDelay: 15_000 },
+  openai: { id: 'openai', name: 'OpenAI', Voice: OpenaiVoice, account: openaiAccount, models: [OPENAI_SPEAK_MODEL], freeModel: null, rate: OPENAI_RATE, defaultVoice: OPENAI_DEFAULT_VOICE, warmDelay: 60_000 },
+  mac: { id: 'mac', name: 'Mac voice', Voice: MacVoice, account: async () => ({ ok: true, credit: null }), models: ['say'], freeModel: null, rate: MAC_RATE, defaultVoice: MAC_DEFAULT_VOICE, warmDelay: 20_000 },
 };
 
 // Silence trimmed from both ends (a little kept), so a beat starts the moment it plays.
@@ -76,7 +82,7 @@ export function bundledBeats(dir = BEATS_DIR) {
 }
 
 // What the overlay says when a reply's voice fails (onProblem's argument): the service's own reason when there is one.
-export const voiceWhy = (message) => String(message ?? '').replace(/^(Gemini|Fish Audio):\s*/, '').replace(/[.\s]+$/, '');
+export const voiceWhy = (message) => String(message ?? '').replace(/^(Gemini|Fish Audio|OpenAI|Mac voice):\s*/, '').replace(/[.\s]+$/, '');
 export function voiceProblemText(what, name) {
   if (what === 'key') return `My ${name} key isn't working, so replies are text for now.`;
   const why = typeof what === 'string' ? voiceWhy(what) : '';

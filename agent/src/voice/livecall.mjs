@@ -10,14 +10,15 @@
 import { toolLog } from '../safety/safety.mjs';
 
 const ERRORS = {
-  key: 'Live mode needs a Gemini key. Add one on the Speaking page in Settings, or switch to Classic.',
-  quota: 'Gemini Live is out of quota for now. Switch to Classic to keep talking?',
-  network: "I couldn't reach Gemini Live. Check the internet, or switch to Classic.",
-  dropped: 'The Live call dropped. Switch to Classic to keep talking?',
-  mic: "I can't use the microphone for the Live call. Switch to Classic?",
-  mic_permission: "macOS isn't letting me use the microphone for the Live call. Turn on Jarvis in the Privacy settings I just opened, or switch to Classic.",
+  key: (s) => `Live mode needs a working ${s} key. Add one on the Model page in Settings, or switch to Classic.`,
+  quota: (s) => (s === 'OpenAI' ? 'Your OpenAI account is out of credit or over its limit. Switch to Classic to keep talking?' : `${s} Live is out of quota for now. Switch to Classic to keep talking?`),
+  network: (s) => `I couldn't reach ${s} Live. Check the internet, or switch to Classic.`,
+  dropped: () => 'The Live call dropped. Switch to Classic to keep talking?',
+  mic: () => "I can't use the microphone for the Live call. Switch to Classic?",
+  mic_permission: () => "macOS isn't letting me use the microphone for the Live call. Turn on Jarvis in the Privacy settings I just opened, or switch to Classic.",
 };
-export const liveErrorText = (reason) => ERRORS[reason] ?? ERRORS.dropped;
+/** What the card says. service: whose Live call it is ('Gemini' or 'OpenAI'). */
+export const liveErrorText = (reason, service = 'Gemini') => (ERRORS[reason] ?? ERRORS.dropped)(service);
 export const SWITCH_TO_CLASSIC = 'Switch to Classic';
 // ponytail: how long held draw marks wait for her voice before drawing anyway (a walkthrough step waiting for a click
 // gets no voice until after it). A guess: needs a calibration pass on a real call, with a real mic and speakers.
@@ -47,9 +48,9 @@ const frameLevel = (data) => {
  * the way Classic starts one per message (per-turn Allows, freshness and the hold after send_agent). onEnd(messages,
  * why): at hang-up, what was said in the call as conversation messages (brain.mjs transcript's shape: his words, hers,
  * the tools and what they returned), for the memory pass Classic runs when a conversation ends; only when he said
- * enough (MIN_LEARN_CHARS), and never when the app quits.
+ * enough (MIN_LEARN_CHARS), and never when the app quits. service: whose call it is, for the words of a failure.
  */
-export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () => null, hangUpHint = '', newTurn = () => {}, log = () => {}, inkStarted = () => {}, onEnd = () => {}, holdMs = DRAW_HOLD_MS, cutIn = CUT_IN, now = Date.now }) {
+export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () => null, hangUpHint = '', newTurn = () => {}, log = () => {}, inkStarted = () => {}, onEnd = () => {}, service = () => 'Gemini', holdMs = DRAW_HOLD_MS, cutIn = CUT_IN, now = Date.now }) {
   let brain = null, call = 0, capturing = false, opening = false;
   let ready = false, pending = []; // ready: the call is up; pending: crops waiting for it
   let turn = null; // her reply on screen: { shown, speech }
@@ -197,7 +198,7 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
 
   async function fail(reason, message) {
     if (brain) { hangUp(reason); log('live_error', { reason, message: String(message ?? '').slice(0, 200) }); }
-    const yes = await ask({ placeholder: liveErrorText(reason), choices: [SWITCH_TO_CLASSIC, 'Not now'] });
+    const yes = await ask({ placeholder: liveErrorText(reason, service()), choices: [SWITCH_TO_CLASSIC, 'Not now'] });
     if (yes) toClassic();
   }
 

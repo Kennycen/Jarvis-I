@@ -758,27 +758,42 @@
       ) : null,
     ];
   }
-  const TTS_NAMES = { fish: 'Fish Audio', gemini: 'Gemini', voicestudio: 'VoiceStudio' };
+  const TTS_NAMES = { gemini: 'Gemini', openai: 'OpenAI', mac: 'Mac voice', fish: 'Fish Audio', voicestudio: 'VoiceStudio' };
   function speakingPage() {
-    // The service that speaks, each with its own key: Fish Audio's voice is the look's and it has models to pick
-    // from; Gemini has a list of voices and two models; VoiceStudio runs on this computer and needs no key.
-    const tts = TTS_NAMES[state.tts] ? state.tts : 'fish', T = TTS_NAMES[tts], local = tts === 'voicestudio', hasKey = local || !!state[`${tts}Key`];
-    // Gemini can speak with the key the AI already has (the Model page), until the voice gets one of its own.
-    const shared = tts === 'gemini' && hasKey && !!state.geminiShared;
+    // The service that speaks, each with its own key: Gemini has a list of voices and two models; OpenAI has voices;
+    // Fish Audio's voice is the look's and it has models to pick from. The Mac's own voice and VoiceStudio run on this
+    // computer and need no key.
+    const tts = TTS_NAMES[state.tts] ? state.tts : 'fish', T = TTS_NAMES[tts], local = tts === 'voicestudio', mac = tts === 'mac', hasKey = local || !!state[`${tts}Key`];
+    const needs = (x) => `Add ${x === 'openai' ? 'an' : 'a'} ${TTS_NAMES[x]} key to hear me talk${state.macKey ? ', or pick Mac voice: it needs none' : ''}.`;
+    const live = state.voiceMode === 'live', liveWith = state.liveProvider === 'openai' ? 'openai' : 'gemini';
+    const voices = (label, list, now, id) => el('div', { className: 'reveal', 'data-anim': `${id}-voice` },
+      el('p', { className: 'sub', textContent: label }),
+      el('span', { className: 'px field select' },
+        el('select', { 'aria-label': label, 'data-k': id, on: { change: (e) => act(`${id}:${e.target.value}`) } },
+          list.map((v) => el('option', { value: v.id, textContent: v.name, selected: v.id === now })))));
     return [
       group('Voice mode', 'How I talk with you.', null,
         picks('Voice mode', [['classic', 'Classic'], ['live', 'Live']], state.voiceMode ?? 'classic', (x) => act(`voicemode_${x}`), 'voicemode',
-          { classic: 'I listen, think, then speak, one sentence at a time.', live: 'A hands-free Gemini Live call: talk over me any time.' })),
+          { classic: 'I listen, think, then speak, one sentence at a time.', live: 'A hands-free call: talk over me any time.' }),
+        live ? el('div', { className: 'reveal', 'data-anim': 'live-with' },
+          el('p', { className: 'sub', textContent: 'Live call with' }),
+          picks('Live call with', [['gemini', 'Gemini'], ['openai', 'OpenAI']], liveWith, (x) => act(`liveprovider:${x}`), 'liveprovider', { gemini: 'Recommended: it has a free tier, with limits.', openai: 'Billed to your OpenAI account. Needs an API key; a ChatGPT plan does not cover it.' }),
+          // The key goes on the Model page: one saved here would also change the voice of spoken replies.
+          state[`${liveWith}Key`] ? null : el('p', { className: 'why wrap late', role: 'alert' }, `Live calls need ${liveWith === 'openai' ? 'an OpenAI' : 'a Gemini'} API key. `,
+            link('Add it on the Model page', () => openKey(liveWith), { k: 'live-key' }))) : null),
       group('Spoken replies', 'Hear me as well as read me.', null,
         picks('Replies', [['text', 'Text only'], ['voice', 'Voice and text']], state.replies, (x) => {
-          if (x === 'voice' && !hasKey) { ui.key = tts; render(`key-${tts}`); note(`Add a ${T} key to hear me talk.`); return; }
+          if (x === 'voice' && !hasKey) { ui.key = tts; render(`key-${tts}`); note(needs(tts)); return; }
           act(`replies:${x}`);
-        }, 'replies', { text: 'I answer in writing only.', voice: `I say my answers out loud too, in the voice below${hasKey ? '' : `. Needs a ${T} key`}.` }),
+        }, 'replies', { text: 'I answer in writing only.', voice: `I say my answers out loud too, in the voice below${hasKey ? '' : `. Needs ${tts === 'openai' ? 'an' : 'a'} ${T} key`}.` }),
         el('p', { className: 'sub', textContent: 'Voice provider' }),
-        picks('Voice provider', Object.entries(TTS_NAMES), tts, (x) => {
-          if (x !== 'voicestudio' && !state[`${x}Key`]) { ui.key = x; note(`Add a ${TTS_NAMES[x]} key to hear me talk.`); } // its key field opens with it
+        picks('Voice provider', Object.entries(TTS_NAMES).filter(([id]) => id !== 'mac' || state.macKey), tts, (x) => {
+          if (x !== 'voicestudio' && !state[`${x}Key`]) { ui.key = x; note(needs(x)); } // its key field opens with it
           act(`tts:${x}`);
-        }, 'tts', { fish: 'A voice for each look, acted out with feeling. Billed to your Fish Audio account.', gemini: "Google's voices: pick one of 30. Billed to your Google AI Studio account.", voicestudio: 'The free VoiceStudio app on this computer, in the engine and voices you set up there. Nothing leaves your computer.' }),
+        }, 'tts', { gemini: "Recommended. Google's voices: pick one of 30. Free tier with limits, then billed to your Google AI Studio account.", openai: 'Ten natural voices. Billed to your OpenAI account; needs an API key, not a ChatGPT plan.', mac: "Your Mac's own voice. Free, no key, works without internet. It sounds plainer.", fish: 'A voice for each look, acted out with feeling. Billed to your Fish Audio account.', voicestudio: 'The free VoiceStudio app on this computer, in the engine and voices you set up there. Nothing leaves your computer.' }),
+        tts === 'openai' && hasKey && state.openaiVoices?.length ? voices('OpenAI voice', state.openaiVoices, state.openaiVoice, 'openaivoice') : null,
+        mac && state.macVoices?.length ? voices('Mac voice', state.macVoices, state.macVoice, 'macvoice') : null,
+        mac ? el('p', { className: 'why wrap', textContent: 'Get more and better voices in System Settings → Accessibility → Spoken Content → System Voice.' }) : null,
         local ? el('div', { className: 'reveal', 'data-anim': 'studio' }, studioRows()) : null,
         local ? el('div', { className: 'reveal', 'data-anim': 'studio-speak' },
           el('p', { className: 'sub', textContent: 'How much it speaks' }),
@@ -802,12 +817,20 @@
             Object.fromEntries(state.fishModels.map((c) => [c.id, `${WHY_LONG[c.id] ?? ''} ${price(c)}`.trim()]))),
           el('p', { className: `why${state.fishFree ? ' late' : ''}`, textContent: state.fishFree ? "No credit left, so it's on Fish's free tier" : WHY[state.fishModel] ?? '' }),
         ) : null,
-        local ? null : el('div', { className: 'setting' },
-          el('span', {}, `${T} key`, el('small', { textContent: shared ? 'Shared with the Model page' : hasKey ? `Saved in ${where()}` : 'Needed for spoken replies' })),
-          el('span', { className: 'row-btns' },
-            link(ui.key === tts ? 'Cancel' : shared ? 'Use another' : hasKey ? 'Change' : 'Add', () => toggleKey(tts), { k: `addkey:${tts}`, aria: hasKey ? `Change the ${T} key` : `Add a ${T} key` }),
-            hasKey && !shared && ui.key !== tts ? armed('Remove', 'Confirm', `${tts}key-remove`, `${tts}key_remove`, `Remove the ${T} key`) : null)),
-        local ? null : keyForm(tts, T, (key) => send({ type: `panel_${tts}key`, key }))),
+        local || mac ? null : keyRows(tts)),
+    ];
+  }
+  // A voice service's key: where it is, and Add, Change or Remove with its field. Gemini and OpenAI can speak with the
+  // key the AI already has (the Model page), until the voice gets one of its own.
+  function keyRows(tts) {
+    const T = TTS_NAMES[tts], hasKey = !!state[`${tts}Key`], shared = hasKey && !!state[`${tts}Shared`], a = tts === 'openai' ? 'an' : 'a';
+    return [
+      el('div', { className: 'setting' },
+        el('span', {}, `${T} key`, el('small', { textContent: shared ? 'Shared with the Model page' : hasKey ? `Saved in ${where()}` : 'Needed for this voice' })),
+        el('span', { className: 'row-btns' },
+          link(ui.key === tts ? 'Cancel' : shared ? 'Use another' : hasKey ? 'Change' : 'Add', () => toggleKey(tts), { k: `addkey:${tts}`, aria: hasKey ? `Change the ${T} key` : `Add ${a} ${T} key` }),
+          hasKey && !shared && ui.key !== tts ? armed('Remove', 'Confirm', `${tts}key-remove`, `${tts}key_remove`, `Remove the ${T} key`) : null)),
+      keyForm(tts, T, (key) => send({ type: `panel_${tts}key`, key })),
     ];
   }
   // Which mic I listen on (from #59, by overspend1): automatic (the system's default, or on a Mac the built-in mic while
@@ -963,6 +986,7 @@
     return [
       group('Phone', 'Ask me, talk to me and see your screen from your phone, on the same Wi-Fi.', null,
         toggle('Phone remote', !p.enabled ? 'Off. Nothing listens until you switch it on.' : p.running ? `On at ${p.address}${p.connected ? `, ${p.connected} connected now` : ''}` : 'Not running', p.enabled, () => act(`phone:${p.enabled ? 'off' : 'on'}`), 'phone'),
+        p.enabled ? el('p', { className: 'why wrap', textContent: state.phoneNotesBy === 'this Mac' ? 'Voice notes from your phone are turned into words on this Mac.' : state.phoneNotesBy ? `Voice notes from your phone are turned into words by ${state.phoneNotesBy}.` : 'Voice notes need a Gemini or OpenAI key. Typing works without one.' }) : null,
         p.error ? el('p', { className: 'bad-line', role: 'alert', textContent: p.error }) : null,
         p.enabled ? toggle('Let phone taps click', ['guide', 'dry-run'].includes(state.mode) ? 'Off for now: Jarvis is in a mode that never clicks.' : 'Tapping the screen view on your phone clicks here.', p.taps, () => act(`phone:taps:${p.taps ? 'off' : 'on'}`), 'phone-taps') : null),
       p.enabled && p.running ? phonePair(p) : null,
@@ -994,7 +1018,7 @@
             { off: 'Everything beside your cursor, as usual.', spread: 'Everything in the notch, widening sideways.', drop: state.notchReal ? 'Everything in a capsule that drops from the notch.' : 'Everything in a capsule at the top of the screen.' })) : null,
         state.gameMode != null ? toggle('Game mode', 'In a fullscreen game, I move to a panel at the edge of the screen.', state.gameMode, () => act('gamemode'), 'gamemode') : null,
         toggle('Allow file edits and commands', 'Clicking and typing in apps goes by the mode, not by this.', state.actions, () => act('actions'), 'actions'),
-        state.actions ? toggle('Skip Allow prompts', 'Go ahead without asking, even before sending, deleting or paying. Blocked steps stay blocked.', state.skipAllow, () => act('skipallow'), 'skipallow') : null,
+        state.actions ? toggle('Skip Allow prompts', 'Go ahead without most questions. I still ask before I send, delete, pay or type a password.', state.skipAllow, () => act('skipallow'), 'skipallow') : null,
         state.learnSkills != null ? toggle('Learn skills', 'After a long task that worked, I keep the how-to for next time.', state.learnSkills, () => act('learnskills'), 'learnskills') : null,
         state.login ? toggle('Open at login', null, state.login.on, () => act('login'), 'login') : null,
         state.sync ? el('div', { className: 'setting' },
@@ -1224,11 +1248,14 @@
     root: $('command'), el, act,
     ask: (text) => invoke('panel_ask', { text }).then(() => true, () => { note("That didn't send. Try again.", true); return false; }),
     openSettings: (page, key) => {
+      setView('settings');
+      if (page === 'model' && ['gemini', 'openai'].includes(key)) return openKey(key);
       if (page === 'model' && key) ui.tabs.model = 'accounts';
-      setView('settings'); show(page, true);
-      if (key === 'gemini') { ui.key = 'gemini'; render('key-gemini'); }
+      show(page, true);
     },
   });
+  // The Model page with a provider's key field open.
+  function openKey(id) { ui.tabs.model = 'accounts'; show('model', true); ui.key = id; render(`key-${id}`); }
   function setView(v, resize = true) {
     if (v === view) return;
     view = v;
@@ -1368,6 +1395,11 @@
 
   // ---------------------------------------------------------------- browser preview
   function preview() {
+    // The browser preview's voices.
+    const VOICES_SAMPLE = {
+      openaiKey: false, openaiShared: false, openaiVoice: 'cedar', openaiVoices: [{ id: 'cedar', name: 'Cedar' }, { id: 'marin', name: 'Marin' }],
+      macKey: true, macVoice: 'Daniel', macVoices: [{ id: 'Daniel', name: 'Daniel · British English' }, { id: 'Samantha', name: 'Samantha · American English' }], liveProvider: 'gemini', phoneNotesBy: 'Gemini',
+    };
     document.title = 'Jarvis panel (preview with sample data)';
     const at = Date.now(), q = new URLSearchParams(location.search);
     const CLAUDE_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -1418,7 +1450,7 @@
       tts: new URLSearchParams(location.search).get('tts') === 'gemini' ? 'gemini' : 'fish', geminiKey: new URLSearchParams(location.search).get('tts') === 'gemini', geminiVoice: 'Kore',
       geminiVoices: [['Zephyr', 'Bright'], ['Puck', 'Upbeat'], ['Charon', 'Informative'], ['Kore', 'Firm']].map(([id, style]) => ({ id, style })),
       // &shared: speaking with the AI's Gemini key, none saved for the voice.
-      geminiShared: new URLSearchParams(location.search).has('shared'), geminiModel: 'gemini-3.8-flash-lite-tts',
+      ...VOICES_SAMPLE, geminiShared: new URLSearchParams(location.search).has('shared'), geminiModel: 'gemini-3.8-flash-lite-tts',
       geminiModels: [{ id: 'gemini-3.8-flash-lite-tts', name: 'Flash Lite', per10s: 0.0015 }, { id: 'gemini-3.8-flash-tts', name: 'Flash', per10s: 0.00225 }],
       fishModels: [{ id: 'drama-3', name: 'Drama 3', perM: 50, promo: { perM: 10, until: '2026-12-01T08:00:00Z' } }, { id: 's2.1-pro', name: 'S2.1 Pro', perM: 15 }],
       // Hybrid models: a job on a model picked here (the sidecar sends these; active is the one a heavy job is on right now).
@@ -1450,6 +1482,9 @@
     };
     if (q.has('nobody')) { s.model = null; s.status = { state: 'off', text: 'Not signed in' }; s.recent = []; s.canNew = false; s.geminiKey = false; for (const p of s.providers) Object.assign(p, { on: false, models: [] }); }
     if (q.has('live')) Object.assign(s, { voiceMode: 'live', liveVoice: 'Kore', geminiKey: true });
+    // ?tts=openai or ?tts=mac: that service speaks. ?openai: only an OpenAI key, so Live is with OpenAI.
+    if (['openai', 'mac'].includes(q.get('tts'))) Object.assign(s, { tts: q.get('tts'), openaiKey: true });
+    if (q.has('openai')) Object.assign(s, { openaiKey: true, openaiShared: true, geminiKey: false, fishKey: false, tts: 'openai', liveProvider: 'openai' });
     if (q.has('busy')) Object.assign(s, { busy: true, busySince: at - 4000, status: { state: 'busy', text: 'Reading notes.md' } });
     if (q.has('empty')) Object.assign(s, { recent: [], facts: [], commitments: [], jobs: [], skills: [], connections: [], usage: null });
     if (q.has('many')) {
@@ -1490,8 +1525,10 @@
       const on = s.providers.find((p) => id.startsWith(`model:${p.id}:`)), md = on?.models.find((x) => id === `model:${on.id}:${x.id}`);
       if (md) { s.model = { provider: on.id, id: md.id, name: md.name, providerLabel: on.label }; again(); }
       const [, kind, voiceId] = id.match(/^output:(\w+):?(.*)$/) ?? [];
-      if (kind === 'live') { s.liveVoice = voiceId; again(); }
-      else if (kind) { s.replies = kind === 'text' ? 'text' : 'voice'; if (kind !== 'text') s.tts = kind; if (kind === 'gemini') s.geminiVoice = voiceId; again(); }
+      if (kind === 'live') { s.liveVoice = voiceId; s.liveProvider = 'gemini'; again(); }
+      else if (kind === 'live-openai') { s.openaiVoice = voiceId; s.liveProvider = 'openai'; again(); }
+      else if (kind) { s.replies = kind === 'text' ? 'text' : 'voice'; if (kind !== 'text') s.tts = kind; if (['gemini', 'openai', 'mac'].includes(kind)) s[`${kind}Voice`] = voiceId; again(); }
+      for (const k of ['openaivoice', 'macvoice', 'liveprovider']) if (id.startsWith(`${k}:`)) { s[{ openaivoice: 'openaiVoice', macvoice: 'macVoice', liveprovider: 'liveProvider' }[k]] = id.slice(k.length + 1); again(); }
       if (id.startsWith('mic:') && s.voice) { s.voice.mic = id.slice(4); again(); }
       if (id === 'voice' && s.voice) { s.voice.on = !s.voice.on; again(); }
       if (id.startsWith('voicemode_')) { s.voiceMode = id.slice(10); again(); }
