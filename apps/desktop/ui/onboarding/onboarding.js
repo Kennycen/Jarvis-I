@@ -1344,6 +1344,15 @@
 
   // ---------------------------------------------------------------- the phone step
   // The phone remote is off until switched on here or on the panel's Phone page; on, it shows the QR code to link a phone.
+  // Who gets the questions, the screen and the voice, and what is hidden from pictures.
+  const privacy = {
+    render() {
+      $('goes-rows').replaceChildren(...(state?.whoGets?.lines ?? []).map((l) => el('li', { className: 'px row' }, el('div', {}, el('h2', { textContent: l.title }), el('p', { textContent: l.text })))));
+      $('goes-note').textContent = isMac()
+        ? "I black out password fields before a picture is used. If I can't tell whether you're typing one, I take no picture and say so. A password shown as plain text is not hidden."
+        : "On this computer I can't hide password fields yet. Close them before you ask me about the screen.";
+    },
+  };
   const phone = {
     asked: false,
     enter() { phone.asked = false; phone.render(); },
@@ -1375,6 +1384,7 @@
     { name: 'brain', enter: 'drop', next: 'Got it', onEnter: () => setTimeout(() => { if (at('brain')) quip('I need a good brain!'); }, 650) },
     { name: 'ai', enter: 'crt', next: 'Continue', onEnter: ai.enter, onLeave: ai.leave, ready: () => ai.ready(), skip: true },
     { name: 'voice', enter: 'materialize', next: 'Continue', onEnter: replies.enter, onLeave: replies.leave, ready: () => replies.ready(), skip: true },
+    { name: 'privacy', enter: 'crt', next: 'I agree', onEnter: () => privacy.render() },
     { name: 'demo', enter: 'crt', next: 'Continue', onEnter: demo.enter, onLeave: demo.leave },
     { name: 'keys', enter: 'materialize', next: 'Continue', onEnter: keys.enter, onLeave: keys.leave },
     { name: 'chat', enter: 'crt', next: 'Send', onEnter: () => chat.enter(), onLeave: () => chat.leave(), nav: () => chat.nav(), onNext: () => chat.next(), onSkip: () => chat.skip() },
@@ -1463,7 +1473,7 @@
         if (first) { sidekick.setLook?.(msg.look); sidekick.setForm?.(msg.size); }
         if (at('welcome')) look.render();
         if (first) go(MODE === 'chat' ? 0 : clamp(msg.step | 0, 0, STEPS.length - 1));
-        else { if (at('perms')) perms.render(); if (at('ai')) ai.render(); if (at('voice')) replies.render(); if (at('keys')) keys.render(); if (at('phone')) phone.render(); }
+        else { if (at('perms')) perms.render(); if (at('ai')) ai.render(); if (at('voice')) replies.render(); if (at('privacy')) privacy.render(); if (at('keys')) keys.render(); if (at('phone')) phone.render(); }
         break;
       }
       case 'login': ai.onLogin(msg); break;
@@ -1523,6 +1533,9 @@
       voiceMode: q.get('voicemode') === 'live' ? 'live' : 'classic',
       tts: ['gemini', 'openai', 'mac'].includes(q.get('tts')) ? q.get('tts') : 'fish', geminiKey: q.get('gemini') === '1', geminiVoice: 'Kore', liveVoice: 'Kore',
       openaiKey: q.get('openai') === '1', openaiVoice: 'cedar', openaiVoices: [{ id: 'cedar', name: 'Cedar' }, { id: 'marin', name: 'Marin' }], liveProvider: q.get('openai') === '1' ? 'openai' : 'gemini',
+      whoGets: { lines: [['screen', 'Your questions and screen pictures', 'Go to Google, when you ask something.'], ['voice', 'Your voice', `It stays on this ${win ? 'computer' : 'Mac'}.`],
+        ...(q.get('replies') === 'voice' ? [['replies', 'Spoken replies', 'They go to OpenAI, to be read out.'], ['phone', 'Recordings from your phone', 'They go to Google, to turn them into text.']] : []),
+        ['web', 'What I look up on the web', 'Goes to the search engine and to the sites I open for you.']].map(([id, title, text]) => ({ id, title, text })) },
       macKey: !win, macVoice: 'Daniel', macVoices: [{ id: 'Daniel', name: 'Daniel · British English' }, { id: 'Samantha', name: 'Samantha · American English' }],
       geminiVoices: [['Zephyr', 'Bright'], ['Puck', 'Upbeat'], ['Charon', 'Informative'], ['Kore', 'Firm']].map(([id, style]) => ({ id, style })),
       keys: q.get('platform') === 'win32' ? { talk: ['control', 'option'], write: ['control', 'shift'], summon: 'Control+Shift+KeyS', snap: 'Control+Shift+KeyA' } : { talk: ['control', 'option'], write: win ? ['control', 'shift'] : ['option', 'command'], summon: 'Control+Alt+KeyS', snap: 'Control+Alt+KeyA' }, connected: null,

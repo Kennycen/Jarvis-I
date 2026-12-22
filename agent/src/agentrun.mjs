@@ -14,6 +14,7 @@ import { agentEvents } from './core/agentstream.mjs';
 import { createTools } from './core/tools.mjs';
 import { guardTools } from './core/loopguard.mjs';
 import { DEFAULT_MODE, cleanMode, isStronger } from './safety/modes.mjs';
+import { setPrivateApp } from './safety/privateapp.mjs';
 import { agentSystem, checkFinish, steersAfterTurn, toolsFor } from './agents/agents.mjs';
 
 // stdout isn't the app's protocol here, but the sidecar only reads stderr from this process.
@@ -21,19 +22,23 @@ console.log = console.info = (...a) => console.error(...a);
 const send = (m, done) => { try { if (process.connected) process.send(m, done); else done?.(); } catch { done?.(); } };
 // Stopped (or the app is gone): the hands helper and commands it started are stopped first, or they would go on alone.
 let stopHands = () => false, stopCommands = () => false;
-const leave = (code) => { stopCommands(); if (stopHands()) setTimeout(() => process.exit(code), 100); else process.exit(code); };
+// It lives on for a moment so the helper can let go of the keys. Nothing may start in that time: a helper or command
+// started now would outlive this process, with nobody left to stop it.
+let leaving = false;
+const leave = (code) => { leaving = true; stopCommands(); if (stopHands()) setTimeout(() => process.exit(code), 100); else process.exit(code); };
 process.on('disconnect', () => leave(0));
 process.on('SIGTERM', () => leave(143));
 
 let seq = 0;
-const waiting = new Map();
+const waiting = new Map(), asking = new Set(); // asking: the ones that are a question for the user
 // A question for the sidecar (a yes, credentials); null when the call is cut off.
 function request(msg, signal) {
   return new Promise((resolve) => {
     const id = ++seq;
     waiting.set(id, resolve);
+    if (msg.t === 'ask') asking.add(id);
     send({ ...msg, id });
-    signal?.addEventListener('abort', () => { if (waiting.delete(id)) { send({ t: 'ask_cancel', id }); resolve(null); } }, { once: true });
+    signal?.addEventListener('abort', () => { asking.delete(id); if (waiting.delete(id)) { send({ t: 'ask_cancel', id }); resolve(null); } }, { once: true });
   });
 }
 
@@ -48,10 +53,14 @@ function steer(text) {
 
 process.on('message', (m) => {
   if (m?.t === 'start' && !started) { started = true; run(m).catch((e) => end(false, String(e?.message ?? e).slice(0, 300))); }
-  else if (m?.t === 'reply') { const r = waiting.get(m.id); waiting.delete(m.id); r?.(m.value ?? null); }
+  else if (m?.t === 'reply') { const r = waiting.get(m.id); waiting.delete(m.id); asking.delete(m.id); r?.(m.value ?? null); }
   else if (m?.t === 'steer' && typeof m.text === 'string') steer(m.text.slice(0, 4000));
   else if (m?.t === 'allow') allow = !!m.on;
   else if (m?.t === 'mode') { const was = mode; mode = cleanMode(m.mode); if (isStronger(was, mode)) stopHands(); } // a running plan keeps its old mode
+  else if (m?.t === 'private') { // what it starts from now on sees only that app; what it had started, and what it asked, ends
+    setPrivateApp(m.app); stopHands(); stopCommands();
+    for (const [id, r] of [...waiting]) if (asking.delete(id)) { waiting.delete(id); send({ t: 'ask_cancel', id }); r(null); }
+  }
   else if (m?.t === 'stop') leave(143);
 });
 
@@ -75,11 +84,12 @@ export function trimRun(msgs, budgetChars) {
 async function run({ agent: a, model: md, content }) {
   allow = a.allow !== false;
   mode = cleanMode(a.mode);
+  if (a.privateApp) setPrivateApp(a.privateApp);
   route = steersAfterTurn(md.route) ? md.route : 'api';
   let result = null;
   const { tools: all, stopHands: stopIt, stopCommands: stopThem } = createTools({
     // The overlay hears an operator take the cursor (and where each step lands), as it does for the chat's own act_in_app.
-    allowActions: () => allow, mode: () => mode, ui: (m) => { if (m?.kind === 'hands') send({ t: 'ui', m }); }, openUrl: () => {}, onCommitments: () => {}, showList: () => {}, fmtWhen: (ms) => new Date(ms).toLocaleString(),
+    allowActions: () => allow, mode: () => mode, leaving: () => leaving, ui: (m) => { if (m?.kind === 'hands') send({ t: 'ui', m }); }, openUrl: () => {}, onCommitments: () => {}, showList: () => {}, fmtWhen: (ms) => new Date(ms).toLocaleString(),
     commitmentsText: () => '', userName: a.userName || 'The user', workdir: a.dir, own: a.dir, readOnly: () => a.readOnly ?? [], pointScale: () => pointScale(md.model ?? ''),
     // Its whole job is one request (nothing here starts a new one), so a yes covers one risky click, never the rest of the run.
     rememberAllow: false,
@@ -94,7 +104,7 @@ async function run({ agent: a, model: md, content }) {
   });
   stopHands = stopIt; stopCommands = stopThem;
   const tools = [
-    ...guardTools(toolsFor(a.type, all)),
+    ...guardTools(toolsFor(a.type, all)).map((t) => ({ ...t, execute: (/** @type {any[]} */ ...args) => (leaving ? new Promise(() => {}) : t.execute(...args)) })),
     {
       name: 'plan', description: 'Say what you are doing now, in one short line (under 60 characters). It shows on your row in the corner of their screen. Call it at the start of each new stage.',
       parameters: z.object({ now: z.string().min(1).max(120) }),

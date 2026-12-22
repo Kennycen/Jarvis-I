@@ -36,6 +36,7 @@ The first build makes a signing certificate for this Mac, kept in its own keycha
 3. Hold **⌃ + ⌥** (Control + Option) and talk.
 4. Simple commands like "scroll down", "next tab" or "open Notes" happen at once, even without internet.
 5. Or click the Jarvis icon in the menu bar: a panel opens in the middle of the screen where you can type, and change the AI model, the voice and the microphone. The sliders button opens all settings.
+6. Doing something private? Under **What I can see**, pick one app. JARVIS then sees and uses only that app until you pick **Every app** again.
 
 Other keys (for example for weather or calendar skills) are added the same way: Settings → Connections.
 
@@ -61,7 +62,8 @@ Ready-made settings you can copy into `~/Jarvis/Data/settings.json` (keys stay i
 
 ## Privacy
 
-- Everything stays on your Mac. Only what you say and what JARVIS needs to see goes to Gemini (the AI you chose).
+- Your questions and the screen pictures they need go to the AI you chose (Gemini, if you follow the guide). The panel shows who gets what: your voice, spoken replies, phone recordings and the services you connected too. Web searches go to the search engine. Your notes, memory and keys stay on your Mac.
+- Password fields are blacked out before a picture is used. If JARVIS can't tell whether you are typing a password, it takes no picture and says why. A password you made visible ("show password") is not hidden, and on a very large page a password field you aren't using can be missed.
 - Keys live in the macOS keychain. Your notes and memory live in `~/Jarvis/Data`. Nothing secret is stored in this folder.
 - **Not ready to install or pass on yet.** The code still mixes two licences (AGPL and a non-commercial one). That is being fixed before the first public download; see [docs/HANDOFF.md](docs/HANDOFF.md).
 

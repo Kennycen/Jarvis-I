@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { parseSipsSize, readProblem, rematch, sameBounds, shotFits, shotMap, shotProblem, shotUnits, snapRect, toScreen } from '../screen/pointing.mjs';
 import { ASK, BLOCK, checkDrawAction, checkFetch, checkOpen, checkRead, checkWrite, classifyCommand, isRiskyClick, isYes, riskyKind } from '../safety/safety.mjs';
 import { DEFAULT_MODE, checkMode, gateTools } from '../safety/modes.mjs';
+import { privateTurn } from '../safety/privateapp.mjs';
 import { killTree } from './proctree.mjs';
 import { dryRunText, riskQuestion, runPlan } from './actplan.mjs';
 import { CARDS, DrawArgs, LIMITS, checkDraw, createLists, createParts, createPhotos, describeParts, faviconFor, pickTextMatch, quizNote, resolveTargets, wholeLines } from '../screen/draw.mjs';
@@ -143,6 +144,7 @@ const actionsOff = `File edits and commands are switched off. Tell the user to t
 // "hands": the bundled helper that captures one window or area and reads/controls other apps (hands/main.swift on
 // macOS, native/windows/hands on Windows; same commands and JSON). A .mjs one (a test's fake) runs on this Node.
 const HANDS = process.env.JARVIS_HANDS || '';
+let shots = 0; // in a picture's name, with the process: an agent may take one in the same millisecond
 const runHands = (args, opts) => (HANDS.endsWith('.mjs') ? run(process.execPath, [HANDS, ...args], opts) : run(HANDS, args, opts));
 const STALE_ID = 'The page changed since read_window, so that id is out of date. Call read_window again and use the new ids.';
 // An app named in read_window or act_in_app that isn't open: open it (with the open tool's safety check) and wait
@@ -260,7 +262,7 @@ export function oneYesNoAtATime(ask) {
   };
 }
 
-export function createTools({ allowActions, ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, rememberAllow = true, jobs = null, skills = null, mode = () => DEFAULT_MODE }) {
+export function createTools({ allowActions, leaving = () => false, notesFor = () => '', ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, rememberAllow = true, jobs = null, skills = null, mode = () => DEFAULT_MODE }) {
   // mode: how much Jarvis may do by itself (modes.mjs), read again for every step it takes.
   // Relative paths (and run_command) start in workdir: ~/Jarvis for the chat, its own folder for an agent.
   // fileDir: where the file tools' relative paths and run_command start instead, when set (the chat's second brain,
@@ -268,6 +270,10 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
   // readOnly: folders write_file and run_command never change (the second brain's _raw, safety.mjs).
   const at = (p) => resolveAt(p, fileDir() || workdir);
   const where = workdir === HOME ? "the user's home folder" : `its working folder (${workdir})`;
+  // notesFor: the user's notes for an app, as a line for the model ('' for none; appnotes.mjs). It comes with the live
+  // state for the app in front, and with the first look in a request at any other.
+  let notedApp = '';
+  const noted = (app) => { const n = app && app !== notedApp ? notesFor(app) : ''; if (app) notedApp = app; return n ? `\n${n}` : ''; };
   let axNudged = 0;
   let lastShot = null; // how the latest screenshot's pixels map to screen points (see pointing.mjs)
   let lastRead = null; // { win, controls } from the latest read_window, to catch ids that went stale
@@ -319,10 +325,11 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
   }
   async function hands(...args) {
     if (!HANDS) throw new Error('This needs the Jarvis app.');
+    if (leaving()) throw new Error('Stopped.'); // a background agent on its way out (agentrun.mjs)
     const signal = args.at(-1) instanceof AbortSignal ? args.pop() : null; // for an act plan: cut off, it stops there
     // Acting in an app may take the real cursor: meanwhile clicks go through the overlay, even where the Sidekick or
     // its bubble sits on the spot being clicked.
-    const acts = args[0] === 'act';
+    const acts = args[0] === 'act', turn0 = privateTurn();
     if (acts) ui({ kind: 'hands', on: true });
     // While it acts, the Sidekick hops to where each step lands. Only the spot is passed on, never what is typed.
     const onLine = acts ? (line) => {
@@ -337,18 +344,25 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
     const onStart = acts ? (c) => { child = c; acting.add(c); if (signal?.aborted) stopHands(c); } : undefined;
     const cut = () => stopHands(child);
     if (acts) signal?.addEventListener('abort', cut, { once: true });
-    try { r = await runHands(args, { timeout: 120_000, onLine, onStart }); } finally { signal?.removeEventListener('abort', cut); if (acts) { acting.delete(child); ui({ kind: 'hands', on: false }); } }
+    try { r = await runHands(args, { timeout: args[0] === 'select' ? 600_000 : 120_000, onLine, onStart }); } finally { signal?.removeEventListener('abort', cut); if (acts) { acting.delete(child); ui({ kind: 'hands', on: false }); } }
     if (acts && !r.stdout.trim() && (r.err?.signal || r.err?.code === 143)) throw new Error('Stopped partway: nothing after that ran.');
+    // Started when it might still see more: its answer isn't used.
+    if (privateTurn() !== turn0) {
+      if (args[0] === 'capture' || args[0] === 'select') fs.unlink(args[1]).catch(() => {});
+      throw new Error('Private mode was just switched, so this was stopped. Look again.');
+    }
     let res;
     try { res = JSON.parse(r.stdout.trim().split('\n').pop() || '{}'); } catch { throw new Error(`hands helper failed: ${r.stderr.trim().slice(0, 200) || 'no output'}`); }
     if (res.ok === false && !res.cancelled) {
       if (process.platform === 'darwin' && /Accessibility/i.test(res.error ?? '')) {
         // Open the exact Settings pane (once a minute at most) so the fix is one click away.
         if (Date.now() - axNudged > 60_000) { axNudged = Date.now(); openUrl('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'); }
-        throw new Error('Accessibility is off for Jarvis, so I can\'t read or control other apps yet. I just opened System Settings → Privacy & Security → Accessibility: switch on Jarvis there, then ask again. Tell the user exactly that, briefly.');
+        throw Object.assign(new Error(res.held
+          ? 'Accessibility is off for Jarvis, so I can\'t find password fields to hide them, and I take no pictures without that. I just opened System Settings → Privacy & Security → Accessibility: switch on Jarvis there, then ask again. Tell the user exactly that, briefly.'
+          : 'Accessibility is off for Jarvis, so I can\'t read or control other apps yet. I just opened System Settings → Privacy & Security → Accessibility: switch on Jarvis there, then ask again. Tell the user exactly that, briefly.'), res.held ? { held: 'access' } : {});
       }
       // What an act plan did before it stopped, in the helper's words, and what it needs to go on (actplan.mjs).
-      throw Object.assign(new Error(res.error || 'That did not work.'), Array.isArray(res.done) ? { done: res.done } : {}, res.needs ? { needs: res.needs, at: res.at, kind: res.kind, label: res.label } : {});
+      throw Object.assign(new Error(res.error || 'That did not work.'), Array.isArray(res.done) ? { done: res.done } : {}, res.held ? { held: res.held } : {}, res.needs ? { needs: res.needs, at: res.at, kind: res.kind, label: res.label } : {});
     }
     return res;
   }
@@ -362,15 +376,18 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
     lastRead = { win: res.window.id, app: res.window.app, controls: res.controls, turn };
     const others = (all?.windows ?? []).filter((w) => w.app === res.window.app && w.id !== res.window.id).length;
     const head = `${res.window.app}${res.window.title ? ` — ${res.window.title}` : ''}${others ? ` (front window; ${res.window.app} has ${others} more, which draw with text also searches)` : ''}`;
-    if (!res.controls.length) return `${head}\n${res.note}`;
-    return `${head}\n${controlList(res.controls, res.texts)}${res.elsewhere?.length ? `\nElsewhere on the page (scrolled out of view): ${res.elsewhere.join(' | ')}` : ''}`;
+    const notes = noted(res.window.app);
+    if (!res.controls.length) return `${head}${notes}\n${res.note}`;
+    return `${head}${notes}\n${controlList(res.controls, res.texts)}${res.elsewhere?.length ? `\nElsewhere on the page (scrolled out of view): ${res.elsewhere.join(' | ')}` : ''}`;
   }
   // A yes/no in an input bubble. Stop (or the turn ending) counts as no.
   // Only the yes/no is skipped (skipAllow: the user turned "Skip Allow prompts" on), and never for what sends, deletes,
   // pays or types a password (always; the owner's rule). BLOCK verdicts never reach here.
   async function confirm(question, ctx, always = false) {
     if (!always && skipAllow()) return true;
+    const at = privateTurn();
     const answer = await ask({ placeholder: question, choices: ['Allow', "Don't allow"], ...(always ? { always } : {}) }, ctx?.signal);
+    if (privateTurn() !== at) throw new Error('Private mode was just switched, so that question no longer counts and this was not done.');
     return isYes(answer);
   }
 
@@ -418,12 +435,12 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
     lastShot = !size || !bounds ? null : shotFits(area, ...size) ? { ...shotMap(area, ...size, scale), bounds, win: res.window?.id ?? null, turn } : { unmapped: true, turn };
     const what = res.window ? `the ${res.window.app} window${res.window.title ? ` "${res.window.title}"` : ''}` : 'the whole screen';
     const dims = lastShot?.unmapped ? ` (it doesn't line up with the window on screen, so don't point or click by its pixels; use visible words)` : size ? shotUnits(...size, scale) : '';
-    return { content: [{ type: 'text', text: `Screenshot of ${what}${dims}.` }, await imageBlock(file, 'image/jpeg')] };
+    return { content: [{ type: 'text', text: `Screenshot of ${what}${dims}.${noted(res.window?.app)}` }, await imageBlock(file, 'image/jpeg')] };
   }
   // target: "screen", "front" (the window you're working in), an app name ("browser", "Safari", "Figma"),
   // or "window:<id>" from list_windows. Apps that are open but hidden or minimised are brought forward.
   async function screenshot({ target = 'screen' } = {}, ctx) {
-    const file = path.join(os.tmpdir(), `sidekick-${Date.now()}.jpg`);
+    const file = path.join(os.tmpdir(), `sidekick-${process.pid}-${++shots}-${Date.now()}.jpg`);
     // Windows without the helper (or when it fails on the whole screen): PowerShell's screenshot below.
     const viaHands = process.platform === 'darwin' || (process.platform === 'win32' && HANDS);
     const t = String(target || 'screen').trim();
@@ -1302,7 +1319,7 @@ A drawing stays until the user clears it or the window changes; your next drawin
   async function whereNow() {
     if (!HANDS) return '';
     const r = await runHands(['front'], { timeout: 900 });
-    try { return frontLine(JSON.parse(r.stdout.trim().split('\n').pop() || '{}'), userName); } catch { return ''; }
+    try { const f = JSON.parse(r.stdout.trim().split('\n').pop() || '{}'), line = frontLine(f, userName); notedApp = ''; return line && line + noted(f.app); } catch { return ''; }
   }
   // The window in front as data ({ app, title, url }), for focus mode; null if the helper is missing or slow.
   async function frontNow() {

@@ -72,6 +72,15 @@ try {
     assert.equal(live.msg.voiceMode, 'live');
     await saved((c) => c.onboardStep === 3 && c.voiceMode === 'live', 'CP-11: the step and the Live pick are saved as onboardStep and voiceMode');
     await s.stop();
+    // Half way through the guide as it was before "Who gets what" came in at step 5: it goes on there, not past it.
+    const file = path.join(data, 'Jarvis', 'Data', 'settings.json'), { guideSteps: _, ...old } = config();
+    fs.writeFileSync(file, JSON.stringify({ ...old, onboardStep: 8 }));
+    const older = start();
+    await older.next((m) => m.type === 'onboarding', 'CP-11: an older half-done setup reopens');
+    assert.equal((await hello(older)).step, 5, 'CP-11: "Who gets what" is not skipped');
+    older.send({ type: 'ob_step', step: 3 });
+    await saved((c) => c.onboardStep === 3 && c.guideSteps === 12, 'CP-11: back to where it was');
+    await older.stop();
 
     const again = start();
     await again.next((m) => m.type === 'onboarding', 'CP-11: setup reopens while unfinished');
@@ -100,11 +109,11 @@ try {
     const s = start();
     await hello(s);
     s.send({ type: 'ob_step', step: 99 });
-    await saved((c) => c.onboardStep === 10, 'CP-11: a step past the end is clamped to the last one (Find me, step 10 of 0-10)');
+    await saved((c) => c.onboardStep === 11, 'CP-11: a step past the end is clamped to the last one (Find me, step 11 of 0-11)');
     s.send({ type: 'ob_step', step: -4 });
     await saved((c) => c.onboardStep === 0, 'CP-11: a negative step is clamped to 0');
     s.send({ type: 'ob_step', step: 5 });
-    await saved((c) => c.onboardStep === 5, 'CP-11: a normal step is saved');
+    await saved((c) => c.onboardStep === 5 && c.guideSteps === 12, 'CP-11: a normal step is saved, with how many the guide has');
     // From 5, so a junk step that was ignored (left at 5) or saved as is would fail here.
     s.send({ type: 'ob_step', step: 'drop table' });
     await saved((c) => c.onboardStep === 0, 'CP-11: a junk step reads as 0');

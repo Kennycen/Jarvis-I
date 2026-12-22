@@ -38,14 +38,14 @@ fs.writeFileSync(path.join(TMP, 'secret.json'), '{"no":1}');
 const memStore = () => { let data = null; return { read: async () => (data ? JSON.parse(data) : null), write: async (o) => { data = JSON.stringify(o); } }; };
 const store = memStore();
 const calls = { ask: [], answer: [], tap: [], quick: [], capture: 0 };
-let tapsOn = false, audioImpl = async () => 'open youtube';
+let held = '', tapsOn = false, audioImpl = async () => 'open youtube';
 const hooks = {
   ask: async (text, via) => { calls.ask.push([text, via]); },
   audio: (buf, mime) => audioImpl(buf, mime),
   answer: (id, yes, text) => { calls.answer.push([id, yes, text]); },
   quick: (name) => { calls.quick.push(name); },
   tap: (x, y) => { calls.tap.push([x, y]); },
-  capture: async () => { calls.capture++; return Buffer.from('jpegbytes'); },
+  capture: async () => { calls.capture++; if (held) throw Object.assign(new Error('No picture was taken: a password.'), { held }); return Buffer.from('jpegbytes'); },
 };
 const phone = await startPhone({ port: 0, host: '127.0.0.1', staticDir: page, fontsDir: fonts, store, tls, hooks, taps: () => tapsOn, frameMs: 50 });
 const base = `https://127.0.0.1:${phone.port}`;
@@ -166,6 +166,30 @@ tapsOn = false;
 a.send({ type: 'quick', name: 'vol_up' });
 await until(() => calls.quick.length);
 assert.deepEqual(calls.quick, ['vol_up']);
+
+// capture_held: a password field that can't be hidden. The phone is told once, gets no frame, and the view goes on by itself.
+{
+  const v = socket(dev.token);
+  await v.open;
+  held = 'unknown';
+  v.send({ type: 'view', on: true });
+  const before = calls.capture;
+  await until(() => calls.capture > before + 2);
+  assert.equal(v.got.filter((m) => m.kind === 'frame').length, 0, 'no picture while it is held');
+  assert.deepEqual(v.got.filter((m) => m.kind === 'notice').map((m) => m.text), ['No picture was taken: a password.'], 'said once');
+  assert.ok(!v.got.some((m) => m.view === false), 'the view stays on');
+  // Someone who starts watching meanwhile is told as well, and so is one who looks again.
+  const w = socket(dev.token);
+  await w.open;
+  w.send({ type: 'view', on: true });
+  assert.ok(await until(() => w.got.some((m) => m.kind === 'notice')), 'the second viewer is told why too');
+  await w.close();
+  v.send({ type: 'view', on: false }); v.send({ type: 'view', on: true });
+  assert.ok(await until(() => v.got.filter((m) => m.kind === 'notice').length === 2), 'told again after looking again');
+  held = '';
+  assert.ok(await until(() => v.got.some((m) => m.kind === 'frame')), 'and comes back');
+  await v.close();
+}
 
 // capture_stops_without_viewers: frames flow while the view is on, and stop once that phone is gone.
 {

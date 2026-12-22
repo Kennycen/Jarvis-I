@@ -1,0 +1,84 @@
+// @ts-check
+// Who gets what: which company receives the questions, the screen and the voice with the settings as they are now, in
+// plain sentences for the panel and the setup guide. Pure. A service this list doesn't know is named by its own id:
+// something that leaves the computer is never left out.
+// The company lists are adapted from Freefall's Disclosure.swift (https://github.com/walidboulanouar/freefall), under this licence:
+//
+// MIT License. Copyright (c) 2026 Freefall contributors
+// Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+// documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+// rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+// persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and
+// this permission notice shall be included in all copies or substantial portions of the Software.
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+// WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+// COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+// OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+/** @type {Record<string, string>} */
+const COMPANIES = {
+  gemini: 'Google', anthropic: 'Anthropic', 'claude-code': 'Anthropic', openai: 'OpenAI', codex: 'OpenAI', xai: 'xAI', 'kimi-code': 'Moonshot AI', moonshot: 'Moonshot AI', glm: 'Z.ai', minimax: 'MiniMax',
+  xiaomi: 'Xiaomi', deepseek: 'DeepSeek', sakana: 'Sakana AI', openrouter: 'OpenRouter', huggingface: 'Hugging Face', 'opencode-go': 'OpenCode', opencode: 'OpenCode', fish: 'Fish Audio',
+};
+// These pass a request on to whichever company runs that model for them, which isn't always the one that made it.
+const ROUTERS = new Set(['openrouter', 'huggingface', 'opencode', 'opencode-go']);
+const own = (/** @type {Record<string, string>} */ o, /** @type {string} */ k) => (Object.hasOwn(o, k) ? o[k] : undefined);
+
+/** @param {string} provider @param {Record<string, string>} [labels] the names Jarvis shows for providers */
+export const companyOf = (provider, labels = {}) => own(COMPANIES, provider) ?? own(labels, provider) ?? provider;
+
+/** Whether an address is this computer itself. @param {string} url */
+function isHere(url) {
+  try { return /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/i.test(new URL(url).hostname); } catch { return false; }
+}
+const list = (/** @type {string[]} */ a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
+
+/** @typedef {{ provider: string, id: string }} Pick
+ *  @typedef {{ label: string, baseUrl: string }} Server  where a local model runs */
+
+/** @param {{ model: Pick | null, others?: Pick[], serverOf?: (modelId: string) => Server | null | undefined, labels?: Record<string, string>, computer?: string, voice?: { on: boolean, online?: boolean | null, live?: string | null } | null,
+ *    replies?: string | null, phone?: string | null, connections?: string[] }} o
+ *  model: the one that answers. others: models that heavier jobs, agents and backups use. serverOf: where a local model runs.
+ *  computer: 'Mac' or 'computer'. voice.online: speech goes to Apple (null: not known). voice.live: who a Live call is with.
+ *  replies: what speaks, when replies are spoken. phone: who turns phone recordings into text, when the phone is on.
+ *  connections: the names of the services that are connected (MCP servers).
+ *  @returns {{ lines: { id: string, title: string, text: string }[], text: string }} */
+export function whoGets({ model, others = [], serverOf = () => null, labels = {}, computer = 'Mac', voice = null, replies = null, phone = null, connections = [] }) {
+  const here = `this ${computer}`;
+  /** Who receives what a model is asked; [] when it runs here. @param {Pick} m @returns {string[]} */
+  const receivers = (m) => {
+    const server = m.provider === 'local' ? serverOf(m.id) : null;
+    if (m.provider === 'local') return !server ? ['your model server'] : isHere(server.baseUrl) ? [] : [`${server.label} at ${(() => { try { return new URL(server.baseUrl).hostname; } catch { return server.baseUrl; } })()}`];
+    const to = companyOf(m.provider, labels);
+    return [ROUTERS.has(m.provider) ? `${to} (which passes them on to whoever runs that model)` : to];
+  };
+  // A Live call answers by itself, so its company gets the questions and the pictures as well.
+  const live = voice?.live ? companyOf(voice.live, labels) : '';
+  const first = model || live ? [...new Set([...(live ? [live] : []), ...(model ? receivers(model) : [])])] : [];
+  const extra = model ? [...new Set(others.flatMap(receivers))].filter((c) => !first.includes(c)) : [];
+  const all = [...first, ...extra];
+  const lines = [];
+
+  const asked = !model && !live ? 'Nowhere yet: no AI is connected.' : all.length ? `Go to ${list(all)}, when you ask something.` : `They stay on ${here}.`;
+  lines.push({ id: 'screen', title: 'Your questions and screen pictures', text: asked });
+
+  let spoken = '';
+  if (voice) {
+    spoken = live ? `goes to ${live} during a call` : !voice.on ? 'is off' : voice.online ? 'goes to Apple, to turn it into text' : voice.online === null ? 'may go to Apple, to turn it into text' : `stays on ${here}`;
+    lines.push({ id: 'voice', title: 'Your voice', text: `${spoken === 'is off' ? 'The microphone is off' : `It ${spoken}`}.` });
+  }
+  const said = !replies ? '' : ['mac', 'voicestudio'].includes(replies) ? `are made on ${here}` : `go to ${companyOf(replies, labels)}, to be read out`;
+  if (said) lines.push({ id: 'replies', title: 'Spoken replies', text: `They ${said}.` });
+  if (phone) lines.push({ id: 'phone', title: 'Recordings from your phone', text: phone === here ? `They stay on ${here}.` : `They go to ${phone}, to turn them into text.` });
+  if (connections.length) lines.push({ id: 'connections', title: 'Your connections', text: `${list(connections)} ${connections.length === 1 ? 'gets' : 'get'} what I look up or change there.` });
+  lines.push({ id: 'web', title: 'What I look up on the web', text: 'Goes to the search engine and to the sites I open for you.' });
+
+  const text = [
+    !model && !live ? 'Nothing leaves this computer until you connect an AI.' : all.length ? `Your questions and screen pictures go to ${list(all)}.` : `Your questions and screen pictures stay on ${here}.`,
+    ...(spoken && spoken !== 'is off' ? [`Your voice ${spoken}.`] : []),
+    ...(replies && !['mac', 'voicestudio'].includes(replies) && !all.includes(companyOf(replies, labels)) ? [`${companyOf(replies, labels)} reads replies out.`] : []),
+    ...(phone && phone !== here && !all.includes(phone) ? [`${phone} gets recordings from your phone.`] : []),
+    ...(connections.length ? [`Your connections (${connections.length > 3 ? `${connections.slice(0, 2).join(', ')} and ${connections.length - 2} more` : list(connections)}) get what I look up or change there.`] : []),
+  ].join(' ');
+  return { lines, text };
+}

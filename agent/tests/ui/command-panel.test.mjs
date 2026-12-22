@@ -23,6 +23,23 @@ assert.deepEqual(values(md.groups), ['mode:guide', 'mode:dry-run', 'mode:backgro
 assert.equal(C.modePicker({}), null, 'an agent that sends no modes: nothing to pick');
 for (const x of MODES) assert.ok(read('ui/panel/panel.js').includes(`id: '${x.id}', label: '${x.label}', short: '${x.short}'`), 'the preview shows the real modes');
 
+// Private mode: every app or one of the open ones; the picked app stays in the list when it isn't open; none where it can't be kept.
+const apps = [{ id: 'com.apple.mail', name: 'Mail' }, { id: 'com.apple.Safari', name: 'Safari' }];
+let pv = C.privatePicker({ private: { app: null, apps } });
+assert.equal(pv.value, 'private:'); assert.deepEqual(values(pv.groups), ['private:', 'private:com.apple.mail', 'private:com.apple.Safari']);
+pv = C.privatePicker({ private: { app: apps[1], apps } });
+assert.equal(pv.value, 'private:com.apple.Safari'); assert.equal(values(pv.groups).length, 3);
+pv = C.privatePicker({ private: { app: apps[1], apps: [apps[0]] } });
+assert.ok(values(pv.groups).includes('private:com.apple.Safari')); assert.match(JSON.stringify(plain(pv.groups)), /Safari \(not open\)/);
+assert.equal(C.privatePicker({ private: null }), null); assert.equal(C.privatePicker({}), null);
+{
+  // Only the panel turns it on or off, and what was running with the old setting stops.
+  const sk = fs.readFileSync(new URL('../../src/sidekick.mjs', import.meta.url), 'utf8');
+  assert.match(sk, /id\.startsWith\('private:'\) && MAC && via === 'panel'/);
+  assert.match(sk, /function setPrivate\(app, id\) \{[\s\S]{0,400}instant\.stop\(\); stopHands\(\); stopCommands\(\); controller\?\.abort\(\); asks\.cancelAll\(\);[\s\S]{0,300}agents\.setPrivate\(privateApp\(\)\);\n {2}voiceConfig\(\);/);
+  assert.ok(!/setPrivate/.test(fs.readFileSync(new URL('../../src/core/tools.mjs', import.meta.url), 'utf8')), 'no tool can');
+}
+
 // Model: Gemini first and marked, then what's connected, then a way to add more. The pick stays what it was.
 let m = C.modelPicker(base);
 assert.equal(m.value, 'model:anthropic:haiku', 'the model in use stays picked');

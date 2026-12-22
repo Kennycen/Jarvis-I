@@ -21,6 +21,7 @@ fs.appendFileSync(${JSON.stringify(handsLog)}, JSON.stringify(a) + '\\n');
 const win = { id: 7, app: 'TextEdit', title: 'notes.txt', bounds: [0, 0, 800, 600] };
 let o = { ok: true, window: win };
 if (a[0] === 'act') o = { ok: true, done: JSON.parse(a[1]).steps.map((s) => s.do), window: win };
+if (a[0] === 'apps') { fs.appendFileSync(${JSON.stringify(handsLog)}, JSON.stringify(['only', process.env.JARVIS_ONLY_APP ?? '']) + '\\n'); o = { ok: true, apps: [{ id: 'com.apple.mail', name: 'Mail' }, { id: 'com.apple.Safari', name: 'Safari' }] }; }
 if (a[0] === 'ui') o = { ok: true, window: win, controls: [], texts: [], note: 'Nothing to list.' };
 console.log(JSON.stringify(o));
 `);
@@ -134,11 +135,12 @@ if (process.platform !== 'win32') {
 } else console.log('CP-14 browser open: skipped on Windows (opens through the shell, not PATH)');
 
 // ---------- CP-14 voice config and computer control: the real sidecar, its stdin protocol, a throwaway HOME ----------
-function startSidekick(home) {
+function startSidekick(home, { hands = '' } = {}) {
   // JARVIS_DATA_DIR keeps keys in a test file (never the real keychain, keyring or DPAPI), and no hands helper or
   // real API key from the runner's environment reaches it.
   const env = { ...process.env, HOME: home, USERPROFILE: home, JARVIS_DATA_DIR: path.join(home, 'data') };
   for (const k of Object.keys(env)) if (/_API_KEY$|^JARVIS_HANDS$|^JARVIS_AGENT$/.test(k)) delete env[k];
+  if (hands) env.JARVIS_HANDS = hands; // only the fake one
   const p = spawn(process.execPath, [path.join(SIDECAR, 'sidekick.mjs')], { cwd: SIDECAR, env, stdio: ['pipe', 'pipe', 'pipe'] });
   const seen = [];
   let buf = '';
@@ -164,7 +166,7 @@ function startSidekick(home) {
   const sk = startSidekick(home);
   const first = await sk.next((m) => m.type === 'voice_config');
   assert.equal(first.live, false, 'CP-14 starts in Classic');
-  for (const k of ['enabled', 'mute', 'sound', 'wake', 'wakeName', 'lang', 'live']) assert.ok(k in first, `CP-14 voice_config has ${k}`);
+  for (const k of ['enabled', 'mute', 'sound', 'wake', 'wakeName', 'lang', 'live', 'only']) assert.ok(k in first, `CP-14 voice_config has ${k}`);
 
   // Live picked in setup: the helper is told, and a restarted helper (voice_ready) gets the settings again.
   sk.send({ type: 'ob_voicemode', mode: 'live' });
@@ -189,6 +191,40 @@ function startSidekick(home) {
   assert.equal(JSON.parse(fs.readFileSync(cfgPath, 'utf8')).voiceMode, 'live', 'CP-14 voiceMode saved');
   await sk.stop();
   console.log('CP-14 voice config ok');
+}
+
+// Private mode, as the panel does it: the open apps are listed, a pick reaches both helpers and is saved, and nobody
+// but the panel can change it. App notes go the same way.
+if (process.platform === 'darwin') {
+  const home = fs.mkdtempSync(path.join(TMP, 'home-')), cfgPath = path.join(home, 'data', 'Jarvis', 'Data', 'settings.json');
+  const sk = startSidekick(home, { hands: handsFake });
+  await sk.next((m) => m.type === 'voice_config');
+  const panel = (test) => sk.next((m) => m.type === 'panel' && m.msg?.kind === 'state' && test(m.msg.state));
+  const lastOnly = () => fs.readFileSync(handsLog, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l[0] === 'only').at(-1)[1];
+  sk.send({ type: 'panel_open' });
+  assert.equal((await panel((s) => s.private?.apps.length === 2)).msg.state.private.app, null, 'off to begin with');
+  sk.send({ type: 'menu', id: 'private:com.apple.Safari' }); // not from the panel: ignored
+  sk.send({ type: 'menu', id: 'private:com.apple.Safari', via: 'panel' });
+  assert.equal((await sk.next((m) => m.type === 'voice_config' && m.only)).only, 'com.apple.Safari', 'the voice helper is told');
+  assert.deepEqual((await panel((s) => s.private.app)).msg.state.private.app, { id: 'com.apple.Safari', name: 'Safari' });
+  sk.send({ type: 'panel_open' });
+  for (let i = 0; i < 100 && lastOnly() !== 'com.apple.Safari'; i++) await new Promise((r) => setTimeout(r, 50));
+  assert.equal(lastOnly(), 'com.apple.Safari', 'the hands helper is told');
+  sk.send({ type: 'menu', id: 'private:com.not.open', via: 'panel' });
+  sk.send({ type: 'menu', id: 'private:' }); // the menu bar icon's menu, or anything else
+  sk.send({ type: 'app_note', app: 'Mail', text: 'Sign with Best, Sam' });
+  const st = (await panel((s) => s.appNotes.length)).msg.state;
+  assert.deepEqual(st.appNotes, [{ app: 'Mail', notes: ['Sign with Best, Sam'] }]);
+  assert.equal(st.private.app?.name, 'Safari', 'still on');
+  assert.equal(typeof st.whoGets.text, 'string');
+  for (let i = 0; i < 100 && JSON.parse(fs.readFileSync(cfgPath, 'utf8')).privateApp?.name !== 'Safari'; i++) await new Promise((r) => setTimeout(r, 50));
+  assert.equal(JSON.parse(fs.readFileSync(cfgPath, 'utf8')).privateApp.id, 'com.apple.Safari', 'kept for the next start');
+  sk.send({ type: 'menu', id: `appnote:remove:Mail:${encodeURIComponent('Sign with Best, Sam')}`, via: 'panel' });
+  await panel((s) => !s.appNotes.length);
+  sk.send({ type: 'menu', id: 'private:', via: 'panel' });
+  assert.equal((await sk.next((m) => m.type === 'voice_config' && m.only === '')).only, '', 'and off again');
+  await sk.stop();
+  console.log('CP-14 private mode and app notes ok');
 }
 
 if (['darwin', 'win32'].includes(process.platform)) {

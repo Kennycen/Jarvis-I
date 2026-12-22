@@ -78,9 +78,12 @@ export async function startPhone({ port = PHONE_PORT, host = '0.0.0.0', staticDi
     try {
       const shot = await hooks.capture();
       const jpeg = Buffer.isBuffer(shot) ? shot : shot?.jpeg;
+      for (const c of clients) c.heldFor = '';
       if (jpeg) { const msg = { kind: 'frame', jpeg: jpeg.toString('base64') }; for (const c of viewing()) c.send(msg, { frame: true }); }
-    } catch (e) {
-      for (const c of viewing()) { c.view = false; c.send({ kind: 'notice', text: `I can't show the screen: ${String(e?.message ?? e).slice(0, 160)}`, view: false }); }
+    } catch (/** @type {any} */ e) {
+      // No picture for a moment (a password field that can't be hidden, Private mode): say why once and try again.
+      if (e?.held && e.held !== 'access') { for (const c of viewing()) if (c.heldFor !== e.held) { c.heldFor = e.held; c.send({ kind: 'notice', text: String(e.message).slice(0, 240) }); } }
+      else for (const c of viewing()) { c.view = false; c.send({ kind: 'notice', text: `I can't show the screen: ${String(e?.message ?? e).slice(0, 160)}`, view: false }); }
     } finally { capturing = false; }
     if (viewing().length && !frameTimer) frameTimer = setTimeout(tick, frameMs);
   }
@@ -114,7 +117,7 @@ export async function startPhone({ port = PHONE_PORT, host = '0.0.0.0', staticDi
       case 'tap':
         if (!taps()) return c.send({ kind: 'notice', text: 'Phone taps are off. Switch on "Let phone taps click" in Jarvis → Settings → Phone.' });
         return void (await hooks.tap(Number(m.x), Number(m.y)));
-      case 'view': c.view = m.on === true; return frames();
+      case 'view': c.view = m.on === true; c.heldFor = ''; return frames();
       case 'ping': return c.send({ kind: 'pong', t: m.t ?? null });
       default:
     }

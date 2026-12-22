@@ -1,6 +1,8 @@
 // @ts-check
 // The four modes: how much Jarvis may do by itself. checkMode is the first of two checks; the hands helper gets the mode
 // with every plan and checks again. gateTools puts checkMode in front of every tool, for the chat, Live calls and agents.
+// Private mode (privateapp.mjs) is asked first, in every mode.
+import { checkPrivate, privateApp } from './privateapp.mjs';
 
 /** @typedef {'guide' | 'dry-run' | 'background' | 'drive'} Mode */
 
@@ -43,14 +45,17 @@ const ACTS = new Map(Object.entries({
 const FREE = new Set(['take_screenshot', 'list_windows', 'read_window', 'draw', 'see_photo', 'read_file', 'list_files', 'search_files', 'web_search', 'web_fetch',
   'remember_commitment', 'update_commitment', 'snooze_reminder', 'list_commitments', 'show_list', 'forget_fact', 'plan_steps', 'about_jarvis', 'set_mode',
   'schedule_job', 'update_job', 'list_jobs', 'use_skill', 'install_skill', 'save_skill', 'forget_skill', 'start_focus', 'stop_focus',
-  'connection_tools', 'tell_agent', 'stop_agent', 'answer_agent', 'agent_report', 'plan', 'finish']);
+  'connection_tools', 'app_note', 'tell_agent', 'stop_agent', 'answer_agent', 'agent_report', 'plan', 'finish']);
 
 /** Whether a tool may run in this mode: { level: 'safe' | 'block', reason }.
  *  `reads`: for use_connection, whether that server's tool only reads (checkMcpCall found it SAFE).
  *  Dry-run lets act_in_app through: the helper gets the mode, finds the places and touches nothing.
  *  @param {string} tool @param {any} args @param {unknown} mode @param {{ reads?: boolean }} [more] */
 export function checkMode(tool, args, mode, { reads = false } = {}) {
-  const ok = { level: 'safe', reason: '' }, m = cleanMode(mode);
+  /** @type {{ level: 'safe' | 'block', reason: string }} */
+  const ok = { level: 'safe', reason: '' };
+  const m = cleanMode(mode), only = checkPrivate(tool, args);
+  if (only.level === 'block') return only;
   if (m === 'background' || m === 'drive' || FREE.has(tool)) return ok;
   if (tool === 'use_connection' && reads) return ok;
   const did = ACTS.get(tool);
@@ -85,5 +90,6 @@ export function modeLine(mode) {
     background: 'you act in apps without moving their pointer. If a step needs the real pointer, Jarvis asks them by itself.',
     drive: 'you use their real pointer and keyboard. If they move the mouse or type, you pause until they stop.',
   }[m.id];
-  return `- Mode: ${m.label}: ${rule} They change it in the panel, the menu bar icon's menu, or by asking you (set_mode, only when they ask).`;
+  const only = privateApp();
+  return `- Mode: ${m.label}: ${rule} They change it in the panel, the menu bar icon's menu, or by asking you (set_mode, only when they ask).${only ? `\n- Private mode is on: you only see and work in ${only.name}. Everything else on screen is black or missing on purpose; other apps, links, commands and connections are refused. Only they can turn it off, in the panel.` : ''}`;
 }

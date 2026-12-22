@@ -52,6 +52,8 @@ Live calls (Gemini or OpenAI) skip steps 1 and 3: `live.mjs`, `livebrain.mjs` an
 
 - **Safety gate.** Any tool that touches files, commands, links or other apps goes through `safety.mjs`. Every rule
   change gets a case in `tests/safety/safety.test.mjs`. Never loosen a rule to make something work; ask the owner.
+- **Pictures of the screen** are taken only in `native/macos/shared/shot.swift`: it hides password fields and keeps to
+  Private mode's app. Anything new that sends data out goes into `safety/whogets.mjs`.
 - **No secrets in this folder.** Keys live in the macOS keychain (`secrets.mjs`), other data in `~/Jarvis/Data`.
 - **Tests stay green** after every change. Write the failing test first.
 - **Gemini is the recommended model** because it has a free tier. Never make a feature Gemini-only without saying so in

@@ -1746,6 +1746,7 @@ if let i = args.firstIndex(of: "--request"), i + 1 < args.count {
 
 var signalSources: [DispatchSourceSignal] = []
 let voice = Voice()
+Shot.only = .unknown
 if args.contains("--no-mute") { OutputMute.enabled = false }
 if let i = args.firstIndex(of: "--chord"), i + 1 < args.count { voice.setChord(args[i + 1].components(separatedBy: ",")) }
 if let i = args.firstIndex(of: "--highlight"), i + 1 < args.count { voice.setHighlight(args[i + 1] == "off" ? [] : args[i + 1].components(separatedBy: ",")) }
@@ -1784,6 +1785,8 @@ Thread.detachNewThread {
         case "lang": let id = msg["id"] as? String ?? ""; DispatchQueue.main.async { voice.setSpeechLang(id) }
         // The panel's mic picker: the list, and a pick (a UID from it; none or "" is automatic).
         case "mics": DispatchQueue.main.async { emit(InputDevice.list()) }
+        // Private mode: the one app circled areas may show ("" is every app). No pictures before this has come.
+        case "only": Shot.only = Shot.parse(msg["app"] as? String)
         // Live mode on or off, and the open call's mic stream (livemic.swift).
         case "live_mode": let on = msg["on"] as? Bool == true; DispatchQueue.main.async { voice.setLiveMode(on) }
         case "live_capture": let on = msg["on"] as? Bool == true; DispatchQueue.main.async { voice.setLiveCapture(on) }

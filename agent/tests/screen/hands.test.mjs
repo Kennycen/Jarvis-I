@@ -26,6 +26,7 @@ if (a[0] === 'act' && JSON.parse(a[1]).app === 'HopTest') {
 if (a[0] === 'find-text') o = { ok: true, matches: [{ text: a[2], match: 'exact', role: 'button', bounds: [100, 100, 80, 24], window: win }] };
 if (a[0] === 'ui') o = { ok: true, window: win, controls: [], texts: [], note: 'Nothing to list.' };
 if (a[0] === 'front') { if (win.slowFront) { const t = Date.now(); while (Date.now() - t < 2000); } o = { ok: true, app: win.app, title: win.title, ...(win.url ? { url: win.url } : {}) }; }
+if (a[0] === 'capture' && fs.existsSync(swap) && win.held) { console.log(JSON.stringify({ ok: false, held: win.held, error: 'No picture was taken: test.' })); process.exit(0); }
 if (a[0] === 'capture') { fs.writeFileSync(a[1], 'x'); o = { ok: true, file: a[1], window: win, pixels: [800, 600] }; }
 console.log(JSON.stringify(o));
 `);
@@ -364,6 +365,34 @@ assert.match(opened, /no app called "NoSuchAppJarvisTest"/, 'treated as a link o
     assert.equal(asks, want, `${JSON.stringify(opts)}: ${want} yes asked for two sends`);
   }
 }
+// A picture the helper held back: the model hears its words, nothing is sent, and the reason travels with the error.
+{
+  const front = path.join(dir, 'front.json'), openedUrls = [];
+  const notes = { Mail: '- Their notes for Mail: sign with Best, Sam', TextEdit: '- Their notes for TextEdit: plain text' };
+  const made = createTools({ allowActions: () => true, ui: () => {}, ask: async () => false, openUrl: (u) => { openedUrls.push(u); }, onCommitments: noop, showList: noop, fmtWhen: String, commitmentsText: () => '', userName: 'Test', notesFor: (a) => notes[a] ?? '' });
+  const t = (n) => made.tools.find((x) => x.name === n);
+  fs.writeFileSync(front, JSON.stringify({ id: 7, app: 'TextEdit', title: 'x', bounds: [0, 0, 800, 600], held: 'unknown' }));
+  await assert.rejects(t('take_screenshot').execute({ target: 'front' }, ctx), (e) => e.held === 'unknown' && /No picture was taken/.test(e.message));
+  if (process.platform === 'darwin') {
+    fs.writeFileSync(front, JSON.stringify({ id: 7, app: 'TextEdit', title: 'x', bounds: [0, 0, 800, 600], held: 'access' }));
+    const real = fs.readFileSync(fake, 'utf8');
+    fs.writeFileSync(fake, real.replace('No picture was taken: test.', 'I need the Accessibility permission.'));
+    await assert.rejects(t('take_screenshot').execute({ target: 'screen' }, ctx), (e) => e.held === 'access' && /password fields/.test(e.message));
+    assert.ok(openedUrls.some((u) => /Privacy_Accessibility/.test(u)), 'and the right settings page opens');
+    fs.writeFileSync(fake, real);
+  }
+  // App notes: with the live state for the app in front, once with the first look at another app, never for other apps.
+  fs.writeFileSync(front, JSON.stringify({ id: 7, app: 'Mail', title: 'Inbox', bounds: [0, 0, 800, 600] }));
+  const now = await made.whereNow();
+  assert.match(now, /in Mail/); assert.match(now, /sign with Best/); assert.ok(!/plain text/.test(now));
+  assert.ok(!/sign with Best/.test(await t('read_window').execute({ target: 'front' }, ctx)), 'not a second time in the same request');
+  fs.writeFileSync(front, JSON.stringify({ id: 8, app: 'TextEdit', title: 'x', bounds: [0, 0, 800, 600] }));
+  assert.match(await t('read_window').execute({ target: 'TextEdit' }, ctx), /plain text/, 'another app it looks into');
+  assert.match((await t('take_screenshot').execute({ target: 'front' }, ctx)).content[0].text, /^Screenshot of the TextEdit window "x"[^\n]*$/, 'its notes came with the first look');
+  fs.writeFileSync(front, JSON.stringify({ id: 9, app: 'Preview', title: 'x', bounds: [0, 0, 800, 600] }));
+  assert.ok(!/notes for/.test(await made.whereNow()), 'an app without notes');
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
 console.log('hands tests: passed');
 

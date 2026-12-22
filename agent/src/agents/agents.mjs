@@ -3,6 +3,7 @@
 // in the overlay's corner (jarvis/agent-home.js), and ends with a short result: one line and the files it made.
 // Pure helpers first (tested in test/agents.test.mjs), then the manager and the chat's tools.
 import { checkMode } from '../safety/modes.mjs';
+import { privateApp } from '../safety/privateapp.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -385,7 +386,7 @@ export function createAgents({ fork, ui, config, root, userName = 'The user', ru
       saveState(a);
       throw new Error(`${userName} stopped everything, so it wasn't started.`);
     }
-    spawn(a, { t: 'start', agent: { id: a.id, type: a.type, dir: a.dir, deliverTo: a.deliverTo, returns: a.returns, userName, allow: config.allowActions(), mode: config.mode?.(), readOnly: config.readOnly?.() ?? [], maxTurns: LIMITS.turns }, model: md, content });
+    spawn(a, { t: 'start', agent: { id: a.id, type: a.type, dir: a.dir, deliverTo: a.deliverTo, returns: a.returns, userName, allow: config.allowActions(), mode: config.mode?.(), privateApp: privateApp(), readOnly: config.readOnly?.() ?? [], maxTurns: LIMITS.turns }, model: md, content });
     tell('launch', a);
     log('agent_start', { id: a.id, type: a.type, provider: md.provider, model: md.model, route: md.route, run: a.runs });
     return a;
@@ -598,6 +599,8 @@ export function createAgents({ fork, ui, config, root, userName = 'The user', ru
     // The overlay (re)loaded: it gets every agent still working, and failures not yet dismissed.
     sync: () => { for (const a of agents.values()) if (a.state === 'working' || a.state === 'waiting' || (a.state === 'failed' && !a.seen)) tell('update', a); },
     setAllow: (on) => { for (const p of procs.values()) if (p.child.connected) p.child.send({ t: 'allow', on: !!on }); },
+    /** Private mode for the ones already working; one started later gets it when it starts. */
+    setPrivate: (app) => { for (const p of procs.values()) if (p.child.connected) p.child.send({ t: 'private', app }); },
     setMode: (mode) => { for (const p of procs.values()) if (p.child.connected) p.child.send({ t: 'mode', mode }); },
     /** Stops every working agent (Esc twice); how many. */
     stopWorking: () => { stops++; return [...procs.keys()].filter((id) => stop(id)).length; },

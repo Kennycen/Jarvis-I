@@ -14,6 +14,15 @@
     return { value: `mode:${state.mode}`, groups: [{ label: 'How much I may do myself', items: state.modes.map((m) => ({ value: `mode:${m.id}`, label: m.label })) }] };
   }
 
+  // Private mode: every app, or the only one I may look at and work in. Not offered where it can't be kept (Windows, Linux).
+  function privatePicker(state) {
+    const p = state.private;
+    if (!p) return null;
+    const apps = p.apps ?? [], gone = p.app && !apps.some((a) => a.id === p.app.id) ? [{ value: `private:${p.app.id}`, label: `${p.app.name} (not open)` }] : [];
+    return { value: `private:${p.app?.id ?? ''}`, groups: [{ label: 'Private mode is off', items: [{ value: 'private:', label: 'Every app' }] },
+      { label: 'Private mode: only this app', items: [...gone, ...apps.map((a) => ({ value: `private:${a.id}`, label: `Only ${a.name}` }))] }] };
+  }
+
   function modelPicker(state) {
     const pick = state.chosen ?? state.model; // not the model a job is borrowing right now
     const now = pick ? `model:${pick.provider}:${pick.id}` : '';
@@ -115,6 +124,7 @@
       } };
     };
     const mode = picker('mode', 'Mode', act);
+    const only = picker('private', 'What I can see', act);
     const model = picker('model', 'Model', (v) => (v === 'add:gemini' ? openSettings('model', 'gemini') : v === 'add:ai' ? openSettings('model', 'accounts') : act(v)));
     const output = picker('output', 'Output', (v) => (v === 'add:voice' ? openSettings('speaking') : act(v)));
     const input = picker('mic', 'Microphone', (v) => micActs(v, !!state.voice?.on || state.voiceMode === 'live').forEach((id) => act(id)));
@@ -125,7 +135,9 @@
 
     const nowText = el('span', { className: 'cmd-doing', dir: 'auto' }), nowTime = el('span', { className: 'cmd-time', 'aria-hidden': 'true' });
     const nowBtn = el('button', { className: 'px btn ghost mini', type: 'button' });
-    root.replaceChildren(form, heard, el('div', { className: 'cmd-rows' }, mode.node, model.node, output.node, input.node, live.node), el('div', { className: 'cmd-now' }, nowText, nowTime, nowBtn));
+    // Who gets the questions, the screen and the voice, with the settings above.
+    const goes = el('p', { className: 'cmd-goes' });
+    root.replaceChildren(form, heard, el('div', { className: 'cmd-rows' }, mode.node, only.node, model.node, output.node, input.node, live.node, goes), el('div', { className: 'cmd-now' }, nowText, nowTime, nowBtn));
 
     form.addEventListener('submit', (e) => { e.preventDefault(); if (state && !state.model) return openSettings('model', 'gemini'); const text = field.value.trim(); if (!text || !state) return; Promise.resolve(ask(text)).then((sent) => { if (sent) { field.value = ''; typed(); } }); }); // not sent: the words stay
     const typed = () => { const none = !!state && !state.model; go.textContent = none ? 'Add a free key' : 'Ask'; go.disabled = !none && !field.value.trim(); };
@@ -157,6 +169,11 @@
         if (!listening) level(0);
         mode.draw(modePicker(s));
         mode.hint.textContent = s.modes?.find((m) => m.id === s.mode)?.short ?? '';
+        const onlyOne = s.private?.app;
+        only.node.hidden = !s.private; only.node.classList.toggle('private', !!onlyOne);
+        only.draw(privatePicker(s));
+        only.hint.textContent = onlyOne ? 'Private mode: the rest stays hidden from me' : 'Pick one app to turn on Private mode';
+        goes.textContent = s.whoGets?.text ?? '';
         model.draw(modelPicker(s), 'Not connected');
         model.hint.textContent = s.model ? '' : 'Gemini has a free tier';
         output.draw(outputPicker(s));
@@ -181,5 +198,5 @@
     };
   }
 
-  window.JarvisCommand = { modePicker, modelPicker, outputPicker, micPicker, micActs, nowLine, create };
+  window.JarvisCommand = { modePicker, privatePicker, modelPicker, outputPicker, micPicker, micActs, nowLine, create };
 })();

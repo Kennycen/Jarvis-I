@@ -13,12 +13,12 @@
   // back: the keyboard returns to the app they were in (not when something else of mine opens next).
   const hide = (back = false) => invoke('panel_hide', { back }).catch(() => {});
   // An action from the menu's list. away: it happens on the desktop, so the panel steps aside first.
-  const act = (id, away = false) => { if (away) hide(); send({ type: 'menu', id }); };
+  const act = (id, away = false) => { if (away) hide(); send({ type: 'menu', id, via: 'panel' }); };
 
   let state = null, tab = 'home', deferred = false;
   // What's open in the panel itself: a key field (provider id, 'fish' or 'gemini'), the row action waiting for its
   // Confirm, each long list's page (pg) and how many rows fit on one (per, measured), Memory's tab and its search.
-  const ui = { key: null, kind: {}, arm: null, add: { label: '', url: '', key: '', images: false }, addSent: null, pg: {}, per: {}, base: {}, rec: null, mtab: 'facts', tabs: {}, q: '', bindShown: new Set() };
+  const ui = { key: null, kind: {}, arm: null, add: { label: '', url: '', key: '', images: false }, addSent: null, note: { app: '', text: '' }, noteSent: null, pg: {}, per: {}, base: {}, rec: null, mtab: 'facts', tabs: {}, q: '', bindShown: new Set() };
   let armTimer = 0;
   const disarm = () => { clearTimeout(armTimer); if (ui.arm) { ui.arm = null; return true; } return false; };
 
@@ -27,7 +27,7 @@
     for (const [k, v] of Object.entries(props)) {
       if (v == null || v === false) continue;
       if (k === 'on') for (const [ev, f] of Object.entries(v)) n.addEventListener(ev, f);
-      else if (k.startsWith('aria-') || k === 'role' || k.startsWith('data-')) n.setAttribute(k, String(v));
+      else if (k.startsWith('aria-') || k === 'role' || k === 'list' || k.startsWith('data-')) n.setAttribute(k, String(v));
       else n[k] = v;
     }
     n.append(...kids.flat().filter((c) => c != null && c !== false));
@@ -433,12 +433,12 @@
   // ---------------------------------------------------------------- Memory
   // Two tabs, What I remember and Commitments, each a page at a time; Get to know me at the end of the tab row.
   function memory() {
-    const on = ui.mtab === 'commits' ? 'commits' : 'facts';
+    const on = ['commits', 'notes'].includes(ui.mtab) ? ui.mtab : 'facts';
     return [
       el('div', { className: 'mhead' },
-        tabRow('Memory', 'mem-panel', [['facts', 'What I remember'], ['commits', 'Commitments']], on, (id) => { ui.mtab = id; }),
+        tabRow('Memory', 'mem-panel', [['facts', 'What I remember'], ['commits', 'Commitments'], ['notes', 'App notes']], on, (id) => { ui.mtab = id; }),
         link('Get to know me', () => act('intro', true), { k: 'intro', disabled: state.intro })),
-      ...(on === 'commits' ? commitList() : factList()),
+      ...(on === 'commits' ? commitList() : on === 'notes' ? noteList() : factList()),
     ];
   }
   // ---------------------------------------------------------------- Abilities
@@ -494,6 +494,30 @@
         iconArmed('x', 'Drop', `drop:${x.id}`, `drop:${x.id}`, `Drop: ${x.text}`))), { label: 'Commitments' });
     const n = state.commitments.length;
     return [el('div', { className: 'group paged', role: 'tabpanel', id: 'mem-panel', 'aria-labelledby': 'tab-commits' }, box), foot(n ? el('p', { className: 'usage', textContent: `${n} open` }) : null, nav)];
+  }
+  // App notes: short wishes for one app, sent only while I look at or work in it. Added here or by asking me.
+  function noteList() {
+    const n = ui.note, all = (state.appNotes ?? []).flatMap((a) => a.notes.map((text) => ({ app: a.app, text })));
+    // Saved: it is in the list now, so the field is free for the next one.
+    if (ui.noteSent && all.some((x) => x.text === ui.noteSent)) { n.text = ''; ui.noteSent = null; }
+    const { box, nav } = paged('notes', all, (x) => { const id = `appnote:remove:${encodeURIComponent(x.app)}:${encodeURIComponent(x.text)}`; return el('li', { className: 'item mem' },
+      el('span', { className: 'text', dir: 'auto', title: x.text }, x.text, el('small', { textContent: x.app })),
+      el('span', { className: 'row-btns icons' }, iconArmed('x', 'Remove', id, id, `Remove the note for ${x.app}: ${x.text}`))); },
+    { label: 'App notes', empty: 'None yet. For example, Mail: “Sign with Best, Sam”.' });
+    const save = () => {
+      const app = n.app.trim(), text = n.text.trim();
+      if (!app) return $('note-app').focus();
+      if (!text) return $('note-text').focus();
+      ui.noteSent = text; send({ type: 'app_note', app, text });
+    };
+    const field = (prop, label, placeholder, maxLength, apps) => el('span', { className: `px field note-${prop}` }, el('input', {
+      id: `note-${prop}`, value: n[prop], 'aria-label': label, placeholder, type: 'text', autocomplete: 'off', dir: 'auto', maxLength, ...(apps ? { list: 'note-apps' } : {}),
+      on: { input: (e) => { n[prop] = e.target.value; }, keydown: (e) => { if (e.key === 'Enter') save(); } } }));
+    return [el('div', { className: 'group paged', role: 'tabpanel', id: 'mem-panel', 'aria-labelledby': 'tab-notes' },
+      el('div', { className: 'keyform noteform' }, field('app', 'App', 'App, like Mail', 80, true), field('text', 'Note', 'How I should do things there', 200), btn('Add', save, { k: 'note:add' }),
+        el('datalist', { id: 'note-apps' }, [...new Set([...(state.private?.apps ?? []).map((a) => a.name), ...(state.appNotes ?? []).map((a) => a.app)])].map((v) => el('option', { value: v })))),
+      box),
+    foot(el('p', { className: 'usage', textContent: 'Up to 10 apps, 5 notes each. Only used in that app.' }), nav)];
   }
   // A page arrow: the search field (if it has focus) is kept by redrawing only the list.
   const refresh = (focusKey) => (tab === 'memory' && ui.mtab === 'facts' && document.activeElement?.id === 'find-facts' ? refreshFacts() : render(focusKey));
@@ -1471,6 +1495,9 @@
       efforts: { default: '', computer: 'high', code: '', agents: '', draw: '', web: '', backup1: 'high', backup2: '' },
       voice: { on: true, keys: '⌃⌥', ready: true, mac: true, lang: 'auto', langOnline: null, studioSpeak: 'short', mute: true, autoListen: q.has('listen'), listenEvery: false, listenSecs: 8, listenChoices: [3, 5, 8, 10, 15], mics: [{ id: 'BuiltIn', name: 'MacBook Pro Microphone' }, { id: 'airpods', name: 'AirPods Pro' }], mic: '', micAuto: 'MacBook Pro Microphone', wake: !q.has('nowake'), wakeWord: false, wakeName: 'Jarvis', download: null }, askKeys: '⌥⌘', brief: { on: true, todoist: false, canTodoist: true }, focus: { until: null, task: '', list: ['YouTube', 'Reddit', 'X', 'Steam', 'Netflix'], custom: false }, sync: { dir: '', at: null, error: null, paused: false }, secondBrain: { saved: null, using: null, missing: false, found: [], home: '/Users/you' }, shortcuts: { talk: { value: 'control+option', pairs: [['control+option', 'Control+Option'], ['option+command', 'Option+Command'], ['control+command', 'Control+Command'], ['control+shift', 'Control+Shift'], ['option+shift', 'Option+Shift']] }, keys: [{ id: 'summon', words: 'Control+Option+S' }, { id: 'snap', words: 'Control+Option+A' }, { id: 'list', words: 'Control+Option+L' }] }, writeKeys: { value: 'option+command', pairs: [['option+command', 'Option+Command'], ['control+command', 'Control+Command'], ['control+shift', 'Control+Shift'], ['option+shift', 'Option+Shift']] },
       sound: true, notch: q.has('notch') || q.has('capsule') ? 'drop' : null, notchReal: q.has('notch'), actions: false, skipAllow: false, login: { on: true }, mode: q.get('mode') ?? 'background',
+      private: q.get('os') === 'win' ? null : { app: q.get('private') === '1' ? { id: 'com.apple.Safari', name: 'Safari' } : null, apps: [['com.google.Chrome', 'Google Chrome'], ['com.apple.mail', 'Mail'], ['com.apple.Safari', 'Safari']].map(([id, name]) => ({ id, name })) },
+      whoGets: { text: 'Your questions and screen pictures go to Anthropic. Your voice stays on this Mac. Fish Audio reads replies out.', lines: [] },
+      appNotes: [{ app: 'Mail', notes: ['Sign emails with “Best, Sam”', 'Keep replies under five lines'] }, { app: 'Notes', notes: ['New notes go in the Inbox folder'] }],
       modes: [{ id: 'guide', label: 'Guide', short: 'Shows you where to click. Never clicks or types itself.' }, { id: 'dry-run', label: 'Dry run', short: 'Marks where it would click and type, and does nothing.' }, { id: 'background', label: 'Background', short: 'Works in your apps without moving your pointer.' }, { id: 'drive', label: 'Drive', short: 'Uses your real pointer. Move the mouse or type to pause it.' }],
       update: { available: new URLSearchParams(location.search).has('update') && new URLSearchParams(location.search).get('update') !== 'failed' ? '0.9.1' : null, installing: false, checking: false, result: null },
       intro: false,
@@ -1486,7 +1513,7 @@
     if (['openai', 'mac'].includes(q.get('tts'))) Object.assign(s, { tts: q.get('tts'), openaiKey: true });
     if (q.has('openai')) Object.assign(s, { openaiKey: true, openaiShared: true, geminiKey: false, fishKey: false, tts: 'openai', liveProvider: 'openai' });
     if (q.has('busy')) Object.assign(s, { busy: true, busySince: at - 4000, status: { state: 'busy', text: 'Reading notes.md' } });
-    if (q.has('empty')) Object.assign(s, { recent: [], facts: [], commitments: [], jobs: [], skills: [], connections: [], usage: null });
+    if (q.has('empty')) Object.assign(s, { recent: [], facts: [], appNotes: [], commitments: [], jobs: [], skills: [], connections: [], usage: null });
     if (q.has('many')) {
       const things = ['Prefers short answers', 'Drinks oat flat whites', 'Works late on Thursdays', 'Has a cat called Miso', 'Training for a 10k in March', 'Learning Japanese', 'Uses Figma for design', 'Ships on Fridays', 'Allergic to peanuts', 'Sister is called Ana'];
       s.facts = Array.from({ length: 100 }, (_, i) => ({ id: `f${i}`, text: `${things[i % things.length]}${i >= things.length ? ` (${Math.floor(i / things.length) + 1})` : ''}` }));
@@ -1530,6 +1557,9 @@
       else if (kind) { s.replies = kind === 'text' ? 'text' : 'voice'; if (kind !== 'text') s.tts = kind; if (['gemini', 'openai', 'mac'].includes(kind)) s[`${kind}Voice`] = voiceId; again(); }
       for (const k of ['openaivoice', 'macvoice', 'liveprovider']) if (id.startsWith(`${k}:`)) { s[{ openaivoice: 'openaiVoice', macvoice: 'macVoice', liveprovider: 'liveProvider' }[k]] = id.slice(k.length + 1); again(); }
       if (id.startsWith('mic:') && s.voice) { s.voice.mic = id.slice(4); again(); }
+      if (id.startsWith('private:') && s.private) { s.private.app = s.private.apps.find((a) => a.id === id.slice(8)) ?? null; again(); }
+      if (id.startsWith('appnote:remove:')) { const [app, text] = id.slice(15).split(':').map(decodeURIComponent); s.appNotes = s.appNotes.map((a) => (a.app === app ? { ...a, notes: a.notes.filter((t) => t !== text) } : a)).filter((a) => a.notes.length); again(); }
+      if (args?.msg?.type === 'app_note') { const { app, text } = args.msg, has = s.appNotes.find((a) => a.app === app); if (has) has.notes.push(text); else s.appNotes.push({ app, notes: [text] }); again(); }
       if (id === 'voice' && s.voice) { s.voice.on = !s.voice.on; again(); }
       if (id.startsWith('voicemode_')) { s.voiceMode = id.slice(10); again(); }
       if (id === 'stop') { Object.assign(s, { busy: false, status: { state: 'ready', text: 'Ready' } }); again(); }

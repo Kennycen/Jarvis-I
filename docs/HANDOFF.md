@@ -18,7 +18,7 @@ Mac, Windows and Linux, for people who aren't technical.
 | 2 | Centre command centre, Gemini-first model picker | done, tried by the owner |
 | 3 | Modes (Dry-run, Background, Drive, Guide), Esc twice, wider risk checks | done, tried by the owner |
 | 4 | Instant commands, early start, voice without Gemini | built, waiting for the owner to try it |
-| 5 | Password masking, Private mode, "who gets what", app notes | |
+| 5 | Password masking, Private mode, "who gets what", app notes | built, waiting for the owner to try it |
 | 6 | Macros, MCP server for other agents | |
 | 7 | The 10 Python skills rewritten in Node | |
 | 8 | Licence check, public name, installers, website | later, separate plan |
@@ -56,7 +56,13 @@ scripts/check.sh
 ## Known problems
 
 - Windows and Linux code exists but isn't built or tested here.
-- Screenshots don't hide password fields yet (phase 5).
+- **A real login page has not been tried yet.** The masking rules have self-tests, but a helper built by hand has no
+  Accessibility permission, so only the installed app can show the black box. Try Safari and Chrome first.
+- Masking needs apps to report their password fields. One that doesn't, or a password shown as plain text, isn't hidden.
+  On a very large page a password field that isn't in use can be missed: the search has a time limit.
+- Private mode refuses the usual macOS shortcuts that leave an app, but not ones the user made themselves.
+  An unmasked file exists for a moment in the user's own temp folder, before its name is given to anyone.
+- Windows and Linux have no masking and no Private mode. The setup guide says so there and the picker isn't shown.
 - The Windows helper has the modes too, but only its rules (`logic.rs`) are tested. `act.rs` was never compiled with them:
   do that first in phase 8. It pauses in Drive only between steps, `click_at` doesn't check what is under the spot, and
   Return in a dialog doesn't check which button it presses.
@@ -71,6 +77,24 @@ scripts/check.sh
   critical one, `cross-spawn`, only affects Windows. Update them in a commit of their own, before phase 8 at the latest.
 
 ## Log
+
+### 2026-12-22: Phase 5
+
+- One place takes pictures (`shared/shot.swift`) and it hides password fields first (`shared/mask.swift`, adapted from
+  Freefall). No check possible means no picture, with the reason (`held`). Covers screenshots, window pictures, circled
+  areas, the area snap, Live calls and the phone's screen view.
+- Private mode: one app, picked under "What I can see". Kept in the hands helper and in `safety/privateapp.mjs`.
+- Who gets what: a line in the command centre and a step in the setup guide ("I agree"), both from `safety/whogets.mjs`.
+- App notes: by voice (`app_note`, shown and asked before saving) or on the Memory page.
+- The panel now marks its messages with `via: 'panel'`. Private mode only listens to those; the mode picker no longer makes
+  Jarvis say the new mode aloud when it is changed there.
+- Two older bugs fixed on the way: a background agent stopped in the middle of acting could start one more helper, which
+  then clicked on alone (`leaving` in `agentrun.mjs`); and two processes taking a picture in the same millisecond used one file.
+- Reviewed by a fresh agent; its 14 findings are fixed. Worth knowing: a window list without the hidden apps can't tell
+  what a click would really hit, so `topWindow` and `offLimits` look at all of them; switching Private mode ends what is
+  running and drops what was started before; a router is never said to pass a request to the maker of the model.
+- **Differs from the plan:** `mask.swift` is in `shared/`, because the voice helper takes pictures too. `snapshot.rs` takes none.
+- Task plan: [superpowers/plans/2026-12-22-phase-5-privacy.md](superpowers/plans/2026-12-22-phase-5-privacy.md).
 
 ### 2026-12-22: Phase 4
 

@@ -1,0 +1,62 @@
+// Who gets what: the lines are true for every kind of setup, and say so when nothing leaves the computer.
+// Run: npm test -- whogets
+import assert from 'node:assert/strict';
+import { companyOf, whoGets } from '../../src/safety/whogets.mjs';
+
+const base = { model: { provider: 'gemini', id: 'gemini-3-flash' }, computer: 'Mac' };
+const line = (o, what) => whoGets({ ...base, ...o }).lines.find((l) => l.id === what);
+const text = (o) => whoGets({ ...base, ...o }).text;
+
+// The model: what you ask, and the screen when it looks.
+assert.match(line({}, 'screen').text, /Google/);
+assert.match(line({ model: { provider: 'anthropic', id: 'claude-opus-5-6' } }, 'screen').text, /Anthropic/);
+assert.match(line({ model: { provider: 'openrouter', id: 'google/gemini-3-flash' } }, 'screen').text, /OpenRouter \(which passes them on to whoever runs that model\)/, 'a router: others get it too, and the maker is not always the one');
+assert.match(line({ model: { provider: 'openrouter', id: 'openrouter/auto' } }, 'screen').text, /OpenRouter/);
+assert.match(line({ model: { provider: 'brand-new', id: 'x' }, labels: { 'brand-new': 'Brand New' } }, 'screen').text, /Brand New/, 'a service nobody listed is named, never left out');
+assert.match(line({ model: { provider: 'brand-new', id: 'x' } }, 'screen').text, /brand-new/);
+// A model on this computer, and one on another computer.
+assert.match(line({ model: { provider: 'local', id: 'x' }, serverOf: () => ({ label: 'Ollama', baseUrl: 'http://127.0.0.1:11434' }) }, 'screen').text, /stay on this Mac/);
+for (const u of ['http://localhost:1234/v1', 'http://[::1]:1/v1']) assert.match(line({ model: { provider: 'local', id: 'x' }, serverOf: () => ({ label: 'A', baseUrl: u }) }, 'screen').text, /stay on this Mac/, u);
+for (const u of ['http://192.168.1.20:11434', 'https://localhost.example.com', 'http://127.0.0.1.example.com']) assert.match(line({ model: { provider: 'local', id: 'x' }, serverOf: () => ({ label: 'Home', baseUrl: u }) }, 'screen').text, new RegExp(`Home.*${new URL(u).hostname}`), u);
+assert.ok(!/stay on/.test(line({ model: { provider: 'local', id: 'x' } }, 'screen').text), 'a local server nobody knows the address of is not called private');
+assert.match(line({ model: null }, 'screen').text, /nowhere/i);
+// Other models that heavier jobs, agents or backups use.
+assert.match(line({ others: [{ provider: 'openai', id: 'gpt-6' }, { provider: 'gemini', id: 'y' }] }, 'screen').text, /Google.*OpenAI/);
+assert.equal(line({ others: [{ provider: 'gemini', id: 'y' }] }, 'screen').text.match(/Google/g).length, 1, 'nobody is named twice');
+
+// The microphone.
+assert.match(line({ voice: { on: true, online: false } }, 'voice').text, /stays on this Mac/);
+assert.match(line({ voice: { on: true, online: true } }, 'voice').text, /Apple/, "macOS sends it to Apple for a language it can't do itself");
+assert.match(line({ voice: { on: true, online: null } }, 'voice').text, /may go to Apple/, 'not known yet: not promised');
+assert.match(line({ voice: { on: false } }, 'voice').text, /off/);
+assert.match(line({ voice: { on: true, online: false, live: 'gemini' } }, 'voice').text, /Google.*call/);
+assert.match(line({ voice: { on: true, online: false, live: 'openai' } }, 'voice').text, /OpenAI.*call/);
+assert.match(line({ model: { provider: 'local', id: 'x' }, serverOf: () => ({ label: 'Ollama', baseUrl: 'http://127.0.0.1:1' }), voice: { on: true, online: false, live: 'gemini' } }, 'screen').text, /Google/, 'a call gets the questions and the screen, whatever the model');
+assert.match(line({ voice: { on: true, online: false, live: 'openai' } }, 'screen').text, /OpenAI and Google/);
+assert.match(line({}, 'web').text, /search engine/);
+assert.match(line({ voice: { on: true, online: false }, computer: 'computer' }, 'voice').text, /this computer/);
+// Spoken replies and the phone, only when they are used.
+assert.equal(line({}, 'replies'), undefined);
+for (const [tts, who] of [['gemini', /Google/], ['openai', /OpenAI/], ['fish', /Fish Audio/], ['mac', /this Mac/], ['voicestudio', /this Mac/], ['new-one', /new-one/]]) assert.match(line({ replies: tts }, 'replies').text, who, tts);
+assert.equal(line({}, 'phone'), undefined);
+assert.match(line({ phone: 'OpenAI' }, 'phone').text, /OpenAI/);
+assert.match(line({ phone: 'this Mac' }, 'phone').text, /stay on this Mac/);
+
+// The short version for the command centre: who gets the screen, and where the voice goes.
+assert.equal(text({ voice: { on: true, online: false } }), 'Your questions and screen pictures go to Google. Your voice stays on this Mac.');
+assert.ok(text({ voice: { on: true, online: false }, replies: 'openai', phone: 'OpenAI' }).length < 180);
+assert.equal(companyOf('xai'), 'xAI');
+// Each local model by its own server: a backup on another computer isn't covered by a main model on this one.
+const homes = { a: { label: 'Ollama', baseUrl: 'http://127.0.0.1:1' }, b: { label: 'Home', baseUrl: 'http://192.168.1.20:1' } };
+const two = { model: { provider: 'local', id: 'a' }, others: [{ provider: 'local', id: 'b' }], serverOf: (id) => homes[id] };
+assert.match(text(two), /Home at 192\.168\.1\.20/);
+assert.doesNotMatch(text(two), /stay on/);
+// The short version leaves out nobody who gets something of theirs.
+assert.match(text({ phone: 'OpenAI' }), /OpenAI gets recordings from your phone/);
+assert.doesNotMatch(text({ phone: 'this Mac' }), /phone/);
+assert.match(text({ connections: ['linear', 'notion'] }), /linear and notion\) get/);
+assert.match(line({ connections: ['linear'] }, 'connections').text, /^linear gets/);
+assert.match(text({ connections: ['a', 'b', 'c', 'd'] }), /\(a, b and 2 more\)/);
+assert.match(text({ voice: { on: true, online: false, live: 'gemini' }, replies: 'fish' }), /Fish Audio reads replies out/, 'typed questions are still read out while Live is picked');
+assert.equal(companyOf('codex'), 'OpenAI');
+console.log('whogets tests: passed');

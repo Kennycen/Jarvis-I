@@ -116,7 +116,7 @@ assert.equal(events.filter((e) => e.type === 'ask' && e.agent.id === c.id && /Cl
 assert.match(acts[3].result, /nothing changed after 3 tries: stop, take_screenshot/);
 // Screenshots go through the hands helper on macOS and Windows; on Linux the app takes them, so an agent can't (and Live
 // never offers an operator there: its line needs the helper).
-if (['darwin', 'win32'].includes(process.platform)) assert.equal(logC.find((l) => l.name === 'take_screenshot').isError, false, 'it can look at the screen');
+if (['darwin', 'win32'].includes(process.platform)) { const look = logC.find((l) => l.name === 'take_screenshot'); assert.equal(look.isError, false, `it can look at the screen: ${JSON.stringify(look).slice(0, 300)}`); }
 assert.ok(handsUi.some((m) => m.on === true) && handsUi.at(-1).on === false, 'the overlay heard it take and give back the cursor');
 assert.equal(mgr.news().find((n) => n.id === c.id).report, 'The list behind the Cards window does not scroll; open Video + first.');
 assert.equal(c.returns, 'answer');
@@ -138,9 +138,10 @@ for (const how of ['stop', 'mode']) {
   await mgr.start({ type: 'operator', title: `Slow ${how}`, brief: 'Do a long thing in Chrome.' });
   await until(() => fs.readFileSync(process.env.HANDS_SLOW, 'utf8'), 'the helper started');
   const pid = +fs.readFileSync(process.env.HANDS_SLOW, 'utf8');
-  fs.rmSync(process.env.HANDS_SLOW);
-  if (how === 'mode') { mode = 'background'; mgr.setMode(mode); } else assert.equal(mgr.stopWorking(), 1);
+  if (how === 'mode') { fs.rmSync(process.env.HANDS_SLOW); mode = 'background'; mgr.setMode(mode); } else assert.equal(mgr.stopWorking(), 1);
   await until(() => !alive(pid), `${how}: its helper is still running`);
+  // Regression: in its last moments a stopped agent could start one more helper, which then went on clicking alone.
+  if (how === 'stop') { await new Promise((r) => setTimeout(r, 800)); assert.equal(+fs.readFileSync(process.env.HANDS_SLOW, 'utf8'), pid, 'no new helper after the stop'); fs.rmSync(process.env.HANDS_SLOW); }
   await doneE;
 }
 // Everything stopped while an agent was still being prepared: it never starts.

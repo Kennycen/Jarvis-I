@@ -43,9 +43,15 @@
 .cmd-ask.listening input::placeholder { color: var(--ink); }
 
 /* On a very low screen the rows scroll; asking and Stop stay in view. */
-.cmd-rows { display: grid; min-height: 0; overflow-y: auto; margin-inline-end: calc(-1 * var(--gut)); padding-inline-end: var(--gut); }
-.cmd-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 48px; padding-block: 5px; }
+.cmd-rows { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; margin-inline-end: calc(-1 * var(--gut)); padding-inline-end: var(--gut); }
+.cmd-row { display: grid; flex: none; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 48px; padding-block: 5px; }
 .cmd-row + .cmd-row { border-top: 1px dashed var(--line); }
+.cmd-row[hidden] { display: none; }
+/* Private mode is on: the row stands out, so nobody wonders why I don't see the rest. */
+.cmd-row.private .cmd-name small { color: var(--accent); }
+.cmd-row.private .field.select { --bc: var(--accent); }
+.cmd-goes { flex: none; margin: 0; padding: 10px 0 2px; border-top: 1px dashed var(--line); font-size: var(--t-small); line-height: 1.5; color: var(--ink-3); text-wrap: pretty; }
+.cmd-goes:empty { display: none; }
 .cmd-row:has(.cmd-meter) { grid-template-columns: minmax(0, 1fr) auto auto; }
 .cmd-name { font-size: 13px; line-height: 1.35; color: var(--ink); min-width: 0; }
 .cmd-name small { display: block; font-size: var(--t-small); color: var(--ink-3); }

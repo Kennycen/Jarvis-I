@@ -4,6 +4,7 @@
 //
 //   jarvis-hands windows                      visible windows, front to back
 //   jarvis-hands capture <out.jpg> front|app:<name>|window:<id>|screen
+//   jarvis-hands apps                         every open app, for the Private mode picker (JARVIS_ONLY_APP: its bundle id)
 //   jarvis-hands locate front|app:<name>|window:<id>   which window that is, without capturing (for the animation)
 //   jarvis-hands select <out.png>             drag to choose an area (built-in macOS selection UI)
 //   jarvis-hands ui front|app:<name>          the window's buttons, fields, etc. with ids
@@ -43,18 +44,35 @@ func isJarvis(_ pid: pid_t) -> Bool {
 
 struct Win { let id: Int; let pid: pid_t; let app: String; let title: String; let x, y, w, h: Double }
 
-func windows() -> [Win] {
+/// The windows Jarvis may see and use, front to back: in Private mode only that app's (shared/shot.swift). Finding,
+/// reading and acting all start from this list, so none of them can reach another app.
+/// others: with the ones Private mode leaves out as well, only to tell what covers a spot (topWindow).
+func windows(others: Bool = false) -> [Win] {
     let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
     return list.compactMap { w in
         guard (w[kCGWindowLayer as String] as? Int) == 0,
               let id = w[kCGWindowNumber as String] as? Int,
-              let pid = w[kCGWindowOwnerPID as String] as? Int32, !isJarvis(pid),
+              let pid = w[kCGWindowOwnerPID as String] as? Int32, !isJarvis(pid), others || !Shot.isOff(pid),
               let b = w[kCGWindowBounds as String] as? [String: Double],
               (b["Width"] ?? 0) > 80, (b["Height"] ?? 0) > 60 else { return nil }
         return Win(id: id, pid: pid, app: (w[kCGWindowOwnerName as String] as? String) ?? "?",
                    title: (w[kCGWindowName as String] as? String) ?? "", x: b["X"] ?? 0, y: b["Y"] ?? 0, w: b["Width"] ?? 0, h: b["Height"] ?? 0)
     }
 }
+
+/// The window a real click at this spot would land in, whichever app it is of.
+func topWindow(at p: CGPoint) -> Win? { windows(others: true).first { CGRect(x: $0.x, y: $0.y, width: $0.w, height: $0.h).contains(p) } }
+
+/// Private mode: whether something other than its app is at this spot, so the real pointer may not be used there.
+func offLimits(_ p: CGPoint) -> Bool {
+    if Shot.only == .everything { return false }
+    if !Mask.isTop(at: p, Mask.windowList(), mine: { !Shot.isOff($0) }, ours: Shot.isOurs) { return true }
+    // The Dock and the menu bar's extras lie over windows without having one of their own there.
+    var hit: AXUIElement?, pid: pid_t = 0
+    guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(p.x), Float(p.y), &hit) == .success, let hit, AXUIElementGetPid(hit, &pid) == .success else { return false }
+    return Mask.isSystem(Shot.path(pid) ?? "")
+}
+let OFF_LIMITS = "Private mode is on, and that spot isn't on its app, so I left it alone."
 
 /// Fuzzy app match: "browser" finds the frontmost known browser; otherwise a case-insensitive name match.
 let BROWSERS = ["Brave Browser", "Google Chrome", "Safari", "Arc", "Firefox", "Microsoft Edge", "Opera", "Vivaldi", "Chromium", "Orion", "Zen"]
@@ -114,7 +132,7 @@ func resolveWin(_ target: String) -> Win? {
         let name = String(target.dropFirst(4))
         if let w = mainWindow(all.filter { appMatches($0.app, name) }) { return w }
         // Running but no visible window (hidden or minimised): bring it forward and look again.
-        if let app = NSWorkspace.shared.runningApplications.first(where: { appMatches($0.localizedName ?? "", name) }) {
+        if let app = NSWorkspace.shared.runningApplications.first(where: { appMatches($0.localizedName ?? "", name) && !Shot.isOff($0.processIdentifier) }) {
             app.unhide()
             app.activate(options: [.activateAllWindows])
             Thread.sleep(forTimeInterval: 0.6)
@@ -122,6 +140,16 @@ func resolveWin(_ target: String) -> Win? {
         }
     }
     return nil
+}
+
+/// No window to use: what to say, by what was asked for.
+func noWindow(_ target: String) -> Never {
+    if case .app = Shot.only { out(["ok": false, "held": "private", "error": windows().isEmpty ? Mask.Hold.privateGone.text : "Private mode is on, so I only look at and work in the app picked in the panel. Tell the user that; they can change it there."]) }
+    fail("No matching window is open\(target.hasPrefix("app:") ? " for \(target.dropFirst(4))" : "").")
+}
+/// A picture, or the answer that says why there is none (`held`, for the agent to pass on).
+func picture<T>(_ take: () throws -> T?) -> T? {
+    do { return try take() } catch let h as Mask.Hold { out(["ok": false, "held": h.rawValue, "error": h.text]) } catch { return nil }
 }
 
 func winInfo(_ w: Win) -> [String: Any] { ["id": w.id, "app": w.app, "title": w.title, "bounds": [Int(w.x), Int(w.y), Int(w.w), Int(w.h)]] }
@@ -916,20 +944,31 @@ func fitRect(in img: CGImage, area: CGRect, guess g: CGRect) -> CGRect? {
     return CGRect(x: ox + r.minX / scale, y: oy + r.minY / scale, width: r.width / scale, height: r.height / scale)
 }
 
+/// A window's picture, and in `shown` what it covers when that is more than the window.
+func windowShot(_ w: Win, jpg: Bool, maxPx: Int? = nil, stays: Bool = false, shown: (CGRect?) -> Void = { _ in }) throws -> CGImage? {
+    // Where it is now: it may have been moved since it was looked up, and password fields are found where they are now.
+    let find = { windows().first { $0.id == w.id } }, now = find() ?? w
+    return try Shot.window(w.id, pid: w.pid, jpg: jpg, maxPx: maxPx, stays: stays) { px in
+        let more = shotArea(now, windows(), px), own = CGRect(x: now.x, y: now.y, width: now.w, height: now.h), area = more ?? own
+        shown(more ?? (sameSpot(now, w) ? nil : own))
+        return (area, sameShape(area, px) && sameSpot(now, find() ?? now))
+    }
+}
+func sameSpot(_ a: Win, _ b: Win) -> Bool { a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h }
+/// Whether a picture of this many pixels can be of this area: the same shape, give or take a rounded edge.
+func sameShape(_ r: CGRect, _ px: [Int]) -> Bool {
+    guard px.count == 2, px[1] > 0, r.height > 0 else { return false }
+    return abs(Double(px[0]) / Double(px[1]) / (r.width / r.height) - 1) < 0.02
+}
+
 /// A window's own pixels (what a screenshot of it shows, even under other windows), and the area they cover in global
-/// points; or the main display when `win` is nil.
+/// points; or the main display when `win` is nil. Only for looking here: it never leaves this Mac.
 func pixelsOf(_ win: Win?) -> (CGImage, CGRect)? {
     guard let w = win else {
         let d = CGDisplayBounds(CGMainDisplayID())
-        return Shot.image(d).map { ($0, d) }
+        return (try? Shot.image(d, stays: true)).map { ($0, d) }
     }
-    let file = NSTemporaryDirectory() + "jarvis-look-\(getpid()).png"
-    defer { try? FileManager.default.removeItem(atPath: file) }
-    guard run("/usr/sbin/screencapture", ["-x", "-o", "-t", "png", "-l", String(w.id), file]) == 0,
-          let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: file) as CFURL, nil),
-          // Decoded now: the image would otherwise be read from the file lazily, after it's deleted.
-          let img = CGImageSourceCreateImageAtIndex(src, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else { return nil }
-    return (img, CGRect(x: w.x, y: w.y, width: w.w, height: w.h))
+    return (try? windowShot(w, jpg: false, stays: true)).map { ($0, CGRect(x: w.x, y: w.y, width: w.w, height: w.h)) }
 }
 
 /// Text read off a window (or the main display), with the exact box of each match: words anywhere, inside
@@ -1029,7 +1068,11 @@ func moveTo(_ p: CGPoint) {
     if inBackground { bgPoint = p; return }
     CGEvent(mouseEventSource: src, mouseType: .mouseMoved, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap)
 }
-func sendScroll(_ e: CGEvent) { if inBackground { e.location = bgPoint; e.postToPid(bgPid!) } else { e.post(tap: .cghidEventTap) } }
+func sendScroll(_ e: CGEvent) {
+    if inBackground { e.location = bgPoint; e.postToPid(bgPid!); return }
+    if offLimits(e.location) { wrongFront = OFF_LIMITS; return }
+    e.post(tap: .cghidEventTap)
+}
 /// A click without the cursor: focuses the text field at that spot, or presses the nearest pressable thing there.
 /// False when nothing there can be focused or pressed (then the real cursor is needed).
 func bgClick(_ pid: pid_t, _ p: CGPoint) -> Bool {
@@ -1289,10 +1332,11 @@ func click(_ p: CGPoint) {
     let before = pauses
     guard mayPost() else { return }
     // They used the mouse meanwhile: the spot may be under another window by now.
-    if pauses != before, let w = bgWin, let top = windows().first(where: { CGRect(x: $0.x, y: $0.y, width: $0.w, height: $0.h).contains(p) }), top.pid != w.pid {
+    if pauses != before, let w = bgWin, let top = topWindow(at: p), top.pid != w.pid {
         wrongFront = "\(top.app) is over that spot now, so I didn't click."
         return
     }
+    if offLimits(p) { wrongFront = OFF_LIMITS; return }
     for t in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
         let e = CGEvent(mouseEventSource: src, mouseType: t, mouseCursorPosition: p, mouseButton: .left)!
         e.flags = []
@@ -1689,6 +1733,7 @@ case "--self-test":
     check("the plan's window gone and none left: nothing", currentWindow([], pinned: pw(2, 1)) == nil)
     check("another app's windows are never taken", currentWindow([pw(9, 7), pw(8, 7)], pinned: pw(2, 1)) == nil)
     modeChecks(check)
+    maskChecks(check)
     exit(bad == 0 ? 0 : 1)
 
 case "trusted":
@@ -1705,7 +1750,7 @@ case "windows":
 case "front":
     var o: [String: Any] = ["ok": true]
     let wins = windows()
-    let frontPid = NSWorkspace.shared.frontmostApplication.flatMap { isJarvis($0.processIdentifier) ? nil : $0.processIdentifier }
+    let frontPid = NSWorkspace.shared.frontmostApplication.flatMap { isJarvis($0.processIdentifier) || Shot.isOff($0.processIdentifier) ? nil : $0.processIdentifier }
     guard let pid = frontPid ?? wins.first?.pid, let app = NSRunningApplication(processIdentifier: pid) else { out(o) }
     o["app"] = app.localizedName ?? "?"
     if let b = app.bundleIdentifier { o["bundle"] = b }
@@ -1732,10 +1777,20 @@ case "front":
     if !title.isEmpty { o["title"] = title }
     out(o)
 
+case "apps":
+    // For the Private mode picker in the panel only, so it lists every open app. Never for the model.
+    var seen: Set<String> = []
+    let open = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && !isJarvis($0.processIdentifier) }
+        .compactMap { a -> [String: String]? in
+            guard let id = a.bundleIdentifier, let name = a.localizedName, seen.insert(id).inserted else { return nil }
+            return ["id": id, "name": name]
+        }.sorted { $0["name"]!.localizedCaseInsensitiveCompare($1["name"]!) == .orderedAscending }
+    out(["ok": true, "apps": open])
+
 case "locate":
     guard args.count >= 2 else { fail("usage: locate <target>") }
     if args[1] == "screen" { out(["ok": true, "what": "screen"]) }
-    guard let w = resolve(args[1]) else { fail("No matching window is open\(args[1].hasPrefix("app:") ? " for \(args[1].dropFirst(4))" : "").") }
+    guard let w = resolve(args[1]) else { noWindow(args[1]) }
     out(["ok": true, "window": winInfo(w)])
 
 case "capture":
@@ -1753,48 +1808,31 @@ case "capture":
         CGImageDestinationAddImage(dst, img, [kCGImageDestinationLossyCompressionQuality: 0.72] as CFDictionary)
         _ = CGImageDestinationFinalize(dst)
     }
-    func shrink() -> [Int]? {
-        guard let maxPx, let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: file) as CFURL, nil),
-              let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
-              let pw = props[kCGImagePropertyPixelWidth] as? Int, let ph = props[kCGImagePropertyPixelHeight] as? Int else { return nil }
-        if max(pw, ph) <= maxPx { return [pw, ph] }
-        let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: maxPx, kCGImageSourceCreateThumbnailWithTransform: true]
-        guard let img = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary),
-              let dst = CGImageDestinationCreateWithURL(URL(fileURLWithPath: file) as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(dst, img, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
-        return CGImageDestinationFinalize(dst) ? [img.width, img.height] : nil
-    }
     if target == "screen" {
-        // The main display without Jarvis on it (shared/shot.swift); older macOS: screencapture, Jarvis and all.
-        let px = Shot.capture(nil, to: file, png: false, maxPx: maxPx)
-        if px == nil { guard run("/usr/sbin/screencapture", ["-x", "-t", "jpg", file]) == 0 else { fail("Screen capture failed. Jarvis may need Screen Recording permission.") } }
+        guard let px = picture({ try Shot.capture(nil, to: file, png: false, maxPx: maxPx) }) else { fail("Screen capture failed. Jarvis may need Screen Recording permission.") }
         // Its bounds (points) let the caller map pixels back.
         let d = CGDisplayBounds(CGMainDisplayID())
-        var o: [String: Any] = ["ok": true, "file": file, "what": "screen", "bounds": [Int(d.minX), Int(d.minY), Int(d.width), Int(d.height)]]
-        if let px = px ?? shrink() { o["pixels"] = px }
         makeThumb()
-        out(o)
+        out(["ok": true, "file": file, "what": "screen", "bounds": [Int(d.minX), Int(d.minY), Int(d.width), Int(d.height)], "pixels": px])
     }
-    guard let w = resolve(target) else { fail("No matching window is open\(target.hasPrefix("app:") ? " for \(target.dropFirst(4))" : "").") }
-    guard run("/usr/sbin/screencapture", ["-x", "-o", "-t", "jpg", "-l", String(w.id), file]) == 0 else { fail("Window capture failed. Jarvis may need Screen Recording permission.") }
-    var o: [String: Any] = ["ok": true, "file": file, "window": winInfo(w)]
-    if let px = shrink() {
-        o["pixels"] = px
-        if let r = shotArea(w, windows(), px) { o["area"] = [Int(r.minX), Int(r.minY), Int(r.width), Int(r.height)] }
-    }
+    guard let w = resolve(target) else { noWindow(target) }
+    var shown: CGRect?
+    guard let img = picture({ try windowShot(w, jpg: true, maxPx: maxPx) { shown = $0 } }), Shot.save(img, to: file, png: false) else { fail("Window capture failed. Jarvis may need Screen Recording permission.") }
+    var o: [String: Any] = ["ok": true, "file": file, "window": winInfo(w), "pixels": [img.width, img.height]]
+    if let r = shown { o["area"] = [Int(r.minX), Int(r.minY), Int(r.width), Int(r.height)] }
     makeThumb()
     out(o)
 
 case "select":
     guard args.count >= 2 else { fail("usage: select <out>") }
+    leaveWhenStopped() // the crosshair goes with it
     // macOS's own crosshair: drag an area, or press Space to pick a window. Esc cancels (no file).
-    _ = run("/usr/sbin/screencapture", ["-i", "-s", "-x", "-t", "png", args[1]])
-    let ok = FileManager.default.fileExists(atPath: args[1])
+    let ok = picture { try Shot.pick(to: args[1]) } == true
     out(ok ? ["ok": true, "file": args[1]] : ["ok": false, "cancelled": true])
 
 case "ui":
     guard AXIsProcessTrusted() else { fail("Jarvis needs Accessibility permission to read other apps.") }
-    guard args.count >= 2, let w = resolve(args[1]) else { fail("No matching window is open.") }
+    guard args.count >= 2, let w = resolve(args[1]) else { noWindow(args.count >= 2 ? args[1] : "front") }
     let uiApp = axApp(w)
     let items = walk(uiApp, w).map { $0.1 }
     // ui <target> controls: just the controls (to re-find ids before acting), without the page's text.
@@ -1820,7 +1858,7 @@ case "refine":
         if let (img, area) = shown { return fitRect(in: img, area: area, guess: g).map { r in [r.minX, r.minY, r.width, r.height].map { ($0 * 10).rounded() / 10 } } ?? NSNull() }
         let pad = max(12, 0.6 * max(g.width, g.height))
         let region = onDisplay(g.insetBy(dx: -pad, dy: -pad))
-        guard !region.isEmpty, let img = Shot.image(region), let r = fitRect(in: img, area: region, guess: g) else { return NSNull() }
+        guard !region.isEmpty, let img = try? Shot.image(region, stays: true), let r = fitRect(in: img, area: region, guess: g) else { return NSNull() }
         return [r.minX, r.minY, r.width, r.height].map { ($0 * 10).rounded() / 10 }
     }
     out(["ok": true, "boxes": fitted])
@@ -1829,7 +1867,7 @@ case "ocr-find":
     // ocr-find <target> <text> [all]: the text read off a window ('screen': the main display), with exact boxes.
     guard args.count >= 3 else { fail("usage: ocr-find <target> <text> [all]") }
     let ocrWin: Win? = args[1] == "screen" ? nil : resolve(args[1])
-    if args[1] != "screen" && ocrWin == nil { fail("No matching window is open.") }
+    if args[1] != "screen" && ocrWin == nil { noWindow(args[1]) }
     out(["ok": true, "matches": ocrFind(ocrWin, args[2], all: args.count >= 4 && args[3] == "all")])
 
 case "find-text":
@@ -1843,7 +1881,7 @@ case "find-text":
     else if t == "front", let f = resolve("front") { wins = windows().filter { $0.pid == f.pid } }
     else if t.hasPrefix("app:") { let name = String(t.dropFirst(4)); wins = windows().filter { appMatches($0.app, name) } }
     else if let w = resolve(t) { wins = [w] } else { wins = [] }
-    if wins.isEmpty { fail("No matching window is open.") }
+    if wins.isEmpty { noWindow(t) }
     var all: [[String: Any]] = []
     func search() {
         all = []
@@ -1873,7 +1911,7 @@ case "act":
     BG = mode != .drive
     mayBorrow = mode == .background && (plan["borrow"] as? Bool) == true
     let target = (plan["window"] as? Int).map { "window:\($0)" } ?? (plan["app"] as? String).map { "app:\($0)" } ?? "front"
-    guard var w = resolve(target) else { fail("No matching window is open.") }
+    guard var w = resolve(target) else { noWindow(target) }
     var switched = false
     if let name = handsOff(w.pid) {
         fail("Blocked for safety: I can point at things in \(name), but I never type or click in it. Show the user where to click instead.")
@@ -1968,7 +2006,7 @@ case "act":
         }
         if what == "click_at", let x = s["x"] as? Double, let y = s["y"] as? Double {
             let gx = (s["global"] as? Bool ?? false) ? x : w.x + x, gy = (s["global"] as? Bool ?? false) ? y : w.y + y
-            if let under = windows().first(where: { CGRect(x: $0.x, y: $0.y, width: $0.w, height: $0.h).contains(CGPoint(x: gx, y: gy)) }), let name = handsOff(under.pid) {
+            if let under = topWindow(at: CGPoint(x: gx, y: gy)), let name = handsOff(under.pid) {
                 out(["ok": false, "error": "Blocked for safety: that spot is on \(name), and I never click in it.", "done": done])
             }
         }
@@ -2049,7 +2087,7 @@ case "act":
             if !pressText(e) {
                 guard let f = frame(e) else { out(["ok": false, "error": "Step \(i + 1): couldn't click \"\(qt(q))\".", "done": done]) }
                 let p = CGPoint(x: f.midX, y: f.midY)
-                if let under = windows().first(where: { CGRect(x: $0.x, y: $0.y, width: $0.w, height: $0.h).contains(p) }), let name = handsOff(under.pid) {
+                if let under = topWindow(at: p), let name = handsOff(under.pid) {
                     out(["ok": false, "error": "Blocked for safety: that spot is on \(name), and I never click in it.", "done": done])
                 }
                 click(p)
@@ -2291,6 +2329,7 @@ case "act":
             done.append("scrolled \(dir)")
             controls = walk(app, w)
         case "key":
+            if Shot.only != .everything, leavesApp(s["key"] as? String ?? "") { out(["ok": false, "error": "Step \(i + 1): Private mode is on, and \(qt(s["key"] ?? "")) leaves its app, so it wasn't pressed.", "done": done]) }
             checkKey(s["key"] as? String ?? "", s, app, w.pid)
             emitStep(i, "key", nil, label: s["key"] as? String ?? "")
             let combo = (s["key"] as? String ?? "").lowercased().replacingOccurrences(of: " ", with: "")
@@ -2316,12 +2355,14 @@ case "act":
             // Points relative to the window's top-left, or global screen points when "global" is set.
             let mouse = (s["pointer"] as? Bool) == true ? CGEvent(source: nil)?.location : nil // where the user points
             guard let x = mouse.map({ Double($0.x) }) ?? (s["x"] as? Double), let y = mouse.map({ Double($0.y) }) ?? (s["y"] as? Double) else { out(["ok": false, "error": "Step \(i + 1): click_at needs x and y", "done": done]) }
-            if let mouse, let under = windows().first(where: { CGRect(x: $0.x, y: $0.y, width: $0.w, height: $0.h).contains(mouse) }) {
+            if let mouse, let under = topWindow(at: mouse) {
                 if let name = handsOff(under.pid) { out(["ok": false, "error": "Blocked for safety: that spot is on \(name), and I never click in it.", "done": done]) }
                 if under.pid != w.pid { out(["ok": false, "error": "Step \(i + 1): the pointer is over \(under.app), not \(w.app), so nothing was clicked.", "done": done]) }
             }
             let global = mouse != nil || s["global"] as? Bool ?? false
             let p = global ? CGPoint(x: x, y: y) : CGPoint(x: w.x + x, y: w.y + y)
+            // A spot on the whole screen (the phone's tap, the user's pointer) can be on an app Private mode leaves out.
+            if global, offLimits(p) { out(["ok": false, "error": "Step \(i + 1): \(OFF_LIMITS)", "done": done]) }
             if let name = buttonAt(w.pid, p) { checkPress(name, s) }
             emitStep(i, "click_at", nil, at: p)
             // "real": that exact spot with the real cursor (words read off a canvas, like a Google Doc's page): a click
@@ -2397,11 +2438,7 @@ case "secret-delete":
 case "screencheck":
     // Screen Recording can read as allowed and still not work (say, before a relaunch), so take one real screenshot.
     guard CGPreflightScreenCaptureAccess() else { out(["ok": true, "seen": false]) }
-    let file = NSTemporaryDirectory() + "jarvis-screencheck-\(me).jpg"
-    let code = run("/usr/sbin/screencapture", ["-x", "-t", "jpg", file])
-    let size = ((try? FileManager.default.attributesOfItem(atPath: file))?[.size] as? Int) ?? 0
-    try? FileManager.default.removeItem(atPath: file)
-    out(["ok": true, "seen": code == 0 && size > 0])
+    out(["ok": true, "seen": Shot.works()])
 
 default:
     fail("unknown command \(cmd)")

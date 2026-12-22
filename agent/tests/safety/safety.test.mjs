@@ -644,3 +644,16 @@ console.log('safety loophole tests: passed');
   for (const c of ['cp a b', 'mkdir -p x', 'npm install', 'git commit -m hi', 'git add .', 'brew install wget', 'npm test', 'cargo build', 'curl -sSfL https://a.b -o x', 'curl -X GET https://a.b -o x', 'cd x && mkdir y', 'zip a.zip b', 'mv a b', 'curl https://a.b -o x']) assert.ok(!always(c), `can be skipped: ${c}`);
   for (const c of ['ls', 'cat rm.txt', 'echo delete']) assert.equal(cc(c, '/Users/ken').always, undefined, `safe or asked as before: ${c}`);
 }
+
+// Private mode is asked before every other rule: what could reach another app is refused, whatever the mode or the switches.
+{
+  const { checkMode } = await import('../../src/safety/modes.mjs');
+  const { setPrivateApp } = await import('../../src/safety/privateapp.mjs');
+  const refused = ['open', 'draw_open', 'run_command', 'use_connection', 'add_connection'], kept = ['read_window', 'take_screenshot', 'act_in_app', 'web_search'];
+  for (const t of refused) assert.notEqual(checkMode(t, { target: 'Mail' }, 'drive').level, BLOCK, `off: ${t}`);
+  setPrivateApp({ id: 'com.apple.Safari', name: 'Safari' });
+  for (const t of refused) assert.equal(checkMode(t, { target: 'Mail' }, 'drive').level, BLOCK, `on: ${t}`);
+  for (const t of kept) assert.equal(checkMode(t, {}, 'drive').level, SAFE, `on: ${t} goes on, inside that app`);
+  setPrivateApp(null);
+  console.log('safety (private mode) tests: passed');
+}

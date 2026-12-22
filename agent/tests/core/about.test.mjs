@@ -6,6 +6,10 @@ const base = { name: 'JARVIS', mac: false, linux: false, snap: false, pointer: f
 const mac = aboutJarvis({ ...base, mac: true, snap: true, pointer: true, voice: true, hotkeys: true, wake: true });
 const win = aboutJarvis(base);
 const linux = aboutJarvis({ ...base, linux: true, voice: true, wake: true });
+// Privacy: what is hidden and where to change it, and no promise where it can't be kept.
+assert.match(mac, /What I can see[^]*Private mode[^]*Password fields are blacked out/);
+for (const s of [win, linux]) { assert.doesNotMatch(s, /Private mode/); assert.match(s, /Password fields are not hidden/); }
+for (const s of [mac, win, linux]) { assert.match(s, /App Notes/); assert.match(s, /who gets/); }
 assert.match(mac, /lives in the menu bar at the top of the screen/);
 assert.match(mac, /Show JARVIS, Ask JARVIS…, Ask About an Area…, Stop, Mode, Quit Jarvis/);
 assert.match(mac, /Look: JARVIS, a light-blue LED globe of light/);
@@ -31,7 +35,7 @@ for (const t of [mac, win, linux]) {
 console.log('about tests: passed');
 // Scheduled jobs, skills and connections: one Abilities page with a tab each, and that they're made by asking.
 for (const t of [mac, win, linux]) {
-  assert.match(t, /Memory: two tabs, What I Remember[^]*and Commitments \(/);
+  assert.match(t, /Memory: three tabs, What I Remember[^]*, Commitments \([^]*and App Notes \(/);
   assert.match(t, /Abilities: three tabs, Skills \(how-tos you learned, each with View[^]*Learn Skills on the General page[^]*Connections \([^]*and Routines \(Morning Briefing/);
   assert.ok(!/, (Routines|Connections) \(/.test(t.slice(t.indexOf('Then the settings pages'))), 'not settings pages any more');
   assert.match(t, /Scheduled Jobs: work a background agent does at set times, made by asking you \(schedule_job\)[^]*Run Now, Pause or Resume, and Remove/);

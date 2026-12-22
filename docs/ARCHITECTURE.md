@@ -41,7 +41,7 @@ Inside `agent/src`, `sidekick.mjs` is the program itself and `agentrun.mjs` runs
 
 **Setup (`apps/desktop/ui/onboarding`).** The first-run guide: asks your name, takes the Gemini key in a window, and demos what JARVIS can do.
 
-**Panel (`apps/desktop/ui/panel`).** The window the icon opens, in the middle of the screen. It has two views: the command centre (`command.js`: ask, mode, model, output, microphone, Live voice, what's running) and the settings pages (`panel.js`: voices, connections and keys, safety switches, the phone pairing page). `src/panel_place.rs` works out where it goes, `panel_view` in `main.rs` gives it each view's size, and `panel_ask` closes it before a question is sent, so JARVIS sees the screen behind it. The agent owns every value: it sends the whole state (`panelState()` in `sidekick.mjs`) and gets back one action per change.
+**Panel (`apps/desktop/ui/panel`).** The window the icon opens, in the middle of the screen. It has two views: the command centre (`command.js`: ask, mode, Private mode, model, output, microphone, Live voice, what's running) and the settings pages (`panel.js`: voices, connections and keys, safety switches, the phone pairing page). `src/panel_place.rs` works out where it goes, `panel_view` in `main.rs` gives it each view's size, and `panel_ask` closes it before a question is sent, so JARVIS sees the screen behind it. The agent owns every value: it sends the whole state (`panelState()` in `sidekick.mjs`) and gets back one action per change.
 
 **Skills (`skills/`).** Mark LV's skills (weather, web search, system settings, documents, flights, calendar and more) as a Python MCP server. The agent starts it and sees its tools like any other. Secrets are passed in from the keychain, never stored here.
 
@@ -90,6 +90,28 @@ a time limit, because the user may be away.
 Esc twice within a second is seen by the shell (`esc2.rs`, in the cursor loop, so other apps keep their Esc) and sent as
 `stop_all`. `stopEverything()` in `sidekick.mjs` ends the turn, what is queued, the hands helper, running commands with
 everything they started (`proctree.mjs`), speech, a Live call, open questions and working agents. The Mac helper lets go of any key or button it holds before it exits.
+
+## Privacy: what may be seen, and by whom
+
+**Pictures.** Only `native/macos/shared/shot.swift` may take one; a test fails if anything else does. It asks `mask.swift`
+for the password fields on screen, before and after the picture, and paints them black. The field with the keyboard fails
+closed: if it can't be checked (no Accessibility permission, a page that is still loading, too many fields), there is no
+picture. The others are searched for within a time limit, so on a very large page one can be missed. When there is no
+picture, the answer carries `held` with the reason in plain words, and the agent passes that on instead of trying another way.
+
+**Private mode** (Mac only). `config.privateApp` is the one app Jarvis may see and use. Only the panel can change it. The
+agent keeps it in its own environment (`JARVIS_ONLY_APP`), so every hands helper and background agent it starts has it; the
+voice helper gets it as `only` and takes no pictures until it has. The helper leaves every other window out of its list,
+checks what is really on top before it uses the pointer (`offLimits`), and presses no keys that lead out of the app
+(`leavesApp`). Switching it ends what is running, and nothing started before the switch is used after it (`privateTurn`).
+`safety/privateapp.mjs` refuses the tools that could reach around it: `open`, commands and connections.
+
+**Who gets what.** `safety/whogets.mjs` turns the picked model, voice, Live and phone settings into sentences. The setup
+guide shows the full list and the command centre a short version. A new provider or a new way to send something out belongs in there.
+
+**App notes.** `memory/appnotes.mjs` keeps up to 5 notes for each of 10 apps. The model gets them with a look at that app.
+They are the user's wishes, never permission: no safety check reads them. When the model wants to save one, the user sees
+the exact words first, because a page could have suggested it.
 
 ## Where to add a skill
 

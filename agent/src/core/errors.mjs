@@ -89,6 +89,7 @@ const AREAS = {
     code: 'E60',
     unknown: () => "That screenshot didn't work (E60). Try again.",
     known: [
+      ['E63', /accessibility/i, () => 'Turn on Accessibility for Jarvis, then try again.'],
       ['E61', /screen recording|not authori[sz]ed|permission|denied/i, () => 'I need Screen Recording permission for that.'],
       ['E62', /timed? ?out|didn't answer/i, () => 'The screenshot took too long. Try again.'],
     ],

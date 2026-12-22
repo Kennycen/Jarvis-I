@@ -17,6 +17,15 @@ const src = fs.readFileSync(main, 'utf8');
 for (const name of ["a label's … matches three typed dots", 'a field with no value to read back is unconfirmed, not typed']) {
   assert.ok(src.includes(`check("${name}"`), `the self-test checks: ${name}`);
 }
+// Pictures of the screen are taken in one file, which hides password fields and keeps to Private mode's app. A picture
+// taken anywhere else would have neither.
+{
+  const root = new URL('../../../apps/desktop/', import.meta.url), walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+  const files = [...walk(fileURLToPath(new URL('native/macos/', root))), ...walk(fileURLToPath(new URL('src-tauri/src/', root)))].filter((f) => /\.(swift|rs)$/.test(f));
+  assert.ok(files.length > 15);
+  const takes = /usr\/sbin\/screencapture|SCScreenshotManager|SCStream\(|CGWindowListCreateImage|CGDisplayCreateImage|CGDisplayStream|AVCaptureScreenInput/;
+  assert.deepEqual(files.filter((f) => takes.test(fs.readFileSync(f, 'utf8'))).map((f) => path.basename(f)), ['shot.swift']);
+}
 if (process.platform !== 'darwin' || spawnSync('swiftc', ['--version']).status !== 0) {
   assert.match(src, /replacingOccurrences\(of: "\\u\{2026\}", with: "\.\.\."\)/, 'fold maps … to three dots');
   console.log('hands helper: source checked (no Swift toolchain)');
@@ -33,6 +42,6 @@ if (process.platform !== 'darwin' || spawnSync('swiftc', ['--version']).status !
     const failed = r.stdout.split('\n').filter((l) => l.startsWith('FAIL'));
     assert.deepEqual(failed, [], 'every self-test check passes');
     assert.equal(r.status, 0);
-    console.log(`hands helper: built and ${r.stdout.split('\n').filter((l) => l.startsWith('ok')).length} self-test checks passed`);
+console.log(`hands helper: built and ${r.stdout.split('\n').filter((l) => l.startsWith('ok')).length} self-test checks passed`);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }

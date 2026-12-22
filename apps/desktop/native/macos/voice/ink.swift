@@ -386,18 +386,11 @@ final class Ink {
         let pen = CGWindowID(panel.windowNumber)
         // A beat first, so windows hidden for the shot (the listening pill) are off screen.
         DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.06) {
-            // Without Jarvis in it, but with the pen strokes (shared/shot.swift); older macOS: screencapture.
-            var ok = Shot.capture(rect, to: file, png: true, keep: [pen]) != nil
-            if !ok {
-                let p = Process()
-                p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-                p.arguments = ["-x", "-t", "png", "-R", "\(Int(rect.minX)),\(Int(rect.minY)),\(Int(rect.width)),\(Int(rect.height))", file]
-                p.standardOutput = FileHandle.nullDevice
-                p.standardError = FileHandle.nullDevice
-                if (try? p.run()) != nil { p.waitUntilExit(); ok = p.terminationStatus == 0 && FileManager.default.fileExists(atPath: file) }
-            }
+            // With the pen strokes, without Jarvis, password fields or (in Private mode) other apps: shared/shot.swift.
+            var ok = false, held: String?
+            do { ok = try Shot.capture(rect, to: file, png: true, keep: [pen]) != nil } catch let h as Mask.Hold { held = h.text } catch {}
             DispatchQueue.main.async {
-                let area: [String: Any]? = ok ? ["file": file, "rect": [Int(rect.minX), Int(rect.minY), Int(rect.width), Int(rect.height)], "strokes": marks] : nil
+                let area: [String: Any]? = ok ? ["file": file, "rect": [Int(rect.minX), Int(rect.minY), Int(rect.width), Int(rect.height)], "strokes": marks] : held.map { ["held": $0] }
                 if !ok { log("marked-area capture failed (Screen Recording off?)") }
                 done()
                 self.pending = false
@@ -420,7 +413,8 @@ final class Ink {
         if !pending { let r = result; result = nil; done(r); return }
         waiter = done
         // A stuck capture never holds up what was said.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+        // Finding password fields takes up to about two of these seconds in a slow app.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) {
             guard self.pending, let w = self.waiter else { return }
             self.waiter = nil; self.abandoned = true
             w(nil)

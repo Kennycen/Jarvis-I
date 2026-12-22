@@ -752,7 +752,7 @@ fn tray_image() -> tauri::image::Image<'static> {
 // ---------- panel ----------
 
 /// The command view: one ask field and a few rows.
-const COMMAND_SIZE: (f64, f64) = (520.0, 484.0);
+const COMMAND_SIZE: (f64, f64) = (520.0, 584.0);
 /// The settings pages: wide enough for the sidebar beside a page.
 const SETTINGS_SIZE: (f64, f64) = (640.0, 600.0);
 
@@ -1922,6 +1922,9 @@ fn handle_sidecar(app: &AppHandle, msg: Value) {
             if msg.get("enabled").and_then(Value::as_bool) == Some(true) {
                 app.state::<Voice>().1.store(0, Ordering::Relaxed);
                 start_voice(app);
+                // Private mode's one app ("" is every app), first: the helper takes no pictures until it has heard it.
+                let only = msg.get("only").and_then(Value::as_str).unwrap_or("");
+                to_voice(app, &json!({ "cmd": "only", "app": only }));
                 let mute = msg.get("mute").and_then(Value::as_bool).unwrap_or(true);
                 to_voice(app, &json!({ "cmd": "mute", "on": mute }));
                 let sound = msg.get("sound").and_then(Value::as_bool).unwrap_or(true);

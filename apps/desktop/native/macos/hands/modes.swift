@@ -150,6 +150,17 @@ func defaultButton(_ app: AXUIElement) -> String? {
     }
     return nil
 }
+/// Keys that macOS takes itself and that lead out of the app in front: Spotlight, the app switcher, Mission Control and
+/// Spaces, the Dock, screenshots, logging out, locking. Refused in Private mode.
+func leavesApp(_ combo: String) -> Bool {
+    guard let (mods, key) = parseKey(combo) else { return false }
+    if mods.contains("cmd"), ["space", "tab"].contains(key) { return true }
+    if mods.contains("ctrl"), !mods.contains("cmd"), ["up", "down", "left", "right", "space"].contains(key) || (key.count == 1 && Int(key) != nil) { return true }
+    if ["f3", "f4", "f11", "f12"].contains(key) { return true }
+    if key == "q", mods.contains("cmd"), mods.contains("shift") || mods.contains("ctrl") { return true }
+    if mods.contains("cmd"), mods.contains("shift"), ["3", "4", "5", "6"].contains(key) { return true }
+    return mods.contains("cmd") && mods.contains("opt") && ["escape", "esc", "d"].contains(key)
+}
 /// Before a key: stops for a yes when it would send or delete.
 func checkKey(_ combo: String, _ s: [String: Any], _ app: AXUIElement, _ pid: pid_t) {
     let id = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
@@ -292,7 +303,7 @@ func leaveWhenStopped() {
     for sig in [SIGTERM, SIGINT] {
         signal(sig, SIG_IGN)
         let s = DispatchSource.makeSignalSource(signal: sig, queue: .global(qos: .userInteractive))
-        s.setEventHandler { letGo(); progress(["ev": "return"])
+        s.setEventHandler { letGo(); Shot.endTool(); progress(["ev": "return"])
             stoppedLock.lock()
             let o: [String: Any] = ["ok": false, "done": stoppedDone, "error": "Stopped partway: the step it was on may be half done, and nothing after it ran."]
             if let d = try? JSONSerialization.data(withJSONObject: o) { FileHandle.standardOutput.write(d + Data("\n".utf8)) }
