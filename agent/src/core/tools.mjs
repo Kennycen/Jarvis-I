@@ -9,6 +9,9 @@ import { createWebFetchTool, createWebSearchTool, runSideWebSearch, runSideWebSe
 import { z } from 'zod';
 import { parseSipsSize, readProblem, rematch, sameBounds, shotFits, shotMap, shotProblem, shotUnits, snapRect, toScreen } from '../screen/pointing.mjs';
 import { ASK, BLOCK, checkDrawAction, checkFetch, checkOpen, checkRead, checkWrite, classifyCommand, isRiskyClick, isYes, riskyKind } from '../safety/safety.mjs';
+import { DEFAULT_MODE, checkMode, gateTools } from '../safety/modes.mjs';
+import { killTree } from './proctree.mjs';
+import { dryRunText, riskQuestion, runPlan } from './actplan.mjs';
 import { CARDS, DrawArgs, LIMITS, checkDraw, createLists, createParts, createPhotos, describeParts, faviconFor, pickTextMatch, quizNote, resolveTargets, wholeLines } from '../screen/draw.mjs';
 import { plain } from '../memory/intro.mjs';
 import { linuxSession, seesPointer } from '../platform/platform.mjs';
@@ -28,8 +31,9 @@ export const resolveAt = (p, dir) => { const s = String(p ?? ''); return /^~(?=$
 const clip = (s, n) => (s.length > n ? s.slice(0, n) + `\n…(${s.length - n} more characters)` : s);
 // windowsHide: no console window flashing up for each command or screenshot on Windows.
 // onLine: called with each line of stderr as it arrives (the hands helper's live progress).
-export const run = (cmd, args, { onLine, ...opts } = {}) => new Promise((res) => {
+export const run = (cmd, args, { onLine, onStart, ...opts } = {}) => new Promise((res) => {
   const child = execFile(cmd, args, { maxBuffer: 8 << 20, timeout: 60_000, windowsHide: true, ...opts }, (err, stdout, stderr) => res({ err, stdout: String(stdout), stderr: String(stderr) }));
+  onStart?.(child);
   if (!onLine || !child.stderr) return;
   let buf = '';
   child.stderr.on('data', (d) => {
@@ -143,11 +147,12 @@ const runHands = (args, opts) => (HANDS.endsWith('.mjs') ? run(process.execPath,
 const STALE_ID = 'The page changed since read_window, so that id is out of date. Call read_window again and use the new ids.';
 // An app named in read_window or act_in_app that isn't open: open it (with the open tool's safety check) and wait
 // up to 6 s for its window. True when it's there. Only plain app names, never paths or links.
-async function launchApp(name, hands) {
+async function launchApp(name, hands, mode) {
+  if (checkMode('open', { target: name }, mode).level === BLOCK) return false;
   const n = String(name).trim();
   if (!['darwin', 'win32'].includes(process.platform) || !n || /[/\\:]/.test(n) || checkOpen(n, HOME).level === BLOCK) return false;
-  // Opened only to act in it: in background mode (the default) it opens behind the user's app, not in front (macOS).
-  const r = process.platform === 'win32' ? await winOpen(n) : await run('open', [...(process.env.JARVIS_BG !== '0' ? ['-g'] : []), '-a', n]);
+  // Opened only to act in it: except in Drive mode it opens behind the user's app, not in front (macOS).
+  const r = process.platform === 'win32' ? await winOpen(n) : await run('open', [...(mode === 'drive' ? [] : ['-g']), '-a', n]);
   if (r.err && /Unable to find application/i.test(r.stderr)) throw new Error(`There's no app called "${n}" on ${THIS_COMPUTER} (not installed, or it has another name). Don't look for it another way; say so and carry on with the rest.`);
   if (r.err) return false;
   for (let i = 0; i < 30; i++) {
@@ -255,7 +260,8 @@ export function oneYesNoAtATime(ask) {
   };
 }
 
-export function createTools({ allowActions, ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, rememberAllow = true, jobs = null, skills = null }) {
+export function createTools({ allowActions, ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, rememberAllow = true, jobs = null, skills = null, mode = () => DEFAULT_MODE }) {
+  // mode: how much Jarvis may do by itself (modes.mjs), read again for every step it takes.
   // Relative paths (and run_command) start in workdir: ~/Jarvis for the chat, its own folder for an agent.
   // fileDir: where the file tools' relative paths and run_command start instead, when set (the chat's second brain,
   // secondbrain.mjs), so `grep x _context/…` finds the same notes read_file does. Its read-only folders still hold.
@@ -296,22 +302,43 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
       return c;
     };
   }
+  // Commands running right now. Stop ends each with everything it started.
+  const commands = new Set();
+  function stopCommands() {
+    for (const child of commands) killTree(child);
+    return commands.size > 0;
+  }
+  // Helpers acting in an app right now. Stop ends them at once: they let go of any key and leave the rest undone.
+  const acting = new Set();
+  function stopHands(only = null) {
+    for (const child of only ? [only] : [...acting]) {
+      child.kill('SIGTERM');
+      setTimeout(() => { if (child.exitCode == null && child.signalCode == null) child.kill('SIGKILL'); }, 400).unref?.();
+    }
+    return acting.size > 0;
+  }
   async function hands(...args) {
     if (!HANDS) throw new Error('This needs the Jarvis app.');
+    const signal = args.at(-1) instanceof AbortSignal ? args.pop() : null; // for an act plan: cut off, it stops there
     // Acting in an app may take the real cursor: meanwhile clicks go through the overlay, even where the Sidekick or
     // its bubble sits on the spot being clicked.
-    const acting = args[0] === 'act';
-    if (acting) ui({ kind: 'hands', on: true });
+    const acts = args[0] === 'act';
+    if (acts) ui({ kind: 'hands', on: true });
     // While it acts, the Sidekick hops to where each step lands. Only the spot is passed on, never what is typed.
-    const onLine = acting ? (line) => {
+    const onLine = acts ? (line) => {
       if (line[0] !== '@') return;
       let ev;
       try { ev = JSON.parse(line.slice(1)); } catch { return; }
       if (ev.ev === 'borrow') ui({ kind: 'hands', borrow: true });
+      else if (ev.ev === 'pause' || ev.ev === 'resume') ui({ kind: 'hands', paused: ev.ev === 'pause' });
       else if (ev.ev === 'step' && Array.isArray(ev.bounds) && ev.bounds.length === 4 && ev.bounds.every(Number.isFinite)) ui({ kind: 'hands', step: { bounds: ev.bounds } });
     } : undefined;
-    let r;
-    try { r = await runHands(args, { timeout: 120_000, onLine }); } finally { if (acting) ui({ kind: 'hands', on: false }); }
+    let r, child = null;
+    const onStart = acts ? (c) => { child = c; acting.add(c); if (signal?.aborted) stopHands(c); } : undefined;
+    const cut = () => stopHands(child);
+    if (acts) signal?.addEventListener('abort', cut, { once: true });
+    try { r = await runHands(args, { timeout: 120_000, onLine, onStart }); } finally { signal?.removeEventListener('abort', cut); if (acts) { acting.delete(child); ui({ kind: 'hands', on: false }); } }
+    if (acts && !r.stdout.trim() && (r.err?.signal || r.err?.code === 143)) throw new Error('Stopped partway: nothing after that ran.');
     let res;
     try { res = JSON.parse(r.stdout.trim().split('\n').pop() || '{}'); } catch { throw new Error(`hands helper failed: ${r.stderr.trim().slice(0, 200) || 'no output'}`); }
     if (res.ok === false && !res.cancelled) {
@@ -320,8 +347,8 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
         if (Date.now() - axNudged > 60_000) { axNudged = Date.now(); openUrl('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'); }
         throw new Error('Accessibility is off for Jarvis, so I can\'t read or control other apps yet. I just opened System Settings → Privacy & Security → Accessibility: switch on Jarvis there, then ask again. Tell the user exactly that, briefly.');
       }
-      // What an act plan did before it stopped, in the helper's words.
-      throw Object.assign(new Error(res.error || 'That did not work.'), Array.isArray(res.done) ? { done: res.done } : {});
+      // What an act plan did before it stopped, in the helper's words, and what it needs to go on (actplan.mjs).
+      throw Object.assign(new Error(res.error || 'That did not work.'), Array.isArray(res.done) ? { done: res.done } : {}, res.needs ? { needs: res.needs, at: res.at, kind: res.kind, label: res.label } : {});
     }
     return res;
   }
@@ -329,7 +356,7 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
     const t = String(target || 'front');
     const read = () => Promise.all([hands('ui', t === 'front' ? 'front' : `app:${t}`), hands('windows').catch(() => null)]);
     const [res, all] = await read().catch(async (err) => {
-      if (t === 'front' || !/No matching window/.test(String(err?.message ?? err)) || !(await launchApp(t, hands))) throw err;
+      if (t === 'front' || !/No matching window/.test(String(err?.message ?? err)) || !(await launchApp(t, hands, mode()))) throw err;
       return read();
     });
     lastRead = { win: res.window.id, app: res.window.app, controls: res.controls, turn };
@@ -344,6 +371,29 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
     if (skipAllow()) return true;
     const answer = await ask({ placeholder: question, choices: ['Allow', "Don't allow"] }, ctx?.signal);
     return isYes(answer);
+  }
+
+  // A yes for something that can't be undone. With a known app it covers the same kind there for the rest of the
+  // request, and the question says so. Otherwise ("front" or "browser" could be another app by the next call, and an
+  // agent's whole run is one request) it covers that one step.
+  async function allowRisk({ kind, label, app, step }, ctx) {
+    if (allowedClicks.turn !== turn) allowedClicks = { turn, keys: new Set() };
+    const key = !rememberAllow || !app || /^(front|browser)$/i.test(app) ? null : `${app.toLowerCase()}|${kind}`;
+    if (key && allowedClicks.keys.has(key)) return true;
+    const covers = !key ? '' : kind === 'password' ? ' Allow covers the passwords it types there for the rest of this request.' : ` Allow covers every "${kind}" there for the rest of this request.`;
+    if (!(await confirm(riskQuestion({ kind, label, app, step }) + covers, ctx))) return false;
+    if (key) allowedClicks.keys.add(key);
+    return true;
+  }
+  // Background mode never takes the pointer by itself, so this is asked even with "Skip Allow prompts" on. A yes is for
+  // the task: the rest of this request, in any app.
+  let pointerTurn = -1;
+  async function askPointer(app, ctx) {
+    if (rememberAllow && pointerTurn === turn) return true;
+    const where = app && !/^(front|browser)$/i.test(app) ? ` in ${app}` : '';
+    const yes = isYes(await ask({ placeholder: `This step${where} needs your mouse. Use it for this task? Your pointer goes back where it was.`, choices: ['Allow', "Don't allow"], always: true }, ctx?.signal));
+    if (yes) pointerTurn = turn;
+    return yes;
   }
 
   // The helper's screenshot: one window or app (even behind others), or the screen; shrunk by the helper itself.
@@ -519,8 +569,15 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
   // there, not that spot on the canvas). Several matches are never guessed between, and words that could delete, pay,
   // send or sign out ask first, as the helper does for click_text. An error after that is marked partial: steps
   // before the click have run, so the plan isn't to be run again whole.
-  async function runAct(plan, ctx) {
-    try { return await hands('act', JSON.stringify(plan)); } catch (err) {
+  async function runAct(plan, ctx, { app = plan.app ?? '' } = {}) {
+    // Every plan goes with the mode. When the helper stops for a yes or the pointer, this asks and sends the rest.
+    const send = (p) => runPlan(p, {
+      send: (part) => { if (ctx?.signal?.aborted) throw new Error('Stopped.'); return hands('act', JSON.stringify(part), ...(ctx?.signal ? [ctx.signal] : [])); },
+      mode, userName, signal: ctx?.signal,
+      askDrive: () => askPointer(app, ctx),
+      askRisk: (risk) => allowRisk({ ...risk, app }, ctx),
+    });
+    try { return await send(plan); } catch (err) {
       const i = +(/^Step (\d+): no visible text "/.exec(String(err?.message ?? err))?.[1] ?? 0) - 1;
       const s = plan.steps[i];
       if (s?.do !== 'click_text' || s.near || !String(s.text ?? '').trim()) throw err;
@@ -534,12 +591,13 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
       const b = hits[0]?.bounds;
       if (!Array.isArray(b) || b.length !== 4 || !b.every(Number.isFinite)) throw err;
       const words = String(hits[0].text ?? q).trim() || q;
-      if (!s.confirmed && isRiskyClick(words) && !(await confirm(`Click "${words}"? It could delete, pay, send or sign out.`, ctx))) {
+      const risk = isRiskyClick(words) ? { kind: riskyKind(words), label: words } : null;
+      if (risk && !(await allowRisk({ ...risk, app, step: s }, ctx))) {
         throw Object.assign(new Error(`${userName} said no, so I didn't click "${words}" (nothing after it ran either).`), { partial: i > 0 });
       }
       const before = err.done ?? plan.steps.slice(0, i).map((x) => x.do);
       let res;
-      try { res = await hands('act', JSON.stringify({ ...plan, steps: [{ do: 'click_at', x: b[0] + b[2] / 2, y: b[1] + b[3] / 2, global: true, real: true }, ...plan.steps.slice(i + 1)] })); }
+      try { res = await send({ ...plan, steps: [{ do: 'click_at', x: b[0] + b[2] / 2, y: b[1] + b[3] / 2, global: true, real: true, ...(risk ? { said: [risk] } : {}) }, ...plan.steps.slice(i + 1)] }); }
       catch (e) { throw Object.assign(e, { partial: true }); }
       return { ...res, done: [...before, `clicked "${q}" (read off the screen)`, ...(res.done ?? []).slice(1)] };
     }
@@ -641,13 +699,13 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
     };
   }
   // Fills in what cards fetch (photos, favicons) and does the actions, all checked by safety.mjs first.
-  async function prepare(beats, t, notes) {
+  async function prepare(beats, t, notes, ctx) {
     const marks = beats.flatMap((b) => b.marks);
     // Safety first, before any fetching or acting.
     for (const m of marks) {
       if (m.kind === 'button' || m.action || m.kind === 'open' || m.kind === 'copy' || m.kind === 'type' || m.kind === 'handoff') {
         // Anything with a button (a ticket too) is checked as a button.
-        const v = checkDrawAction({ kind: m.action ? 'button' : m.kind, url: m.url, text: m.text, action: m.action }, { allowActions: allowActions() });
+        const v = checkDrawAction({ kind: m.action ? 'button' : m.kind, url: m.url, text: m.text, action: m.action }, { mode: mode() });
         if (v.level === BLOCK) throw new Error(`Blocked for safety: ${v.reason}`);
       }
     }
@@ -669,7 +727,7 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
         const steps = src.text != null ? [{ do: 'fill', field: src.text, text: m.text }]
           : src.id != null ? [{ do: 'click', id: m.at.live }, { do: 'type', text: m.text }]
             : [{ do: 'click_at', x: m.at.rect[0] + m.at.rect[2] / 2, y: m.at.rect[1] + m.at.rect[3] / 2, global: true }, { do: 'type', text: m.text }];
-        await runAct({ steps, ...app });
+        await runAct({ steps, ...app }, ctx);
         if (lastShot) lastShot.used = true;
       }
     }
@@ -719,7 +777,7 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
           seg = await resolveTargets(beats.slice(sg.from, sg.to), look);
           // Typing needs the original place (its words or id) to act on; resolveTargets keeps it.
           seg.forEach((b, j) => b.marks.forEach((m, n) => { if (m.at) m.at.src = beats[sg.from + j].marks[m.from ?? n]?.at; }));
-          await prepare(seg, t, notes);
+          await prepare(seg, t, notes, ctx);
         } catch (e) {
           if (!k) throw e;
           notes.push(`Stopped before beat ${sg.from + 1}: ${e.message}`);
@@ -858,11 +916,12 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
         executionMode: 'sequential',
         execute: async ({ target = 'front', steps: given }, ctx) => {
           const asked = String(target || 'front');
-          const steps = given.filter((s) => !['read_window', 'take_screenshot', 'screenshot'].includes(s.do));
+          // confirmed, said, label, real and global are ours to set (what the user allowed, what was read), never the model's.
+          const steps = given.filter((s) => !['read_window', 'take_screenshot', 'screenshot'].includes(s.do)).map(({ confirmed: _c, said: _s, label: _l, real: _r, global: _g, ...s }) => s);
           // Only reading steps (models sometimes send read_window here): read the window instead of failing the call.
           if (!steps.length) return readWindow(asked);
-          if (!allowActions()) throw new Error(actionsOff);
-          if (steps.some((s) => CHANGING.has(s.do))) agentChangesScreen();
+          const dry = mode() === 'dry-run';
+          if (!dry && steps.some((s) => CHANGING.has(s.do))) agentChangesScreen();
           // "Type a web address into the browser's bar and press Return" is just opening a link: do that directly
           // (instant, and nothing can land in the wrong field) instead of clicking the bar and typing.
           const url = typedAddress(asked, steps);
@@ -884,38 +943,26 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
             else if (live && i < upTo && s.id != null) { const c = live(s.id); mapped.push({ ...s, id: c.id, label: c.label }); }
             else mapped.push(s);
           }
-          // Delete, pay, send, sign out: ask first, whatever the request was. The helper refuses these clicks without it.
-          if (allowedClicks.turn !== turn) allowedClicks = { turn, keys: new Set() };
           const appName = sameApp && lastRead.app ? lastRead.app : asked;
-          const inThisPlan = new Set(); // one plan acts in one window, so its own steps share an Allow even when the app isn't known yet
-          for (const s of mapped) {
-            const label = s.do === 'click_text' ? s.text : s.do === 'click' ? s.label : s.do === 'choose' ? s.option : null;
-            if (label && isRiskyClick(label)) {
-              const kind = riskyKind(label);
-              // "front" or "browser" could be a different app by the next call, so those aren't remembered past this plan.
-              const key = !rememberAllow || /^(front|browser)$/i.test(appName) ? null : `${appName.toLowerCase()}|${kind}`;
-              if (!inThisPlan.has(kind) && !(key && allowedClicks.keys.has(key))) {
-                const where = appName === 'front' ? '' : ` in ${appName}`;
-                const covers = key ? ` Allow covers every "${kind}" click there for the rest of this request.` : '';
-                if (!(await confirm(`Click "${label}"${where}? It could delete, pay, send or sign out.${covers}`, ctx))) {
-                  throw new Error(`${userName} said no, so I didn't click "${label}" (nothing after it ran either).`);
-                }
-                inThisPlan.add(kind);
-                if (key) allowedClicks.keys.add(key);
-              }
-              s.confirmed = true;
-            }
-            delete s.label;
+          const target0 = t === 'front' ? {} : t.startsWith('window:') ? { window: +t.slice(7) } : { app: t };
+          // Dry run: the helper finds each place and touches nothing; the places are numbered on screen.
+          if (dry) {
+            const res = await hands('act', JSON.stringify({ steps: mapped, ...target0, mode: 'dry-run' }));
+            const marks = res.plan.filter((p) => p.bounds).map((p) => ({ kind: 'num', n: p.i + 1, at: { rect: p.bounds }, tone: p.asks ? 'amber' : 'accent' }));
+            if (marks.length) await draw({ beats: [{ say: "Here's where I would click and type.", marks }] }, ctx).catch(() => {});
+            return dryRunText(res);
           }
-          const plan = { steps: mapped, ...(t === 'front' ? {} : t.startsWith('window:') ? { window: +t.slice(7) } : { app: t }) };
-          const act = () => runAct(plan, ctx);
+          // Delete, pay, send, sign out, passwords: the helper stops there with the real label, and runAct asks. Asked
+          // from here it would be the model's words, which can match a longer label ("Delete" finds "Delete account").
+          const plan = { steps: mapped, ...target0 };
+          const act = () => runAct(plan, ctx, { app: appName });
           let res;
           try {
             try { res = await act(); }
             catch (err) {
               if (err?.partial) throw err; // steps of it already ran: running it again would repeat them
               // The app isn't open yet: open it (the same check as the open tool) and go on, instead of a round trip.
-              if (plan.app && /No matching window/.test(String(err?.message ?? err)) && await launchApp(plan.app, hands)) { res = await act(); return finish(res); }
+              if (plan.app && /No matching window/.test(String(err?.message ?? err)) && await launchApp(plan.app, hands, mode())) { res = await act(); return finish(res); }
               // The window read earlier closed (a date picker or popup): use the app's front window instead.
               if (!plan.window || !/No matching window/.test(String(err?.message ?? err))) throw err;
               delete plan.window;
@@ -954,7 +1001,7 @@ math (steps [{tex, note}]) writes worked maths one step at a time. tex: one line
 molecule (smiles, label) for chemistry. model (parts [{shape: box|sphere|cylinder|cone|torus, at [x,y,z], size [x,y,z], rot [deg x,y,z], tone, label, motion}] within about -1 to 1, title) for objects and machines. motion {do: spin|orbit|slide|pulse, axis: x|y|z, around [x,y,z], to [x,y,z], secs} makes a part move to show how the thing works: slide goes from at to "to" and back (a piston), orbit circles the point "around" (a planet, a crank pin), spin turns it in place (a round part spinning on its own axis looks still, so spin a box or orbit one round it), pulse swells and shrinks (a heart).
 quiz (questions [{text, options: 2 to 4, answer: the right option word for word, explain}], up to ${LIMITS.questions}) for "test me": they answer by clicking and see right or wrong at once, and their score comes to you with their next message, so say a line and stop: never ask the questions in words too, or ask them for their answers or score.
 Deep explanations: when they want to really understand something ("explain gene transcription in depth", "teach me how a jet engine works", "walk me through photosynthesis"), or the answer is a process with several stages, set deep: true. Each card then opens big in the middle of the screen and replaces the one before, so plan 4 to 10 beats with one card each that build on each other: the big picture first, then one stage or idea per card (flow, model, molecule, graph, timeline, table, math, photo with labels), then a short summary card. Each say line tells that part of the story; the cards show it. Not for quick answers.
-Actions: type (text into the field at; needs actions allowed), copy (text to the clipboard), open (url), handoff (task), button (text + action {do: ask|open|copy, value}: a likely next step they can click), emote (name: hype, wave, upset, remind, motivate), sfx (name). tone: accent, teal, amber, coral, lilac, sky, lime, red, white.
+Actions: type (text into the field at; only in a mode where you may act), copy (text to the clipboard), open (url), handoff (task), button (text + action {do: ask|open|copy, value}: a likely next step they can click), emote (name: hype, wave, upset, remind, motivate), sfx (name). tone: accent, teal, amber, coral, lilac, sky, lime, red, white.
 A drawing stays until the user clears it or the window changes; your next drawing replaces it, unless you set keep: true, which keeps the cards already up (marks on the screen still go): use it whenever they ask to keep what's there, or the new drawing adds to it. At most ${LIMITS.cardsShown} cards show at once (one more closes the oldest), so make a point with the fewest cards. Every drawn piece gets an id (p1, p2 …) in the result. To change what's drawn ("make that red", "move it left", "never mind"): edit [{do: recolor|move|erase|clear, part, tone, dx, dy}] with no beats. Up to 12 beats, 40 marks each.${POINTER_OK ? '' : " On this desktop (Wayland) clicks and hovers in other apps can't be seen: never use wait; beats play one after another, so say each step's line in an order that reads well without pausing."}`,
       parameters: DrawArgs, executionMode: 'sequential', timeoutMs: 30 * 60_000,
       execute: draw,
@@ -1022,7 +1069,13 @@ A drawing stays until the user clears it or the window changes; your next drawin
           throw new Error(`${userName} said no, so the command didn't run.`);
         }
         const [sh, shArgs, shOpts] = shellFor(command);
-        const r = await run(sh, shArgs, { ...shOpts, cwd, env: { ...process.env, ...GIT_SAFE } });
+        if (ctx?.signal?.aborted) throw new Error('Stopped before the command ran.');
+        let child = null, r;
+        const cut = () => killTree(child);
+        ctx?.signal?.addEventListener('abort', cut, { once: true });
+        try { r = await run(sh, shArgs, { ...shOpts, cwd, env: { ...process.env, ...GIT_SAFE }, onStart: (c) => { child = c; commands.add(c); } }); }
+        finally { commands.delete(child); ctx?.signal?.removeEventListener('abort', cut); }
+        if (r.err?.signal && ctx?.signal?.aborted) throw new Error('Stopped: the command was ended partway.');
         const out = clip((r.stdout + (r.stderr ? `\n[stderr]\n${r.stderr}` : '')).trim() || '(no output)', 12_000);
         if (r.err && r.err.code !== 0) throw new Error(`Exit ${r.err.code ?? r.err.signal}\n${out}`);
         return out;
@@ -1253,5 +1306,6 @@ A drawing stays until the user clears it or the window changes; your next drawin
     const b = r?.window?.bounds;
     return Array.isArray(b) && b.length === 4 && b.every(Number.isFinite) ? b : null;
   }
-  return { tools, hands, whereNow, frontNow, frontBounds, ink: inkEvents, nextTurn: () => ++turn };
+  gateTools(tools, mode);
+  return { tools, hands, stopHands, stopCommands, whereNow, frontNow, frontBounds, ink: inkEvents, nextTurn: () => ++turn };
 }

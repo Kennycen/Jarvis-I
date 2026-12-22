@@ -1,4 +1,4 @@
-// The command centre: the panel's first view. Ask, the model, the output, the microphone, Live voice and what's going on.
+// The command centre: the panel's first view. Ask, the mode, the model, the output, the microphone, Live voice and what's going on.
 // The agent owns every value, as for the settings pages: this draws the state it sends and sends back what was picked.
 // The picker functions only turn that state into choices, so tests can run them without a page.
 (() => {
@@ -7,6 +7,12 @@
   // ---------------------------------------------------------------- what each picker offers
   // A picker is { value, groups: [{ label, items: [{ value, label }] }] }. 'add:…' values open Settings instead.
   const more = (value, label) => ({ label: 'More', items: [{ value, label }] });
+
+  // How much it may do by itself. The agent's list, weakest first.
+  function modePicker(state) {
+    if (!state.modes?.length) return null;
+    return { value: `mode:${state.mode}`, groups: [{ label: 'How much I may do myself', items: state.modes.map((m) => ({ value: `mode:${m.id}`, label: m.label })) }] };
+  }
 
   function modelPicker(state) {
     const pick = state.chosen ?? state.model; // not the model a job is borrowing right now
@@ -97,6 +103,7 @@
         shown.value = p?.value ?? ''; select.value = shown.value; select.disabled = !p;
       } };
     };
+    const mode = picker('mode', 'Mode', act);
     const model = picker('model', 'Model', (v) => (v === 'add:gemini' ? openSettings('model', 'gemini') : v === 'add:ai' ? openSettings('model', 'accounts') : act(v)));
     const output = picker('output', 'Output', (v) => (v === 'add:voice' ? openSettings('speaking') : act(v)));
     const input = picker('mic', 'Microphone', (v) => micActs(v, !!state.voice?.on || state.voiceMode === 'live').forEach((id) => act(id)));
@@ -107,7 +114,7 @@
 
     const nowText = el('span', { className: 'cmd-doing', dir: 'auto' }), nowTime = el('span', { className: 'cmd-time', 'aria-hidden': 'true' });
     const nowBtn = el('button', { className: 'px btn ghost mini', type: 'button' });
-    root.replaceChildren(form, heard, el('div', { className: 'cmd-rows' }, model.node, output.node, input.node, live.node), el('div', { className: 'cmd-now' }, nowText, nowTime, nowBtn));
+    root.replaceChildren(form, heard, el('div', { className: 'cmd-rows' }, mode.node, model.node, output.node, input.node, live.node), el('div', { className: 'cmd-now' }, nowText, nowTime, nowBtn));
 
     form.addEventListener('submit', (e) => { e.preventDefault(); if (state && !state.model) return openSettings('model', 'gemini'); const text = field.value.trim(); if (!text || !state) return; Promise.resolve(ask(text)).then((sent) => { if (sent) { field.value = ''; typed(); } }); }); // not sent: the words stay
     const typed = () => { const none = !!state && !state.model; go.textContent = none ? 'Add a free key' : 'Ask'; go.disabled = !none && !field.value.trim(); };
@@ -137,6 +144,8 @@
         const says = listening ? 'Listening' : '';
         if (heard.textContent !== says) heard.textContent = says;
         if (!listening) level(0);
+        mode.draw(modePicker(s));
+        mode.hint.textContent = s.modes?.find((m) => m.id === s.mode)?.short ?? '';
         model.draw(modelPicker(s), 'Not connected');
         model.hint.textContent = s.model ? '' : 'Gemini has a free tier';
         output.draw(outputPicker(s));
@@ -160,5 +169,5 @@
     };
   }
 
-  window.JarvisCommand = { modelPicker, outputPicker, micPicker, micActs, nowLine, create };
+  window.JarvisCommand = { modePicker, modelPicker, outputPicker, micPicker, micActs, nowLine, create };
 })();

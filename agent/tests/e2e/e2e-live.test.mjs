@@ -73,11 +73,11 @@ const noop = async () => {};
 let actionsOn = true;
 // null: Allow prompts are skipped (Eric's setting); otherwise every Allow prompt gets this answer.
 let allowAnswer = null; const allowAsked = [];
-let liveCall = null;
+let liveCall = null, mode = 'background';
 // Wired the way sidekick.mjs wires it: while a call is open, draw's lines are said by her and its overlay segments
 // are held by the call until her voice for them starts.
 const made = createTools({
-  allowActions: () => actionsOn, ask: async (q) => { allowAsked.push(q?.placeholder); return allowAnswer ?? true; }, openUrl: noop, onCommitments: noop, showList: async () => { lists.push('shown'); }, fmtWhen: String, commitmentsText: () => '', userName: 'Eric',
+  allowActions: () => actionsOn, mode: () => mode, ask: async (q) => { allowAsked.push(q?.placeholder); return allowAnswer ?? true; }, openUrl: noop, onCommitments: noop, showList: async () => { lists.push('shown'); }, fmtWhen: String, commitmentsText: () => '', userName: 'Eric',
   speak: (line) => (liveCall?.open ? liveCall.say(line) : false),
   ui: (m) => {
     if (liveCall?.holdDraw(m)) return;
@@ -255,7 +255,7 @@ if (HANDS) {
     actionsOn = true;
   });
 
-  await cp('CP-6 act_in_app: click, new tab with a URL and scroll reach the hands helper; refused when actions are off', async () => {
+  await cp('CP-6 act_in_app: click, new tab with a URL and scroll reach the hands helper; refused in Guide mode', async () => {
     fs.writeFileSync(callLog, '');
     const click = await call('act_in_app', { target: 'front', steps: [{ do: 'click_text', text: 'Video +' }] });
     assert.equal(click.error, undefined, click.error);
@@ -269,12 +269,12 @@ if (HANDS) {
     assert.equal(a[0].steps[0].text, 'Video +');
     assert.equal(a[1].steps[1].text, 'https://example.com');
     assert.equal(a[2].steps[0].direction, 'down');
-    // Allow File Edits & Commands off: the same call is refused and never reaches the helper.
-    actionsOn = false;
+    // Guide mode: the same call is refused and never reaches the helper.
+    mode = 'guide';
     const off = await call('act_in_app', { target: 'front', steps: [{ do: 'click_text', text: 'Video +' }] });
-    actionsOn = true;
-    assert.match(off.error ?? '', /Allow File Edits & Commands/);
-    assert.equal(acts().length, 3, 'nothing ran while actions were off');
+    mode = 'background';
+    assert.match(off.error ?? '', /Guide mode is on/);
+    assert.equal(acts().length, 3, 'nothing ran in Guide mode');
   });
 
   await cp('CP-7 loop guard: 3 identical no-change scrolls run, the 4th is refused; a look or a change resets it', async () => {
@@ -359,10 +359,10 @@ if (HANDS) {
 
   // Eric's doc, his three questions; the answers come from the brain.
   const DOC = ['1. What is my name?', '-', '2. What is my YouTube Channel Name?', '-', "3. What's today's date?", '-'];
-  await cp('CP-11c permissions: with Allow File Edits off the brain is still read, act_in_app is refused with the Allow message; on, it types', async () => {
+  await cp('CP-11c permissions: in Guide mode the brain is still read and act_in_app is refused; in Background it types', async () => {
     fs.writeFileSync(callLog, ''); fs.writeFileSync(textsFile, JSON.stringify(DOC));
     const fill = { target: 'front', steps: [{ do: 'click_text', text: 'What is my name?' }, { do: 'key', key: 'down' }, { do: 'type', text: ' Eric Tech' }] };
-    actionsOn = false;
+    actionsOn = false; mode = 'guide';
     try {
       const idx = await call('read_file', { path: '_context/index.md' });
       const note = await call('read_file', { path: '_context/youtube.md' });
@@ -374,12 +374,12 @@ if (HANDS) {
       assert.match(found.output, /youtube\.md:2:Owner: Eric Tech/, 'and searched');
       assert.match(rw.output, /What is my name\?/);
       const off = await call('act_in_app', fill);
-      assert.match(off.error ?? '', /turn on "Allow File Edits & Commands"/, 'typing is what the switch stops, and the model is told which switch');
+      assert.match(off.error ?? '', /Guide mode is on/, 'typing is what the mode stops, and the model is told which mode');
       assert.equal(acts().length, 0, 'nothing reached the hands helper');
-    } finally { actionsOn = true; }
+    } finally { actionsOn = true; mode = 'background'; }
     const on = await call('act_in_app', fill);
     assert.equal(on.error, undefined, on.error);
-    assert.deepEqual(acts().map((x) => x.steps.at(-1).text), [' Eric Tech'], 'with it on, it types');
+    assert.deepEqual(acts().map((x) => x.steps.at(-1).text), [' Eric Tech'], 'in Background it types');
     fs.rmSync(textsFile);
   });
 

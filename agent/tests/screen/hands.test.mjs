@@ -15,6 +15,8 @@ const swap = ${JSON.stringify(path.join(dir, 'front.json'))};
 const win = fs.existsSync(swap) ? JSON.parse(fs.readFileSync(swap, 'utf8')) : { id: 7, app: 'TextEdit', title: 'notes.txt', bounds: [0, 0, 800, 600] };
 let o = { ok: true, window: win };
 if (a[0] === 'act') { const p = JSON.parse(a[1]); o = p.app === 'NoSuchAppJarvisTest' ? { ok: false, error: 'No matching window is open.' } : { ok: true, done: p.steps.map((s) => s.do), window: win }; }
+// Like the real helpers, it stops before "Send" until the plan says the user allowed it.
+if (a[0] === 'act') { const at = JSON.parse(a[1]).steps.findIndex((s) => s.do === 'click_text' && s.text === 'Send' && !(s.said ?? []).some((y) => y.kind === 'send' && y.label === 'Send')); if (at >= 0) o = { ok: false, needs: 'yes', kind: 'send', label: 'Send', at, done: [], error: 'Stopped before Send' }; }
 // Live progress on stderr, as the real helpers write it: where each step lands, what it types, when it takes the cursor.
 if (a[0] === 'act' && JSON.parse(a[1]).app === 'HopTest') {
   for (const d of [{ ev: 'start', window: win, steps: 3 }, { ev: 'step', i: 0, do: 'click', label: 'Save', bounds: [100, 200, 80, 24] }, { ev: 'step', i: 1, do: 'key', label: 'cmd+a' },

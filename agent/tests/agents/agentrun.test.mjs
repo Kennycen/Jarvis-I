@@ -19,6 +19,8 @@ const { checkOpen, checkRead, checkWrite } = await import('../../src/safety/safe
 // A fake hands helper for the operator: every window read and act shows the same window, which never changes.
 const handsFake = path.join(tmp, 'hands.mjs');
 fs.writeFileSync(handsFake, `import fs from 'node:fs'; const a = process.argv.slice(2);
+if (a[0] === 'act' && fs.existsSync(process.env.HANDS_SLOW)) { fs.writeFileSync(process.env.HANDS_SLOW, String(process.pid)); await new Promise((r) => setTimeout(r, 15000)); }
+if (a[0] === 'act') for (const [at, s] of JSON.parse(a[1]).steps.entries()) if (s.text === 'Send' && !s.said) { console.log(JSON.stringify({ ok: false, needs: 'yes', kind: 'send', label: 'Send', at, done: [], error: 'Stopped before Send' })); process.exit(0); }
 const win = { id: 7, app: 'Chrome', title: 'Cards', bounds: [0, 0, 800, 600] };
 let o = { ok: true, window: win };
 if (a[0] === 'act') o = { ok: true, done: JSON.parse(a[1]).steps.map((s) => s.do), window: win, controls: [{ role: 'button', label: 'Video +' }], texts: [] };
@@ -26,12 +28,14 @@ if (a[0] === 'capture') { fs.writeFileSync(a[1], 'x'); o = { ok: true, file: a[1
 console.log(JSON.stringify(o));
 `);
 process.env.JARVIS_HANDS = handsFake;
+process.env.HANDS_SLOW = path.join(tmp, 'slow'); // while this file is there, acting takes 15 s
+let mode = 'background';
 
 const events = [], handsUi = [];
 let onEnd = null;
 const mgr = createAgents({
   fork, root: agentsRoot(), userName: 'Ken', home: tmp, runner: fileURLToPath(new URL('../../src/agentrun.mjs', import.meta.url)), safety: { checkRead, checkWrite, checkOpen },
-  config: { model: async () => ({ provider: 'anthropic', model: 'fake', route: 'api' }), creds: async () => ({}), allowActions: () => true, image: () => null, open: async () => {}, reveal: async () => {} },
+  config: { model: async () => ({ provider: 'anthropic', model: 'fake', route: 'api' }), creds: async () => ({}), allowActions: () => true, mode: () => mode, image: () => null, open: async () => {}, reveal: async () => {} },
   ui: (m) => {
     if (m.kind === 'hands') return handsUi.push(m);
     const { e } = m;
@@ -123,6 +127,31 @@ assert.equal(c.returns, 'answer');
   await assert.rejects(mgr.start({ type: 'operator', title: 'Two', brief: 'Do another thing in Chrome.' }), /already working on the screen/);
   await doneD;
 }
+
+// Stopped while its helper is acting (Esc twice, or a weaker mode): the helper goes too, instead of finishing its clicks.
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const until = async (f, what) => { for (let i = 0; i < 200; i++) { if (f()) return; await new Promise((r) => setTimeout(r, 50)); } assert.fail(what); };
+for (const how of ['stop', 'mode']) {
+  fs.writeFileSync(process.env.HANDS_SLOW, '');
+  mode = how === 'mode' ? 'drive' : 'background';
+  const doneE = ended();
+  await mgr.start({ type: 'operator', title: `Slow ${how}`, brief: 'Do a long thing in Chrome.' });
+  await until(() => fs.readFileSync(process.env.HANDS_SLOW, 'utf8'), 'the helper started');
+  const pid = +fs.readFileSync(process.env.HANDS_SLOW, 'utf8');
+  fs.rmSync(process.env.HANDS_SLOW);
+  if (how === 'mode') { mode = 'background'; mgr.setMode(mode); } else assert.equal(mgr.stopWorking(), 1);
+  await until(() => !alive(pid), `${how}: its helper is still running`);
+  await doneE;
+}
+// Everything stopped while an agent was still being prepared: it never starts.
+{
+  const p = mgr.start({ type: 'maker', title: 'Too late', brief: 'Make a page.' });
+  mgr.stopWorking();
+  await assert.rejects(p, /stopped everything/);
+  assert.equal(mgr.running(), 0);
+}
+// Guide and Dry run: no agents at all.
+for (mode of ['guide', 'dry-run']) await assert.rejects(mgr.start({ type: 'operator', title: 'No', brief: 'Click things.' }), /Guide mode is on|Dry run/);
 
 mgr.stopAll();
 fs.rmSync(tmp, { recursive: true, force: true });

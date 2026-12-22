@@ -24,6 +24,8 @@ import Vision
 setvbuf(stdout, nil, _IOLBF, 0)
 func out(_ o: [String: Any]) -> Never {
     giveBack()
+    // Whatever went wrong after a step was refused the pointer, that is why it went wrong.
+    let o = needsDrive ? driveNeeded() : o
     let d = (try? JSONSerialization.data(withJSONObject: o)) ?? Data("{}".utf8)
     print(String(data: d, encoding: .utf8) ?? "{}")
     exit(0)
@@ -408,10 +410,8 @@ func pressText(_ e: AXUIElement) -> Bool {
 }
 
 // Clicks that delete, pay, send or sign out (in English and other common languages) run only when the sidecar
-// has asked the user ("confirmed").
-// Kept in sync with RISKY_CLICK in sidecar/safety.mjs.
-let RISKY = try! NSRegularExpression(pattern: #"(?:^|[^\p{L}])(delete|remove|erase|destroy|wipe|reset|deactivate|close (my |your )?account|cancel (my |your |the )?(subscription|plan|membership|account|order)|unsubscribe|pay|purchase|buy|place (the |your )?order|checkout|check out|confirm (payment|order|purchase|transfer)|send|transfer|withdraw|uninstall|empty trash|discard|sign out|log out|logout|format|revoke|publish|eliminar|borrar|pagar|comprar|enviar|cerrar sesi[oó]n|supprimer|effacer|payer|acheter|envoyer|se d[eé]connecter|d[eé]connexion|l[oö]schen|entfernen|bezahlen|kaufen|senden|abmelden|excluir|apagar|terminar sess[aã]o|elimina|cancella|paga|acquista|invia|esci|verwijderen|betalen|kopen|verzenden|uitloggen|afmelden|padam|hapus|bayar|beli|hantar|kirim|log keluar|nyahlanggan)(?![\p{L}])|删除|刪除|移除|清空|支付|付款|购买|購買|发送|發送|退出登录|登出|注销|削除|消去|支払|購入|送信|ログアウト|退会|삭제|결제|구매|전송|보내기|로그아웃"#, options: .caseInsensitive)
-func risky(_ s: String) -> Bool { RISKY.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil }
+// has asked the user ("said").
+// The words are in riskwords.swift; risky() is in modes.swift.
 
 /// Text fields inside web pages (browsers, Electron apps) ignore a value set through accessibility:
 /// the page never hears about it and submits an empty field. Those need real keystrokes.
@@ -539,14 +539,19 @@ func typeInto(_ app: AXUIElement, _ e: AXUIElement, _ text: String) -> (ok: Bool
     let role = axRole(e)
     if !inWebPage(e), !["AXDateField", "AXTimeField", "AXDateTimeArea"].contains(role),
        AXUIElementSetAttributeValue(e, kAXValueAttribute as CFString, text as CFString) == .success, str(e, kAXValueAttribute) == text {
+        needsDrive = false // the click wasn't needed after all
         return (true, text)
     }
-    let focusedHere: Bool = {
+    let hasFocus: () -> Bool = {
         if (attr(e, kAXFocusedAttribute) as? Bool) == true { return true }
         guard let f = focusedEl(app) else { return false }
         return CFEqual(f, e) || (frame(f).map { fr in frame(e).map { $0.intersects(fr) } ?? false } ?? false)
-    }()
+    }
+    let focusedHere = hasFocus()
+    holdsFocus = hasFocus
+    defer { holdsFocus = nil }
     if !focusedHere, !["AXDateField", "AXTimeField", "AXDateTimeArea"].contains(role) { return (false, str(e, kAXValueAttribute) ?? "") }
+    if focusedHere { needsDrive = false }
     if ["AXDateField", "AXTimeField", "AXDateTimeArea"].contains(role) {
         // Date fields are a row of segments (month, day, year): start in the first and type digits; each
         // segment moves on by itself when full.
@@ -570,6 +575,7 @@ func typeInto(_ app: AXUIElement, _ e: AXUIElement, _ text: String) -> (ok: Bool
             if let seg { click(CGPoint(x: seg.1.midX, y: seg.1.midY)); Thread.sleep(forTimeInterval: 0.08) }
             for ch in part {
                 guard let k = digitKey[ch] else { continue }
+                guard mayPost() else { return (false, "") }
                 let d = CGEvent(keyboardEventSource: src, virtualKey: k, keyDown: true)!, u = CGEvent(keyboardEventSource: src, virtualKey: k, keyDown: false)!
                 d.flags = []; u.flags = []
                 send(d); send(u)
@@ -691,6 +697,7 @@ func scrollListFor(_ app: AXUIElement, _ w: Win, _ list: AXUIElement, _ option: 
             last = sig
             // Most of a screenful, so a virtualized list never skips rows between looks.
             let px = Int32(max(40, box.height * 0.7))
+            guard mayPost() else { return nil }
             moveTo(CGPoint(x: box.midX, y: box.midY))
             if let e = CGEvent(scrollWheelEvent2Source: src, units: .pixel, wheelCount: 1, wheel1: dir * px, wheel2: 0, wheel3: 0) { e.flags = []; sendScroll(e) }
             Thread.sleep(forTimeInterval: 0.07)
@@ -711,6 +718,7 @@ func activate(_ e: AXUIElement) {
 }
 
 func scrollAt(_ p: CGPoint, dy: Int32, dx: Int32) {
+    guard mayPost() else { return }
     moveTo(p)
     Thread.sleep(forTimeInterval: 0.03)
     if let e = CGEvent(scrollWheelEvent2Source: src, units: .line, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0) { e.flags = []; sendScroll(e) }
@@ -995,15 +1003,20 @@ func axApp(_ w: Win) -> AXUIElement {
 
 // A private source: events don't pick up modifier keys still held (or just "pressed" by a cmd+a step),
 // which turned typed digits into Cmd+1… and switched browser tabs.
-let src = CGEventSource(stateID: .privateState)
+let src: CGEventSource? = {
+    let s = CGEventSource(stateID: .privateState)
+    s?.userData = OUR_EVENTS // so our own events aren't taken for the user's (UserWatch in modes.swift)
+    return s
+}()
 
-// Background mode (the default; JARVIS_BG=0 turns it off). Jarvis acts in an app without the user's cursor or
-// keyboard focus, so they can keep working: keys and typing go straight to that app, shortcuts like Cmd+S press the
-// app's own menu item, clicks are accessibility presses on what's at the spot, scrolls are sent to the app.
-// A step that only works with the real cursor (date pickers, a field that didn't take the typing, a spot with nothing
-// pressable) borrows it: the app comes forward, the step runs, then the cursor goes back where it was and the user's
-// app comes back to the front.
-let BG = ProcessInfo.processInfo.environment["JARVIS_BG"] != "0"
+// Background mode (the default). Jarvis acts in an app without the user's pointer or keyboard focus, so they can keep
+// working: keys and typing go straight to that app, shortcuts like Cmd+S press the app's own menu item, clicks are
+// accessibility presses on what's at the spot, scrolls are sent to the app.
+// A step that only works with the real pointer (date pickers, a field that didn't take the typing, a spot with nothing
+// pressable) stops the plan and says so. With the user's yes for this task ("borrow") it takes the pointer: the app
+// comes forward, the step runs, then the pointer goes back where it was and the user's app comes back to the front.
+// Drive mode turns this off (act sets it from the plan's mode): the app comes forward and the real pointer does the work.
+var BG = true
 var bgPid: pid_t? = nil
 var bgPoint = CGPoint.zero
 var fgActive = false
@@ -1090,9 +1103,11 @@ var borrowed: (CGPoint?, NSRunningApplication?)? = nil
 @discardableResult
 func withRealCursor<T>(raise: Bool = true, _ body: () -> T) -> T? {
     guard BG, !fgActive, let w = bgWin, let app = bgApp else { return body() }
+    guard mayBorrow else { needsDrive = true; return nil }
     usedRealCursor = true
     guard let saved = borrowBegin() else { userBusy = true; return nil }
     borrowed = saved; fgActive = true
+    UserWatch.start()
     _ = bringToFront(w, app, raise: raise)
     let front = NSWorkspace.shared.frontmostApplication
     if let why = borrowVerdict(target: w.app, targetPid: w.pid, frontPid: front?.processIdentifier, frontName: front?.localizedName) {
@@ -1195,13 +1210,20 @@ func pressMenuShortcut(_ app: AXUIElement, _ combo: String, press: Bool = true) 
     return greyed ? .greyedOut : .notFound
 }
 func typeText(_ s: String) {
+    // The user took the mouse or keyboard: wait, then go on only if the text would still land in the same field.
+    let field = bgApp.flatMap(focusedEl), outer = holdsFocus
+    if outer == nil { holdsFocus = { field.flatMap { f in bgApp.flatMap(focusedEl).map { CFEqual(f, $0) } } ?? true } }
+    defer { holdsFocus = outer }
     for chunk in Array(s.utf16).chunked(16) {
+        guard mayPost() else { return }
         var u = chunk
         let d = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: true)!, up = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: false)!
         d.keyboardSetUnicodeString(stringLength: u.count, unicodeString: &u)
         up.keyboardSetUnicodeString(stringLength: u.count, unicodeString: &u)
         d.flags = []; up.flags = []
+        heldKey = 0
         send(d); send(up)
+        heldKey = nil
         Thread.sleep(forTimeInterval: 0.012)
     }
 }
@@ -1223,10 +1245,12 @@ let KEY_ALIASES: [String: String] = ["*": "shift+8", "multiply": "shift+8", "tim
     "del": "forwarddelete", "arrowleft": "left", "arrowright": "right", "arrowup": "up", "arrowdown": "down", "spacebar": "space", "back": "backspace",
     // Mac text has no Cmd/Ctrl+End: the end and start of a document are Cmd+Down and Cmd+Up.
     "cmd+end": "cmd+down", "cmd+home": "cmd+up", "ctrl+end": "cmd+down", "ctrl+home": "cmd+up", "command+end": "cmd+down", "command+home": "cmd+up"]
-/// "cmd+a", "shift+tab", "return", "*", "cmd+end".
-func pressKey(_ combo: String) -> Bool {
-    var flags: CGEventFlags = []
-    var key: CGKeyCode?
+/// Keys by another name that are the same key, so every check sees one name.
+let SAME_KEY = ["enter": "return", "backspace": "delete", "esc": "escape"]
+/// "cmd+a", "shift+tab", "return", "*", "cmd+end": the modifiers (cmd, ctrl, opt, shift) and the key, in any order. nil:
+/// no such key. The safety check (riskyKey) and pressKey both read keys with this.
+func parseKey(_ combo: String) -> (mods: Set<String>, key: String)? {
+    var mods: Set<String> = [], key: String?
     var c = combo.lowercased().trimmingCharacters(in: .whitespaces).replacingOccurrences(of: " ", with: "")
     if let a = KEY_ALIASES[c] { c = a }
     // "+" alone, or "cmd++": the last + is the key itself.
@@ -1235,17 +1259,24 @@ func pressKey(_ combo: String) -> Bool {
     parts = parts.flatMap { KEY_ALIASES[$0].map { $0.split(separator: "+").map(String.init) } ?? [$0] }
     for part in parts {
         switch part {
-        case "cmd", "command": flags.insert(.maskCommand)
-        case "ctrl", "control": flags.insert(.maskControl)
-        case "opt", "option", "alt": flags.insert(.maskAlternate)
-        case "shift": flags.insert(.maskShift)
-        default: key = KEYS[part]
+        case "cmd", "command": mods.insert("cmd")
+        case "ctrl", "control": mods.insert("ctrl")
+        case "opt", "option", "alt": mods.insert("opt")
+        case "shift": mods.insert("shift")
+        default: key = KEYS[part] == nil ? nil : SAME_KEY[part] ?? part
         }
     }
-    guard let k = key else { return false }
+    return key.map { (mods, $0) }
+}
+func pressKey(_ combo: String) -> Bool {
+    guard let (mods, key) = parseKey(combo), let k = KEYS[key] else { return false }
+    let flags = mods.reduce(into: CGEventFlags()) { $0.insert(["cmd": .maskCommand, "ctrl": .maskControl, "opt": .maskAlternate, "shift": .maskShift][$1]!) }
     let d = CGEvent(keyboardEventSource: src, virtualKey: k, keyDown: true)!, u = CGEvent(keyboardEventSource: src, virtualKey: k, keyDown: false)!
     d.flags = flags; u.flags = flags
+    guard mayPost() else { return true } // the step ends with why instead (userBusy, wrongFront)
+    heldKey = k
     send(d); send(u)
+    heldKey = nil
     Thread.sleep(forTimeInterval: 0.05)
     return true
 }
@@ -1255,10 +1286,19 @@ func click(_ p: CGPoint) {
         withRealCursor { click(p) }
         return
     }
+    let before = pauses
+    guard mayPost() else { return }
+    // They used the mouse meanwhile: the spot may be under another window by now.
+    if pauses != before, let w = bgWin, let top = windows().first(where: { CGRect(x: $0.x, y: $0.y, width: $0.w, height: $0.h).contains(p) }), top.pid != w.pid {
+        wrongFront = "\(top.app) is over that spot now, so I didn't click."
+        return
+    }
     for t in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
         let e = CGEvent(mouseEventSource: src, mouseType: t, mouseCursorPosition: p, mouseButton: .left)!
         e.flags = []
+        if t == .leftMouseDown { heldMouse = p }
         e.post(tap: .cghidEventTap)
+        if t == .leftMouseUp { heldMouse = nil }
         Thread.sleep(forTimeInterval: 0.04)
     }
 }
@@ -1648,6 +1688,7 @@ case "--self-test":
     check("the plan's window gone: that app's front window", currentWindow([pw(9, 7), pw(5, 1), pw(4, 1)], pinned: pw(2, 1))?.id == 5)
     check("the plan's window gone and none left: nothing", currentWindow([], pinned: pw(2, 1)) == nil)
     check("another app's windows are never taken", currentWindow([pw(9, 7), pw(8, 7)], pinned: pw(2, 1)) == nil)
+    modeChecks(check)
     exit(bad == 0 ? 0 : 1)
 
 case "trusted":
@@ -1822,10 +1863,15 @@ case "find-text":
     out(["ok": true, "matches": Array(ordered)])
 
 case "act":
-    guard AXIsProcessTrusted() else { fail("Jarvis needs Accessibility permission to control other apps.") }
     guard args.count >= 2, let data = args[1].data(using: .utf8),
           let plan = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
           let steps = plan["steps"] as? [[String: Any]] else { fail("bad plan") }
+    // The agent checked the mode already (modes.mjs); this is the second check, in case that one is ever wrong.
+    guard let mode = planMode(plan) else { fail("Unknown mode, so nothing was done.") }
+    if mode == .guide { fail("Guide mode is on, so I don't click or type. Show the user where to click instead.") }
+    guard AXIsProcessTrusted() else { fail("Jarvis needs Accessibility permission to control other apps.") }
+    BG = mode != .drive
+    mayBorrow = mode == .background && (plan["borrow"] as? Bool) == true
     let target = (plan["window"] as? Int).map { "window:\($0)" } ?? (plan["app"] as? String).map { "app:\($0)" } ?? "front"
     guard var w = resolve(target) else { fail("No matching window is open.") }
     var switched = false
@@ -1834,7 +1880,13 @@ case "act":
     }
     // Bring the target app forward so keystrokes land there, not in Jarvis (in background mode it stays behind).
     let app = axApp(w)
+    if mode == .dryRun { out(["ok": true, "dry": true, "window": winInfo(w), "plan": dryPlan(app, w, steps)]) }
+    leaveWhenStopped()
     bgWin = w; bgApp = app; bgPid = w.pid
+    if !BG {
+        UserWatch.start()
+        if UserWatch.blind { fail("Drive mode has to notice when the user takes the mouse, and macOS doesn't allow that right now. Nothing was done. Tell the user to switch Jarvis off and on again under System Settings, Privacy & Security, Accessibility, or to use Background mode.") }
+    }
     // Keys and clicks go to whichever app is in front, so the target must really be there first.
     // activate() alone is only a request since macOS 14 and is often ignored for a background helper.
     if !bringToFront(w, app) {
@@ -1863,7 +1915,8 @@ case "act":
     }
     func el(_ s: [String: Any]) -> (AXUIElement, [String: Any])? {
         guard let id = s["id"] as? Int, id >= 1, id <= controls.count else { return nil }
-        return controls[id - 1]
+        // The label it had when it was read (and maybe allowed): the page can change while the user makes up their mind.
+        return sameControl(want: s["label"] as? String, now: controls[id - 1].1["label"] as? String) ? controls[id - 1] : nil
     }
     // A wait right after a click or key ("click Sign in, wait 2, screenshot") is there for the page to react. It ends
     // as soon as the page has changed from how it was before that action and has held still; if nothing changes it
@@ -1880,13 +1933,18 @@ case "act":
         usedRealCursor = false
         userBusy = false
         wrongFront = nil
+        needsDrive = false
+        stepAt = i; stepDone = done; noteDone(done)
+        // In Drive, or after taking the pointer: not while the user has the mouse. The minute is up: stop here.
+        if what != "wait", !waitForUser() { out(["ok": false, "error": "Step \(i + 1): the user kept using the mouse or keyboard, so I stopped. Nothing after it ran. Tell them, and offer to finish when they're free.", "done": stepDone]) }
+        defer { if needsDrive { out(driveNeeded()) } }
         defer { if usedRealCursor, !done.isEmpty { done[done.count - 1] += " (needed the real cursor)" } }
         defer {
             if userBusy {
-                out(["ok": false, "error": "Step \(i + 1) needs the real mouse, but the user was typing or using the mouse, so I didn't take over (their keys would have gone into \(w.app)). Nothing after it ran. Tell them, and offer to finish when they're free.", "done": done])
+                out(["ok": false, "error": "Step \(i + 1) needs the real mouse, but the user was typing or using the mouse, so I didn't take over (their keys would have gone into \(w.app)). Nothing after it ran. Tell them, and offer to finish when they're free.", "done": stepDone])
             }
         }
-        defer { if let why = wrongFront { out(["ok": false, "error": "Step \(i + 1): \(why)", "done": done]) } }
+        defer { if let why = wrongFront { out(["ok": false, "error": "Step \(i + 1): \(why)", "done": stepDone]) } }
         // Earlier steps may have moved the plan's window, or closed it and opened another (cmd+n over an Open panel).
         // Text was looked for inside the old window's rectangle, so a dialog's sentence won over its Delete button.
         if what != "wait", let cur = currentWindow(windows(), pinned: w) {
@@ -1902,8 +1960,8 @@ case "act":
         if what != "wait", let front = NSWorkspace.shared.frontmostApplication, let name = handsOff(front.processIdentifier) {
             out(["ok": false, "error": "Blocked for safety: \(name) came to the front, and I never type or click in it.", "done": done])
         }
-        // Raw keys and typing land in the front app: if another app took over, stop instead of typing into it.
-        if ["key", "type", "click_at"].contains(what), frontPid() != w.pid, !bringToFront(w, app) {
+        // Real keys and clicks land in the front app: if another app took over, stop instead of typing into it.
+        if what != "wait", frontPid() != w.pid, !bringToFront(w, app) {
             let other = NSWorkspace.shared.frontmostApplication?.localizedName ?? "another app"
             out(["ok": false, "error": "Step \(i + 1): \(other) is in front instead of \(w.app), so I stopped before typing into the wrong app.", "done": done])
         }
@@ -1917,10 +1975,12 @@ case "act":
         case "focus", "click", "set", "press_button":
             guard let (e, info) = el(s) else { out(["ok": false, "error": "Step \(i + 1): no control with id \(s["id"] ?? "?"). Call read_window again.", "done": done]) }
             emitStep(i, what, e, label: (info["label"] as? String) ?? "", text: what == "set" ? s["text"] as? String : nil)
-            if (what == "click" || what == "press_button"), risky((info["label"] as? String) ?? ""), (s["confirmed"] as? Bool) != true {
-                out(["ok": false, "error": "Stopped before clicking \"\(qt(info["label"] ?? ""))\": it could delete, pay, send or sign out, and the user hasn't said yes to that. Tell them, and let them click it themselves.", "done": done])
-            }
+            let isField = FIELD_ROLES.contains(axRole(e)) || isEditable(e)
+            if what == "set", !isField { out(["ok": false, "error": "Step \(i + 1): \"\(qt(info["label"] ?? "that"))\" isn't a text field, so nothing was typed.", "done": done]) }
+            // Giving a button the keyboard can end in a click on it, so it counts as pressing it.
+            if what == "click" || what == "press_button" || (what == "focus" && !isField) { checkPress((info["label"] as? String) ?? "", s) }
             if what == "set", let text = s["text"] as? String {
+                checkTyping(text, into: e, label: (info["label"] as? String) ?? "", s, w.pid)
                 // Native fields take the value directly; web page fields need real keystrokes or the page never sees it.
                 if !typeInto(app, e, text).ok {
                     out(["ok": false, "error": "Step \(i + 1): couldn't put the cursor in \"\(qt(info["label"] ?? "that field"))\", so nothing was typed.", "done": done])
@@ -1928,12 +1988,12 @@ case "act":
                 done.append("set \(info["label"] ?? "field \(info["id"]!)")")
             } else if what == "focus" {
                 AXUIElementSetAttributeValue(e, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-                if let f = frame(e) { click(CGPoint(x: f.midX, y: f.midY)) }
+                if !(inBackground && (attr(e, kAXFocusedAttribute) as? Bool) == true), let f = frame(e) { click(CGPoint(x: f.midX, y: f.midY)) }
                 done.append("focused \(info["label"] ?? "field")")
             } else if ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"].contains(str(e, kAXRoleAttribute) ?? "") {
                 // "Pressing" a text box doesn't put the cursor in it; focus and click so typing lands there.
                 AXUIElementSetAttributeValue(e, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-                if let f = frame(e) { click(CGPoint(x: f.midX, y: f.midY)) }
+                if !(inBackground && (attr(e, kAXFocusedAttribute) as? Bool) == true), let f = frame(e) { click(CGPoint(x: f.midX, y: f.midY)) }
                 done.append("clicked \(info["label"] ?? "field")")
             } else {
                 if AXUIElementPerformAction(e, kAXPressAction as CFString) != .success, let f = frame(e) { click(CGPoint(x: f.midX, y: f.midY)) }
@@ -1983,9 +2043,7 @@ case "act":
             guard !q.isEmpty, let (e, info) = hit else {
                 out(["ok": false, "error": "Step \(i + 1): no visible text \"\(qt(s["text"] ?? ""))\" in \(w.app). Check the exact words with a screenshot or read_window.", "done": done])
             }
-            if risky((info["text"] as? String) ?? q), (s["confirmed"] as? Bool) != true {
-                out(["ok": false, "error": "Stopped before clicking \"\(qt(info["text"] ?? q))\": it could delete, pay, send or sign out, and the user hasn't said yes to that. Tell them, and let them click it themselves.", "done": done])
-            }
+            checkPress((info["text"] as? String) ?? q, s)
             emitStep(i, "click_text", e, label: (info["text"] as? String) ?? q)
             if !pressText(e) {
                 guard let f = frame(e) else { out(["ok": false, "error": "Step \(i + 1): couldn't click \"\(qt(q))\".", "done": done]) }
@@ -2007,8 +2065,10 @@ case "act":
                 out(["ok": false, "error": "Step \(i + 1): the cursor isn't in a text field, so typing would go nowhere. \(tip)", "done": done])
             }
             let text = s["text"] as? String ?? "", into = focusedEl(app), before = into.flatMap { str($0, kAXValueAttribute) }
+            checkTyping(text, into: into, label: "", s, w.pid)
             emitStep(i, "type", into, text: text)
             typeText(text)
+            if userBusy || wrongFront != nil { break }
             // Typing the app dropped (some ignore keys sent in the background) must stop here: a following
             // Return would submit whatever the field held before. A field with no value to read back can't be
             // checked, so it's reported as unconfirmed instead of typed.
@@ -2046,6 +2106,8 @@ case "act":
                 out(["ok": false, "error": "Step \(i + 1): no text field called \"\(qt(name))\" here. Check its label with read_window.", "done": done])
             }
             let label = (info["label"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? name
+            guard FIELD_ROLES.contains(axRole(e)) || isEditable(e) else { out(["ok": false, "error": "Step \(i + 1): \"\(qt(label))\" isn't a text field, so nothing was typed.", "done": done]) }
+            checkTyping(text, into: e, label: label, s, w.pid)
             emitStep(i, "fill", e, label: label, text: text)
             let isDate = ["AXDateField", "AXTimeField", "AXDateTimeArea"].contains(axRole(e))
             func took(_ r: (ok: Bool, shows: String)) -> Bool {
@@ -2058,7 +2120,7 @@ case "act":
             let busy = (ok: false, shows: "")
             var r = inBackground && isDate ? withRealCursor { typeInto(app, e, text) } ?? busy : typeInto(app, e, text)
             if inBackground, !userBusy, !took(r) { r = withRealCursor { typeInto(app, e, text) } ?? busy }
-            if userBusy || wrongFront != nil { break }
+            if userBusy || needsDrive || wrongFront != nil { break }
             if !r.ok { out(["ok": false, "error": "Step \(i + 1): couldn't put the cursor in \"\(qt(label))\", so nothing was typed.", "done": done]) }
             let shows = r.shows.trimmingCharacters(in: .whitespacesAndNewlines)
             // Password fields show dots: the right number of them is a match. (They're secure fields, so the check
@@ -2093,32 +2155,60 @@ case "act":
             }
             let label = (info["label"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? name
             emitStep(i, "choose", e, label: label, text: option)
-            if risky(option), (s["confirmed"] as? Bool) != true {
-                out(["ok": false, "error": "Stopped before choosing \"\(qt(option))\": it could delete, pay, send or sign out, and the user hasn't said yes to that.", "done": done])
+            let typeable = ["AXComboBox", "AXTextField", "AXSearchField"].contains(axRole(e))
+            guard typeable || DROP_ROLES.contains(axRole(e)) || !isEditable(e) else { out(["ok": false, "error": "Step \(i + 1): \"\(qt(label))\" is a text box, not a dropdown. Use fill to type in it.", "done": done]) }
+            // Opening it presses it, whatever it turns out to be; and what is picked can be risky itself.
+            if !typeable { checkPress(label, s, "opening") }
+            checkPress(option, s, "choosing")
+            // In a box for messages, the Return that picks an option would send it instead.
+            if typeable {
+                var f = focusOf(e); f.label += " " + label
+                if isMessageBox(f, app: NSRunningApplication(processIdentifier: w.pid)?.bundleIdentifier) { out(["ok": false, "error": "Step \(i + 1): \"\(qt(label))\" is a message box, not a dropdown. Use fill to type in it.", "done": done]) }
+                checkTyping(option, into: e, label: label, s, w.pid)
+            }
+            // The option found can say more than what was asked for ("Delete" finds "Delete everything").
+            func pick(_ o: AXUIElement) {
+                let text = [str(o, kAXTitleAttribute), str(o, kAXValueAttribute), str(o, kAXDescriptionAttribute)].compactMap { $0 }.first { !$0.isEmpty } ?? option
+                if fold(text) != fold(option), let kind = riskyWord(text), !saidYes(s, kind: kind, label: text) {
+                    _ = pressKey("escape") // closed while they decide; the step opens it again
+                    checkPress(text, s, "choosing")
+                }
+                activate(o)
             }
             activate(e)
+            if needsDrive || userBusy || wrongFront != nil { break }
             Thread.sleep(forTimeInterval: 0.35)
-            let typeable = ["AXComboBox", "AXTextField", "AXSearchField"].contains(axRole(e))
+            var typed = false
             if let o = findOption(app, w, option, excluding: e) {
-                activate(o)
-            } else if typeable, typeInto(app, e, option).ok, { Thread.sleep(forTimeInterval: 0.5); return true }(),
+                pick(o)
+            } else if typeable, { typed = typeInto(app, e, option).ok && !needsDrive && !userBusy && wrongFront == nil; return typed }(), { Thread.sleep(forTimeInterval: 0.5); return true }(),
                       let o = findOption(app, w, option, excluding: e) {
                 // Type-to-search: the suggestions appear once there's text in the box.
-                activate(o)
+                pick(o)
             } else if !typeable, let f = frame(e), let list = openList(app, w, near: f), let o = scrollListFor(app, w, list, option) {
-                activate(o)
+                pick(o)
             } else if typeable {
+                // Return only once the text is in the box: anywhere else it could press or send something.
+                if needsDrive || userBusy || wrongFront != nil { break }
+                guard typed else { out(["ok": false, "error": "Step \(i + 1): couldn't put the cursor in \"\(qt(label))\", so nothing was chosen.", "done": done]) }
+                checkKey("return", s, app, w.pid)
                 _ = pressKey("return")
+            } else if needsDrive || userBusy || wrongFront != nil {
+                break
             } else {
                 // Typing only goes where focus is a field or the dropdown itself.
                 if isEditable(focusedEl(app)) || (focusedEl(app).map { CFEqual($0, e) } ?? false) || axRole(e) == "AXPopUpButton" {
-                    typeText(option); Thread.sleep(forTimeInterval: 0.35); _ = pressKey("return")
+                    typeText(option); Thread.sleep(forTimeInterval: 0.35)
+                    if needsDrive || userBusy || wrongFront != nil { break }
+                    checkKey("return", s, app, w.pid)
+                    _ = pressKey("return")
                 } else {
                     _ = pressKey("escape")
                     if let why = wrongFront { out(["ok": false, "error": "Step \(i + 1): \(why)", "done": done]) }
                     out(["ok": false, "error": "Step \(i + 1): opened \"\(qt(label))\" but no option \"\(qt(option))\" showed up. Take a screenshot to see the choices.", "done": done])
                 }
             }
+            if needsDrive { _ = pressKey("escape"); break }
             Thread.sleep(forTimeInterval: 0.45)
             let shows = [str(e, kAXValueAttribute), str(e, kAXTitleAttribute)].compactMap { $0 }.first { !$0.isEmpty } ?? ""
             let took = shows.isEmpty || fold(shows).contains(fold(option).prefix(40))
@@ -2139,16 +2229,23 @@ case "act":
                 // To the very end (or top): keep scrolling, giving a feed time to load more, until nothing changes.
                 let sign: Int32 = dir == "up" ? 1 : -1, deadline = Date().addingTimeInterval(25)
                 var last = "", same = 0, rounds = 0
-                // In the background, one quiet try first; if the page didn't move, the rest uses the real cursor.
+                // In the background, one quiet try first; if the page didn't move, the rest needs the real pointer.
                 if inBackground {
                     let before = pageText(app, w, cap: 4000).joined(separator: "|")
                     for _ in 0..<4 { moveTo(p); if let e = CGEvent(scrollWheelEvent2Source: src, units: .pixel, wheelCount: 1, wheel1: sign * 1500, wheel2: 0, wheel3: 0) { e.flags = []; sendScroll(e) }; Thread.sleep(forTimeInterval: 0.05) }
                     Thread.sleep(forTimeInterval: 0.5)
                     last = pageText(app, w, cap: 4000).joined(separator: "|")
-                    if last == before { usedRealCursor = true; fgActive = false }
+                    if last == before {
+                        // Nothing moved. The pointer is only worth asking for when there is somewhere left to scroll.
+                        if !mayBorrow, scrollRoom(w.pid, p, up: dir == "up") != true {
+                            done.append("scrolled to the \(dir == "up" ? "top" : "end")\(NOTHING_MOVED)")
+                            continue
+                        }
+                        if withRealCursor({ true }) == nil { break }
+                    }
                 }
-                if BG, usedRealCursor, !fgActive, withRealCursor({ true }) == nil { usedRealCursor = false }
                 while Date() < deadline, same < 2 {
+                    guard mayPost() else { break }
                     for _ in 0..<4 {
                         moveTo(p)
                         if let e = CGEvent(scrollWheelEvent2Source: src, units: .pixel, wheelCount: 1, wheel1: sign * 1500, wheel2: 0, wheel3: 0) { e.flags = []; sendScroll(e) }
@@ -2159,6 +2256,7 @@ case "act":
                     if sig == last { same += 1 } else { same = 0; rounds += 1 }
                     last = sig
                 }
+                if userBusy || wrongFront != nil { break }
                 done.append("scrolled to the \(dir == "up" ? "top" : "end")\(rounds > 2 ? " (more loaded \(rounds - 1) times)" : "")")
                 controls = walk(app, w)
                 continue
@@ -2168,11 +2266,14 @@ case "act":
             Thread.sleep(forTimeInterval: 0.25)
             // Nothing moved in the background: scroll again with the real cursor.
             if inBackground, pageText(app, w, cap: 4000).joined(separator: "|") == before {
+                if !mayBorrow, scrollRoom(w.pid, p, up: dir == "up") != true || dir == "left" || dir == "right" { done.append("scrolled \(dir)\(NOTHING_MOVED)"); break }
                 withRealCursor { for _ in 0..<n { scrollAt(p, dy: dy, dx: dx); Thread.sleep(forTimeInterval: 0.04) }; Thread.sleep(forTimeInterval: 0.25) }
             }
+            if userBusy || needsDrive || wrongFront != nil { break }
             done.append("scrolled \(dir)")
             controls = walk(app, w)
         case "key":
+            checkKey(s["key"] as? String ?? "", s, app, w.pid)
             emitStep(i, "key", nil, label: s["key"] as? String ?? "")
             let combo = (s["key"] as? String ?? "").lowercased().replacingOccurrences(of: " ", with: "")
             // Cmd+S in the background: its menu item is greyed out while the app is behind, so ask the app to save
@@ -2198,6 +2299,7 @@ case "act":
             guard let x = s["x"] as? Double, let y = s["y"] as? Double else { out(["ok": false, "error": "Step \(i + 1): click_at needs x and y", "done": done]) }
             let global = s["global"] as? Bool ?? false
             let p = global ? CGPoint(x: x, y: y) : CGPoint(x: w.x + x, y: w.y + y)
+            if let name = buttonAt(w.pid, p) { checkPress(name, s) }
             emitStep(i, "click_at", nil, at: p)
             // "real": that exact spot with the real cursor (words read off a canvas, like a Google Doc's page): a click
             // without it presses the element there, which on a canvas isn't the spot.

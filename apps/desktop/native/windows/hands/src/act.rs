@@ -98,16 +98,21 @@ pub fn wheel(x: f64, y: f64, dy: i32, dx: i32) {
 // ---------- borrowing the real cursor ----------
 
 struct Borrow {
-    /// Background mode (the default; JARVIS_BG=0 turns it off): the target app stays behind until a step needs the
-    /// real cursor or keyboard.
+    /// Every mode but Drive: the target app stays behind until a step may use the real cursor or keyboard.
     bg: bool,
+    /// Whether it may be used at all (logic.rs may_take): in Background only after the user's yes for this task.
+    allowed: bool,
+    /// Set when a step needed it and it may not be used: the plan stops there and says so.
+    needs_drive: bool,
+    /// When this helper last sent input (GetTickCount), to tell the user's own from it.
+    ours: u32,
     win: Option<Win>,
     fg_active: bool,
     saved: Option<(POINT, isize)>,
     used_real: bool,
     user_busy: bool,
 }
-static B: Mutex<Borrow> = Mutex::new(Borrow { bg: true, win: None, fg_active: false, saved: None, used_real: false, user_busy: false });
+static B: Mutex<Borrow> = Mutex::new(Borrow { bg: true, allowed: false, needs_drive: false, ours: 0, win: None, fg_active: false, saved: None, used_real: false, user_busy: false });
 
 fn idle_ms() -> u32 {
     let mut li = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
@@ -121,9 +126,13 @@ fn idle_ms() -> u32 {
 /// if they're using the mouse or keyboard give them a moment to let go; if they keep going, don't take over (false).
 fn take_real() -> bool {
     {
-        let b = B.lock().unwrap();
+        let mut b = B.lock().unwrap();
         if !b.bg || b.fg_active {
             return true;
+        }
+        if !b.allowed {
+            b.needs_drive = true;
+            return false;
         }
     }
     B.lock().unwrap().used_real = true;
@@ -144,6 +153,22 @@ fn take_real() -> bool {
     b.saved = Some((p, front_hwnd().0 as isize));
     b.fg_active = true;
     true
+}
+
+/// In Drive, waits while the user moves the mouse or types: until they have been still for a moment.
+fn wait_for_user() {
+    let mut li = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    let ours = B.lock().unwrap().ours;
+    // The last input anywhere is no newer than our own: nobody touched anything since.
+    if !unsafe { GetLastInputInfo(&mut li) }.as_bool() || li.dwTime.wrapping_sub(ours) as i32 <= 50 {
+        return;
+    }
+    progress(json!({ "ev": "pause" }));
+    let until = Instant::now() + Duration::from_secs(60);
+    while idle_ms() < 1500 && Instant::now() < until {
+        ms(100);
+    }
+    progress(json!({ "ev": "resume" }));
 }
 
 /// Gives the cursor and the front app back, if a step borrowed them.
@@ -204,7 +229,49 @@ impl Ctx {
     fn busy(&self) -> String {
         format!("Step {}: needs the real mouse, but the user was typing or using the mouse, so I didn't take over (their keys would have gone into {}). Nothing after it ran. Tell them, and offer to finish when they're free.", self.n(), self.w.app)
     }
+    /// Stops before a step that needs the user's yes. The agent asks, and sends the rest with it if they agree.
+    fn ask_first(&self, kind: &str, label: &str, msg: &str) -> ! {
+        out(json!({ "ok": false, "needs": "yes", "kind": kind, "label": prefix(label, 80), "at": self.i, "done": self.done, "error": msg }))
+    }
+    fn said(&self, s: &Value, kind: &str, label: &str) -> bool {
+        let said: Option<Vec<(String, String)>> = s.get("said").and_then(Value::as_array).map(|all| all.iter().map(|y| (s_str(y, "kind").unwrap_or("").to_string(), s_str(y, "label").unwrap_or("").to_string())).collect());
+        said_yes(said.as_deref(), s.get("confirmed").and_then(Value::as_bool) == Some(true), kind, label)
+    }
+    /// Before pressing something with this label: a risky one needs a yes.
+    fn ask_press(&self, s: &Value, label: &str, verb: &str) {
+        if let Some(kind) = risky_word(label).filter(|k| !self.said(s, k, label)) {
+            self.ask_first(&kind, label, &format!("Stopped before {verb} \"{label}\": it could delete, pay, send or sign out, and the user hasn't said yes to that."));
+        }
+    }
+    /// Before typing: a password needs a yes, and so does a line break in a message box (it sends what's before it).
+    fn ask_typing(&self, s: &Value, text: &str, label: &str, password: bool) {
+        if password && !text.is_empty() && !self.said(s, "password", label) {
+            self.ask_first("password", label, "Stopped before typing a password: the user hasn't said yes to that.");
+        }
+        let on = Focus { label, editable: true, ..Default::default() };
+        if text.contains(['\n', '\r']) && is_message_box(on, &self.w.exe) && !self.said(s, "send", label) {
+            self.ask_first("send", label, "Stopped before typing a line break in a message box: that sends it, and the user hasn't said yes to that.");
+        }
+    }
+    /// Before a key: what has the keyboard decides whether it sends, deletes or presses something.
+    fn ask_key(&self, s: &Value, key: &str) {
+        let at = focused().filter(|f| f.1 == self.w.pid);
+        let label = at.as_ref().and_then(|f| unsafe { f.0.CurrentName() }.ok()).map(|b| b.to_string()).unwrap_or_default();
+        let ct = at.as_ref().map_or(0, |f| f.2);
+        let on = Focus {
+            label: &label,
+            button: [CT_BUTTON, CT_HYPERLINK, CT_MENUITEM].contains(&ct),
+            editable: at.as_ref().is_some_and(|f| editable_now(&f.0, f.2)),
+            list: [CT_LIST, CT_LISTITEM, CT_TREE, CT_TREEITEM, CT_TABLE, CT_DATAITEM].contains(&ct),
+        };
+        if let Some(kind) = risky_key(key, on, &self.w.exe).filter(|k| !self.said(s, k, &label)) {
+            self.ask_first(&kind, &label, &format!("Stopped before pressing {key}: it could {kind} something, and the user hasn't said yes to that."));
+        }
+    }
     fn stop(&self, msg: String) -> ! {
+        if B.lock().unwrap().needs_drive {
+            out(json!({ "ok": false, "needs": "drive", "at": self.i, "done": self.done, "error": format!("Step {} needs the real mouse and keyboard, and Background mode leaves those to the user.", self.n()) }));
+        }
         out(json!({ "ok": false, "error": msg, "done": self.done }))
     }
     fn tree(&self) -> Tree {
@@ -505,7 +572,6 @@ impl Ctx {
             }
         }
         let n = self.n();
-        let confirmed = s.get("confirmed").and_then(Value::as_bool) == Some(true);
         match what {
             "focus" | "click" | "set" | "press_button" => {
                 let Some((e, info)) = self.el(s) else {
@@ -514,8 +580,18 @@ impl Ctx {
                 let label = label_of(&info);
                 let pressing = what == "click" || what == "press_button";
                 self.emit_step(what, Some(&e), None, &label, if what == "set" { s_str(s, "text") } else { None });
-                if pressing && risky(&label) && !confirmed {
-                    return Err(format!("Stopped before clicking \"{label}\": it could delete, pay, send or sign out, and the user hasn't said yes to that. Tell them, and let them click it themselves."));
+                if !same_control(s_str(s, "label"), &label) {
+                    return Err(format!("Step {n}: that control is now \"{label}\", not the one that was asked about, so I left it alone. Call read_window again."));
+                }
+                if what == "set" && !e.is_field() {
+                    return Err(format!("Step {n}: \"{label}\" isn't a text field, so nothing was typed."));
+                }
+                // Giving a button the keyboard can end in a click on it, so it counts as pressing it.
+                if pressing || (what == "focus" && !e.is_field()) {
+                    self.ask_press(s, &label, "clicking");
+                }
+                if what == "set" {
+                    self.ask_typing(s, s_str(s, "text").unwrap_or(""), &label, e.password);
                 }
                 let or = |d: &str| if label.is_empty() { d.to_string() } else { label.clone() };
                 if what == "set" {
@@ -601,9 +677,7 @@ impl Ctx {
                     return Err(format!("Step {n}: no visible text \"{q}\" in {}. Check the exact words with a screenshot or read_window.", self.w.app));
                 };
                 let text = if text.is_empty() { q.clone() } else { text };
-                if risky(&text) && !confirmed {
-                    return Err(format!("Stopped before clicking \"{text}\": it could delete, pay, send or sign out, and the user hasn't said yes to that. Tell them, and let them click it themselves."));
-                }
+                self.ask_press(s, &text, "clicking");
                 self.emit_step("click_text", Some(&e), None, &text, None);
                 let pressed = match tree.index_of(&e.el) {
                     Some(k) => tree.press_text(k),
@@ -630,6 +704,8 @@ impl Ctx {
                 let password = focus_el.as_ref().is_some_and(|f| unsafe { f.0.CurrentIsPassword() }.is_ok_and(|b| b.as_bool()));
                 let before = focus_el.as_ref().and_then(|f| readable_value(&f.0));
                 let into = focus_el.as_ref().map(|f| empty_node(f.0.clone(), password));
+                let name = focus_el.as_ref().and_then(|f| unsafe { f.0.CurrentName() }.ok()).map(|b| b.to_string()).unwrap_or_default();
+                self.ask_typing(s, text, &name, password);
                 self.emit_step("type", into.as_ref(), None, "", Some(text));
                 type_text(text);
                 // Typing the app dropped must stop here: a following Return would submit whatever the field held before.
@@ -675,6 +751,10 @@ impl Ctx {
                     return Err(format!("Step {n}: no text field called \"{name}\" here. Check its label with read_window."));
                 };
                 let label = Some(label_of(&info)).filter(|l| !l.is_empty()).unwrap_or(name.clone());
+                if !e.is_field() {
+                    return Err(format!("Step {n}: \"{label}\" isn't a text field, so nothing was typed."));
+                }
+                self.ask_typing(&s, text, &label, e.password);
                 self.emit_step("fill", Some(&e), None, &label, Some(text));
                 let r = self.type_into(&e, text);
                 if B.lock().unwrap().user_busy {
@@ -718,15 +798,21 @@ impl Ctx {
                 };
                 let label = Some(label_of(&info)).filter(|l| !l.is_empty()).unwrap_or(name.clone());
                 self.emit_step("choose", Some(&e), None, &label, Some(&option));
-                if risky(&option) && !confirmed {
-                    return Err(format!("Stopped before choosing \"{option}\": it could delete, pay, send or sign out, and the user hasn't said yes to that."));
+                // Opening it presses it, whatever it turns out to be; and in a box for messages Return would send the option.
+                if !e.is_field() {
+                    self.ask_press(&s, &label, "opening");
+                } else if e.ct != CT_COMBOBOX && is_message_box(Focus { label: &label, editable: true, ..Default::default() }, &self.w.exe) {
+                    return Err(format!("Step {n}: \"{label}\" is a message box, not a dropdown. Use fill to type in it."));
                 }
+                self.ask_press(&s, &option, "choosing");
                 if !expand(&e.el) {
                     self.activate(&e)?;
                 }
                 ms(350);
                 let typeable = (e.ct == CT_COMBOBOX && e.editable()) || e.ct == CT_EDIT;
                 let pick = |o: &Node| -> Result<(), String> {
+                    // The option found can say more than what was asked for ("Delete" finds "Delete everything").
+                    self.ask_press(&s, &o.label(), "choosing");
                     scroll_into_view(&o.el);
                     if !(select(&o.el) || invoke(&o.el)) {
                         self.activate(o)?;
@@ -745,6 +831,7 @@ impl Ctx {
                         Some(o) => pick(&o)?,
                         None => {
                             self.real()?;
+                            self.ask_key(&s, "return");
                             press_key("return");
                         }
                     }
@@ -757,8 +844,8 @@ impl Ctx {
                     if B.lock().unwrap().user_busy {
                         return Err(self.busy());
                     }
-                    self.real()?;
-                    press_key("return");
+                    // Nothing was typed, so Return could press or send something else.
+                    return Err(format!("Step {n}: couldn't put the cursor in \"{label}\", so nothing was chosen."));
                 } else {
                     // Typing only goes where focus is a field or the dropdown itself.
                     self.real()?;
@@ -766,6 +853,7 @@ impl Ctx {
                     if f.as_ref().is_some_and(|f| same(&f.0, &e.el) || editable_now(&f.0, f.2)) || e.ct == CT_COMBOBOX {
                         type_text(&option);
                         ms(350);
+                        self.ask_key(&s, "return");
                         press_key("return");
                     } else {
                         press_key("escape");
@@ -834,6 +922,7 @@ impl Ctx {
             }
             "key" => {
                 let key = s_str(s, "key").unwrap_or("");
+                self.ask_key(s, key);
                 self.emit_step("key", None, None, key, None);
                 if !press_key(key) {
                     return Err(format!("Step {n}: unknown key {key}"));
@@ -922,9 +1011,75 @@ fn settle(w: &Win) -> Vec<(Node, Value)> {
     cur
 }
 
+/// What each step would act on, for a dry run: found and measured, never touched. Once a step would change the page,
+/// what can't be found yet is "later" instead of "missing".
+fn dry_plan(w: &Win, steps: &[Value]) -> Vec<Value> {
+    let c = Ctx { controls: walk(w), w: w.clone(), target: String::new(), done: vec![], i: 0, clicked_spot: false, switched: false };
+    let tree = c.tree();
+    let mut changed = false;
+    let mut plan = vec![];
+    for (i, s) in steps.iter().enumerate() {
+        let what = s_str(s, "do").unwrap_or("");
+        let named = |k: &str| s_str(s, k).unwrap_or("").to_string();
+        let (mut label, mut at, mut secure) = (String::new(), None, false);
+        let hit = match what {
+            "click" | "press_button" | "focus" | "set" => c.el(s),
+            "fill" => {
+                label = named("field");
+                c.el(s).or_else(|| c.field_for(&label, &FIELD_CTS))
+            }
+            "choose" => {
+                label = named("field");
+                c.el(s).or_else(|| c.field_for(&label, &DROP_CTS))
+            }
+            _ => None,
+        };
+        if let Some((e, info)) = &hit {
+            label = Some(label_of(info)).filter(|l| !l.is_empty()).unwrap_or(label);
+            at = e.r;
+            secure = e.password;
+        }
+        match what {
+            "click_text" => {
+                label = named("text");
+                at = tree.find_text(w.r, &label, false, 8).first().and_then(|m| m.0.r);
+            }
+            "click_at" => {
+                if let (Some(x), Some(y)) = (s.get("x").and_then(Value::as_f64), s.get("y").and_then(Value::as_f64)) {
+                    let (gx, gy) = if s.get("global").and_then(Value::as_bool) == Some(true) { (x, y) } else { (w.r.x + x, w.r.y + y) };
+                    at = Some(Rect::new(gx - 12.0, gy - 12.0, 24.0, 24.0));
+                }
+            }
+            "key" => label = named("key"),
+            "scroll" => label = named("direction"),
+            _ => {}
+        }
+        let mut o = json!({ "i": i, "do": what, "label": prefix(&label, 80) });
+        let pressed = if what == "choose" { s_str(s, "option").or(s_str(s, "text")).unwrap_or("").to_string() } else { label };
+        if (["click", "press_button", "click_text", "choose"].contains(&what) && risky(&pressed)) || (secure && ["fill", "set"].contains(&what)) {
+            o["asks"] = true.into();
+        }
+        if let Some(r) = at {
+            o["bounds"] = json!(r.ints());
+        } else if !["key", "scroll", "wait", "type"].contains(&what) {
+            o[if changed { "later" } else { "missing" }] = true.into();
+        }
+        changed |= ["click", "press_button", "click_text", "key", "click_at", "choose"].contains(&what);
+        plan.push(o);
+    }
+    plan
+}
+
 pub fn act(arg: &str) -> ! {
     let plan: Value = serde_json::from_str(arg).unwrap_or(Value::Null);
     let Some(steps) = plan.get("steps").and_then(Value::as_array).cloned() else { crate::fail("bad plan") };
+    // The second check of the mode: the agent made the first (modes.mjs), and this one doesn't trust it.
+    let Some(mode) = plan_mode(plan.get("mode").filter(|m| !m.is_null()).map(|m| m.as_str().unwrap_or(""))) else {
+        crate::fail("I don't know that mode, so nothing was clicked or typed.")
+    };
+    if mode == Mode::Guide {
+        crate::fail("Guide mode is on, so I don't click or type. Show the user where to click instead.");
+    }
     let target = plan.get("window").and_then(Value::as_i64).map(|id| format!("window:{id}")).or_else(|| s_str(&plan, "app").map(|a| format!("app:{a}"))).unwrap_or("front".into());
     let Some(w) = resolve(&target) else { crate::fail("No matching window is open.") };
     if let Some(name) = hands_off(&w.exe) {
@@ -933,10 +1088,15 @@ pub fn act(arg: &str) -> ! {
     if elevated_above_me(w.pid) {
         crate::fail(&format!("{} is running as administrator, so Windows doesn't let Jarvis type or click in it. Show the user where to click instead.", w.app));
     }
-    let bg = std::env::var("JARVIS_BG").as_deref() != Ok("0");
+    if mode == Mode::DryRun {
+        out(json!({ "ok": true, "dry": true, "window": win_info(&w), "plan": dry_plan(&w, &steps) }));
+    }
+    let bg = mode != Mode::Drive;
     {
         let mut b = B.lock().unwrap();
         b.bg = bg;
+        b.allowed = may_take(mode, plan.get("borrow").and_then(Value::as_bool) == Some(true));
+        b.ours = unsafe { GetTickCount() };
         b.win = Some(w.clone());
     }
     // Not in background mode: bring the app forward first so keystrokes land there, not in Jarvis.
@@ -955,6 +1115,9 @@ pub fn act(arg: &str) -> ! {
             let mut b = B.lock().unwrap();
             b.used_real = false;
             b.user_busy = false;
+        }
+        if mode == Mode::Drive {
+            wait_for_user();
         }
         if early.contains(&(i + 1)) {
             sig_before = Some(c.page_sig());
@@ -992,6 +1155,10 @@ pub fn act(arg: &str) -> ! {
         }
         if let Err(e) = c.step(s, what, &mut sig_before, &early) {
             c.stop(e);
+        }
+        B.lock().unwrap().ours = unsafe { GetTickCount() };
+        if B.lock().unwrap().needs_drive {
+            c.stop(String::new());
         }
         if B.lock().unwrap().used_real {
             if let Some(last) = c.done.last_mut() {

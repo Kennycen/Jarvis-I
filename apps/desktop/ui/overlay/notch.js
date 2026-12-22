@@ -840,6 +840,8 @@
       choicesEl.hidden = false;
       render(); show();
       return {
+        // Padded, so the button doesn't change width; screen readers were told the time once, in the field's label.
+        count: (n) => { const b = [...choicesEl.querySelectorAll('button')].at(-1), t = `${choices.at(-1)} (${String(n).padStart(2, '\u2007')})`; if (b && st.prompt === me && b.textContent !== t) { b.textContent = t; b.setAttribute('aria-label', choices.at(-1)); } },
         select: (i) => [...choicesEl.querySelectorAll('button')].forEach((b, j) => b.classList.toggle('sel', j === i)),
         close: () => {
           if (st.prompt !== me) return; // already answered, or the capsule went away

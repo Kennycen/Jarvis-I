@@ -37,10 +37,11 @@ fs.writeFileSync(path.join(brain, 'notes', 'pricing.md'), '# Pricing\nCoaching i
 fs.writeFileSync(path.join(brain, '_raw', 'call.txt'), 'raw transcript\n');
 
 let actions = true;
+let mode = 'background';
 const uiSeen = [], lists = [];
 const noop = async () => {};
 const { tools: raw } = createTools({
-  allowActions: () => actions, ui: (m) => uiSeen.push(m), ask: async () => false, openUrl: noop, onCommitments: noop,
+  allowActions: () => actions, mode: () => mode, ui: (m) => uiSeen.push(m), ask: async () => false, openUrl: noop, onCommitments: noop,
   showList: (...a) => { lists.push(a); }, fmtWhen: String, commitmentsText: () => '', userName: 'Test',
   fileDir: () => brain, readOnly: () => [path.join(brain, '_raw')],
 });
@@ -135,14 +136,16 @@ else {
   assert.ok(calls().some((c) => c[0] === 'capture'), 'CP-5 take_screenshot asked the helper to capture');
   assert.match(await tool('list_windows').execute({}, ctx), /window:7 {2}Chrome — Cards {2}\(frontmost app\)/, 'CP-5 list_windows');
 
-  // CP-6 with actions off, act_in_app is refused with the Allow message and the helper never acts.
+  // CP-6 in Guide mode, act_in_app is refused and the helper never acts.
+  mode = 'guide';
   fs.writeFileSync(log, '');
-  await assert.rejects(tool('act_in_app').execute({ target: 'Chrome', steps: [{ do: 'click_text', text: 'Video +' }] }, ctx), /turn on "Allow File Edits & Commands"/, 'CP-6 refused when actions are off');
+  await assert.rejects(tool('act_in_app').execute({ target: 'Chrome', steps: [{ do: 'click_text', text: 'Video +' }] }, ctx), /Guide mode is on/, 'CP-6 refused in Guide mode');
   assert.ok(!calls().some((c) => c[0] === 'act'), 'CP-6 no act reached the helper');
+  mode = 'background';
   // CP-6 an act_in_app made only of reading steps still reads (no refusal).
   assert.match(textOf(await tool('act_in_app').execute({ target: 'front', steps: [{ do: 'read_window' }] }, ctx)), /Video \+/);
 
-  // CP-6 with actions on, click_text and scroll reach the helper with the right arguments.
+  // CP-6 clicking follows the mode, not the file edits switch: click_text and scroll reach the helper with the right arguments.
   actions = true;
   fs.writeFileSync(log, '');
   const r = await tool('act_in_app').execute({ target: 'Chrome', steps: [{ do: 'click_text', text: 'Video +' }, { do: 'scroll', direction: 'down', amount: 3 }] }, ctx);

@@ -3,6 +3,7 @@
 // No Dock icon (LSUIElement + Accessory policy) and no taskbar entries on Windows/Linux.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod esc2;
 #[cfg(target_os = "macos")]
 mod fullscreen;
 #[cfg(target_os = "linux")]
@@ -239,6 +240,29 @@ fn mods_down() -> u8 {
 }
 #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
 fn other_input_down() -> bool {
+    false
+}
+
+/// Whether Esc is down, for Esc twice (esc2.rs). Asked, not caught: the app in front still gets it.
+#[cfg(target_os = "macos")]
+fn esc_down() -> bool {
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        fn CGEventSourceKeyState(state: i32, key: u16) -> bool;
+    }
+    // kCGEventSourceStateCombinedSessionState, kVK_Escape
+    unsafe { CGEventSourceKeyState(0, 53) }
+}
+#[cfg(target_os = "windows")]
+fn esc_down() -> bool {
+    vk_down(0x1B)
+}
+#[cfg(target_os = "linux")]
+fn esc_down() -> bool {
+    linux::esc_down()
+}
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+fn esc_down() -> bool {
     false
 }
 
@@ -728,7 +752,7 @@ fn tray_image() -> tauri::image::Image<'static> {
 // ---------- panel ----------
 
 /// The command view: one ask field and a few rows.
-const COMMAND_SIZE: (f64, f64) = (520.0, 420.0);
+const COMMAND_SIZE: (f64, f64) = (520.0, 484.0);
 /// The settings pages: wide enough for the sidebar beside a page.
 const SETTINGS_SIZE: (f64, f64) = (640.0, 600.0);
 
@@ -1472,6 +1496,7 @@ fn pump_cursor(app: AppHandle) {
     let mut last_raw = (f64::NAN, f64::NAN);
     let mut was_down = false;
     let mut tap = tap::Tap::new();
+    let mut esc2 = esc2::Esc2::new();
     thread::spawn(move || loop {
         // A steady 8 ms beat (sleep alone drifts and bunches samples up).
         next += Duration::from_millis(8);
@@ -1482,6 +1507,10 @@ fn pump_cursor(app: AppHandle) {
             next = now;
         }
         n = n.wrapping_add(1);
+        // Esc twice stops everything, whichever app is in front.
+        if esc2.step(esc_down(), start.elapsed().as_millis() as u64) {
+            to_sidecar(&app, &json!({ "type": "stop_all" }));
+        }
         // The type-to-ask shortcut: a quick tap of its two modifier keys. Not while the setup guide is open (its
         // Shortcuts step is where the pair is picked, and its chat has a field of its own).
         let chord = WRITE_CHORD.load(Ordering::Relaxed);

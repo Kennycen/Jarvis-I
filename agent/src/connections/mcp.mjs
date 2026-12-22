@@ -8,6 +8,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
+import { DEFAULT_MODE, checkMode, gateTools } from '../safety/modes.mjs';
 import { BLOCK, MCP_NAME, checkMcpServer } from '../safety/safety.mjs';
 import { GEMINI_FROM_JARVIS } from '../skills/markskills.mjs';
 import { DIR, readJson, writeJson } from '../memory/store.mjs';
@@ -221,7 +222,7 @@ async function defaultManager() {
 // A fixed set (never one tool per server), so the tool list, and with it the prompt cache and the Claude Code
 // bridge, stays the same whatever is connected. ask: the input bubble (the chat input); keys typed there go
 // straight to the secret store and never into the conversation.
-export function createMcpTools({ mcp, ask, isYes, allowActions = () => true, skipAllow = () => false, openUrl = () => {}, userName = 'the user', keyStore = 'secret store', checkCall }) {
+export function createMcpTools({ mcp, ask, isYes, allowActions = () => true, skipAllow = () => false, openUrl = () => {}, userName = 'the user', keyStore = 'secret store', checkCall, mode = () => DEFAULT_MODE }) {
   const confirm = async (question, ctx, always = false) => {
     if (!always && skipAllow()) return true;
     return isYes(await ask({ placeholder: question, choices: ['Allow', "Don't allow"] }, ctx?.signal));
@@ -232,7 +233,7 @@ export function createMcpTools({ mcp, ask, isYes, allowActions = () => true, ski
     return String(v).trim();
   };
   const SOURCES = { gg: 'GG Coder', 'claude-desktop': 'Claude Desktop' };
-  return [
+  return gateTools([
     {
       name: 'add_connection',
       description: `Connect an app or service through its MCP server, when ${userName} asks ("connect my Linear", "hook up Notion"). First find its official server: search the web for "<service> MCP server", prefer the service's own remote https address over a package run on this computer, and use what its docs say. name: a short id (letters, digits, - or _). url: a remote server's address; or command + args for one that runs here (like npx -y @scope/server, uvx, docker). env_keys: names of keys or tokens it needs as environment variables (like NOTION_TOKEN); header_keys: headers it needs (like Authorization, with bearer: true to send "Bearer <key>"). Never ask for a key in your reply or put one in the call: this tool asks ${userName} for each in the chat input, and keeps it safely. It always asks them before connecting, shows the exact command or address, tests the server, and opens a browser sign-in when the server needs one. import_from: "gg" or "claude-desktop" lists the servers saved in GG Coder or Claude Desktop (leave name out); with name, it copies that one.`,
@@ -307,9 +308,11 @@ export function createMcpTools({ mcp, ask, isYes, allowActions = () => true, ski
         const t = await mcp.tool(server, tool);
         const v = checkCall({ name: tool, annotations: t.annotations });
         if (v.level === BLOCK) throw new Error(`Blocked for safety: ${v.reason}`);
+        const m = checkMode('use_connection', { server, tool }, mode(), { reads: v.level === 'safe' });
+        if (m.level === BLOCK) throw new Error(m.reason);
         if (v.level !== 'safe' && !(await confirm(`${server}: ${tool} ${clipText(JSON.stringify(parsed), 160)}`, ctx, v.always))) throw new Error(`${userName} said no, so ${tool} wasn't run.`);
         return t.execute(parsed, ctx);
       },
     },
-  ];
+  ], mode);
 }

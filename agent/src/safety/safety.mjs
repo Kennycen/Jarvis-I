@@ -1,5 +1,7 @@
 // What Sidekick may do on its own, what needs a yes from the user first, and what it never does.
 // Pure functions so every rule is tested (test/safety.test.mjs). When unsure, ask; never guess "safe".
+import { DEFAULT_MODE, checkMode, modeOf } from './modes.mjs';
+import { riskyWord } from './riskwords.mjs';
 import dns from 'node:dns/promises';
 import fs from 'node:fs';
 import nodePath from 'node:path';
@@ -75,15 +77,11 @@ function realOf(abs, depth = 0) {
 const samePath = (a, b) => { const k = (p) => (process.platform === 'win32' ? p.replace(/^[a-z]:(?=\/)/i, '').toLowerCase() : p); return k(a) === k(b); };
 const bothOf = (abs) => { const r = realOf(abs); return samePath(r, abs) ? [abs] : [abs, r]; };
 
-// Buttons that delete, pay, send or sign out: Sidekick needs the user's yes before clicking one,
-// even if it was asked to "show" it. Kept in sync with RISKY in hands/main.swift.
-export const RISKY_CLICK = /(?:^|[^\p{L}])(delete|remove|erase|destroy|wipe|reset|deactivate|close (my |your )?account|cancel (my |your |the )?(subscription|plan|membership|account|order)|unsubscribe|pay|purchase|buy|place (the |your )?order|checkout|check out|confirm (payment|order|purchase|transfer)|send|transfer|withdraw|uninstall|empty trash|discard|sign out|log out|logout|format|revoke|publish|eliminar|borrar|pagar|comprar|enviar|cerrar sesi[oó]n|supprimer|effacer|payer|acheter|envoyer|se d[eé]connecter|d[eé]connexion|l[oö]schen|entfernen|bezahlen|kaufen|senden|abmelden|excluir|apagar|terminar sess[aã]o|elimina|cancella|paga|acquista|invia|esci|verwijderen|betalen|kopen|verzenden|uitloggen|afmelden|padam|hapus|bayar|beli|hantar|kirim|log keluar|nyahlanggan)(?![\p{L}])|删除|刪除|移除|清空|支付|付款|购买|購買|发送|發送|退出登录|登出|注销|削除|消去|支払|購入|送信|ログアウト|退会|삭제|결제|구매|전송|보내기|로그아웃/iu;
-export const isRiskyClick = (label) => RISKY_CLICK.test(String(label ?? ''));
+// Buttons that delete, pay, send or sign out: Jarvis needs the user's yes before clicking one, even if it was asked to
+// "show" it. The words are in riskwords.mjs; the hands helpers check the same list again.
+export const isRiskyClick = (label) => riskyWord(label) !== null;
 // Which kind of risky click a label is ("Delete post" → "delete"), so one yes can cover the same kind and no other.
-export function riskyKind(label) {
-  const m = RISKY_CLICK.exec(String(label ?? ''));
-  return m ? (m[1] ?? m[0]).toLowerCase().replace(/\s+/g, ' ') : null;
-}
+export const riskyKind = riskyWord;
 
 /** Tool arguments as they go in the activity log: anything typed into fields or files becomes its length. */
 export function redactArgs(name, args = {}) {
@@ -550,18 +548,20 @@ export const isYes = (text) => /^\s*(y|yes|yeah|yep|yup|ok|okay|sure|go|go ahead
 // ---------- drawing on screen ----------
 
 /** What a draw call may do beyond drawing. kind: 'open' (a page in the browser, like a link in a reply), 'photo' and
- *  'favicon' (fetched for a card, like web_fetch), 'type' (into a field, like act_in_app: only with actions allowed;
- *  the macOS helper still refuses the HANDS_OFF apps), 'copy' (to the clipboard), 'button' (a next-step button:
- *  ask sends its words as a new request, open and copy follow the rules above). */
-export function checkDrawAction({ kind, url, text, action } = {}, { allowActions = false } = {}) {
+ *  'favicon' (fetched for a card, like web_fetch), 'type' (into a field, like act_in_app: when the mode lets Jarvis act;
+ *  the hands helper still refuses the HANDS_OFF apps), 'copy' (to the clipboard), 'button' (a next-step button: ask
+ *  sends its words as a new request, open and copy follow the rules above; the user clicks it, so any mode is fine). */
+export function checkDrawAction({ kind, url, text, action } = {}, { mode = DEFAULT_MODE } = {}) {
   switch (kind) {
-    case 'open': return checkLink(url);
+    case 'open': { const v = checkMode('draw_open', { url }, mode); return v.level === BLOCK ? v : checkLink(url); }
     case 'photo': case 'favicon': return checkUrl(url);
-    case 'type':
-      if (!allowActions) return verdict(BLOCK, 'Typing into apps is switched off (Allow File Edits & Commands).');
+    case 'type': {
+      const v = checkMode('draw_type', {}, mode);
+      if (v.level === BLOCK) return v;
       if (!String(text ?? '').length || String(text).length > 2000) return verdict(BLOCK, 'Nothing (or far too much) to type.');
       return verdict(SAFE);
-    case 'copy': return String(text ?? '').length && String(text).length <= 10_000 ? verdict(SAFE) : verdict(BLOCK, 'Nothing (or far too much) to copy.');
+    }
+    case 'copy': if (modeOf(mode).id === 'dry-run') return verdict(BLOCK, 'Dry run: nothing is copied.'); return String(text ?? '').length && String(text).length <= 10_000 ? verdict(SAFE) : verdict(BLOCK, 'Nothing (or far too much) to copy.');
     case 'button': {
       const a = action ?? {};
       if (a.do === 'ask') return String(a.value ?? '').trim() ? verdict(SAFE) : verdict(BLOCK, 'A button needs words to ask.');
@@ -645,13 +645,13 @@ export function checkMcpCall({ name, annotations } = {}) {
 /** What a paired phone's quick buttons can do (phone/quick.mjs runs each as a fixed command, never one it was sent). */
 export const PHONE_QUICK = ['play_pause', 'vol_up', 'vol_down', 'mute', 'lock', 'mic_off', 'mic_on', 'stop_talking'];
 /** A phone's quick button ({ kind: 'quick', name }) or a tap on its screen view ({ kind: 'tap', x, y } as 0–1 of the
- *  screen). A tap clicks for real, so it needs "Let phone taps click" (taps) and controlling apps (allowActions) on;
- *  the hands helper still refuses clicks in the HANDS_OFF apps. */
-export function checkPhoneAction({ kind, name, x, y } = {}, { taps = false, allowActions = false } = {}) {
+ *  screen). A tap clicks for real, so it needs "Let phone taps click" (taps) on and a mode that lets Jarvis act; the
+ *  hands helper checks the mode again and refuses clicks in the HANDS_OFF apps. */
+export function checkPhoneAction({ kind, name, x, y } = {}, { taps = false, mode = DEFAULT_MODE } = {}) {
   if (kind === 'quick') return PHONE_QUICK.includes(name) ? verdict(SAFE) : verdict(BLOCK, `${String(name).slice(0, 40)} isn't a phone button.`);
   if (kind !== 'tap') return verdict(BLOCK, "A phone can only ask, answer, use its buttons and tap.");
   if (!taps) return verdict(BLOCK, 'Phone taps are switched off (Settings → Phone → Let phone taps click).');
-  if (!allowActions) return verdict(BLOCK, 'Controlling apps is switched off (Allow File Edits & Commands).');
+  if (checkMode('phone_tap', {}, mode).level === BLOCK) return verdict(BLOCK, "Jarvis is in a mode that doesn't click. Switch to Background or Drive on your computer to tap from here.");
   const on = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1;
   return on(x) && on(y) ? verdict(SAFE) : verdict(BLOCK, 'A tap has to land on the screen.');
 }

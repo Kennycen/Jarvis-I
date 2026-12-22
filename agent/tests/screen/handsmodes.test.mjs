@@ -1,0 +1,140 @@
+// act_in_app in each mode against a fake hands helper that stops for a yes or the pointer as the real ones do: what is
+// asked, what is sent, what a dry run draws, and that Stop ends a plan that is running. Run: npm test -- handsmodes
+import { execFileSync } from 'node:child_process';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+if (!['darwin', 'win32'].includes(process.platform)) { console.log('hands modes tests: skipped (macOS and Windows only)'); process.exit(0); }
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-modes-test-'));
+const log = path.join(dir, 'calls.jsonl'), fake = path.join(dir, 'hands.mjs');
+// Its rules: "cmd+s" needs the pointer, Return and a "Password" field need a yes, "slow" takes 20 s, "dry-run" only looks.
+fs.writeFileSync(fake, `import fs from 'node:fs'; const a = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(a) + '\\n');
+const window = { id: 7, app: 'Mail', title: 'Draft', bounds: [0, 0, 800, 600] };
+const say = (o) => { console.log(JSON.stringify(o)); process.exit(0); };
+if (a[0] !== 'act') say({ ok: true, window, controls: [], texts: [], note: 'Nothing.' });
+const p = JSON.parse(a[1]), done = [];
+if (p.mode === 'dry-run') say({ ok: true, dry: true, window, plan: p.steps.map((s, i) => ({ i, do: s.do, label: s.text ?? s.key ?? '', ...(s.do === 'key' ? {} : { bounds: [10 * i, 20, 30, 40] }), ...(s.text === 'Send' ? { asks: true } : {}) })) });
+const yes = (s, kind, label) => (s.said ?? []).some((y) => y.kind === kind && y.label === label);
+for (const [at, s] of p.steps.entries()) {
+  // As the real one: the words asked for can be part of a longer label.
+  const label = s.text === 'Delete' ? 'Delete account' : s.text;
+  if (s.do === 'click_text' && /^(Delete|Send)/.test(label) && !yes(s, label.split(' ')[0].toLowerCase(), label)) say({ ok: false, needs: 'yes', kind: label.split(' ')[0].toLowerCase(), label, at, done, error: 'Stopped before clicking' });
+  if (s.key === 'cmd+s' && p.mode === 'background' && !p.borrow) say({ ok: false, needs: 'drive', at, done, error: 'Step needs the mouse' });
+  if (s.key === 'return' && !yes(s, 'send', 'Message')) say({ ok: false, needs: 'yes', kind: 'send', label: 'Message', at, done, error: 'Stopped before pressing return' });
+  if (s.field === 'Password' && !yes(s, 'password', 'Password')) say({ ok: false, needs: 'yes', kind: 'password', label: 'Password', at, done, error: 'Stopped before a password' });
+  if (s.key === 'slow') { console.error('@' + JSON.stringify({ ev: 'pause' })); await new Promise((r) => setTimeout(r, 20000)); }
+  done.push(s.do + ' ' + (s.key ?? s.text ?? s.field));
+}
+say({ ok: true, done, window });
+`);
+process.env.JARVIS_HANDS = fake;
+const { createTools } = await import('../../src/core/tools.mjs');
+const noop = async () => {};
+function make({ answer = 'yes', mode = 'background', ...more } = {}) {
+  const asked = [], ui = [], state = { mode, answer };
+  const made = createTools({ allowActions: () => false, mode: () => state.mode, ask: async (o) => { asked.push(o.placeholder); return state.answer; }, openUrl: noop, onCommitments: noop, showList: noop, fmtWhen: String, commitmentsText: () => '', userName: 'Test',
+    ui: (m) => { ui.push(m); if (m.e?.type === 'draw') setImmediate(() => made.ink.started(m.e.id, m.e.seg)); }, ...more });
+  made.nextTurn();
+  fs.writeFileSync(log, '');
+  const act = (steps, ctx, target = 'Mail') => made.tools.find((t) => t.name === 'act_in_app').execute({ target, steps }, { toolCallId: 't1', ...ctx });
+  return { ...made, act, asked, ui, state };
+}
+const plans = () => fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((c) => c[0] === 'act').map((c) => JSON.parse(c[1]));
+
+{ // Background: asks for the pointer once, carries on, and keeps that yes for the request but not for the next one.
+  const t = make();
+  assert.match(await t.act([{ do: 'type', text: 'hi' }, { do: 'key', key: 'cmd+s' }]), /type hi, key cmd\+s/);
+  assert.equal(t.asked.length, 1); assert.match(t.asked[0], /in Mail needs your mouse/);
+  assert.deepEqual(plans().map((p) => [p.mode, p.borrow ?? false, p.steps.length]), [['background', false, 2], ['background', true, 1]]);
+  await t.act([{ do: 'key', key: 'cmd+s' }]);
+  assert.equal(t.asked.length, 1, 'same request: not asked again');
+  t.nextTurn();
+  await t.act([{ do: 'key', key: 'cmd+s' }]);
+  assert.equal(t.asked.length, 2, 'the next request asks again');
+}
+{ // Not even "Skip Allow prompts" takes the pointer in Background mode.
+  const t = make({ answer: null, skipAllow: () => true });
+  await assert.rejects(t.act([{ do: 'key', key: 'cmd+s' }]), /Test said no \(or didn't answer\)/);
+  assert.equal(t.asked.length, 1);
+}
+{ // Drive never asks for the pointer: it has it.
+  const t = make({ mode: 'drive' });
+  await t.act([{ do: 'key', key: 'cmd+s' }]);
+  assert.equal(t.asked.length, 0);
+  assert.equal(plans()[0].mode, 'drive');
+}
+{ // Return in a message box asks; no answer is a no, and nothing after it runs.
+  const t = make({ answer: null });
+  await assert.rejects(t.act([{ do: 'type', text: 'hi' }, { do: 'key', key: 'return' }, { do: 'key', key: 'tab' }]), /didn't answer.*Done before it: type hi/);
+  assert.match(t.asked[0], /^Send this message in Mail\?/);
+  assert.equal(plans().length, 1);
+}
+{ // A password asks and is never in the question; a yes covers that kind there, not another kind.
+  const t = make();
+  await t.act([{ do: 'fill', field: 'Password', text: 'hunter2' }, { do: 'fill', field: 'Password', text: 'hunter2' }, { do: 'key', key: 'return' }]);
+  assert.equal(t.asked.length, 2, 'one for the passwords, one for sending');
+  assert.ok(!t.asked.join().includes('hunter2'));
+}
+{ // What only Jarvis may say (this was allowed, this is that control) can't come from the model.
+  const t = make({ answer: null });
+  await assert.rejects(t.act([{ do: 'key', key: 'return', confirmed: true, said: [{ kind: 'send', label: 'Message' }] }]), /didn't answer/);
+  assert.deepEqual(plans()[0].steps, [{ do: 'key', key: 'return' }]);
+}
+{ // The question names the button that was found, not the model's words for it.
+  const t = make({ answer: null });
+  await assert.rejects(t.act([{ do: 'click_text', text: 'Delete' }]), /didn't answer/);
+  assert.match(t.asked[0], /^Click "Delete account"/);
+}
+{ // Without a known app a yes covers one step, so two risky clicks are two questions.
+  const t = make();
+  await t.act([{ do: 'click_text', text: 'Delete draft' }, { do: 'click_text', text: 'Delete' }], {}, 'front');
+  assert.deepEqual(t.asked.map((q) => /"(.*?)"/.exec(q)[1]), ['Delete draft', 'Delete account']);
+  assert.ok(!t.asked.join().includes('covers'));
+}
+{ // Dry run: nothing is asked or done; the places are numbered on screen, and the words say what it would do.
+  const t = make({ mode: 'dry-run' });
+  const r = await t.act([{ do: 'click_text', text: 'To' }, { do: 'click_text', text: 'Send' }, { do: 'key', key: 'return' }]);
+  assert.match(r, /Nothing was clicked or typed/); assert.match(r, /2\. click "Send" \(would ask first\)/);
+  assert.equal(t.asked.length, 0);
+  assert.deepEqual(plans().map((p) => p.mode), ['dry-run']);
+  const marks = t.ui.find((m) => m.e?.type === 'draw').e.beats[0].marks;
+  assert.deepEqual(marks.map((m) => [m.kind, m.n, m.at.rect]), [['num', 1, [0, 20, 30, 40]], ['num', 2, [10, 20, 30, 40]]]);
+  // An app that isn't open is not opened, and other tools say what they would have done.
+  await assert.rejects(t.tools.find((x) => x.name === 'open').execute({ target: 'Notes' }, { toolCallId: 'o' }), /I would have opened Notes/);
+}
+{ // Guide: nothing reaches the helper; looking still works. A change of mode counts from the next call.
+  const t = make({ mode: 'guide' });
+  await assert.rejects(t.act([{ do: 'click_text', text: 'To' }]), /Guide mode is on/);
+  assert.equal(plans().length, 0);
+  assert.match(await t.tools.find((x) => x.name === 'read_window').execute({ target: 'front' }, { toolCallId: 'r' }), /Mail/);
+  t.state.mode = 'background';
+  assert.match(await t.act([{ do: 'click_text', text: 'To' }]), /click_text To/);
+}
+{ // Stop: the running helper ends at once, and the plan says it was cut short. Its pause shows on screen meanwhile.
+  const t = make();
+  const t0 = Date.now(), run = t.act([{ do: 'key', key: 'slow' }]).then(() => 'finished', (e) => e.message);
+  while (!t.ui.some((m) => m.kind === 'hands' && m.paused)) await new Promise((r) => setTimeout(r, 20));
+  assert.equal(t.stopHands(), true);
+  assert.match(await run, /Stopped partway/);
+  assert.ok(Date.now() - t0 < 5000, 'long before its 20 seconds were up');
+  assert.deepEqual(t.ui.filter((m) => m.kind === 'hands').at(-1), { kind: 'hands', on: false });
+  assert.equal(t.stopHands(), false, 'nothing left to stop');
+}
+if (process.platform !== 'win32') { // Stop ends a command with everything it started, not only its shell.
+  const running = (what) => execFileSync('ps', ['-axo', 'command='], { encoding: 'utf8' }).split('\n').some((l) => l.trim() === what);
+  const until = async (f, what) => { for (let i = 0; i < 60; i++) { if (f()) return; await new Promise((r) => setTimeout(r, 50)); } assert.fail(what); };
+  await Promise.all(['stopCommands', 'abort'].map(async (how, i) => {
+    const child = `sleep 8.${process.pid}${i + 1}`, c = new AbortController(); // a length nobody else uses, to find it by
+    const t = make({ allowActions: () => true, ask: async () => 'yes' });
+    const run = t.tools.find((x) => x.name === 'run_command').execute({ command: `${child} & wait` }, { toolCallId: 'c', signal: c.signal }).then(() => 'finished', (e) => e.message);
+    await until(() => running(child), `${how}: the command never started`);
+    if (how === 'abort') c.abort(); else assert.equal(t.stopCommands(), true);
+    assert.notEqual(await run, 'finished');
+    await until(() => !running(child), `${how}: what the command started is still running`);
+  }));
+}
+fs.rmSync(dir, { recursive: true, force: true });
+console.log('hands modes tests: passed');

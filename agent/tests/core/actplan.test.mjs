@@ -1,0 +1,92 @@
+// An act_in_app plan that stops halfway: the helper says what it needs, the user is asked, and only the rest is sent.
+// With a scripted helper. Run: npm test -- actplan
+import assert from 'node:assert/strict';
+import { dryRunText, riskQuestion, runPlan } from '../../src/core/actplan.mjs';
+
+const stop = (o) => Object.assign(new Error(o.error ?? 'stopped'), o);
+// answers: what the helper does with each plan it gets (an error to throw, or a result).
+function helper(...answers) {
+  const got = [];
+  return { got, send: async (plan) => { got.push(structuredClone(plan)); const a = answers.shift(); if (a instanceof Error) throw a; return a; } };
+}
+const win = { id: 1, app: 'Mail' };
+const steps = [{ do: 'fill', field: 'To', text: 'a' }, { do: 'click_at', x: 1, y: 2 }, { do: 'key', key: 'return' }];
+const no = async () => { throw new Error('asked for nothing'); };
+
+{ // Nothing in the way: one plan, with the mode in it.
+  const h = helper({ window: win, done: ['a', 'b', 'c'] });
+  const r = await runPlan({ steps, app: 'Mail' }, { send: h.send, mode: () => 'background', askDrive: no, askRisk: no });
+  assert.deepEqual(r.done, ['a', 'b', 'c']);
+  assert.deepEqual(h.got, [{ steps, app: 'Mail', mode: 'background' }]);
+}
+{ // Needs the pointer: asked once, then the rest goes with it borrowed, for as long as this plan runs.
+  const h = helper(stop({ needs: 'drive', at: 1, done: ['filled'] }), stop({ needs: 'yes', kind: 'send', label: 'Message', at: 1, done: ['clicked'] }), { window: win, done: ['pressed'] });
+  let drives = 0; const risks = [];
+  const r = await runPlan({ steps, window: 4 }, { send: h.send, mode: () => 'background', askDrive: async () => { drives++; return true; }, askRisk: async (q) => { risks.push(q); return true; } });
+  assert.deepEqual(r.done, ['filled', 'clicked', 'pressed'], 'what was done, in all');
+  assert.equal(drives, 1);
+  assert.deepEqual(risks.map((q) => [q.kind, q.label, q.step.key]), [['send', 'Message', 'return']]);
+  assert.deepEqual(h.got[1], { steps: steps.slice(1), window: 4, mode: 'background', borrow: true });
+  assert.deepEqual(h.got[2], { steps: [{ do: 'key', key: 'return', said: [{ kind: 'send', label: 'Message' }] }], window: 4, mode: 'background', borrow: true });
+}
+{ // A no: nothing more is sent, and the error says what was done and what wasn't.
+  const h = helper(stop({ needs: 'drive', at: 1, done: ['filled'] }));
+  await assert.rejects(runPlan({ steps }, { send: h.send, mode: () => 'background', askDrive: async () => false, askRisk: no, userName: 'Ken' }),
+    (e) => /Ken said no/.test(e.message) && /Done before it: filled/.test(e.message) && e.partial === true);
+  assert.equal(h.got.length, 1);
+  const h2 = helper(stop({ needs: 'yes', kind: 'delete', label: 'Delete', at: 0, done: [] }));
+  await assert.rejects(runPlan({ steps }, { send: h2.send, mode: () => 'drive', askDrive: no, askRisk: async () => false }), (e) => /said no/.test(e.message) && !e.partial);
+}
+{ // A confirmed control is named, so the helper can tell when the page changed while they made up their mind.
+  const h = helper(stop({ needs: 'yes', kind: 'delete', label: 'Delete draft', at: 0, done: [] }), { window: win, done: ['clicked'] });
+  await runPlan({ steps: [{ do: 'click', id: 7 }] }, { send: h.send, mode: () => 'background', askDrive: no, askRisk: async () => true });
+  assert.deepEqual(h.got[1].steps, [{ do: 'click', id: 7, said: [{ kind: 'delete', label: 'Delete draft' }] }]);
+}
+{ // Another error after carrying on: the step number is the one in the whole plan.
+  const h = helper(stop({ needs: 'drive', at: 2, done: ['a', 'b'] }), new Error('Step 1: no visible text "x" in Mail.'));
+  await assert.rejects(runPlan({ steps }, { send: h.send, mode: () => 'background', askDrive: async () => true, askRisk: no }), (e) => /^Step 3: no visible/.test(e.message) && e.partial === true && e.done.length === 2);
+}
+{ // The mode changed while it waited for an answer: the rest goes in the new one, and the helper refuses it there.
+  let mode = 'background';
+  const h = helper(stop({ needs: 'drive', at: 1, done: ['a'] }), new Error('Guide mode is on'));
+  await assert.rejects(runPlan({ steps }, { send: h.send, mode: () => mode, askDrive: async () => { mode = 'guide'; return true; }, askRisk: no }), /Guide mode/);
+  assert.equal(h.got[1].mode, 'guide');
+}
+{ // One step can need two yeses (the button that opens a list, and what is picked in it): both are asked, both go along.
+  const h = helper(stop({ needs: 'yes', kind: 'send', label: 'Send options', at: 0, done: [] }), stop({ needs: 'yes', kind: 'delete', label: 'Delete everything', at: 0, done: [] }), { window: win, done: ['chose'] });
+  const asked = [];
+  await runPlan({ steps: [{ do: 'choose', field: 'Send options', option: 'Delete' }] }, { send: h.send, mode: () => 'background', askDrive: no, askRisk: async (q) => { asked.push(q.label); return true; } });
+  assert.deepEqual(asked, ['Send options', 'Delete everything']);
+  assert.deepEqual(h.got[2].steps[0].said, [{ kind: 'send', label: 'Send options' }, { kind: 'delete', label: 'Delete everything' }]);
+}
+{ // The mode became Dry run while it waited: what the helper only looked at is never reported as done.
+  const h = helper(stop({ needs: 'drive', at: 1, done: ['typed text'] }), { dry: true, window: win, plan: [] });
+  await assert.rejects(runPlan({ steps }, { send: h.send, mode: () => 'dry-run', askDrive: async () => true, askRisk: no }), (e) => /Dry run now/.test(e.message) && e.partial === true && e.done.length === 1);
+}
+{ // A helper that keeps asking about the same step is not asked for ever.
+  const again = () => stop({ needs: 'yes', kind: 'send', label: '', at: 0, done: [] });
+  const h = helper(again(), again(), again(), again());
+  await assert.rejects(runPlan({ steps }, { send: h.send, mode: () => 'background', askDrive: no, askRisk: async () => true }), /stopped/);
+  assert.equal(h.got.length, 2);
+}
+{ // Stopped by the user while the question was up: not a "no" from them, just over.
+  const ctl = new AbortController();
+  const h = helper(stop({ needs: 'drive', at: 0, done: [] }));
+  await assert.rejects(runPlan({ steps }, { send: h.send, mode: () => 'background', signal: ctl.signal, askDrive: async () => { ctl.abort(); return false; }, askRisk: no }), /Stopped/);
+}
+// The questions say what would happen, where.
+assert.match(riskQuestion({ kind: 'delete', label: 'Delete post', app: 'Safari', step: { do: 'click_text' } }), /^Click "Delete post" in Safari\?/);
+assert.match(riskQuestion({ kind: 'send', label: 'Message #general', app: 'Slack', step: { do: 'key', key: 'return' } }), /^Send this message in Slack\?/);
+assert.match(riskQuestion({ kind: 'delete', label: 'the selected item', app: 'Finder', step: { do: 'key', key: 'cmd+delete' } }), /^Delete the selected item in Finder\?/);
+assert.match(riskQuestion({ kind: 'pay', label: 'Pay now', app: 'Safari', step: { do: 'key', key: 'return' } }), /^Press "Pay now" in Safari\?/);
+assert.match(riskQuestion({ kind: 'password', label: 'Password', app: 'Safari', step: { do: 'fill', text: 'hunter2' } }), /^Type a password in Safari\?/);
+assert.ok(!riskQuestion({ kind: 'password', label: '', app: 'front', step: { do: 'fill', text: 'hunter2' } }).includes('hunter2'));
+assert.match(riskQuestion({ kind: 'send', label: 'Reply', app: '', step: { do: 'type' } }), /^Send this message\?/);
+
+// A dry run in words: every step, what it would ask first, and what it couldn't place yet.
+const text = dryRunText({ window: { app: 'Mail' }, plan: [
+  { i: 0, do: 'fill', label: 'To', bounds: [1, 2, 3, 4] }, { i: 1, do: 'click_text', label: 'Send', bounds: [1, 2, 3, 4], asks: true }, { i: 2, do: 'click_text', label: 'Done', later: true }, { i: 3, do: 'click', label: 'Nope', missing: true }, { i: 4, do: 'key', label: 'return' }, { i: 5, do: 'wait', label: '' }] });
+assert.match(text, /Nothing was clicked or typed/);
+assert.match(text, /1\. fill "To"/); assert.match(text, /2\. click "Send" \(would ask first\)/); assert.match(text, /3\. click "Done" \(shows up after an earlier step\)/); assert.match(text, /4\. click "Nope" \(not found/); assert.match(text, /5\. press return/);
+assert.ok(!/6\./.test(text), 'waits are left out');
+console.log('act plan tests: passed');

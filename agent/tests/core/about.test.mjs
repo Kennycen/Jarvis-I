@@ -7,7 +7,7 @@ const mac = aboutJarvis({ ...base, mac: true, snap: true, pointer: true, voice: 
 const win = aboutJarvis(base);
 const linux = aboutJarvis({ ...base, linux: true, voice: true, wake: true });
 assert.match(mac, /lives in the menu bar at the top of the screen/);
-assert.match(mac, /Show JARVIS, Ask JARVIS…, Ask About an Area…, Stop, Quit Jarvis/);
+assert.match(mac, /Show JARVIS, Ask JARVIS…, Ask About an Area…, Stop, Mode, Quit Jarvis/);
 assert.match(mac, /Look: JARVIS, a light-blue LED globe of light/);
 assert.ok(!/GlayOS|Ultren|Sarah|Adrian|Rita X/.test(mac), 'only the one look');
 assert.match(mac, /Wake word \(say "Hey Jarvis"/);

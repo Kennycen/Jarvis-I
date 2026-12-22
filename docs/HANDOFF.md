@@ -15,8 +15,8 @@ Mac, Windows and Linux, for people who aren't technical.
 |---|---|---|
 | 0 | Docs for the next developer or AI | done |
 | 1 | New folder layout, stable signing, lint and one check command | done |
-| 2 | Centre command centre, Gemini-first model picker | done, the owner still has to try it |
-| 3 | Modes (Dry-run, Background, Drive, Guide), Esc twice, wider risk checks | **next** |
+| 2 | Centre command centre, Gemini-first model picker | done, tried by the owner |
+| 3 | Modes (Dry-run, Background, Drive, Guide), Esc twice, wider risk checks | built, waiting for the owner to try it |
 | 4 | Instant commands, early start, voice without Gemini | |
 | 5 | Password masking, Private mode, "who gets what", app notes | |
 | 6 | Macros, MCP server for other agents | |
@@ -56,13 +56,34 @@ scripts/check.sh
 
 - Windows and Linux code exists but isn't built or tested here.
 - Screenshots don't hide password fields yet (phase 5).
-- In the background, Jarvis still borrows the real pointer for some steps (phase 3).
+- The Windows helper has the modes too, but only its rules (`logic.rs`) are tested. `act.rs` was never compiled with them:
+  do that first in phase 8. It pauses in Drive only between steps, `click_at` doesn't check what is under the spot, and
+  Return in a dialog doesn't check which button it presses.
+- Apps that don't say what has the keyboard can't be checked for "Return sends". The list of chat apps covers the usual ones.
 - Live voice and phone voice notes only work with Gemini (phase 4).
 
 - `npm audit` lists 4 old library problems (`cross-spawn`, `css-what`, `node-forge`, `semver`), all with a fix. The
   critical one, `cross-spawn`, only affects Windows. Update them in a commit of their own, before phase 8 at the latest.
 
 ## Log
+
+### 2026-12-22: Phase 3
+
+- Four modes, checked in `safety/modes.mjs` and again in the hands helper (`modes.swift`). Changed from the panel, the tray
+  menu or by asking (`set_mode`). By voice, a mode that lets it do more always asks. Drive asks once before its first use.
+  Task plan: [superpowers/plans/2026-12-22-phase-3-modes.md](superpowers/plans/2026-12-22-phase-3-modes.md).
+- **Changed behaviour:** clicking and typing go by the mode. "Allow file edits and commands" covers only those two. An
+  operator agent and phone taps no longer need it either.
+- Risky words are in one list (`riskwords.mjs`, with Freefall's words) that also writes the Swift and Rust copies. Only
+  action words: "sign in", "forward" and nouns like "payment" are left out, or it would ask all the time.
+- New questions: Return in a message box, keys that delete, a button under a click by position, and typing a password.
+- Questions count down from 45 seconds and end in no (`core/asks.mjs`). The buttons keep their names, "Allow" and "Don't
+  allow"; the plan's "Now" would suggest that waiting also means yes.
+- Esc twice stops everything, in any app, working agents included (`esc2.rs`).
+- Fixed on the way: a stopped background agent left its hands helper running, which then finished its clicks alone.
+- Reviewed by a fresh agent; its 11 findings are fixed, except the Windows gaps under Known problems. Worth knowing: a yes
+  covers only the button or field it named (`said`), and Esc twice also ends commands with everything they started.
+- "Skip Allow prompts" (off by default) also skips the questions before sending, deleting and paying. Its text says so now.
 
 ### 2026-12-22: Phase 2
 
@@ -74,8 +95,7 @@ scripts/check.sh
   the key is made (`keypage:…`).
 - Reviewed by a fresh agent; its 11 findings are fixed. Worth knowing: a model that stops working is replaced by another
   from the same service first, and whether it's listening is part of the panel's state, not an event.
-- Checked in the real app: it opens centred. **Not checked by hand yet:** talking with the panel open, the switch to
-  Settings and back, a second screen, and a Live call started from it.
+- Checked in the real app: it opens centred. The owner tried it and it works.
 
 ### 2026-12-22: Phase 1
 

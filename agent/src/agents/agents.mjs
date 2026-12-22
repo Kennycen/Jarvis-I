@@ -2,6 +2,7 @@
 // (agentrun.mjs) while the chat carries on. Each one works in its own folder under ~/Jarvis/Agents, shows as a row
 // in the overlay's corner (jarvis/agent-home.js), and ends with a short result: one line and the files it made.
 // Pure helpers first (tested in test/agents.test.mjs), then the manager and the chat's tools.
+import { checkMode } from '../safety/modes.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -299,7 +300,9 @@ export function createAgents({ fork, ui, config, root, userName = 'The user', ru
   const newId = () => { for (;;) { const id = `a${Math.random().toString(36).slice(2, 5)}`; if (!agents.has(id)) return id; } };
   const actionsOff = 'File edits and commands are switched off, and agents need them. Tell the user to turn on "Allow File Edits & Commands" if they want one.';
 
+  let stops = 0; // how often everything was stopped
   async function start({ type, title, brief, inputs = [], deliver_to: deliverTo, continue: cont, returns, model: modelName, subagent, scheduled = false } = {}) {
+    const at = stops;
     await loaded;
     // A specialist from the crew: its type, its role in front of the brief, and the model picked for it.
     const inherited = !subagent && cont ? agents.get(String(cont))?.sub : null; // a continued run stays with its specialist (if still on the crew)
@@ -309,7 +312,10 @@ export function createAgents({ fork, ui, config, root, userName = 'The user', ru
     if (subagent && !sub && !inherited && AGENT_TYPES.includes(String(subagent).toLowerCase())) { type = type ?? String(subagent).toLowerCase(); subagent = null; }
     if (subagent && !sub && !inherited) throw new Error(`There's no subagent "${subagent}" on the crew. Use one of the subagents listed in your instructions, or leave subagent out.`);
     if (sub) { type = type ?? sub.type; brief = withRole(sub, String(brief ?? '')); }
-    if (!config.allowActions()) throw new Error(actionsOff);
+    // Guide and Dry-run: no agents, scheduled ones included. Making files needs the switch; working in apps goes by the mode.
+    const may = checkMode('send_agent', { title }, config.mode?.());
+    if (may.level === 'block') throw new Error(may.reason);
+    if (type !== 'operator' && !config.allowActions()) throw new Error(actionsOff);
     if (!AGENT_TYPES.includes(type)) throw new Error(`type must be one of ${AGENT_TYPES.join(', ')}.`);
     if (returns != null && !RETURNS.includes(returns)) throw new Error(`returns must be one of ${RETURNS.join(', ')}.`);
     if (!String(brief ?? '').trim()) throw new Error('The brief is empty: say everything the agent needs, it sees none of this conversation.');
@@ -374,7 +380,12 @@ export function createAgents({ fork, ui, config, root, userName = 'The user', ru
     const content = images.length ? [{ type: 'text', text }, ...images] : text;
     await saveState(a);
     agents.set(a.id, a);
-    spawn(a, { t: 'start', agent: { id: a.id, type: a.type, dir: a.dir, deliverTo: a.deliverTo, returns: a.returns, userName, allow: config.allowActions(), readOnly: config.readOnly?.() ?? [], maxTurns: LIMITS.turns }, model: md, content });
+    if (at !== stops) { // Esc twice while it was being prepared
+      Object.assign(a, { state: 'stopped', reason: 'Stopped by you', ended: now(), workFrom: null });
+      saveState(a);
+      throw new Error(`${userName} stopped everything, so it wasn't started.`);
+    }
+    spawn(a, { t: 'start', agent: { id: a.id, type: a.type, dir: a.dir, deliverTo: a.deliverTo, returns: a.returns, userName, allow: config.allowActions(), mode: config.mode?.(), readOnly: config.readOnly?.() ?? [], maxTurns: LIMITS.turns }, model: md, content });
     tell('launch', a);
     log('agent_start', { id: a.id, type: a.type, provider: md.provider, model: md.model, route: md.route, run: a.runs });
     return a;
@@ -402,7 +413,7 @@ export function createAgents({ fork, ui, config, root, userName = 'The user', ru
       p.event = now(); a.turns++; a.tokens.in += m.usage?.in ?? 0; a.tokens.out += m.usage?.out ?? 0;
       if (a.turns > LIMITS.turns) stop(a.id, { state: 'failed', reason: `Used all its ${LIMITS.turns} turns` });
     } else if (m.t === 'plan') { p.event = now(); a.step = one(m.text, 60); update(a); }
-    else if (m.t === 'ask' && config.skipAllow?.()) {
+    else if (m.t === 'ask' && config.skipAllow?.() && !m.always) {
       // "Skip Allow prompts": the agent's yes/no is answered yes here, and nothing else changes (BLOCK verdicts never ask).
       if (p.child.connected) p.child.send({ t: 'reply', id: m.id, value: true });
     } else if (m.t === 'ask') {
@@ -457,7 +468,8 @@ export function createAgents({ fork, ui, config, root, userName = 'The user', ru
     if (!a || !p) return false;
     if (p.stopping) return true;
     p.stopping = { state, reason };
-    try { p.child.kill('SIGTERM'); } catch {}
+    // It first ends what it started. On Windows a signal would end it before it could, so it is asked instead.
+    try { if (process.platform === 'win32' && p.child.connected) p.child.send({ t: 'stop' }); else p.child.kill('SIGTERM'); } catch {}
     p.kill = setTimeout(() => { try { p.child.kill('SIGKILL'); } catch {} }, LIMITS.killMs);
     return true;
   }
@@ -586,6 +598,9 @@ export function createAgents({ fork, ui, config, root, userName = 'The user', ru
     // The overlay (re)loaded: it gets every agent still working, and failures not yet dismissed.
     sync: () => { for (const a of agents.values()) if (a.state === 'working' || a.state === 'waiting' || (a.state === 'failed' && !a.seen)) tell('update', a); },
     setAllow: (on) => { for (const p of procs.values()) if (p.child.connected) p.child.send({ t: 'allow', on: !!on }); },
+    setMode: (mode) => { for (const p of procs.values()) if (p.child.connected) p.child.send({ t: 'mode', mode }); },
+    /** Stops every working agent (Esc twice); how many. */
+    stopWorking: () => { stops++; return [...procs.keys()].filter((id) => stop(id)).length; },
     stopAll: () => { clearInterval(watch); for (const id of procs.keys()) stop(id, { state: 'stopped', reason: 'Jarvis closed' }); },
   };
 }

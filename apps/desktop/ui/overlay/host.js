@@ -102,6 +102,7 @@
     const { id, h, label } = ask;
     const ask0 = ask;
     ask = null;
+    clearInterval(ask0.timer);
     if (label != null) field.setAttribute('aria-label', label);
     field.blur(); field.value = '';
     typing(false);
@@ -135,7 +136,12 @@
       ? N().prompt(question, choices, (i) => finishAsk(i === 0 ? 'yes' : null))
       : a.prompt({ placeholder: question, mask: m.mask, onPress: focusField, choices, onChoose: (i) => finishAsk(i === 0 ? 'yes' : null) });
     ask = { id: m.id, h, choices, sel: -1, label: null };
-    if (choices) { ask.label = field.getAttribute('aria-label'); field.setAttribute('aria-label', `${question} Press Y to allow or N to decline.`); }
+    if (choices) { ask.label = field.getAttribute('aria-label'); field.setAttribute('aria-label', `${question} Press Y to allow or N to decline.${m.seconds ? ` No answer in ${m.seconds} seconds means no.` : ''}`); }
+    // The seconds left, on the button that gets picked when they run out. The agent keeps the time; this only shows it.
+    if (choices && m.seconds) {
+      const end = performance.now() + m.seconds * 1000, tick = () => h.count?.(Math.max(0, Math.ceil((end - performance.now()) / 1000)));
+      tick(); ask.timer = setInterval(tick, 250);
+    }
     focusField();
   };
   // The bubble draws the caret where the field has it, so moving back to fix a word shows where typing goes.
@@ -554,6 +560,8 @@
         // A spot on another display isn't this overlay's to show.
         if (px >= 0 && py >= 0 && px <= innerWidth && py <= innerHeight) { hand?.begin(); hand?.at(px, py); }
       } else if (m.borrow) hand?.begin();
+      // Paused while they use the mouse or type: it steps back from their pointer until it goes on.
+      else if (m.paused != null) { if (m.paused) hand?.end(); else hand?.begin(); }
       else { handsBusy = !!m.on; if (handsBusy) setHot(false); else hand?.end(); }
       return;
     }

@@ -26,8 +26,9 @@ Commit messages say what changed and why: `feat: open the panel in the middle of
 
 | To add | Put it in | Also |
 |---|---|---|
-| A tool the model can use | `agent/src/core/tools.mjs` | A check in `safety.mjs` and a case in `agent/tests/safety/safety.test.mjs` |
+| A tool the model can use | `agent/src/core/tools.mjs` | A check in `safety.mjs`, a case in `agent/tests/safety/safety.test.mjs`, and a place in `modes.mjs`: `FREE` if it only looks, `ACTS` if it does something. A tool in neither is refused in Guide and Dry run |
 | A safety rule | `agent/src/safety/safety.mjs` | Tests for what it blocks and for what it must still allow |
+| A risky word ("delete", "send") | `agent/src/safety/riskwords.mjs`, then `node scripts/risk-words.mjs` | A case in `agent/tests/safety/riskwords.test.mjs` |
 | A chat model provider | Nothing, if the `gg-core` library knows it | Its key page in `KEY_LINKS`, `agent/src/models/providers.mjs` |
 | A voice service | `agent/src/voice/`, like `gemini.mjs` or `fish.mjs` | Wire it in `speaker.mjs`; add it to the Speaking page |
 | A command centre control | `apps/desktop/ui/panel/command.js` | Its choices in a `…Picker` function, tested in `command-panel.test.mjs` |

@@ -1,7 +1,7 @@
 // One background agent, in its own process (forked by agents.mjs): a crash or a heavy task here never slows the chat.
 // It talks to the sidecar over Node's IPC channel and exits when the sidecar goes away.
 //
-// in:  {t:'start', agent, model, content} {t:'reply', id, value} {t:'steer', text} {t:'allow', on}
+// in:  {t:'start', agent, model, content} {t:'reply', id, value} {t:'steer', text} {t:'allow', on} {t:'mode', mode} {t:'stop'}
 // out: {t:'beat'} {t:'tick'} {t:'tool', name} {t:'ui', m} (an operator's {kind:'hands'} overlay message) {t:'turn', usage} {t:'plan', text} {t:'ask', id, question} {t:'ask_cancel', id}
 //      {t:'creds', id} {t:'finish', result} {t:'end', ok, error?}
 import { Agent } from '@kenkaiiii/gg-agent';
@@ -13,12 +13,17 @@ import { CodexAgent } from './models/codex.mjs';
 import { agentEvents } from './core/agentstream.mjs';
 import { createTools } from './core/tools.mjs';
 import { guardTools } from './core/loopguard.mjs';
+import { DEFAULT_MODE, cleanMode, isStronger } from './safety/modes.mjs';
 import { agentSystem, checkFinish, steersAfterTurn, toolsFor } from './agents/agents.mjs';
 
 // stdout isn't the app's protocol here, but the sidecar only reads stderr from this process.
 console.log = console.info = (...a) => console.error(...a);
 const send = (m, done) => { try { if (process.connected) process.send(m, done); else done?.(); } catch { done?.(); } };
-process.on('disconnect', () => process.exit(0));
+// Stopped (or the app is gone): the hands helper and commands it started are stopped first, or they would go on alone.
+let stopHands = () => false, stopCommands = () => false;
+const leave = (code) => { stopCommands(); if (stopHands()) setTimeout(() => process.exit(code), 100); else process.exit(code); };
+process.on('disconnect', () => leave(0));
+process.on('SIGTERM', () => leave(143));
 
 let seq = 0;
 const waiting = new Map();
@@ -32,7 +37,7 @@ function request(msg, signal) {
   });
 }
 
-let allow = true, agent = null, route = 'api', started = false;
+let allow = true, mode = DEFAULT_MODE, agent = null, route = 'api', started = false;
 const queued = [];
 function steer(text) {
   const t = `(Message from the user while you work: ${text})`;
@@ -46,6 +51,8 @@ process.on('message', (m) => {
   else if (m?.t === 'reply') { const r = waiting.get(m.id); waiting.delete(m.id); r?.(m.value ?? null); }
   else if (m?.t === 'steer' && typeof m.text === 'string') steer(m.text.slice(0, 4000));
   else if (m?.t === 'allow') allow = !!m.on;
+  else if (m?.t === 'mode') { const was = mode; mode = cleanMode(m.mode); if (isStronger(was, mode)) stopHands(); } // a running plan keeps its old mode
+  else if (m?.t === 'stop') leave(143);
 });
 
 function end(ok, error) {
@@ -67,15 +74,16 @@ export function trimRun(msgs, budgetChars) {
 
 async function run({ agent: a, model: md, content }) {
   allow = a.allow !== false;
+  mode = cleanMode(a.mode);
   route = steersAfterTurn(md.route) ? md.route : 'api';
   let result = null;
-  const { tools: all } = createTools({
+  const { tools: all, stopHands: stopIt, stopCommands: stopThem } = createTools({
     // The overlay hears an operator take the cursor (and where each step lands), as it does for the chat's own act_in_app.
-    allowActions: () => allow, ui: (m) => { if (m?.kind === 'hands') send({ t: 'ui', m }); }, openUrl: () => {}, onCommitments: () => {}, showList: () => {}, fmtWhen: (ms) => new Date(ms).toLocaleString(),
+    allowActions: () => allow, mode: () => mode, ui: (m) => { if (m?.kind === 'hands') send({ t: 'ui', m }); }, openUrl: () => {}, onCommitments: () => {}, showList: () => {}, fmtWhen: (ms) => new Date(ms).toLocaleString(),
     commitmentsText: () => '', userName: a.userName || 'The user', workdir: a.dir, own: a.dir, readOnly: () => a.readOnly ?? [], pointScale: () => pointScale(md.model ?? ''),
     // Its whole job is one request (nothing here starts a new one), so a yes covers one risky click, never the rest of the run.
     rememberAllow: false,
-    ask: (opts, signal) => request({ t: 'ask', question: String(opts?.placeholder ?? '').slice(0, 300) }, signal).then((yes) => (yes ? 'yes' : null)),
+    ask: (opts, signal) => request({ t: 'ask', question: String(opts?.placeholder ?? '').slice(0, 300), ...(opts?.always ? { always: true } : {}) }, signal).then((yes) => (yes ? 'yes' : null)),
     // web_search's side search runs on the same Anthropic sign-in as this agent; other providers use the keyless engines.
     sideSearch: async () => {
       if (md.provider !== 'anthropic') return null;
@@ -84,6 +92,7 @@ async function run({ agent: a, model: md, content }) {
       return c?.apiKey ? { apiKey: c.apiKey, baseUrl: md.baseUrl } : null;
     },
   });
+  stopHands = stopIt; stopCommands = stopThem;
   const tools = [
     ...guardTools(toolsFor(a.type, all)),
     {

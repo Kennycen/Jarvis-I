@@ -283,18 +283,23 @@ console.log('sed print tests: all passed');
   console.log('file loop tests: all passed');
 }
 
-// Drawing: links open like links in a reply, pictures fetch like web_fetch, typing needs actions allowed, buttons only ask, open or copy.
+// Drawing: links open like links in a reply, pictures fetch like web_fetch, typing needs a mode that acts, buttons only ask, open or copy.
 {
-  const on = { allowActions: true }, off = { allowActions: false };
-  const lv = (a, o = off) => checkDrawAction(a, o).level;
+  const on = { mode: 'background' }, off = { mode: 'guide' };
+  const lv = (a, o = on) => checkDrawAction(a, o).level;
   assert.equal(lv({ kind: 'open', url: 'https://example.com/x' }), SAFE, 'open a web page');
   assert.equal(lv({ kind: 'open', url: 'file:///etc/passwd' }), BLOCK, 'open a file link');
   assert.equal(lv({ kind: 'open', url: 'javascript:alert(1)' }), BLOCK, 'open a script link');
   assert.equal(lv({ kind: 'photo', url: 'https://upload.wikimedia.org/a.jpg' }), SAFE, 'public picture');
   assert.equal(lv({ kind: 'photo', url: 'http://192.168.1.1/cam.jpg' }), BLOCK, 'picture on the local network');
   assert.equal(lv({ kind: 'favicon', url: 'http://localhost/favicon.ico' }), BLOCK, 'favicon from this computer');
-  assert.equal(lv({ kind: 'type', text: 'hello' }, off), BLOCK, 'typing with actions off');
-  assert.equal(lv({ kind: 'type', text: 'hello' }, on), SAFE, 'typing with actions on');
+  assert.equal(lv({ kind: 'open', url: 'https://example.com/x' }, off), BLOCK, 'Guide never opens a page by itself');
+  assert.equal(lv({ kind: 'open', url: 'https://example.com/x' }, { mode: 'dry-run' }), BLOCK, 'nor does a dry run');
+  assert.equal(lv({ kind: 'button', action: { do: 'open', value: 'https://example.com' } }, off), SAFE, 'a button the user clicks is theirs to click');
+  assert.equal(lv({ kind: 'type', text: 'hello' }, off), BLOCK, 'typing in Guide');
+  assert.equal(lv({ kind: 'type', text: 'hello' }, { mode: 'dry-run' }), BLOCK, 'typing in a dry run');
+  assert.equal(lv({ kind: 'type', text: 'hello' }, on), SAFE, 'typing in Background');
+  assert.equal(lv({ kind: 'type', text: 'hello' }, { mode: 'drive' }), SAFE, 'typing in Drive');
   assert.equal(lv({ kind: 'type', text: '' }, on), BLOCK, 'typing nothing');
   assert.equal(lv({ kind: 'copy', text: 'npm i' }), SAFE, 'copy');
   assert.equal(lv({ kind: 'copy', text: 'x'.repeat(10_001) }), BLOCK, 'copy too much');
@@ -607,15 +612,16 @@ console.log('safety loophole tests: passed');
   console.log('safety (read-only tree) tests: passed');
 }
 
-// The phone remote: only the fixed quick buttons; a tap only with phone taps and controlling apps both on, on the screen.
+// The phone remote: only the fixed quick buttons; a tap only with phone taps on and a mode that acts, on the screen.
 {
   const { PHONE_QUICK, checkPhoneAction } = await import('../../src/safety/safety.mjs');
-  const on = { taps: true, allowActions: true };
+  const on = { taps: true, mode: 'background' };
   const table = [
     [{ kind: 'quick', name: 'vol_up' }, {}, SAFE], [{ kind: 'quick', name: 'lock' }, {}, SAFE],
     [{ kind: 'quick', name: 'shutdown' }, on, BLOCK], [{ kind: 'quick', name: 'rm -rf ~' }, on, BLOCK], [{ kind: 'quick' }, on, BLOCK],
     [{ kind: 'tap', x: 0.5, y: 0.5 }, on, SAFE], [{ kind: 'tap', x: 0, y: 1 }, on, SAFE],
-    [{ kind: 'tap', x: 0.5, y: 0.5 }, {}, BLOCK], [{ kind: 'tap', x: 0.5, y: 0.5 }, { taps: true }, BLOCK], [{ kind: 'tap', x: 0.5, y: 0.5 }, { allowActions: true }, BLOCK],
+    [{ kind: 'tap', x: 0.5, y: 0.5 }, {}, BLOCK], [{ kind: 'tap', x: 0.5, y: 0.5 }, { taps: true, mode: 'guide' }, BLOCK], [{ kind: 'tap', x: 0.5, y: 0.5 }, { taps: true, mode: 'dry-run' }, BLOCK],
+    [{ kind: 'tap', x: 0.5, y: 0.5 }, { taps: true, mode: 'drive' }, SAFE], [{ kind: 'tap', x: 0.5, y: 0.5 }, { mode: 'drive' }, BLOCK], [{ kind: 'quick', name: 'vol_up' }, { mode: 'guide' }, SAFE],
     [{ kind: 'tap', x: 1.2, y: 0.5 }, on, BLOCK], [{ kind: 'tap', x: -0.1, y: 0.5 }, on, BLOCK], [{ kind: 'tap', x: '0.5', y: 0.5 }, on, BLOCK], [{ kind: 'tap', x: NaN, y: 0.5 }, on, BLOCK],
     [{ kind: 'type', text: 'hi' }, on, BLOCK], [{}, on, BLOCK],
   ];

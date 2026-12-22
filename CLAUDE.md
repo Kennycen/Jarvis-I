@@ -39,8 +39,10 @@ Open `apps/desktop/ui/panel/index.html` (or `onboarding`) in a browser to see th
 1. `native/macos/voice/main.swift` hears the talk keys and turns speech into text. Typed text comes from the overlay or the panel.
 2. The shell (`src/main.rs`, `src/voice.rs`) passes it to the agent as one JSON line per message.
 3. `sidekick.mjs` runs the turn: picks the model, streams the reply, sends drawing and speech events back.
-4. The model calls tools from `tools.mjs`. Every risky one passes `safety.mjs` first: `SAFE`, `ASK` or `BLOCK`.
-5. Clicks and typing go to the `jarvis-hands` helper, which checks again and refuses the apps in `HANDS_OFF`.
+4. The model calls tools from `tools.mjs`. The mode (`modes.mjs`: guide, dry-run, background, drive) decides first, then
+   `safety.mjs`: `SAFE`, `ASK` or `BLOCK`.
+5. Clicks and typing go to the `jarvis-hands` helper with the mode. It checks again, refuses the apps in `HANDS_OFF`, and
+   stops for a yes or the pointer (`needs`); `actplan.mjs` asks and sends the rest.
 
 Gemini Live calls skip steps 1 and 3: `live.mjs`, `livebrain.mjs` and `livecall.mjs` use the same tools and safety.
 
@@ -71,6 +73,7 @@ Gemini Live calls skip steps 1 and 3: `live.mjs`, `livebrain.mjs` and `livecall.
 - A debug build isn't signed with our certificate, so macOS may ask for its permissions again after a rebuild.
   Release builds keep them.
 - Many tests read source files as text and match exact lines. If one fails after a harmless edit, read what it guards.
+- The risky words in `riskwords.swift` and `riskwords.rs` are generated: `node scripts/risk-words.mjs`.
 - UI files are loaded by `<script>` order and share `window.Jarvis`; a file can't use what loads after it.
 - `sidekick.mjs` is bundled into one file, so paths built from `import.meta.url` must work from source and from `dist/`.
 - `e2e-live` and `e2e-classic` have short deadlines. The test runner runs them alone; don't add them to the parallel pool.

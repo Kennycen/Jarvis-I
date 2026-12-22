@@ -15,6 +15,14 @@ const claude = { id: 'anthropic', label: 'Anthropic', on: true, models: [{ id: '
 const xai = { id: 'xai', label: 'xAI', on: false, models: [] };
 const base = { model: { provider: 'anthropic', id: 'haiku', name: 'Claude Haiku', providerLabel: 'Anthropic' }, providers: [claude, xai, gemini] };
 
+// Mode: the agent's list as it is, weakest first, and the one in use picked.
+const { MODES } = await import('../../src/safety/modes.mjs');
+let md = C.modePicker({ mode: 'background', modes: MODES });
+assert.equal(md.value, 'mode:background');
+assert.deepEqual(values(md.groups), ['mode:guide', 'mode:dry-run', 'mode:background', 'mode:drive']);
+assert.equal(C.modePicker({}), null, 'an agent that sends no modes: nothing to pick');
+for (const x of MODES) assert.ok(read('ui/panel/panel.js').includes(`id: '${x.id}', label: '${x.label}', short: '${x.short}'`), 'the preview shows the real modes');
+
 // Model: Gemini first and marked, then what's connected, then a way to add more. The pick stays what it was.
 let m = C.modelPicker(base);
 assert.equal(m.value, 'model:anthropic:haiku', 'the model in use stays picked');
@@ -86,7 +94,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 const view = C.create({ root: doc.querySelector('#command'), el, act: (id) => did.push(id), ask: async (t) => { did.push(`ask ${t}`); return sends; }, openSettings: (...a) => did.push(`settings ${a.join(' ')}`) });
 const $ = (q) => doc.querySelector(q), last = () => did.splice(0);
 const click = (q) => $(q).dispatchEvent(new dw.Event('click')), submit = () => $('form').dispatchEvent(new dw.Event('submit', { cancelable: true }));
-const full = { ...out, ...mic, voice: { ...mic.voice, keys: '⌃⌥' }, busy: false, canNew: true, status: { state: 'ready', text: 'Ready' }, recent: [] };
+const full = { ...out, ...mic, mode: 'background', modes: MODES, voice: { ...mic.voice, keys: '⌃⌥' }, busy: false, canNew: true, status: { state: 'ready', text: 'Ready' }, recent: [] };
 view.update(full);
 submit(); assert.deepEqual(last(), [], 'nothing typed: nothing sent');
 sends = false; $('#command-ask').value = 'keep me'; submit(); await tick(); last();
@@ -106,6 +114,8 @@ assert.equal($('.cmd-mic').getAttribute('aria-pressed'), 'true');
 view.update(full);
 assert.equal(doc.querySelectorAll('.cmd-meter .on').length, 0, 'the meter goes dark'); assert.match($('#command-ask').placeholder, /hold ⌃⌥ to talk/);
 const pick = (id, x) => { $(id).value = x; $(id).dispatchEvent(new dw.Event('change')); };
+pick('#cmd-mode', 'mode:drive'); assert.deepEqual(last(), ['mode:drive']);
+assert.match($('#cmd-mode-hint').textContent, /without moving your pointer/, 'what the mode in use means');
 pick('#cmd-mic', 'off'); assert.deepEqual(last(), ['voice']);
 pick('#cmd-model', 'model:gemini:flash'); assert.deepEqual(last(), ['model:gemini:flash']);
 pick('#cmd-output', 'add:voice'); assert.deepEqual(last(), ['settings speaking']);

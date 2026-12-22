@@ -22,6 +22,7 @@
 #![cfg_attr(not(windows), allow(dead_code))]
 
 mod logic;
+mod riskwords;
 
 #[cfg(windows)]
 mod act;

@@ -41,7 +41,7 @@ Inside `agent/src`, `sidekick.mjs` is the program itself and `agentrun.mjs` runs
 
 **Setup (`apps/desktop/ui/onboarding`).** The first-run guide: asks your name, takes the Gemini key in a window, and demos what JARVIS can do.
 
-**Panel (`apps/desktop/ui/panel`).** The window the icon opens, in the middle of the screen. It has two views: the command centre (`command.js`: ask, model, output, microphone, Live voice, what's running) and the settings pages (`panel.js`: voices, connections and keys, safety switches, the phone pairing page). `src/panel_place.rs` works out where it goes, `panel_view` in `main.rs` gives it each view's size, and `panel_ask` closes it before a question is sent, so JARVIS sees the screen behind it. The agent owns every value: it sends the whole state (`panelState()` in `sidekick.mjs`) and gets back one action per change.
+**Panel (`apps/desktop/ui/panel`).** The window the icon opens, in the middle of the screen. It has two views: the command centre (`command.js`: ask, mode, model, output, microphone, Live voice, what's running) and the settings pages (`panel.js`: voices, connections and keys, safety switches, the phone pairing page). `src/panel_place.rs` works out where it goes, `panel_view` in `main.rs` gives it each view's size, and `panel_ask` closes it before a question is sent, so JARVIS sees the screen behind it. The agent owns every value: it sends the whole state (`panelState()` in `sidekick.mjs`) and gets back one action per change.
 
 **Skills (`skills/`).** Mark LV's skills (weather, web search, system settings, documents, flights, calendar and more) as a Python MCP server. The agent starts it and sees its tools like any other. Secrets are passed in from the keychain, never stored here.
 
@@ -65,6 +65,27 @@ Every phone action is checked by `checkPhoneAction` in `safety.mjs`; a tap also 
 **Persona (`agent/src/core/persona.mjs`).** The JARVIS look's manner (calm, dry, British) and how it addresses you (Sir, Ma'am or your name, picked in the guide or Settings → Appearance). The voice is Gemini's Charon (`GEMINI_LOOK_VOICES` in `gemini.mjs`) with a British-accent style prompt, not a copy of the film voice.
 
 **Scripts.** `scripts/setup.sh` does the one-time install; `scripts/build.sh` builds the app (`scripts/build.sh dev` for a quick debug build); `scripts/check.sh` runs every check and test; `scripts/check-paths.sh` fails if an old folder path creeps back; `scripts/local-identity.sh` makes the certificate that keeps macOS permissions across rebuilds (`build.sh` runs it).
+
+## Modes, questions and stopping
+
+| Mode | Acting in apps | Files, commands, links | Where it's decided |
+|---|---|---|---|
+| Guide | refused | refused | `modes.mjs`, and the helper |
+| Dry run | finds each place and numbers it on screen | refused, saying what it would have done | same |
+| Background (default) | without the pointer; asks before a step that needs it | "Allow file edits and commands" and `safety.mjs` | same |
+| Drive | real pointer; pauses while the user moves the mouse or types | same as Background | same |
+
+A plan (`act_in_app`) can stop halfway. The helper answers `{ok:false, needs, at, done}`: `needs:'yes'` before something
+that sends, deletes, pays or types a password, `needs:'drive'` before a step that needs the pointer. `actplan.mjs` asks
+the user and sends the remaining steps with `borrow`, or with `said`: exactly which buttons and fields the user said yes
+to. If the helper finds another one, it stops again. The model can't set either itself.
+
+Questions wait 45 seconds (`asks.mjs`), and no answer means no. A background agent's question waits in the corner without
+a time limit, because the user may be away.
+
+Esc twice within a second is seen by the shell (`esc2.rs`, in the cursor loop, so other apps keep their Esc) and sent as
+`stop_all`. `stopEverything()` in `sidekick.mjs` ends the turn, what is queued, the hands helper, running commands with
+everything they started (`proctree.mjs`), speech, a Live call, open questions and working agents. The Mac helper lets go of any key or button it holds before it exits.
 
 ## Where to add a skill
 

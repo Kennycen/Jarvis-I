@@ -1,6 +1,7 @@
 // The parts of the hands helper that don't touch Windows: which window to use, how text matches, what's risky to
 // click, key names, fitting a guessed box to the pixels. Ported from hands/main.swift; checked by `cargo test` on
 // any system and by `jarvis-hands --self-test`.
+use crate::riskwords::{INSIDE, LOOKALIKES, WHOLE, WORDS};
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Rect {
@@ -301,53 +302,134 @@ pub fn whole_match(m: &str, text: &str, q: &str) -> bool {
     m != "partial" || text.chars().count() <= 40.max(q.chars().count() * 3)
 }
 
-// Clicks that delete, pay, send or sign out run only when the sidecar has asked the user ("confirmed").
-// Kept in sync with RISKY_CLICK in sidecar/safety.mjs (its regex, written out).
-fn risky_words() -> Vec<String> {
-    let mut v: Vec<String> = [
-        "delete", "remove", "erase", "destroy", "wipe", "reset", "deactivate", "unsubscribe", "pay", "purchase", "buy", "checkout", "check out",
-        "send", "transfer", "withdraw", "uninstall", "empty trash", "discard", "sign out", "log out", "logout", "format", "revoke", "publish",
-        "eliminar", "borrar", "pagar", "comprar", "enviar", "cerrar sesion", "cerrar sesión", "supprimer", "effacer", "payer", "acheter", "envoyer",
-        "se deconnecter", "se déconnecter", "deconnexion", "déconnexion", "loschen", "löschen", "entfernen", "bezahlen", "kaufen", "senden",
-        "abmelden", "excluir", "apagar", "terminar sessao", "terminar sessão", "elimina", "cancella", "paga", "acquista", "invia", "esci",
-        "verwijderen", "betalen", "kopen", "verzenden", "uitloggen", "afmelden", "padam", "hapus", "bayar", "beli", "hantar", "kirim",
-        "log keluar", "nyahlanggan",
-    ]
-    .iter()
-    .map(|s| s.to_string())
-    .collect();
-    for who in ["", "my ", "your "] {
-        v.push(format!("close {who}account"));
+// ---------- the mode, and what needs a yes (the twin of modes.swift) ----------
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Mode {
+    Guide,
+    DryRun,
+    Background,
+    Drive,
+}
+/// The mode a plan came with. None given is Background, the one that never takes the pointer; an unknown one is None,
+/// and the plan is refused.
+pub fn plan_mode(m: Option<&str>) -> Option<Mode> {
+    match m {
+        None | Some("background") => Some(Mode::Background),
+        Some("guide") => Some(Mode::Guide),
+        Some("dry-run") => Some(Mode::DryRun),
+        Some("drive") => Some(Mode::Drive),
+        Some(_) => None,
     }
-    for who in ["", "my ", "your ", "the "] {
-        for what in ["subscription", "plan", "membership", "account", "order"] {
-            v.push(format!("cancel {who}{what}"));
+}
+/// Whether a step may use the real pointer and keyboard: always in Drive, in Background only once the user said yes.
+pub fn may_take(mode: Mode, borrow: bool) -> bool {
+    mode == Mode::Drive || (mode == Mode::Background && borrow)
+}
+/// Whether the user said yes to exactly this: the same kind of thing, and the same button, field or message. said: what
+/// they said yes to (kind, label) for this step. None: they picked the spot themselves (`confirmed`, a phone tap).
+pub fn said_yes(said: Option<&[(String, String)]>, confirmed: bool, kind: &str, label: &str) -> bool {
+    let cut = |s: &str| s.chars().take(80).collect::<String>();
+    said.map_or(confirmed, |all| all.iter().any(|(k, l)| k == kind && cut(l) == cut(label)))
+}
+/// Whether a control is still the one the step meant. No label given: nothing to compare.
+pub fn same_control(want: Option<&str>, now: &str) -> bool {
+    let cut = |s: &str| s.chars().take(80).collect::<String>();
+    want.is_none_or(|w| w.is_empty() || cut(w) == cut(now))
+}
+
+/// The Latin letter under an accented one.
+fn bare(c: char) -> char {
+    match c {
+        'à'..='å' | 'ā' | 'ă' | 'ą' => 'a',
+        'ç' | 'ć' | 'č' => 'c',
+        'è'..='ë' | 'ē' | 'ę' | 'ě' => 'e',
+        'ì'..='ï' | 'ī' | 'į' => 'i',
+        'ñ' | 'ń' | 'ň' => 'n',
+        'ò'..='ö' | 'ō' | 'ő' => 'o',
+        'ù'..='ü' | 'ū' | 'ů' | 'ű' => 'u',
+        'ś' | 'ş' | 'š' | 'ș' => 's',
+        'ý' | 'ÿ' => 'y',
+        'ź' | 'ż' | 'ž' => 'z',
+        'ğ' => 'g',
+        _ => c,
+    }
+}
+/// A label as people see it: full-width letters are ordinary ones, invisible and combining marks are gone.
+fn seen(label: &str) -> String {
+    let s: String = label
+        .chars()
+        .map(|c| if ('\u{ff01}'..='\u{ff5e}').contains(&c) { char::from_u32(c as u32 - 0xfee0).unwrap_or(c) } else { c })
+        .filter(|c| !matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{fe00}'..='\u{fe0f}' | '\u{feff}'))
+        .flat_map(char::to_lowercase)
+        .filter(|c| !('\u{300}'..='\u{36f}').contains(c))
+        .collect();
+    s.split(|c: char| c.is_whitespace() || c == '_').filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
+}
+/// The risky word in a label ("Delete post" gives "delete"), or None. The words come from riskwords.mjs.
+pub fn risky_word(label: &str) -> Option<String> {
+    let plain = seen(label);
+    let latin = |s: &str| s.chars().map(|c| LOOKALIKES.iter().find(|l| l.0 == c).map_or(c, |l| l.1)).collect::<String>();
+    let strip = |s: &str| s.chars().map(bare).collect::<String>();
+    let whole = |t: &str, w: &str| {
+        t.match_indices(w).any(|(i, _)| !t[..i].chars().next_back().is_some_and(char::is_alphabetic) && !t[i + w.len()..].chars().next().is_some_and(char::is_alphabetic))
+    };
+    for t in [plain.clone(), strip(&plain), latin(&plain), latin(&strip(&plain))] {
+        if let Some(w) = WORDS.iter().find(|w| whole(&t, w) || whole(&t, &strip(w))) {
+            return Some(w.to_string());
+        }
+        if let Some(w) = INSIDE.iter().find(|w| t.contains(**w)) {
+            return Some(w.to_string());
+        }
+        let alone = t.trim_matches(|c: char| !c.is_alphabetic());
+        if WHOLE.iter().any(|w| alone == *w || alone == strip(w)) {
+            return Some(alone.to_string());
         }
     }
-    for who in ["", "the ", "your "] {
-        v.push(format!("place {who}order"));
-    }
-    for what in ["payment", "order", "purchase", "transfer"] {
-        v.push(format!("confirm {what}"));
-    }
-    v
+    None
 }
-const RISKY_CJK: &[&str] = &[
-    "删除", "刪除", "移除", "清空", "支付", "付款", "购买", "購買", "发送", "發送", "退出登录", "登出", "注销", "削除", "消去", "支払", "購入", "送信", "ログアウト", "退会",
-    "삭제", "결제", "구매", "전송", "보내기", "로그아웃",
-];
-
 pub fn risky(s: &str) -> bool {
-    if RISKY_CJK.iter().any(|w| s.contains(w)) {
-        return true;
+    risky_word(s).is_some()
+}
+
+/// Apps where Return in the text box sends (their program names).
+const CHAT_APPS: &[&str] = &["slack", "discord", "teams", "ms-teams", "whatsapp", "telegram", "signal", "wechat", "weixin", "qq", "line", "viber", "zoom", "messenger", "beeper"];
+const MESSAGE_WORDS: &[&str] = &[
+    "message", "messages", "reply", "replies", "comment", "comments", "chat", "tweet", "post", "compose", "write a", "mensaje", "respuesta", "responder", "comentario",
+    "répondre", "réponse", "commentaire", "nachricht", "antwort", "antworten", "kommentar", "mensagem", "resposta", "comentário", "messaggio", "rispondi", "commento", "сообщение", "ответ",
+];
+const MESSAGE_INSIDE: &[&str] = &["消息", "訊息", "评论", "評論", "回复", "回覆", "メッセージ", "返信", "コメント", "메시지", "댓글", "답장", "رسالة", "تعليق"];
+const NOT_MESSAGE: &[&str] = &["search", "find", "filter", "buscar", "rechercher", "suchen", "pesquisar", "cerca", "body", "address", "url"];
+
+/// What the keyboard is in.
+#[derive(Default, Clone, Copy)]
+pub struct Focus<'a> {
+    pub label: &'a str,
+    pub button: bool,
+    pub editable: bool,
+    /// Things in it are selected, not typed: a list, a table, a tree.
+    pub list: bool,
+}
+/// Whether Return (or a line break in typed text) there sends what is in the box.
+pub fn is_message_box(f: Focus, exe: &str) -> bool {
+    let label = seen(f.label);
+    let has = |words: &[&str]| {
+        words.iter().any(|w| label.match_indices(w).any(|(i, _)| !label[..i].chars().next_back().is_some_and(char::is_alphabetic) && !label[i + w.len()..].chars().next().is_some_and(char::is_alphabetic)))
+    };
+    let exe = exe.to_lowercase();
+    f.editable && !has(NOT_MESSAGE) && (CHAT_APPS.contains(&exe.trim_end_matches(".exe")) || has(MESSAGE_WORDS) || MESSAGE_INSIDE.iter().any(|w| label.contains(w)))
+}
+/// What pressing these keys would do that needs a yes, or None. exe: the program in front.
+pub fn risky_key(combo: &str, f: Focus, exe: &str) -> Option<String> {
+    let (mods, key) = parse_combo(combo)?;
+    match key {
+        // Return or space on a button presses it.
+        0x0D | 0x20 if f.button => risky_word(f.label),
+        0x0D if f.editable => (mods & MOD_CTRL != 0 || (mods == 0 && is_message_box(f, exe))).then(|| "send".to_string()),
+        // Delete on a selected file or message; Shift+Delete skips the Recycle Bin.
+        0x2E | 0x08 if !f.editable && (f.list || mods != 0) => Some("delete".to_string()),
+        _ => None,
     }
-    let l: Vec<char> = s.to_lowercase().chars().collect();
-    risky_words().iter().any(|w| {
-        let p: Vec<char> = w.chars().collect();
-        (0..(l.len() + 1).saturating_sub(p.len())).any(|i| {
-            l[i..i + p.len()] == p[..] && (i == 0 || !l[i - 1].is_alphabetic()) && l.get(i + p.len()).is_none_or(|c| !c.is_alphabetic())
-        })
-    })
 }
 
 /// The waits (by index) that come right after a click or key, so they can end once the page has reacted.
@@ -744,6 +826,7 @@ pub fn ocr_matches(words: &[(String, Rect)], q: &str) -> Vec<Rect> {
 // ---------- checks shared by `cargo test` and `--self-test` ----------
 
 pub fn self_test() -> Vec<(&'static str, bool)> {
+    let field = |label: &'static str| Focus { label, editable: true, ..Default::default() };
     let win = |id: i64, title: &str, w: f64, h: f64| Win { id, pid: 1, app: "App".into(), exe: "app".into(), title: title.into(), r: Rect::new(0.0, 0.0, w, h) };
     let mw = |v: Vec<Win>| main_window(&v).map(|w| w.id);
     let pw = |id: i64, pid: u32| Win { id, pid, ..Default::default() };
@@ -806,6 +889,21 @@ pub fn self_test() -> Vec<(&'static str, bool)> {
         ("a wait first or after typing runs in full", react_waits(&["wait", "type", "wait", "read_window"]).is_empty()),
         ("each wait after a click counts", react_waits(&["click_at", "wait", "click_at", "wait", "take_screenshot"]) == vec![1, 3]),
         ("risky labels need a yes", risky("Delete account") && risky("Place your order") && risky("Cancel my subscription") && risky("Löschen") && risky("削除する")),
+        ("disguised words are read as people see them", ["Ｓｅｎｄ", "Se\u{200b}nd", "Ѕеnd", "send_button", "SUBMİT", "Cerrar sesion"].iter().all(|s| risky(s)) && risky_word("Delete post").as_deref() == Some("delete")),
+        ("other languages too", ["Отправить", "删除账户", "Konto löschen", "Post", "Reply"].iter().all(|s| risky(s)) && !risky("Blog post") && !risky("Settings") && !risky("Kopenhagen")),
+        ("a plan without a mode is Background", plan_mode(None) == Some(Mode::Background)),
+        ("an unknown mode is refused", plan_mode(Some("root")).is_none() && plan_mode(Some("")).is_none()),
+        ("only Drive, or a yes in Background, takes the pointer", may_take(Mode::Drive, false) && may_take(Mode::Background, true) && !may_take(Mode::Background, false) && !may_take(Mode::Guide, true) && !may_take(Mode::DryRun, true)),
+        ("a yes covers only what was asked", {
+            let yes = [("delete".to_string(), "Delete draft".to_string())];
+            said_yes(Some(&yes), false, "delete", "Delete draft") && !said_yes(Some(&yes), true, "delete", "Delete account") && !said_yes(Some(&yes), true, "send", "Delete draft") && !said_yes(None, false, "delete", "x") && said_yes(None, true, "delete", "x")
+        }),
+        ("a control whose label changed isn't the one that was allowed", !same_control(Some("Delete draft"), "Delete account") && same_control(Some("Delete draft"), "Delete draft") && same_control(None, "x")),
+        ("Return in a message box sends", risky_key("return", field("Message #general"), "chrome").as_deref() == Some("send") && risky_key("return", field(""), "Slack.exe").is_some()),
+        ("Return elsewhere doesn't", risky_key("return", field("Text editor"), "notepad").is_none() && risky_key("return", field("Search messages"), "slack").is_none() && risky_key("shift+return", field("Message"), "slack").is_none()),
+        ("Ctrl+Return in a text box sends", risky_key("ctrl+return", field(""), "outlook").as_deref() == Some("send")),
+        ("Return on a risky button presses it", risky_key("return", Focus { label: "Delete", button: true, ..Default::default() }, "explorer").as_deref() == Some("delete") && risky_key("space", Focus { label: "Save", button: true, ..Default::default() }, "explorer").is_none()),
+        ("Delete in a list deletes, in text it doesn't", risky_key("delete", Focus { list: true, ..Default::default() }, "explorer").is_some() && risky_key("delete", field("Name"), "explorer").is_none()),
         ("everyday labels don't", !risky("Save") && !risky("Undelete") && !risky("Sender name") && !risky("Cancel") && !risky("Payment details")),
         ("cmd is Ctrl on Windows", parse_combo("cmd+a") == Some((MOD_CTRL, 0x41)) && parse_combo("Cmd + S") == Some((MOD_CTRL, 0x53))),
         ("named and symbol keys", parse_combo("return") == Some((0, 0x0D)) && parse_combo("shift+tab") == Some((MOD_SHIFT, 0x09)) && parse_combo("*") == Some((MOD_SHIFT, 0x38)) && parse_combo("+") == Some((MOD_SHIFT, 0xBB))),

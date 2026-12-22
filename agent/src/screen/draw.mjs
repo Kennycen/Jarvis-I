@@ -115,7 +115,7 @@ export const DrawArgs = z.preprocess(tidyDraw, z.object({
   keep: z.boolean().optional(),
 }));
 
-const hasAt = (t) => !!t && (t.text != null || t.id != null || (t.x != null && t.y != null));
+const hasAt = (t) => !!t && (Array.isArray(t.rect) || t.text != null || t.id != null || (t.x != null && t.y != null));
 /** Everything wrong with a draw call that the schema can't say, as lines for the model; [] when it's fine. */
 export function checkDraw(args) {
   const out = [], beats = args.beats ?? [], edits = args.edit ?? [];
@@ -284,7 +284,9 @@ export function fitWindow(rect, windows) {
 /** One place → { rect: [x, y, w, h] in global screen points, r, role, name }. look: { text(find), id(n), pixel(x, y), refine?(rect), snap?(rect), windows?() }. */
 export async function resolveTarget(t, look, r) {
   let rect, role = '', name = '', live;
-  if (t.text != null) {
+  // Jarvis' own drawings only (a dry run): the helper already said where it is. The model's schema has no rect.
+  if (Array.isArray(t.rect)) { rect = t.rect; role = t.role ?? ''; }
+  else if (t.text != null) {
     const m = await look.text(t.text);
     rect = m.bounds; role = m.role ?? 'text'; name = m.text;
   } else if (t.id != null) {

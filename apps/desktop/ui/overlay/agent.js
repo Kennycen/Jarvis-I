@@ -978,6 +978,8 @@
         return {
           // The keyboard's highlighted button (-1: none).
           select(i) { const ch = bb.input.choices; if (ch && ch.sel !== i) { ch.sel = i; k.S('tick'); } return this; },
+          // The seconds left, on the last button (the one picked when they run out). Padded, so the bubble keeps its width.
+          count(n) { const ch = bb.input.choices; if (ch) ch.labels[ch.labels.length - 1] = `${opts.choices.at(-1)} (${String(n).padStart(2, '\u2007')})`; return this; },
           // caret: where the field's own caret is (it moves with the arrow keys and clicks); the end if not given.
           set(value, caret = value.length) {
             const v = bb.input.mask ? '•'.repeat(value.length) : value;

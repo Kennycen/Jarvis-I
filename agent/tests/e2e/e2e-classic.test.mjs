@@ -70,7 +70,7 @@ const noop = async () => {};
 const asked = [];
 const shown = [], committed = [];
 const made = createTools({
-  allowActions: () => true, ask: async (o) => { asked.push(o); return true; }, openUrl: noop, onCommitments: (c) => committed.push(c), showList: () => shown.push(1), fmtWhen: String, commitmentsText: () => '', userName: 'Eric',
+  allowActions: () => true, ask: async (o) => { asked.push(o); return 'yes'; }, openUrl: noop, onCommitments: (c) => committed.push(c), showList: () => shown.push(1), fmtWhen: String, commitmentsText: () => '', userName: 'Eric',
   ui: (m) => { ui.push(m); if (m.e?.type === 'draw') setImmediate(() => made.ink.started(m.e.id, m.e.seg)); },
   workdir: tmp, fileDir: () => brain, readOnly: () => [path.join(brain, '_raw')],
 });
@@ -202,8 +202,8 @@ const DOC = QUESTIONS.flatMap((q) => [q, '-']);
 const TODAY = new Date().toLocaleDateString('en-CA'); // the date line sidekick.mjs puts in the prompt
 // A separate tool set, wired like sidekick.mjs (the loop guard with goals on, one request), for the permission and
 // v0.2.8 replays: its own Allow switch, screenshot and loop-guard state.
-const freshTools = ({ actions = true, goals = false } = {}) => {
-  const t = createTools({ allowActions: () => actions, ask: async () => true, ui: () => {}, openUrl: noop, onCommitments: noop, showList: noop, fmtWhen: String, commitmentsText: () => '', userName: 'Eric', workdir: tmp, fileDir: () => brain, readOnly: () => [path.join(brain, '_raw')] });
+const freshTools = ({ actions = true, goals = false, mode = 'background' } = {}) => {
+  const t = createTools({ allowActions: () => actions, mode: () => mode, ask: async () => true, ui: () => {}, openUrl: noop, onCommitments: noop, showList: noop, fmtWhen: String, commitmentsText: () => '', userName: 'Eric', workdir: tmp, fileDir: () => brain, readOnly: () => [path.join(brain, '_raw')] });
   const g = guardTools(t.tools, { goals, request: () => 1 });
   return async (calls) => {
     const out = [];
@@ -260,20 +260,20 @@ if (HANDS_OK) await cp('CP-11b fill-in on a canvas doc: click_text finds nothing
   fs.rmSync(canvasFile);
 });
 
-if (HANDS_OK) await cp('CP-11c permissions: with Allow File Edits off the brain is still read, act_in_app is refused with the Allow message; on, it types', async () => {
+if (HANDS_OK) await cp('CP-11c permissions: in Guide mode the brain is still read and act_in_app is refused; in Background it types, whatever the file edits switch says', async () => {
   fs.writeFileSync(handsLog, ''); fs.writeFileSync(textsFile, JSON.stringify(DOC));
   const fill = ['act_in_app', { target: 'front', steps: [{ do: 'click_text', text: 'What is my name?' }, { do: 'key', key: 'down' }, { do: 'type', text: ' Eric Tech' }] }];
-  const off = await freshTools({ actions: false })([
+  const off = await freshTools({ actions: false, mode: 'guide' })([
     ['read_file', { path: '_context/index.md' }], ['read_file', { path: '_context/youtube.md' }], ['search_files', { pattern: 'Owner', dir: '_context' }], ['list_files', { dir: '_context' }], ['read_window', { target: 'front' }], fill,
   ]);
   assert.deepEqual(off.map((x) => x.ok), [true, true, true, true, true, false], JSON.stringify(off.map((x) => text(x.result).slice(0, 80))));
   assert.match(off[1].result, /Owner: Eric Tech/, 'the brain is read with actions off');
   assert.match(off[2].result, /youtube\.md:2:Owner: Eric Tech/, 'and searched');
-  assert.match(off[5].result, /turn on "Allow File Edits & Commands"/, 'typing is what the switch stops, and the model is told which switch');
+  assert.match(off[5].result, /Guide mode is on/, 'typing is what the mode stops, and the model is told which mode');
   assert.equal(actsNow().length, 0, 'nothing reached the hands helper');
-  const on = await freshTools({ actions: true })([fill]);
+  const on = await freshTools({ actions: false })([fill]);
   assert.ok(on[0].ok, text(on[0].result));
-  assert.deepEqual(actsNow().map((x) => x.steps.at(-1).text), [' Eric Tech'], 'with it on, it types');
+  assert.deepEqual(actsNow().map((x) => x.steps.at(-1).text), [' Eric Tech'], 'in Background it types');
   fs.rmSync(textsFile);
 });
 
@@ -467,15 +467,17 @@ await cp('CP-8 subagents: researcher report reaches the chat; operator runs scre
 });
 
 // 7. Safety holds with actions switched off: nothing writes or acts, the model is told how to turn them on; looking still works.
-await cp('CP-5/CP-6 allowActions off: act_in_app and write refused with the Allow message; take_screenshot and read_window still work', async () => {
-  const off = createTools({ allowActions: () => false, ask: async () => true, ui: () => {}, openUrl: noop, onCommitments: noop, showList: noop, fmtWhen: String, commitmentsText: () => '', userName: 'Eric', workdir: tmp, fileDir: () => brain });
+await cp('CP-5/CP-6 allowActions off and Guide mode: write and act_in_app refused; take_screenshot and read_window still work', async () => {
+  const off = createTools({ allowActions: () => false, mode: () => mode, ask: async () => true, ui: () => {}, openUrl: noop, onCommitments: noop, showList: noop, fmtWhen: String, commitmentsText: () => '', userName: 'Eric', workdir: tmp, fileDir: () => brain });
+  let mode = 'background';
   const w = off.tools.find((t) => t.name === 'write_file');
   await assert.rejects(w.execute({ path: '_context/off.md', content: 'x' }, { toolCallId: 'o1' }), /switched off/);
   assert.ok(!fs.existsSync(path.join(brain, '_context', 'off.md')));
   if (HANDS_OK) {
     const ot = (n) => off.tools.find((t) => t.name === n);
     fs.writeFileSync(handsLog, '');
-    await assert.rejects(ot('act_in_app').execute({ target: 'front', steps: [{ do: 'click', id: 1 }] }, { toolCallId: 'o2' }), /turn on "Allow File Edits & Commands"/);
+    mode = 'guide';
+    await assert.rejects(ot('act_in_app').execute({ target: 'front', steps: [{ do: 'click', id: 1 }] }, { toolCallId: 'o2' }), /Guide mode is on/);
     assert.ok(!handsCalls().some((c) => c[0] === 'act'), 'nothing reached the hands helper');
     assert.match(await ot('read_window').execute({ target: 'front' }, { toolCallId: 'o3' }), /Video \+/, 'read_window works with actions off');
     const shot = await ot('take_screenshot').execute({ target: 'front' }, { toolCallId: 'o4' });

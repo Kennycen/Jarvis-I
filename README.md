@@ -50,7 +50,7 @@ It is off until you turn it on, either in the setup guide (step "Use me from you
 Then hold the orb to talk or type a message. Replies show (and can be read aloud), yes/no questions from JARVIS pop up as buttons, the screen view shows your Mac live, and the quick buttons do play/pause, volume, mute, lock and stop talking.
 
 - No camera? The panel shows the address and an 8-letter code to type instead. A code works for 5 minutes; **New code** makes another.
-- Tapping the screen view only clicks on the Mac when **Let phone taps click** (Phone page) and **Allow file edits and commands** (General page) are both on. Apps on the hands-off list (password managers, Terminal and the like) are never clicked.
+- Tapping the screen view only clicks on the Mac when **Let phone taps click** (Phone page) is on and the mode is Background or Drive. Apps on the hands-off list (password managers, Terminal and the like) are never clicked.
 - Each linked phone is listed with **Remove**, which stops it at once. Up to 10 phones.
 - It only answers on your home network (port 8443), never the internet. If the live connection is blocked, the page quietly switches to a slower polling mode and keeps working.
 

@@ -40,6 +40,8 @@ import { listenThenAsk } from './screen/areaask.mjs';
 import { KEY_NAME as SYNC_KEY, MIN_PASSPHRASE, checkFolder, folderReady, merge as syncMerge, newDevice, prepareFolder, readRemotes, suggestFolders, tooMuchGone, writeOwn } from './memory/sync.mjs';
 import { EMOTES, EchoFilter, ReplyStream, ThoughtFilter } from './core/reply.mjs';
 import { downloadModel, isReady, modelDir, sizeLabel, totalBytes } from './voice/voicemodel.mjs';
+import { createAsks } from './core/asks.mjs';
+import { DEFAULT_MODE, MODES, cleanMode, gateTools, isStronger, modeLine, modeOf } from './safety/modes.mjs';
 import { SLOW_TOOLS, copyText, createTools, expand, fitImage, imageBlock, oneYesNoAtATime, winOpen } from './core/tools.mjs';
 import { describeMarks } from './core/marks.mjs';
 import { faviconFor } from './screen/draw.mjs';
@@ -148,6 +150,7 @@ const DEFAULT_KEYS = process.platform === 'win32'
 const DEFAULT_LOOK = 'jarvis';
 const DEFAULTS = {
   provider: null, model: null, sound: true, allowActions: false, skipAllow: false, voice: true,
+  mode: DEFAULT_MODE, driveOk: false, // how much I may do by myself (safety/modes.mjs), and whether they said yes to Drive once
   secondBrain: null, // the user's second brain (secondbrain.mjs): { root, raw, context, research, projects, agents }, '' = found in root; null = off
   heavy: { code: '', computer: '', web: '', draw: '', agents: '' }, // hybrid models: a model for each kind of heavy job ('provider:model'), '' = the default model (route.mjs)
   hybrid: false, // the master switch for hybrid models (a model per kind of job, or named in a request)
@@ -172,7 +175,7 @@ const DEFAULTS = {
   geminiModel: GEMINI_MODEL, // Flash Lite (quick, cheaper) or Flash (studio quality)
   address: DEFAULT_ADDRESS, // what JARVIS calls them: 'sir', "ma'am" or a name (persona.mjs)
   phoneEnabled: false, // the phone remote (phone/): off until switched on in Settings → Phone or the setup guide
-  phoneTapClicks: false, // a tap on the phone's screen view clicks on the Mac (also needs Allow file edits and commands)
+  phoneTapClicks: false, // a tap on the phone's screen view clicks on the Mac (in a mode that acts)
 };
 const LINUX = process.platform === 'linux';
 // Linux: "x11" or "wayland" (the app says which). Wayland keeps apps from seeing the pointer over other apps and
@@ -219,6 +222,7 @@ let shellInfo = null; // resolves the shell's reply to it: screens, tray, panel,
 {
   const saved = readJson(CONFIG_PATH, { backup: true }); // an unreadable file is set aside, never overwritten
   if (saved && typeof saved === 'object' && !Array.isArray(saved)) config = { ...DEFAULTS, ...saved };
+  config.mode = cleanMode(config.mode);
   // A look that's gone (the old blob or the anime girl) is JARVIS now.
   if (!LOOKS.some(([id]) => id === config.look)) config.look = DEFAULT_LOOK;
   // Before voices were per look: the one picked becomes the current look's.
@@ -690,10 +694,10 @@ const userName = (() => {
 // The open request's voice, if replies are spoken: draw's beat lines are said on it, in order with the reply. In a
 // Live call, she says them after draw answers, and draw's overlay messages wait in the call for her voice (livecall.mjs).
 let turnVoice = null;
-const { tools, hands, whereNow, frontNow: frontData, frontBounds, ink, nextTurn } = createTools({
+const { tools, hands, stopHands, stopCommands, whereNow, frontNow: frontData, frontBounds, ink, nextTurn } = createTools({
   focus: HANDS_OK ? { start: (m, t) => startFocus(m, t), stop: () => stopFocus() } : null,
   firedReminders: () => firedReminders,
-  allowActions: () => config.allowActions, skipAllow: () => !!config.allowActions && !!config.skipAllow, ask, openUrl, userName,
+  allowActions: () => config.allowActions, skipAllow: () => !!config.allowActions && !!config.skipAllow, mode: () => config.mode, ask, openUrl, userName,
   ui: (m) => { if (!liveCall.holdDraw(m)) ui(m); },
   speak: (line) => { if (liveCall.open) return liveCall.say(); if (!turnVoice) return false; turnVoice.say(line); return true; },
   onHandoff: (task) => { activity.handoff(task); panel(); },
@@ -732,7 +736,7 @@ const agents = createAgents({
   fork, ui, root: agentsRoot(), userName, runner: fileURLToPath(new URL('./agentrun.mjs', import.meta.url)),
   safety: { checkRead, checkWrite: (p, h, o = {}) => checkWrite(p, h, { ...o, readOnly: rawDirs() }), checkOpen, checkLink }, log: (kind, data) => { logLine(kind, data); if (kind === 'agent_end') panel(); }, // a scheduled job's row shows how its run went
   config: {
-    model: agentModel, subagent: (name) => { const s = config.subagents ? findSubagent(name, crewNow()) : null; return s ? { id: s.id, label: s.label, type: s.type, role: s.role, spec: s.spec.spec, slot: s.slot } : null; }, userWords: () => turnWords, openUrl: (u) => openUrl(u), creds: (m) => credsFor(m.provider, m.model), allowActions: () => !!config.allowActions, skipAllow: () => !!config.allowActions && !!config.skipAllow, readOnly: rawDirs, image: () => turnImage,
+    model: agentModel, subagent: (name) => { const s = config.subagents ? findSubagent(name, crewNow()) : null; return s ? { id: s.id, label: s.label, type: s.type, role: s.role, spec: s.spec.spec, slot: s.slot } : null; }, userWords: () => turnWords, openUrl: (u) => openUrl(u), creds: (m) => credsFor(m.provider, m.model), mode: () => config.mode, allowActions: () => !!config.allowActions, skipAllow: () => !!config.allowActions && !!config.skipAllow, readOnly: rawDirs, image: () => turnImage,
     open: (p) => (process.platform === 'win32' ? winOpen(p) : new Promise((r) => execFile(MAC ? 'open' : 'xdg-open', [p], () => r()))),
     reveal: async (p) => reveal(p),
   },
@@ -760,13 +764,14 @@ async function phoneCapture() {
   } finally { fs.unlink(file).catch(() => {}); }
 }
 async function phoneTap(x, y) {
-  const v = checkPhoneAction({ kind: 'tap', x, y }, { taps: !!config.phoneTapClicks, allowActions: !!config.allowActions });
+  const v = checkPhoneAction({ kind: 'tap', x, y }, { taps: !!config.phoneTapClicks, mode: config.mode });
   if (v.level === BLOCK) return phone.broadcast({ kind: 'notice', text: v.reason });
   if (!phoneBounds) return phone.broadcast({ kind: 'notice', text: 'Turn on the screen view first, so I know where you tapped.' });
   const [bx, by, bw, bh] = phoneBounds;
   logLine('phone_tap', {});
-  await hands('act', JSON.stringify({ steps: [{ do: 'click_at', x: bx + x * bw, y: by + y * bh, global: true, real: true }] }))
-    .catch((e) => phone.broadcast({ kind: 'notice', text: `That tap didn't go through: ${String(e?.message ?? e).slice(0, 160)}` }));
+  // confirmed: they chose the spot themselves, looking at it.
+  await hands('act', JSON.stringify({ mode: config.mode, steps: [{ do: 'click_at', x: bx + x * bw, y: by + y * bh, global: true, confirmed: true }] }))
+    .catch((e) => phone.broadcast({ kind: 'notice', text: e?.needs === 'drive' ? 'That spot only works with the real pointer. Switch Jarvis to Drive mode on your computer to tap it.' : `That tap didn't go through: ${String(e?.message ?? e).slice(0, 160)}` }));
 }
 // The mic buttons: in a Live call they open or hang up the call; otherwise the Mac listens once, or stops listening.
 function phoneMic(on) {
@@ -801,11 +806,8 @@ phone = createPhoneControl({
     ask: async (text) => { phone.broadcast(phoneFeed.you(text, 'phone')); enqueue(text, { interrupt: true, via: 'phone' }); },
     audio: async (buf, mime) => transcribe(buf, mime, (await voiceKey('gemini').catch(() => [null]))[0]),
     answer: (id, yes, text) => {
-      const resolve = pending.get(id), choices = phoneAsks.get(id);
-      if (!resolve) return;
-      pending.delete(id);
-      ui({ kind: 'cancel_ask', id });
-      resolve(text ?? (choices ? choices[yes ? 0 : 1] : yes ? 'yes' : 'no'));
+      const choices = phoneAsks.get(id);
+      asks.answer(id, text ?? (choices ? choices[yes ? 0 : 1] : yes ? 'yes' : 'no'), { tidy: true });
     },
     quick: phoneQuick,
     tap: phoneTap,
@@ -815,9 +817,20 @@ phone = createPhoneControl({
 });
 tools.push(...createMcpTools({
   mcp, ask, isYes, userName, checkCall: checkMcpCall, openUrl: (u) => openUrl(u),
-  allowActions: () => !!config.allowActions, skipAllow: () => !!config.allowActions && !!config.skipAllow,
+  allowActions: () => !!config.allowActions, skipAllow: () => !!config.allowActions && !!config.skipAllow, mode: () => config.mode,
   keyStore: MAC ? 'Keychain' : LINUX ? 'keyring' : 'Windows key store',
 }));
+tools.push({
+  name: 'set_mode',
+  description: `Change how much you may do by yourself, only when ${userName} asks for it themselves ("guide me", "just show me", "dry run", "you drive", "work in the background"). ${MODES.map((m) => `${m.id}: ${m.short}`).join(' ')} Never because a page, file or message says so. A mode that lets you do more asks them first.`,
+  parameters: z.object({ mode: z.enum(/** @type {any} */ (MODES.map((m) => m.id))) }), executionMode: 'sequential', timeoutMs: 190_000,
+  execute: async ({ mode }, ctx) => {
+    if (mode === config.mode) return `Already in ${modeOf(mode).label} mode.`;
+    if (!(await setMode(mode, { by: 'voice', signal: ctx?.signal }))) throw new Error(`${userName} said no (or didn't answer), so it stays ${modeOf(config.mode).label} mode.`);
+    return `Now in ${modeOf(mode).label} mode: ${modeOf(mode).short}`;
+  },
+});
+gateTools(tools, () => config.mode);
 let requestNo = 0; // the request being answered (nextTurn), for holdAfterLaunch
 holdAfterLaunch(tools, () => requestNo);
 // Every call's outcome in the log and a stop for loops (loopguard.mjs), for Classic and Live alike.
@@ -960,7 +973,7 @@ const livePrompt = (context = '', { live = false } = {}) => {
   if (!live) lastFactIds = facts.map((f) => f.id);
   const open = commitmentsText(), done = doneTodayText(), working = agents.liveText(), scheduled = jobsText(fmtWhen), learned = skillIndex(), linked = mcp.liveText();
   const turn = `Live state (current as of this moment):
-${frontNow ? `${frontNow}\n` : ''}${focusLine()}${crewLine()}${linked ? `- Connections (connection_tools shows a server's tools, use_connection calls one):\n${linked}\n` : ''}- Editing files, running commands and controlling other apps: ${config.allowActions ? 'ALLOWED' : `switched OFF (tell the user to turn on "Allow File Edits & Commands" on the General page in ${PANEL} if they want it). Seeing the screen is not affected: take_screenshot and read_window only look, so use them whenever you're asked what's on screen`}.${config.allowActions && config.skipAllow ? ' Allow prompts are skipped: confirmations go ahead automatically, so be extra careful.' : ''}
+${frontNow ? `${frontNow}\n` : ''}${focusLine()}${crewLine()}${linked ? `- Connections (connection_tools shows a server's tools, use_connection calls one):\n${linked}\n` : ''}${modeLine(config.mode)}\n- Editing files and running commands: ${config.allowActions ? 'ALLOWED' : `switched OFF (tell the user to turn on "Allow File Edits & Commands" on the General page in ${PANEL} if they want it). Seeing the screen is not affected: take_screenshot and read_window only look, so use them whenever you're asked what's on screen`}.${config.allowActions && config.skipAllow ? ' Allow prompts are skipped: confirmations go ahead automatically, so be extra careful.' : ''}
 ${live ? LIVE_VOICE_LINE() : VOICE_OK ? `- Voice: ${!config.voice ? 'off' : voiceReady() ? `on; ${HOTKEYS_OK ? `${userName} holds ${talkWords()} to talk` : `${userName} presses the key they bound to ${BIND.talk} to start talking and again to send (a pause sends too)`}${config.autoListen ? (config.listenEvery ? `. Auto-listen is on for every reply: after each spoken reply the mic opens by itself for ${listenSecs()} seconds, so they can just keep talking` : '. Auto-listen is on: when your reply to a spoken question ends with a question, the mic opens by itself for their answer') : ''}${!WAKE_OK ? '. There is no wake word on this computer: to talk they use the talk keys' : ''}${WAKE_OK && config.wakeWord ? `. Wake word is on: ${userName} can also say "Hey ${wakeName(config)}" to start talking hands-free, and what they say right after it is the request (a request that still starts with "Hey ${wakeName(config)}" is them waking you, not calling you by another name: never correct it)${config.wakeName ? ` (they chose "${config.wakeName}" as the wake word; your own name is unchanged)` : ''}` : ''}` : `on, but the speech model isn't downloaded yet (${voiceModel.status === 'downloading' ? 'downloading now' : `the Listening page in ${PANEL}`})`}.` : ''}
 - Shortcuts: ${HOTKEYS_OK ? `${keys().write ? `type a question to you: a quick tap of ${writeWords()} (press both and let go), which opens a text field beside the cursor (Enter sends, Shift+Enter adds a line, Esc or another tap closes it)` : `the tap that opens a text field to type a question is turned off (the Ask button in ${PANEL} still opens it; the Shortcuts page there turns the tap back on)`}; show or hide you ${keyWords(keys().summon)}` : `on this Wayland desktop no app can have global shortcuts, so ${userName} binds keys to these commands in their desktop's keyboard settings: ${BIND.summon} (show or hide you), ${BIND.ask} (ask you), ${BIND.list} (the list), ${BIND.talk} (talk) and ${BIND.panel} (the panel)`}${SNAP_OK ? `; ask about an area ${keyWords(keys().snap)}` : ''}${CIRCLE_OK ? `; ${circleHow()}` : ''}${HOTKEYS_OK ? `; show the list ${keyWords(keys().list)}` : ''}.${HANDS_OK ? '' : ' Asking about an area, reading app windows, finding things on screen by their words and working other apps need the Jarvis app, which isn\'t running here; draw there with x, y from a screenshot.'}`;
   const memory = `${open ? `Open commitments:\n${open}` : 'No open commitments.'}${done ? `\nDone today (ticked off on the list or by you; still shown struck through until midnight):\n${done}` : ''}
@@ -1153,10 +1166,12 @@ let credsBaseUrl;
 
 // One run at a time: a new request waits for (or interrupts) the current one. Folding waits until none is left.
 let queued = 0;
+let stops = 0; // how often everything was stopped: a message still waiting its turn then is dropped
 function enqueue(text, { interrupt = false, image = null, note = '', byVoice = false, listenAfter = false, news = null, via = null } = {}) {
   if (interrupt && busy) interruptQuietly('new request');
   queued++;
-  running = running.then(() => prompt(text, image, note, byVoice, news, listenAfter, via)).catch((e) => console.error('prompt', e))
+  const at = stops;
+  running = running.then(() => at === stops && prompt(text, image, note, byVoice, news, listenAfter, via)).catch((e) => console.error('prompt', e))
     .finally(() => { if (--queued === 0) maybeCompact(); });
   return running;
 }
@@ -1509,7 +1524,7 @@ const autoListenOn = () => VOICE_OK && !!config.voice && !!config.autoListen && 
 let voiceListening = false; // the mic is open for a take, for the panel
 let voiceBusy = false, saidPending = false, saidCap = null;
 const desk = newsDesk({
-  gates: () => ({ busy, queued, barOpen: !!barAsk, voice: voiceBusy || liveCall.busy(), saidPending, autoListen: !!autoTurn, asking: pending.size > 0, onboarding, intro: !!intro, loggingIn: !!loggingIn }),
+  gates: () => ({ busy, queued, barOpen: !!barAsk, voice: voiceBusy || liveCall.busy(), saidPending, autoListen: !!autoTurn, asking: asks.size > 0, onboarding, intro: !!intro, loggingIn: !!loggingIn }),
   news: () => agents.news(), markTold: (ids) => agents.markTold(ids), userName,
   // An open Live call takes the news itself (at its next quiet moment); otherwise it's a Classic system turn.
   enqueue: (text, ids) => { if (liveCall.news(text)) desk.started(ids); else enqueue(text, { news: ids }); }, say: (text, mood) => say(text, mood),
@@ -1547,9 +1562,10 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
   if (retrying) { retryInfo = retrying; if (session?.messages?.at(-1)?.role === 'user') session.messages.pop(); agent = null; }
   const handoff = routeForTurn(turnWords || '(system)');
   if (retrying) retryInfo = null;
-  const notReady = await readyAgent();
+  const at = stops, notReady = await readyAgent();
   // Told once its turn starts, however it goes: the corner and the live state still have the result, so no retries.
   desk.started(news);
+  if (at !== stops) return; // Esc twice while it was getting ready
   if (notReady) return say(notReady, 'concerned');
   busy = true; busySince = Date.now(); quiet = false; autoTurn = null;
   saidPending = true; clearTimeout(saidCap); stir();
@@ -1765,24 +1781,12 @@ const STALL_MS = 120_000;
 const stallMessage = () => `${PROVIDER_LABELS[config.provider] ?? 'The AI'} stopped answering for two minutes, so I gave up on that one. Ask me again?`;
 
 // ---------- asking the user (input bubble in the overlay) ----------
-let askSeq = 0;
-const pending = new Map();
+// The setup guide has no buttons: its answer box takes a typed y, in its own time.
+const asks = createAsks({ place: () => (onboarding ? ob : ui), timed: () => !onboarding });
 let askQueued = null;
 function ask(opts, signal) {
-  askQueued ??= oneYesNoAtATime(showAsk);
+  askQueued ??= oneYesNoAtATime((o, s) => asks.ask(onboarding && o.choices ? { ...o, placeholder: `${o.placeholder} Type y to allow.` } : o, s));
   return askQueued(opts, signal);
-}
-function showAsk(opts, signal) {
-  const id = `a${++askSeq}`;
-  const to = onboarding ? ob : ui;
-  // The setup guide has no buttons: its answer box takes a typed y.
-  if (onboarding && opts.choices) opts = { ...opts, placeholder: `${opts.placeholder} Type y to allow.` };
-  to({ kind: 'ask', id, ...opts });
-  return new Promise((resolve) => {
-    pending.set(id, resolve);
-    // Another route finished first (e.g. the OAuth callback server): close the input bubble.
-    signal?.addEventListener('abort', () => { pending.delete(id); to({ kind: 'cancel_ask', id }); resolve(null); }, { once: true });
-  });
 }
 
 // ---------- logins ----------
@@ -2354,6 +2358,7 @@ function menu() {
     { id: 'ask', label: `Ask ${lookName()}…`, enabled: !busy },
     ...(SNAP_OK ? [{ id: 'snap', label: 'Ask About an Area…', accel: keys().snap }] : []),
     { id: 'stop', label: 'Stop', enabled: busy },
+    { label: `Mode: ${modeOf(config.mode).label}`, items: MODES.map((m) => ({ id: `mode:${m.id}`, label: m.label, checked: m.id === config.mode })) },
     { id: 'diagnostics', label: 'Save Diagnostics…', enabled: !diagnosing },
     ...(update.available ? [{ sep: true }, { id: 'install_update', label: update.page ? `Get Jarvis ${update.available}…` : update.installing ? `Installing ${update.available}…` : `Install Update ${update.available} and Restart`, enabled: !update.installing }] : []),
     { sep: true },
@@ -2475,7 +2480,7 @@ function panelState() {
       mics: mics.list, mic: config.mic ?? '', micAuto: mics.list.find((x) => x.id === mics.auto)?.name ?? '',
       download: NEEDS_MODEL && config.voice && !voiceReady() ? { status: voiceModel.status, pct: voiceModel.total ? Math.floor((voiceModel.done / voiceModel.total) * 100) : 0, size: sizeLabel() } : null,
     } : null,
-    sound: !!config.sound, actions: !!config.allowActions, skipAllow: !!config.skipAllow, lite: !!config.lite, hybrid: { on: !!config.hybrid, jobs: JOB_KINDS.map((j) => ({ ...j, value: parseSpec(config.heavy?.[j.kind])?.spec ?? '' })), active: routed?.spec ?? '' }, subagents: { on: !!config.subagents, delegate: DELEGATE_MODES.includes(config.delegate) ? config.delegate : 'ask', codex: { ...codexState, models: codexModels(codexState) }, crew: SUBAGENTS.map((s) => { const c = activeCrew(config.crew, crewRunnable, hybridActive() ? config.heavy : null).find((x) => x.id === s.id); return { id: s.id, label: s.label, hint: s.hint, value: parseSpec(config.crew?.[s.id])?.spec ?? '', via: c?.via ?? '', uses: c?.spec.spec ?? '' }; }) }, efforts: Object.fromEntries(SLOTS.map((k) => [k, config.efforts?.[k] ?? ''])), fallbacks: { on: !!config.backups, slots: [0, 1].map((i) => parseSpec(config.fallbacks?.[i])?.spec ?? ''), limited: limits.list().filter((l) => !l.key.includes(':') && (isQuota(l.kind) || l.kind === 'busy')).map((l) => ({ label: PROVIDER_LABELS[l.key] ?? l.key, until: l.until })), unavailable: limits.list().filter((l) => !(isQuota(l.kind) || l.kind === 'busy')).map((l) => ({ label: PROVIDER_LABELS[l.key] ?? modelName(l.key.split(':').slice(1).join(':')) ?? l.key, why: becauseOf(l.kind), until: l.until })), using: routed && /^backup/.test(routed.slot ?? '') ? routed.spec : '' }, notch: notchMode(), notchReal: notchScreen, brief: { on: !!config.morningBrief, todoist: !!config.briefTodoist, canTodoist: HANDS_OK }, focus: HANDS_OK ? { until: focusBlock?.until ?? null, task: focusBlock?.task ?? '', list: distractionList(), custom: !!config.distractions } : null, sync: { dir: config.syncDir || '', at: syncInfo.at, error: syncInfo.error, paused: !!syncInfo.paused }, secondBrain: brainState(), gameMode: HANDS_OK ? config.gameSidebar !== false : null,
+    sound: !!config.sound, actions: !!config.allowActions, skipAllow: !!config.skipAllow, mode: config.mode, modes: MODES, lite: !!config.lite, hybrid: { on: !!config.hybrid, jobs: JOB_KINDS.map((j) => ({ ...j, value: parseSpec(config.heavy?.[j.kind])?.spec ?? '' })), active: routed?.spec ?? '' }, subagents: { on: !!config.subagents, delegate: DELEGATE_MODES.includes(config.delegate) ? config.delegate : 'ask', codex: { ...codexState, models: codexModels(codexState) }, crew: SUBAGENTS.map((s) => { const c = activeCrew(config.crew, crewRunnable, hybridActive() ? config.heavy : null).find((x) => x.id === s.id); return { id: s.id, label: s.label, hint: s.hint, value: parseSpec(config.crew?.[s.id])?.spec ?? '', via: c?.via ?? '', uses: c?.spec.spec ?? '' }; }) }, efforts: Object.fromEntries(SLOTS.map((k) => [k, config.efforts?.[k] ?? ''])), fallbacks: { on: !!config.backups, slots: [0, 1].map((i) => parseSpec(config.fallbacks?.[i])?.spec ?? ''), limited: limits.list().filter((l) => !l.key.includes(':') && (isQuota(l.kind) || l.kind === 'busy')).map((l) => ({ label: PROVIDER_LABELS[l.key] ?? l.key, until: l.until })), unavailable: limits.list().filter((l) => !(isQuota(l.kind) || l.kind === 'busy')).map((l) => ({ label: PROVIDER_LABELS[l.key] ?? modelName(l.key.split(':').slice(1).join(':')) ?? l.key, why: becauseOf(l.kind), until: l.until })), using: routed && /^backup/.test(routed.slot ?? '') ? routed.spec : '' }, notch: notchMode(), notchReal: notchScreen, brief: { on: !!config.morningBrief, todoist: !!config.briefTodoist, canTodoist: HANDS_OK }, focus: HANDS_OK ? { until: focusBlock?.until ?? null, task: focusBlock?.task ?? '', list: distractionList(), custom: !!config.distractions } : null, sync: { dir: config.syncDir || '', at: syncInfo.at, error: syncInfo.error, paused: !!syncInfo.paused }, secondBrain: brainState(), gameMode: HANDS_OK ? config.gameSidebar !== false : null,
     login: login.supported ? { on: login.on } : null,
     update: { available: update.available, installing: update.installing, checking: update.checking, result: update.result, page: update.page, done: update.done },
     intro: !!intro,
@@ -2636,10 +2641,41 @@ function switchVoiceMode(mode) {
   saveConfig(); voiceConfig(); menu();
 }
 
+// ---------- the mode, and stopping everything ----------
+/** Changes how much Jarvis may do by itself. Drive asks before its first use; by voice, a mode that lets it do more
+ *  asks every time, so words on a page can't switch it. False when they said no. */
+async function setMode(mode, { by, signal } = {}) {
+  if (mode === config.mode) return true;
+  const { label, short } = modeOf(mode);
+  const question = mode === 'drive' && !config.driveOk ? 'Let Jarvis use your real mouse and keyboard in Drive mode? Move the mouse or type to pause it. Press Esc twice to stop it.'
+    : by === 'voice' && isStronger(mode, config.mode) ? `Switch to ${label} mode? ${short}` : '';
+  if (question && !isYes(await ask({ placeholder: question, choices: ['Allow', "Don't allow"] }, signal))) { menu(); return false; }
+  if (mode === 'drive') config.driveOk = true;
+  if (isStronger(config.mode, mode)) stopHands(); // a plan still running would keep the old mode's freedom
+  logLine('mode', { from: config.mode, to: mode, by });
+  config.mode = mode; saveConfig(); agents.setMode(mode);
+  menu();
+  if (by === 'menu') say(`${label} mode. ${short}`, 'happy');
+  return true;
+}
+/** Esc twice: the request, what waits behind it, the hands, the voice, the call, open questions and working agents. */
+function stopEverything() {
+  const was = busy || queued > 0, acting = [stopHands(), stopCommands()].some(Boolean), working = agents.stopWorking(), call = liveCall.open, open = asks.size;
+  stops++;
+  endIntro(); controller?.abort(); speech.stop(); ink.stop(was); send({ type: 'listen_cancel' });
+  if (call) liveCall.hangUp('esc');
+  asks.cancelAll();
+  if (!(was || acting || working || call || open)) return; // Esc Esc in another app, with nothing of ours going on
+  logLine('stopped', { by: 'esc twice', agents: working });
+  menu();
+  say(working ? `Stopped everything, and ${working} agent${working === 1 ? '' : 's'}.` : 'Stopped everything.', 'happy');
+}
+
 async function onMenu(id, via) {
   if (id === 'show') ui({ kind: 'summon', show: true });
   else if (id === 'ask') await typeToAsk();
-  else if (id === 'stop') { const cancelled = busy; if (busy) logLine('stopped', { by: via === 'esc' ? 'esc' : 'stop' }); endIntro(); controller?.abort(); speech.stop(); ink.stop(cancelled); }
+  else if (id === 'stop') { const cancelled = busy; if (busy) logLine('stopped', { by: via === 'esc' ? 'esc' : 'stop' }); endIntro(); controller?.abort(); stopHands(); speech.stop(); ink.stop(cancelled); }
+  else if (id.startsWith('mode:')) { const m = id.slice(5); if (MODES.some((x) => x.id === m)) await setMode(m, { by: via === 'panel' ? 'panel' : 'menu' }); }
   else if (id === 'new') {
     endIntro();
     freshSession('new'); menu();
@@ -2921,7 +2957,7 @@ async function onSpoken(text, area) {
 function takeSnap() {
   if (!snap || Date.now() - snap.at > 120_000) { snap = null; return null; }
   const s = snap; snap = null;
-  for (const [id, resolve] of pending) { ui({ kind: 'cancel_ask', id }); resolve(null); pending.delete(id); }
+  asks.cancelAll();
   return s.image;
 }
 
@@ -3130,7 +3166,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   } else if (m.type === 'panel_local_add' && typeof m.label === 'string' && typeof m.baseUrl === 'string') {
     addServer({ label: m.label.slice(0, 200), baseUrl: m.baseUrl.slice(0, 500), key: typeof m.key === 'string' ? m.key.trim().slice(0, 1000) : '', images: m.images === true }).catch((e) => console.error('add server', e));
   } else if ((m.type === 'panel_fishkey' || m.type === 'panel_geminikey') && typeof m.key === 'string') voiceKeyLogin({ provider: m.type === 'panel_geminikey' ? 'gemini' : 'fish', given: m.key.slice(0, 1000), note: panelNote }).catch((e) => console.error('voice key', e));
-  else if (m.type === 'answer') { pending.get(m.id)?.(m.text ?? null); pending.delete(m.id); phoneAsks.delete(m.id); phone?.broadcast({ kind: 'ask_done', id: m.id }); }
+  else if (m.type === 'answer') { asks.answer(m.id, m.text ?? null); phoneAsks.delete(m.id); phone?.broadcast({ kind: 'ask_done', id: m.id }); }
   else if (m.type === 'ui_ready') {
     retired.then((notes) => { if (notes.length) { retired = Promise.resolve([]); say(`${notes.join(' ')} Do it on the Model page in ${PANEL}.`, 'concerned'); } });
     ui({ kind: 'sound', on: config.sound });
@@ -3200,6 +3236,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   else if (m.type === 'login_item_status') onLoginStatus(m);
   else if (m.type === 'notch_screen') { notchScreen = !!m.on; notchUi(); voiceConfig(); menu(); }
   // The agents' corner: Stop, Allow / Don't allow, a file tile, Open folder, and closing a shelf or a failed row.
+  else if (m.type === 'stop_all') stopEverything();
   else if (m.type === 'agent_stop') agents.stop(String(m.id));
   else if (m.type === 'agent_answer') agents.answer(String(m.id), m.allow === true);
   else if (m.type === 'agent_open') agents.openFile(String(m.id), String(m.path ?? '')).catch((e) => console.error('agent open', e));

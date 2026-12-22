@@ -181,7 +181,7 @@ function startSidekick(home) {
   sk.send({ type: 'voice_ready' });
   assert.equal((await sk.next((m) => m.type === 'voice_config')).live, true, 'CP-14 unknown mode ignored');
 
-  // Computer control: "Allow File Edits & Commands" from the menu is saved, and the hands helper runs only with it on.
+  // "Allow File Edits & Commands" from the menu is saved.
   sk.send({ type: 'set_actions', on: true });
   const cfgPath = path.join(home, 'data', 'Jarvis', 'Data', 'settings.json');
   for (let i = 0; i < 100 && !(fs.existsSync(cfgPath) && JSON.parse(fs.readFileSync(cfgPath, 'utf8')).allowActions === true); i++) await new Promise((r) => setTimeout(r, 50));
@@ -192,17 +192,18 @@ function startSidekick(home) {
 }
 
 if (['darwin', 'win32'].includes(process.platform)) {
-  let allow = true;
-  const { tools } = createTools({ ...base, allowActions: () => allow });
+  let mode = 'background';
+  const { tools } = createTools({ ...base, allowActions: () => false, mode: () => mode });
   const act = tools.find((t) => t.name === 'act_in_app');
   fs.writeFileSync(handsLog, '');
   const r = await act.execute({ target: 'TextEdit', steps: [{ do: 'key', key: 'cmd+a' }, { do: 'type', text: 'hello' }] }, { toolCallId: 'h1' });
   assert.match(r, /key, type/, 'CP-14 computer control result');
   const call = fs.readFileSync(handsLog, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).find((c) => c[0] === 'act');
   assert.deepEqual(JSON.parse(call[1]).steps.map((s) => s.do), ['key', 'type'], 'CP-14 steps reached the hands helper');
-  // Key failure path: with it off, refused with the turn-it-on message and the helper never acts.
-  allow = false; fs.writeFileSync(handsLog, '');
-  await assert.rejects(act.execute({ target: 'TextEdit', steps: [{ do: 'key', key: 'return' }] }, { toolCallId: 'h2' }), /Allow File Edits & Commands/, 'CP-14 refused with actions off');
+  assert.equal(JSON.parse(call[1]).mode, 'background', 'CP-14 the mode goes with the plan');
+  // Key failure path: in Guide mode it is refused and the helper never acts.
+  mode = 'guide'; fs.writeFileSync(handsLog, '');
+  await assert.rejects(act.execute({ target: 'TextEdit', steps: [{ do: 'key', key: 'return' }] }, { toolCallId: 'h2' }), /Guide mode is on/, 'CP-14 refused in Guide mode');
   assert.ok(!fs.readFileSync(handsLog, 'utf8').includes('"act"'), 'CP-14 helper never acted');
   console.log('CP-14 computer control ok');
 } else console.log('CP-14 computer control: skipped (macOS and Windows only)');

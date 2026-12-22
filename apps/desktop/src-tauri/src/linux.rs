@@ -258,6 +258,12 @@ pub(crate) fn keys_state(keys: bool) -> (u8, bool) {
     (mods_from_x11(mask), other)
 }
 
+/// For Esc twice (esc2.rs): whether Escape is down. Keycode 9 is Escape on every X11 keyboard (evdev's 1 plus 8).
+pub(crate) fn esc_down() -> bool {
+    use x11rb::protocol::xproto::ConnectionExt;
+    x().is_some_and(|x| x.conn.query_keymap().ok().and_then(|c| c.reply().ok()).is_some_and(|r| r.keys[1] & (1 << 1) != 0))
+}
+
 // ---------- screenshots ----------
 
 /// Claude's own cap on a picture's long side: a bigger one is shrunk again on its way and its coordinates drift.

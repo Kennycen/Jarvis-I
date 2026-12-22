@@ -44,7 +44,7 @@
 
 /* On a very low screen the rows scroll; asking and Stop stay in view. */
 .cmd-rows { display: grid; min-height: 0; overflow-y: auto; margin-inline-end: calc(-1 * var(--gut)); padding-inline-end: var(--gut); }
-.cmd-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 48px; }
+.cmd-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 48px; padding-block: 5px; }
 .cmd-row + .cmd-row { border-top: 1px dashed var(--line); }
 .cmd-row:has(.cmd-meter) { grid-template-columns: minmax(0, 1fr) auto auto; }
 .cmd-name { font-size: 13px; line-height: 1.35; color: var(--ink); min-width: 0; }

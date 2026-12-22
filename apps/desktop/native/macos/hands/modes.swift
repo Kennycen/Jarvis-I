@@ -1,0 +1,377 @@
+// The helper's own half of the safety check (the first half is agent/src/safety/modes.mjs): which mode a plan runs in,
+// what needs the user's yes first, waiting while they use the mouse, a dry run, and letting go of keys when stopped.
+import Carbon.HIToolbox
+import Cocoa
+
+// ---------- the mode ----------
+
+enum Mode: String { case guide, dryRun = "dry-run", background, drive }
+/// The mode a plan came with. None given is Background, the one that never takes the pointer; an unknown one is nil,
+/// and the plan is refused.
+func planMode(_ plan: [String: Any]) -> Mode? {
+    guard let m = plan["mode"], !(m is NSNull) else { return .background }
+    return (m as? String).flatMap(Mode.init(rawValue:))
+}
+
+/// Whether a Background plan may take the pointer: the user said yes to that for this task.
+var mayBorrow = false
+/// Set when a step needs the real pointer and may not take it: the plan stops before that step and says so.
+var needsDrive = false
+/// The step being done and what was finished before it, for a plan that stops halfway.
+var stepAt = 0
+var stepDone: [String] = []
+
+/// The answer for a plan that stopped because step `at` needs the pointer (the agent asks, then sends the rest).
+func driveNeeded() -> [String: Any] {
+    ["ok": false, "needs": "drive", "at": stepAt, "done": stepDone,
+     "error": "Step \(stepAt + 1) needs the real mouse and keyboard, and Background mode leaves those to the user."]
+}
+/// Stops before a step that needs the user's yes. kind: the risky word, "send", "delete" or "password".
+func askFirst(kind: String, label: String, _ error: String) -> Never {
+    needsDrive = false
+    out(["ok": false, "needs": "yes", "kind": kind, "label": String(label.prefix(80)), "at": stepAt, "done": stepDone, "error": error])
+}
+
+/// Whether the user said yes to exactly this: the same kind of thing, and the same button, field or message. The page
+/// can change while they make up their mind. confirmed without said: they picked the spot themselves (a phone tap).
+func saidYes(_ s: [String: Any], kind: String, label: String) -> Bool {
+    if let said = s["said"] as? [[String: Any]] {
+        return said.contains { ($0["kind"] as? String) == kind && String((($0["label"] as? String) ?? "").prefix(80)) == String(label.prefix(80)) }
+    }
+    return (s["confirmed"] as? Bool) == true
+}
+/// Before pressing something with this label: a risky one needs a yes.
+func checkPress(_ label: String, _ s: [String: Any], _ verb: String = "clicking") {
+    guard let kind = riskyWord(label), !saidYes(s, kind: kind, label: label) else { return }
+    askFirst(kind: kind, label: label, "Stopped before \(verb) \"\(qt(label))\": it could delete, pay, send or sign out, and the user hasn't said yes to that. Tell them, and let them click it themselves.")
+}
+
+/// Whether a control is still the one the step meant. No label given: nothing to compare.
+func sameControl(want: String?, now: String?) -> Bool {
+    guard let want, !want.isEmpty else { return true }
+    return String((now ?? "").prefix(80)) == String(want.prefix(80))
+}
+
+// ---------- risky words ----------
+
+private func bare(_ s: String) -> String { s.folding(options: .diacriticInsensitive, locale: Locale(identifier: "en_US_POSIX")).precomposedStringWithCanonicalMapping }
+private let INVISIBLE = try! NSRegularExpression(pattern: "[\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0]")
+private let RISKY: NSRegularExpression = {
+    let words = Set(RISK_WORDS + RISK_WORDS.map(bare)).sorted().map(NSRegularExpression.escapedPattern).joined(separator: "|")
+    return try! NSRegularExpression(pattern: "(?<!\\p{L})(\(words))(?!\\p{L})|\(RISK_INSIDE.map(NSRegularExpression.escapedPattern).joined(separator: "|"))")
+}()
+private let ALONE = RISK_WHOLE.union(RISK_WHOLE.map(bare))
+
+/// The risky word in a label ("Delete post" gives "delete"), or nil. The same reading as riskyWord in riskwords.mjs.
+func riskyWord(_ label: String) -> String? {
+    var plain = label.precomposedStringWithCompatibilityMapping
+    plain = INVISIBLE.stringByReplacingMatches(in: plain, range: NSRange(plain.startIndex..., in: plain), withTemplate: "").lowercased()
+    plain = plain.components(separatedBy: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "_"))).filter { !$0.isEmpty }.joined(separator: " ")
+    let latin = { (s: String) in String(s.map { LOOKALIKES[$0] ?? $0 }) }
+    for t in [plain, bare(plain), latin(plain), latin(bare(plain))] {
+        if let m = RISKY.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)), let r = Range(m.range, in: t) { return String(t[r]) }
+        let alone = t.trimmingCharacters(in: CharacterSet.letters.inverted)
+        if ALONE.contains(alone) { return alone }
+    }
+    return nil
+}
+func risky(_ s: String) -> Bool { riskyWord(s) != nil }
+
+// ---------- keys that send or delete ----------
+
+/// Apps where Return in the text box sends.
+let CHAT_APPS: Set<String> = ["com.apple.MobileSMS", "com.tinyspeck.slackmacgap", "net.whatsapp.WhatsApp", "desktop.WhatsApp", "ru.keepcoder.Telegram", "org.telegram.desktop", "com.tdesktop.Telegram",
+    "com.hnc.Discord", "com.microsoft.teams", "com.microsoft.teams2", "org.whispersystems.signal-desktop", "com.facebook.archon", "com.tencent.xinWeChat", "com.tencent.qq", "jp.naver.line.mac",
+    "com.viber.osx", "us.zoom.xos", "com.google.Chat", "com.beeper.beeper-desktop"]
+private let MESSAGE_WORDS = try! NSRegularExpression(pattern: "(?<!\\p{L})(message|messages|reply|replies|comment|comments|chat|tweet|post|compose|what[’']s happening|what[’']s on your mind|write a|mensaje|respuesta|responder|comentario|comentar|répondre|réponse|commentaire|commenter|nachricht|antwort|antworten|kommentar|kommentieren|mensagem|resposta|comentário|messaggio|rispondi|commento|bericht|reactie|mesej|pesan|komentar|сообщение|ответ|комментарий)(?!\\p{L})|消息|訊息|评论|評論|回复|回覆|メッセージ|返信|コメント|메시지|댓글|답장|رسالة|تعليق|संदेश|टिप्पणी", options: .caseInsensitive)
+private let NOT_MESSAGE = try! NSRegularExpression(pattern: "(?<!\\p{L})(search|find|filter|buscar|rechercher|suchen|pesquisar|cerca|body|address|url)(?!\\p{L})|搜索|検索|검색", options: .caseInsensitive)
+private func has(_ re: NSRegularExpression, _ s: String) -> Bool { re.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil }
+
+/// What the keyboard is in: its role, its label and hint, whether text can be typed there.
+struct Focus { var role = "", label = "", editable = false, search = false, secure = false }
+
+/// Whether Return there would send a message, not start a new line or search.
+func isMessageBox(_ f: Focus, app: String?) -> Bool {
+    guard f.editable, !f.search, !f.secure, !has(NOT_MESSAGE, f.label) else { return false }
+    return app.map(CHAT_APPS.contains) == true || has(MESSAGE_WORDS, f.label)
+}
+
+/// What pressing these keys would do that needs a yes, or nil. defaultButton: the button Return presses in the dialog in front.
+func riskyKey(_ combo: String, _ f: Focus, app: String?, defaultButton: String?) -> (kind: String, label: String)? {
+    guard let (mods, key) = parseKey(combo) else { return nil } // the same reading as pressKey, so nothing slips past
+    if key == "return" || key == "space" {
+        // A button with the keyboard on it is pressed by either key; a dialog's highlighted button by Return.
+        if ["AXButton", "AXMenuItem", "AXPopUpButton", "AXLink"].contains(f.role), let k = riskyWord(f.label) { return (k, f.label) }
+        if key == "space" { return nil }
+        if !f.editable || f.role != "AXTextArea", let b = defaultButton, let k = riskyWord(b) { return (k, b) }
+        if f.editable, !f.search, !mods.isDisjoint(with: ["cmd", "ctrl"]) { return ("send", f.label) }
+        return mods.isDisjoint(with: ["shift", "opt"]) && isMessageBox(f, app: app) ? ("send", f.label) : nil
+    }
+    if key == "d", mods == ["cmd", "shift"], app == "com.apple.mail" { return ("send", "the email") }
+    if key == "delete" || key == "forwarddelete" {
+        // Emptying the Trash, or a browser's "clear browsing data".
+        if mods.contains("cmd"), mods.contains("shift") || mods.contains("opt") { return ("delete", "") }
+        if f.editable { return nil }
+        // In a list the selected thing goes. Where the app doesn't say what has the keyboard, plain Delete is most likely text.
+        let lists: Set<String> = ["AXOutline", "AXTable", "AXList", "AXBrowser", "AXGrid", "AXRow", "AXCell", "AXImage", "AXLayoutArea", "AXLayoutItem", "AXCollectionView"]
+        return lists.contains(f.role) || mods.contains("cmd") ? ("delete", "the selected item") : nil
+    }
+    return nil
+}
+
+func isSecure(_ e: AXUIElement) -> Bool { axRole(e) == "AXSecureTextField" || str(e, kAXSubroleAttribute) == "AXSecureTextField" }
+func focusOf(_ e: AXUIElement?) -> Focus {
+    guard let e else { return Focus() }
+    let words = [str(e, kAXTitleAttribute), str(e, kAXDescriptionAttribute), str(e, "AXPlaceholderValue"), nearbyLabel(e)].compactMap { $0 }
+    return Focus(role: axRole(e), label: words.joined(separator: " "), editable: isEditable(e), search: axRole(e) == "AXSearchField" || str(e, kAXSubroleAttribute) == "AXSearchField", secure: isSecure(e))
+}
+/// The button Return presses in the sheet or window with the keyboard.
+func defaultButton(_ app: AXUIElement) -> String? {
+    guard let w = attr(app, kAXFocusedWindowAttribute) else { return nil }
+    let win = w as! AXUIElement
+    let sheet = ((attr(win, kAXChildrenAttribute) as? [AXUIElement]) ?? []).first { axRole($0) == "AXSheet" }
+    for at in [sheet, win].compactMap({ $0 }) {
+        if let b = attr(at, kAXDefaultButtonAttribute) { let e = b as! AXUIElement; return str(e, kAXTitleAttribute) ?? str(e, kAXDescriptionAttribute) }
+    }
+    return nil
+}
+/// Before a key: stops for a yes when it would send or delete.
+func checkKey(_ combo: String, _ s: [String: Any], _ app: AXUIElement, _ pid: pid_t) {
+    let id = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
+    if let r = riskyKey(combo, focusOf(focusedEl(app)), app: id, defaultButton: defaultButton(app)), !saidYes(s, kind: r.kind, label: r.label) {
+        askFirst(kind: r.kind, label: r.label, "Stopped before pressing \(combo): it could \(r.kind) something, and the user hasn't said yes to that.")
+    }
+}
+/// The name of the button, link or menu item at a spot, so clicking by position asks for the same things as by name.
+func buttonAt(_ pid: pid_t, _ p: CGPoint) -> String? {
+    var hit: AXUIElement?
+    guard AXUIElementCopyElementAtPosition(AXUIElementCreateApplication(pid), Float(p.x), Float(p.y), &hit) == .success, var cur = hit else { return nil }
+    for _ in 0..<5 {
+        if ["AXButton", "AXLink", "AXMenuItem", "AXMenuButton", "AXPopUpButton"].contains(axRole(cur)) {
+            let own = [str(cur, kAXTitleAttribute), str(cur, kAXDescriptionAttribute), str(cur, kAXValueAttribute)].compactMap { $0 }.first { !$0.isEmpty }
+            return own ?? ((attr(cur, kAXChildrenAttribute) as? [AXUIElement]) ?? []).lazy.compactMap { str($0, kAXValueAttribute) ?? str($0, kAXTitleAttribute) }.first
+        }
+        guard let up = attr(cur, kAXParentAttribute) else { return nil }
+        cur = up as! AXUIElement
+    }
+    return nil
+}
+/// Before typing: a password field needs a yes, and so does a line break in a message box (it sends what's before it).
+func checkTyping(_ text: String, into e: AXUIElement?, label: String, _ s: [String: Any], _ pid: pid_t) {
+    guard !text.isEmpty else { return }
+    var f = focusOf(e)
+    // macOS turns this on while a password field has the keyboard, which tells about apps that hide their fields.
+    if f.secure || (!f.editable && IsSecureEventInputEnabled()), !saidYes(s, kind: "password", label: label) {
+        askFirst(kind: "password", label: label, "Stopped before typing in a password field: the user hasn't said yes to that.")
+    }
+    f.label += " " + label
+    if text.contains(where: \.isNewline), isMessageBox(f, app: NSRunningApplication(processIdentifier: pid)?.bundleIdentifier), !saidYes(s, kind: "send", label: label) {
+        askFirst(kind: "send", label: label, "Stopped before typing a line break in a message box: that sends it, and the user hasn't said yes to that.")
+    }
+}
+
+// ---------- the user's own mouse and keys ----------
+
+/// On every event the helper makes (main.swift sets it on the event source), so it can tell its own from the user's.
+let OUR_EVENTS: Int64 = 0x4A52_5653
+
+/// Watches for the user's mouse and keyboard while the real ones are in use. It only listens: nothing is held back.
+enum UserWatch {
+    private static let lock = NSLock()
+    private static var last = Date.distantPast
+    private static var started = false
+    /// macOS didn't let us watch, so we can't tell when they use the mouse.
+    private(set) static var blind = false
+    fileprivate static var tap: CFMachPort?
+    static func touched(_ at: Date = Date()) { lock.lock(); last = at; lock.unlock() }
+    static func idle(_ now: Date = Date()) -> TimeInterval { lock.lock(); defer { lock.unlock() }; return now.timeIntervalSince(last) }
+    /// Whether an event is the user's: not tagged as ours, and more than a nudge of the desk.
+    static func isUsers(tag: Int64, moved: Bool, dx: Int64, dy: Int64) -> Bool { tag != OUR_EVENTS && (!moved || abs(dx) + abs(dy) > 2) }
+    static func start() {
+        guard !started else { return }
+        started = true
+        let ready = DispatchSemaphore(value: 0)
+        Thread.detachNewThread {
+            let kinds: [CGEventType] = [.keyDown, .mouseMoved, .leftMouseDown, .rightMouseDown, .otherMouseDown, .leftMouseDragged, .scrollWheel]
+            let mask = kinds.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
+            let seen: CGEventTapCallBack = { _, type, e, _ in
+                if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                    if let t = UserWatch.tap { CGEvent.tapEnable(tap: t, enable: true) }
+                } else if UserWatch.isUsers(tag: e.getIntegerValueField(.eventSourceUserData), moved: type == .mouseMoved || type == .leftMouseDragged,
+                                            dx: e.getIntegerValueField(.mouseEventDeltaX), dy: e.getIntegerValueField(.mouseEventDeltaY)) { UserWatch.touched() }
+                return Unmanaged.passUnretained(e)
+            }
+            guard let t = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly, eventsOfInterest: mask, callback: seen, userInfo: nil) else { blind = true; ready.signal(); return }
+            tap = t
+            CFRunLoopAddSource(CFRunLoopGetCurrent(), CFMachPortCreateRunLoopSource(nil, t, 0), .commonModes)
+            ready.signal()
+            CFRunLoopRun()
+        }
+        _ = ready.wait(timeout: .now() + 1)
+    }
+}
+
+/// How often a step had to wait for the user, so what comes after knows the screen may have changed.
+var pauses = 0
+/// While typing into a field: whether it still has the keyboard.
+var holdsFocus: (() -> Bool)?
+/// Right before every real key, click or turn of the wheel: not while the user has the mouse, never in an app they
+/// switched to, and not once they have clicked out of the field being filled.
+func mayPost() -> Bool {
+    if inBackground { return true }
+    let before = pauses
+    guard waitForUser(), wrongFront == nil else { return false }
+    guard let w = bgWin else { return true }
+    if frontPid() != w.pid, let why = borrowVerdict(target: w.app, targetPid: w.pid, frontPid: frontPid(), frontName: NSWorkspace.shared.frontmostApplication?.localizedName) { wrongFront = why; return false }
+    if pauses != before, let ok = holdsFocus, !ok() { wrongFront = "the user clicked somewhere else while I was typing, so I stopped partway through the text."; return false }
+    return true
+}
+
+/// While the real mouse and keyboard are in use: waits until the user has let go of theirs for a second. False when
+/// they kept going for a minute; the plan then stops with what's done.
+func waitForUser() -> Bool {
+    if getppid() == 1 { letGo(); exit(1) } // Jarvis has gone: nobody is left to stop this plan
+    guard !inBackground, UserWatch.idle() < 1 else { return true }
+    progress(["ev": "pause"])
+    pauses += 1
+    let until = Date().addingTimeInterval(60)
+    while UserWatch.idle() < 1 {
+        if Date() > until { userBusy = true; return false }
+        Thread.sleep(forTimeInterval: 0.1)
+    }
+    progress(["ev": "resume"])
+    return true
+}
+
+/// Whether the list or page at a spot still has somewhere to scroll, by its scroll bar. nil: it doesn't say.
+func scrollRoom(_ pid: pid_t, _ p: CGPoint, up: Bool) -> Bool? {
+    var hit: AXUIElement?
+    guard AXUIElementCopyElementAtPosition(AXUIElementCreateApplication(pid), Float(p.x), Float(p.y), &hit) == .success, var cur = hit else { return nil }
+    for _ in 0..<25 {
+        if let bar = attr(cur, kAXVerticalScrollBarAttribute), let v = (attr(bar as! AXUIElement, kAXValueAttribute) as? NSNumber)?.doubleValue { return up ? v > 0.001 : v < 0.999 }
+        guard let up = attr(cur, kAXParentAttribute) else { return nil }
+        cur = up as! AXUIElement
+    }
+    return nil
+}
+/// Added to a scroll that moved nothing in the background and may just be at the end.
+let NOTHING_MOVED = " (nothing moved: it may already be at the end. If it isn't, this app only scrolls with the real mouse, which needs Drive mode)"
+
+// ---------- being stopped ----------
+
+/// The key or mouse button that is down right now, so it's never left down when the helper is stopped.
+var heldKey: CGKeyCode?
+var heldMouse: CGPoint?
+func letGo() {
+    if let k = heldKey, let up = CGEvent(keyboardEventSource: src, virtualKey: k, keyDown: false) { up.flags = []; up.post(tap: .cghidEventTap); if let p = bgPid { up.postToPid(p) } }
+    if let p = heldMouse { CGEvent(mouseEventSource: src, mouseType: .leftMouseUp, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap) }
+    heldKey = nil; heldMouse = nil
+}
+private var stopSignals: [DispatchSourceSignal] = []
+private let stoppedLock = NSLock()
+private var stoppedDone: [String] = []
+/// What is done so far, for the answer when the plan is cut short: the agent mustn't do it again.
+func noteDone(_ d: [String]) { stoppedLock.lock(); stoppedDone = d; stoppedLock.unlock() }
+/// Stop (Esc twice, or the Stop button) ends the helper with SIGTERM: it lets go of everything and leaves at once.
+func leaveWhenStopped() {
+    for sig in [SIGTERM, SIGINT] {
+        signal(sig, SIG_IGN)
+        let s = DispatchSource.makeSignalSource(signal: sig, queue: .global(qos: .userInteractive))
+        s.setEventHandler { letGo(); progress(["ev": "return"])
+            stoppedLock.lock()
+            let o: [String: Any] = ["ok": false, "done": stoppedDone, "error": "Stopped partway: the step it was on may be half done, and nothing after it ran."]
+            if let d = try? JSONSerialization.data(withJSONObject: o) { FileHandle.standardOutput.write(d + Data("\n".utf8)) }
+            exit(143)
+        }
+        s.resume()
+        stopSignals.append(s)
+    }
+}
+
+// ---------- a dry run ----------
+
+/// Where each step would act, without touching anything: [{ i, do, label, bounds?, asks?, later?, missing? }].
+/// later: it comes after a click, so its place may only exist by then. Nothing is scrolled to look for it.
+func dryPlan(_ app: AXUIElement, _ w: Win, _ steps: [[String: Any]]) -> [[String: Any]] {
+    let controls = walk(app, w)
+    let box = { (f: CGRect) in [Int(f.minX), Int(f.minY), Int(f.width), Int(f.height)] }
+    var changed = false
+    return steps.enumerated().map { i, s in
+        let what = s["do"] as? String ?? ""
+        var o: [String: Any] = ["i": i, "do": what]
+        var found: AXUIElement?, label = ""
+        let byId = (s["id"] as? Int).flatMap { $0 >= 1 && $0 <= controls.count ? controls[$0 - 1] : nil }
+        let near = (s["near"] as? String).flatMap { $0.isEmpty ? nil : anchorFrame(app, w, $0) }
+        switch what {
+        case "click", "press_button", "focus", "set":
+            found = byId?.0; label = (byId?.1["label"] as? String) ?? ""
+        case "click_text":
+            label = s["text"] as? String ?? ""
+            let hits = findTextEls(app, w, label, hidden: near != nil, limit: near == nil ? 8 : 200).filter { clickMatch($0.1) }
+            let hit = near.map { nearestAfter($0, hits) } ?? hits.first
+            found = hit?.0; label = (hit?.1["text"] as? String) ?? label
+        case "fill", "choose":
+            label = s["field"] as? String ?? ""
+            let hit = byId ?? fieldFor(app, w, controls, label, roles: what == "fill" ? FIELD_ROLES : DROP_ROLES)
+            found = hit?.0; label = (hit?.1["label"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? label
+        case "click_at":
+            if let x = s["x"] as? Double, let y = s["y"] as? Double {
+                let p = (s["global"] as? Bool) == true ? CGPoint(x: x, y: y) : CGPoint(x: w.x + x, y: w.y + y)
+                o["bounds"] = [Int(p.x) - 12, Int(p.y) - 12, 24, 24]
+            }
+        case "key":
+            label = s["key"] as? String ?? ""
+            // What has the keyboard now only counts until something is clicked.
+            if !changed, riskyKey(label, focusOf(focusedEl(app)), app: NSRunningApplication(processIdentifier: w.pid)?.bundleIdentifier, defaultButton: defaultButton(app)) != nil { o["asks"] = true }
+        case "type": if !changed { found = focusedEl(app).flatMap { isEditable($0) ? $0 : nil } }
+        case "scroll": label = s["direction"] as? String ?? "down"
+        default: break
+        }
+        if let f = found.flatMap(frame) { o["bounds"] = box(f) }
+        o["label"] = String(label.prefix(80))
+        let option = what == "choose" ? (s["option"] as? String ?? s["text"] as? String ?? "") : label
+        if ["click", "press_button", "click_text", "choose"].contains(what), risky(option) || (what == "choose" && risky(label) && !(found.map { FIELD_ROLES.contains(axRole($0)) } ?? false)) { o["asks"] = true }
+        if let e = found, isSecure(e), ["fill", "set", "type"].contains(what) { o["asks"] = true }
+        if o["bounds"] == nil, !["key", "scroll", "wait"].contains(what) { o[changed ? "later" : "missing"] = true }
+        if ["click", "press_button", "click_text", "key", "click_at", "choose"].contains(what) { changed = true }
+        return o
+    }
+}
+
+// ---------- --self-test ----------
+
+func modeChecks(_ check: (String, Bool) -> Void) {
+    check("a plan without a mode is Background", planMode([:]) == .background && planMode(["mode": NSNull()]) == .background)
+    check("each mode is known", planMode(["mode": "guide"]) == .guide && planMode(["mode": "dry-run"]) == .dryRun && planMode(["mode": "drive"]) == .drive)
+    check("an unknown mode is refused", planMode(["mode": "root"]) == nil && planMode(["mode": 3]) == nil)
+    let yes: [String: Any] = ["said": [["kind": "delete", "label": "Delete draft"]]]
+    check("a yes covers only what was asked", saidYes(yes, kind: "delete", label: "Delete draft") && !saidYes(yes, kind: "delete", label: "Delete account") && !saidYes(yes, kind: "send", label: "Delete draft") && !saidYes([:], kind: "delete", label: ""))
+    check("a yes to one thing isn't a yes to all, even with confirmed beside it", !saidYes(["confirmed": true, "said": [["kind": "send", "label": ""]]], kind: "delete", label: "") && saidYes(["confirmed": true], kind: "delete", label: "x"))
+    check("a control whose label changed isn't the one that was allowed", !sameControl(want: "Delete draft", now: "Delete account") && !sameControl(want: "Delete draft", now: nil))
+    check("the same label, or none to compare, is", sameControl(want: "Delete draft", now: "Delete draft") && sameControl(want: nil, now: "Anything") && sameControl(want: "", now: "x"))
+    check("risky buttons in several languages", ["Delete", "Send message", "Submit", "Post", "Konto löschen", "Cerrar sesion", "Отправить", "删除账户", "Удалить"].allSatisfy(risky))
+    check("ordinary buttons aren't", !["Settings", "Payment history", "Blog post", "Sending tips", "Sign in", "Forward", "Deleted Items", "Kopenhagen"].contains(where: risky))
+    check("disguised words are read as people see them", ["Ｓｅｎｄ", "Se\u{200B}nd", "Ѕеnd", "send_button", "SUBMİT"].allSatisfy(risky) && riskyWord("Delete post") == "delete")
+    let box = Focus(role: "AXTextArea", label: "Message #general", editable: true), plain = Focus(role: "AXTextArea", label: "", editable: true)
+    check("Return in a message box sends", riskyKey("return", box, app: nil, defaultButton: nil)?.kind == "send" && riskyKey("Enter", plain, app: "com.apple.MobileSMS", defaultButton: nil)?.kind == "send")
+    check("keys in any order and by any name are the same keys", ["return+cmd", "Cmd + Enter", "enter+command"].allSatisfy { riskyKey($0, plain, app: nil, defaultButton: nil)?.kind == "send" }
+        && riskyKey("spacebar", Focus(role: "AXButton", label: "Pay now"), app: nil, defaultButton: nil)?.kind == "pay" && riskyKey("back", Focus(role: "AXOutline"), app: nil, defaultButton: nil)?.kind == "delete")
+    check("Shift+Return there is a new line", riskyKey("shift+return", box, app: nil, defaultButton: nil) == nil)
+    check("Return in a document is a new line", riskyKey("return", plain, app: "com.apple.TextEdit", defaultButton: nil) == nil)
+    check("Return in a search field searches", riskyKey("return", Focus(role: "AXTextField", label: "Search messages", editable: true), app: nil, defaultButton: nil) == nil
+        && riskyKey("return", Focus(role: "AXSearchField", label: "", editable: true, search: true), app: "com.apple.MobileSMS", defaultButton: nil) == nil)
+    check("Cmd+Return in a text box sends", riskyKey("cmd+return", plain, app: "com.google.Chrome", defaultButton: nil)?.kind == "send")
+    check("Mail's send shortcut", riskyKey("Command+Shift+D", plain, app: "com.apple.mail", defaultButton: nil)?.kind == "send" && riskyKey("cmd+shift+d", plain, app: "com.apple.TextEdit", defaultButton: nil) == nil)
+    check("Return on a dialog's risky button", riskyKey("return", Focus(role: "AXWindow"), app: nil, defaultButton: "Delete")?.kind == "delete" && riskyKey("return", Focus(role: "AXWindow"), app: nil, defaultButton: "OK") == nil)
+    check("Space on a risky button", riskyKey("space", Focus(role: "AXButton", label: "Pay now"), app: nil, defaultButton: nil)?.kind == "pay" && riskyKey("space", plain, app: nil, defaultButton: "Delete") == nil)
+    check("Delete in a list removes what's selected", riskyKey("delete", Focus(role: "AXOutline"), app: nil, defaultButton: nil)?.kind == "delete" && riskyKey("cmd+backspace", Focus(role: "AXGroup"), app: "com.apple.finder", defaultButton: nil)?.kind == "delete")
+    check("Delete in text only deletes text", riskyKey("backspace", plain, app: nil, defaultButton: nil) == nil && riskyKey("cmd+delete", plain, app: nil, defaultButton: nil) == nil && riskyKey("delete", Focus(), app: nil, defaultButton: nil) == nil)
+    check("emptying the Trash", riskyKey("cmd+shift+delete", Focus(role: "AXOutline"), app: "com.apple.finder", defaultButton: nil)?.kind == "delete")
+    check("other keys are just keys", ["cmd+s", "tab", "a", "down", "escape", "+", ""].allSatisfy { riskyKey($0, box, app: "com.apple.MobileSMS", defaultButton: "Delete") == nil })
+    check("an email's body isn't a message box", !isMessageBox(Focus(role: "AXTextArea", label: "Message Body", editable: true), app: "com.google.Chrome"))
+    check("our own events aren't the user's", !UserWatch.isUsers(tag: OUR_EVENTS, moved: false, dx: 0, dy: 0) && UserWatch.isUsers(tag: 0, moved: false, dx: 0, dy: 0))
+    check("a nudge of the desk isn't either", !UserWatch.isUsers(tag: 0, moved: true, dx: 1, dy: 1) && UserWatch.isUsers(tag: 0, moved: true, dx: 5, dy: 0))
+    let t = Date()
+    UserWatch.touched(t)
+    check("the pause ends a second after they stop", UserWatch.idle(t.addingTimeInterval(0.4)) < 1 && UserWatch.idle(t.addingTimeInterval(1.1)) >= 1)
+}
