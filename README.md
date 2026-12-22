@@ -8,8 +8,6 @@
 
 </div>
 
-This is a **private, personal** project. It runs on one Mac, uses a free Gemini key, and is never put on the internet.
-
 ## What it does
 
 - **Talks with you.** Hold a key and speak; JARVIS answers out loud in a calm, dry, British-butler manner and calls you "sir" (you can change that).
@@ -23,7 +21,7 @@ This is a **private, personal** project. It runs on one Mac, uses a free Gemini 
 You do this once. You need a Mac with Apple silicon (M1 or newer). Open the **Terminal** app, then:
 
 ```bash
-cd ~/Desktop/JARVIS
+cd ~/Desktop/Jarvis-I
 ./scripts/setup.sh
 ```
 
@@ -63,9 +61,9 @@ Ready-made settings you can copy into `~/Jarvis/Data/settings.json` (keys stay i
 
 - Everything stays on your Mac. Only what you say and what JARVIS needs to see goes to Gemini (the AI you chose).
 - Keys live in the macOS keychain. Your notes and memory live in `~/Jarvis/Data`. Nothing secret is stored in this folder.
-- **Never publish or share this folder.** It mixes two licences (AGPL and a non-commercial one) and is meant for private use only.
+- **Not ready to install or pass on yet.** The code still mixes two licences (AGPL and a non-commercial one). That is being fixed before the first public download; see [docs/HANDOFF.md](docs/HANDOFF.md).
 
 ## For developers
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the parts fit together and where to add a skill, and [AGENTS.md](AGENTS.md) for the working rules. The design notes are in `docs/design/`.
+See [CONTRIBUTING.md](CONTRIBUTING.md) to set up and make a change, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the parts fit together, and [docs/HANDOFF.md](docs/HANDOFF.md) for what is being worked on. AI assistants start with [CLAUDE.md](CLAUDE.md).
 

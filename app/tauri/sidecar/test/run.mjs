@@ -1,61 +1,45 @@
-// Runs the sidecar's tests (npm test): every test/*.test.mjs, each in its own process, the original ones first in
-// their old order and any newer file after them by name, stopping at the first failure. A new test file is picked up
-// without touching package.json, so changes that each add one don't collide there.
-import { spawnSync } from 'node:child_process';
+// Runs the agent's tests (npm test): every *.test.mjs, each in its own process with its own home folder, so no test
+// ever reads or migrates the real ~/.gg or ~/Jarvis. Several run at once; every failure is reported, not just the first.
+//   npm test                 all of them
+//   npm test -- safety mcp   only the files whose name contains one of these words
+import { spawn } from 'node:child_process';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
-const FIRST = [
-  'reply.test.mjs',
-  'store.test.mjs',
-  'repeat.test.mjs',
-  'brain.test.mjs',
-  'pointing.test.mjs',
-  'safety.test.mjs',
-  'voicemodel.test.mjs',
-  'agentstream.test.mjs',
-  'claudecode.test.mjs',
-  'providers.test.mjs',
-  'toolschema.test.mjs',
-  'hands.test.mjs',
-  'toolplay.test.mjs',
-  'marks.test.mjs',
-  'draw.test.mjs',
-  'markdown.test.mjs',
-  'caret.test.mjs',
-  'tagplace.test.mjs',
-  'intro.test.mjs',
-  'speech.test.mjs',
-  'fish.test.mjs',
-  'gemini.test.mjs',
-  'voicestudio.test.mjs',
-  'wintray.test.mjs',
-  'speaker.test.mjs',
-  'secrets.test.mjs',
-  'looks.test.mjs',
-  'activity.test.mjs',
-  'prompt.test.mjs',
-  'platform.test.mjs',
-  'hitrects.test.mjs',
-  'askbar.test.mjs',
-  'diagnostics.test.mjs',
-  'errors.test.mjs',
-  'local.test.mjs',
-  'about.test.mjs',
-  'agents.test.mjs',
-  'agentrun.test.mjs',
-  'agenthome.test.mjs',
-  'whatsnew.test.mjs',
-];
-const all = readdirSync(dir).filter((f) => f.endsWith('.test.mjs'));
-const order = [...FIRST.filter((f) => all.includes(f)), ...all.filter((f) => !FIRST.includes(f)).sort()];
-for (const f of order) {
-  // Each file gets its own home folder, so no test ever reads or migrates the real ~/.gg or ~/Jarvis.
-  const data = mkdtempSync(path.join(os.tmpdir(), 'jarvis-test-'));
-  const r = spawnSync(process.execPath, [path.join(dir, f)], { stdio: 'inherit', env: { ...process.env, HOME: data, USERPROFILE: data } });
-  rmSync(data, { recursive: true, force: true });
-  if (r.status !== 0) { console.error(`\n${f} failed`); process.exit(r.status ?? 1); }
+// Timing-sensitive (real child processes against short deadlines): these get the machine to themselves, at the end.
+const ALONE = new Set(['e2e-live.test.mjs', 'e2e-classic.test.mjs']);
+const words = process.argv.slice(2);
+const files = readdirSync(dir, { recursive: true }).map(String)
+  .filter((f) => f.endsWith('.test.mjs') && (!words.length || words.some((w) => f.includes(w)))).sort();
+if (!files.length) { console.error(`No test file matches: ${words.join(', ')}`); process.exit(1); }
+
+const failed = [];
+function run(file) {
+  return new Promise((resolve) => {
+    const home = mkdtempSync(path.join(os.tmpdir(), 'jarvis-test-'));
+    const started = Date.now();
+    const child = spawn(process.execPath, [path.join(dir, file)], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, HOME: home, USERPROFILE: home } });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { out += d; });
+    child.on('error', (e) => { out += e.stack; });
+    child.on('close', (code) => {
+      rmSync(home, { recursive: true, force: true });
+      const secs = ((Date.now() - started) / 1000).toFixed(1);
+      if (code === 0) console.log(`ok    ${file} (${secs}s)`);
+      else { failed.push(file); console.log(`FAIL  ${file} (${secs}s)\n${out.trimEnd()}\n`); }
+      resolve();
+    });
+  });
 }
+
+const together = files.filter((f) => !ALONE.has(path.basename(f)));
+const workers = Math.max(1, Math.min(6, os.availableParallelism() - 2));
+await Promise.all(Array.from({ length: workers }, async () => { while (together.length) await run(together.shift()); }));
+for (const f of files) if (ALONE.has(path.basename(f))) await run(f);
+
+console.log(failed.length ? `\n${failed.length} of ${files.length} test files failed: ${failed.join(', ')}` : `\nAll ${files.length} test files passed.`);
+process.exit(failed.length ? 1 : 0);
