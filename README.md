@@ -66,7 +66,7 @@ Ready-made settings you can copy into `~/Jarvis/Data/settings.json` (keys stay i
 - Password fields are blacked out before a picture is used. If JARVIS can't tell whether you are typing a password, it takes no picture and says why. A password you made visible ("show password") is not hidden, and on a very large page a password field you aren't using can be missed.
 - Other AI apps on your Mac (Claude Code, Codex, Cursor) can use JARVIS only after you switch that on (Abilities > Connections) and allow each one. They can then see your screen and give JARVIS a task. They can't change the mode or answer a question for you.
 - Keys live in the macOS keychain. Your notes and memory live in `~/Jarvis/Data`. Nothing secret is stored in this folder.
-- **Not ready to install or pass on yet.** The code still mixes two licences (AGPL and a non-commercial one). That is being fixed before the first public download; see [docs/HANDOFF.md](docs/HANDOFF.md).
+- **Not ready to install or pass on yet.** The licence files are still missing, and a few licence questions are open. They will be settled before the first public download; see [docs/HANDOFF.md](docs/HANDOFF.md).
 
 ## For developers
 

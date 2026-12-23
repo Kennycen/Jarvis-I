@@ -10,7 +10,7 @@ a log entry at the top of the log, and correct anything that is no longer true. 
 Mac, Windows and Linux, for people who aren't technical.
 
 **Branch:** `feat/freefall-merge`, one commit per finished phase. The owner had it pushed to the public repo
-(`Kennycen/Jarvis-I`) on 22 December 2026. It is not merged into `main`.
+(`Kennycen/Jarvis-I`) and merged into `main` on 22 December 2026.
 
 | Phase | What | State |
 |---|---|---|
