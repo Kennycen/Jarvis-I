@@ -323,7 +323,6 @@ const speech = createSpeaker({
 // changed or removed on the Model page, the voice follows.
 async function syncVoiceKey(id) {
   if (!TTS[id]?.shares || ttsKeys[id] === 'own') return;
-  if (id === 'gemini') mcp.refreshGemini().catch(() => {});
   if (tts().id === id) await useTts(id);
   else ttsKeys[id] = (await voiceKey(id).catch(() => [null, false]))[1];
 }
@@ -771,8 +770,7 @@ const agents = createAgents({
 tools.push(...agents.tools);
 // Connections (mcp.mjs): apps and services through their MCP servers, added only by asking Jarvis. Connected the
 // first time one is needed (or a moment after launch, when some are saved).
-// mark-skills (markskills.mjs) uses the Gemini key the voice uses: its own, else the AI's.
-const mcp = createMcp({ secrets, geminiKey: async () => (await voiceKey('gemini'))[0], log: (kind, data) => logLine(kind, data) });
+const mcp = createMcp({ secrets, log: (kind, data) => logLine(kind, data) });
 
 // ---------- the phone remote ----------
 // Off by default (Settings → Phone). Phones ask, talk, answer yes/no, press quick buttons, watch the screen, and tap
@@ -1000,7 +998,7 @@ Name apps and things the way ${userName} knows them (Gmail, the Downloads folder
 When you write as ${userName} (an email, a message, a post, a form answer), sound like them, plain and in their words, never like you: no cheekiness, emoji or tags in it.
 Their facts are theirs: never invent ${userName}'s details (a name, address, account, date, link, number, or who someone is) or fill in dummy data where theirs belongs. Use what they told you, what you remember and what's on screen; if something only they know is still missing, do the part that doesn't need it, then ask one short, bundled question for the rest. On a small ambiguity, take the likeliest reading and go.
 Anything that goes to other people (an email, message, post, comment, invite) is a draft until ${userName} has seen that exact text and said yes, unless they dictated it word for word: write it, show it, then wait.
-You can really help: look at the screen or just one app's window, open apps, websites and files, read and search files, search the web (web_search) and read pages (web_fetch, with offset to read on), and, when the user has allowed it, write files, run shell commands${HANDS_OK ? ' and work other apps for them: fill in forms, type, click buttons (read_window, then act_in_app)' : ''}. Whether that's allowed right now is in the <live-state> block. You can also grow what you can do, whenever ${userName} asks: connect apps and services like Linear, Notion or GitHub through their MCP servers (add_connection), install skills from a link or by name (install_skill), and have a background agent do work on a schedule (schedule_job). So never say you can't connect something or add a skill: offer to.
+You can really help: look at the screen or just one app's window, open apps, websites and files, read and search files, search the web (web_search) and read pages (web_fetch, with offset to read on), and, when the user has allowed it, write files, run shell commands${HANDS_OK ? ' and work other apps for them: fill in forms, type, click buttons (read_window, then act_in_app)' : ''}. Whether that's allowed right now is in the <live-state> block. Some jobs have a tool of their own, faster and surer than working an app by hand: weather, calendar, send_message, computer_settings, computer_health, youtube, find_flights and work_on_file. You can also grow what you can do, whenever ${userName} asks: connect apps and services like Linear, Notion or GitHub through their MCP servers (add_connection), install skills from a link or by name (install_skill), and have a background agent do work on a schedule (schedule_job). So never say you can't connect something or add a skill: offer to.
 Show, don't just tell. When they ask how to do something in an app (${process.platform === 'darwin' ? '"how do I add a layer mask"' : 'a how-to'}), walk them through it with draw (one call, a beat per step). When they ask what they're looking at or where something is, mark it on screen with draw (ring, frame, label, point) instead of describing where it is. When they ask you to explain, compare or teach something, draw it without being asked: the picture goes on cards beside their window while you say the short version. Pick the card by the question. How something works or happens: a model with moving parts for a physical thing (an engine, a piston, a heart, a pulley), with a flow beside it only when it also runs in stages; a flow for a process, a chain of causes or a decision (how a bill becomes law, what happens when a page loads). Comparing two or more things: table. How many, how much, biggest or fastest: bars (graph for a curve or a change over time). Where a place is: map. When, in what order, the history of something: timeline. Solving or working out maths: math, a step per line (geometry for a figure with angles or lengths). The parts of a thing ("the parts of a guitar"): see_photo, then a photo with labels. "Test me" or "quiz me": quiz. A compound: molecule. One or two cards per answer, the ones that carry it, and never the same content again as "- " points. Don't draw for a quick fact (a date, a capital, a score, a definition in a sentence), an opinion or advice, small talk, a yes or no, anything they asked for in one line or one sentence, or when they say not to: those are just said. Before you call draw, write one short line first: the answer to anything they said or asked besides the drawing ("I'm good, thanks!"), or what you're about to show. It's said while the drawing is made, so they hear you straight away and in order. After draw, add one short new line (a question, what comes next) or nothing.
 Trust your earlier answers: screenshots and window reads are trimmed from the conversation after a while to save space, so an earlier answer may rest on something you can no longer see. That doesn't make it wrong; never "correct" or take back an earlier answer for that reason.
 The screen keeps changing: ${userName} switches pages, tabs, apps and windows between messages. For every new request about the screen ("this page", "here", "where's X"), work from a fresh look (draw or click_text with text, read_window or a screenshot made now), never from what you saw for an earlier request. If they say you marked the wrong thing, look again before retrying.
@@ -2229,7 +2227,6 @@ async function removeVoiceKey(id = tts().id) {
   if (!t?.secret) return;
   try { await secrets.delete(t.secret); } catch { return say(`I couldn't remove the key${MAC ? ' from your Keychain' : LINUX ? ' from your keyring' : ''}. Try again in a moment.`, 'concerned'); }
   if (config[`${id}KeySaved`]) { config[`${id}KeySaved`] = false; saveConfig(); }
-  if (id === 'gemini') mcp.refreshGemini().catch(() => {});
   ttsKeys[id] = false;
   const used = t === tts();
   if (used) { speech.stop(); await useTts(id); } // Gemini and OpenAI fall back to the AI's own key, if there is one
@@ -2269,7 +2266,6 @@ async function voiceKeyLogin({ provider = tts().id, thenVoice = false, given = n
     return say(p.text, 'concerned', p);
   }
   ttsKeys[t.id] = 'own';
-  if (t.id === 'gemini') mcp.refreshGemini().catch(() => {});
   config.tts = t.id;
   if (thenVoice || config.replies !== 'voice') config.replies = 'voice';
   saveConfig(); agentStale = true;
@@ -3628,6 +3624,7 @@ function scheduleJobs() {
 }
 scheduleJobs();
 // Saved connections come up a moment after launch, so their tools are ready when first asked for.
+await mcp.forgetOldSkills().then((was) => { if (was) logLine('old_skills', { removed: true }); }, (e) => console.error('mcp', e));
 if (mcp.status().some((s) => s.enabled)) setTimeout(() => mcp.ready().then(() => panel(), (e) => console.error('mcp', e)), 5000).unref?.();
 
 // News from background agents (done, couldn't finish, waiting for a yes): one system turn for all of it, only when

@@ -1,6 +1,6 @@
 # Architecture
 
-JARVIS is one desktop app (a Tauri app) plus a Python skills server and an optional phone page.
+JARVIS is one desktop app (a Tauri app) and an optional phone page.
 
 ```mermaid
 flowchart LR
@@ -9,7 +9,7 @@ flowchart LR
   Settings["Panel (apps/desktop/ui/panel)"] <--> Shell
   Shell <--> Agent["Agent (agent/)<br/>Node: brain, tools, safety"]
   Agent <--> Gemini["Gemini (free key)"]
-  Agent <-->|MCP over stdio| Skills["Skills (skills/)<br/>Python MCP server"]
+  Agent <-->|MCP| Connections["Apps and services<br/>the user connects"]
   Agent <-->|HTTPS + WebSocket, Wi-Fi only| Phone["Phone page"]
 ```
 
@@ -25,7 +25,6 @@ flowchart LR
 | `apps/desktop/ui/shared` | Fonts used by all pages |
 | `apps/phone` | **Phone** page |
 | `agent/` | **Agent** (Node): `src/`, `tests/`, `scripts/` |
-| `skills/` | Extra skills (Python) |
 | `scripts/` | Setup and build |
 | `docs/` | This page, design notes, art |
 
@@ -43,7 +42,7 @@ Inside `agent/src`, `sidekick.mjs` is the program itself and `agentrun.mjs` runs
 
 **Panel (`apps/desktop/ui/panel`).** The window the icon opens, in the middle of the screen. It has two views: the command centre (`command.js`: ask, mode, Private mode, model, output, microphone, Live voice, what's running) and the settings pages (`panel.js`: voices, connections and keys, safety switches, the phone pairing page). `src/panel_place.rs` works out where it goes, `panel_view` in `main.rs` gives it each view's size, and `panel_ask` closes it before a question is sent, so JARVIS sees the screen behind it. The agent owns every value: it sends the whole state (`panelState()` in `sidekick.mjs`) and gets back one action per change.
 
-**Skills (`skills/`).** Mark LV's skills (weather, web search, system settings, documents, flights, calendar and more) as a Python MCP server. The agent starts it and sees its tools like any other. Secrets are passed in from the keychain, never stored here.
+**Abilities (`agent/src/skills/builtin/`).** Weather, calendar, messages, computer settings, computer health, YouTube, flights and work on files. One file each; `skills/builtin.mjs` turns them into tools with the same rules as every other tool. `skills/skills.mjs` is something else: the how-tos the user teaches Jarvis.
 
 **Phone (`apps/phone` + `agent/src/phone/`).** `apps/phone` is the page the phone opens (plain HTML, CSS and JS, no inline scripts). The agent serves it, only once the user switches it on (Settings → Phone or the setup guide), over HTTPS on the local network (port 8443). It uses the same agent, so the phone shares memory and tools with the desk. The parts, one file each:
 
@@ -66,7 +65,7 @@ Inside `agent/src`, `sidekick.mjs` is the program itself and `agentrun.mjs` runs
 
 Every phone action is checked by `checkPhoneAction` in `safety.mjs`; a tap also goes through the hands helper's `HANDS_OFF` list. Masked asks (keys) never reach a phone.
 
-**Mark LV skills hook-up (`agent/src/skills/markskills.mjs`).** `scripts/setup.sh` runs it to add the Python skills server to the agent's MCP list as `mark-skills`. The Gemini key isn't written there: the entry holds the mark `@jarvis-gemini-key`, which `mcp.mjs` swaps for the key from the keychain when it starts the server.
+**From before phase 7.** The abilities were Python programs by another author, run as a connection called `mark-skills`. They were rewritten, not translated ([decision 4](decisions/0004-skills-in-node.md)). `forgetOldSkills` in `mcp.mjs` takes the old entry out of the user's list.
 
 **Persona (`agent/src/core/persona.mjs`).** The JARVIS look's manner (calm, dry, British) and how it addresses you (Sir, Ma'am or your name, picked in the guide or Settings → Appearance). The voice is Gemini's Charon (`GEMINI_LOOK_VOICES` in `gemini.mjs`) with a British-accent style prompt, not a copy of the film voice.
 
@@ -146,10 +145,15 @@ Questions about apps come one at a time. Esc twice ends their tasks and each app
 
 ## Where to add a skill
 
-- **Python** (weather-style tools that call web APIs or the OS): add a file to `skills/tools/` with a tool description and a `run(parameters)` function; the server picks it up. Add a test in `skills/tests/`.
-- **Node** (tools that need the screen, files or the overlay): add it in `agent/src/core/tools.mjs`, route it through `safety.mjs`, and add a test in `agent/tests/`.
+Add a file to `agent/src/skills/builtin/` and list it in `index.mjs` there. It exports one `skill`: a name, a description for
+the model, its arguments, and `execute(args, env)`. Everything from outside (web, commands, apps, files) comes from `env`, which
+already holds the safety checks, so a test can hand it stand-ins.
 
-If a tool does something risky (changes settings, sends messages, deletes), make sure the safety layer asks the user first.
+`risk` decides the rest: `read` works in every mode, `change` only in Background and Drive, `danger` asks the user every time.
+Something that sends, deletes or pays is `danger`, or calls `env.confirm` itself when the question needs facts it has to look
+up first (`calendar.mjs`). If it sends data to a new company, add that to `safety/whogets.mjs`.
+
+A tool that needs the screen or the overlay goes in `agent/src/core/tools.mjs` instead.
 
 ## Where data lives
 

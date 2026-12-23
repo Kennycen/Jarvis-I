@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { parseSipsSize, readProblem, rematch, sameBounds, shotFits, shotMap, shotProblem, shotUnits, snapRect, toScreen } from '../screen/pointing.mjs';
 import { ASK, BLOCK, checkDrawAction, checkFetch, checkOpen, checkRead, checkWrite, classifyCommand, isRiskyClick, isYes, riskyKind } from '../safety/safety.mjs';
 import { DEFAULT_MODE, checkMode, gateTools } from '../safety/modes.mjs';
+import { createSkillTools } from '../skills/builtin.mjs';
 import { privateTurn } from '../safety/privateapp.mjs';
 import { killTree } from './proctree.mjs';
 import { dryRunText, riskQuestion, runPlan } from './actplan.mjs';
@@ -23,7 +24,8 @@ import { deleteSkill, fetchSkills, installSkill, listSkills, readSkill, readSkil
 
 /** Tools slow enough to want a spoken beat first ("One sec."). In a Live call they also don't block it: she says the
  *  beat and stays free (livebrain.mjs). */
-export const SLOW_TOOLS = new Set(['web_search', 'web_fetch', 'see_photo', 'take_screenshot', 'read_window', 'act_in_app', 'run_command', 'search_files', 'list_windows']);
+export const SLOW_TOOLS = new Set(['web_search', 'web_fetch', 'see_photo', 'take_screenshot', 'read_window', 'act_in_app', 'run_command', 'search_files', 'list_windows',
+  'send_message', 'calendar', 'work_on_file', 'computer_health', 'weather', 'youtube']);
 
 const HOME = os.homedir();
 export const expand = (p) => path.resolve(String(p).replace(/^~(?=$|\/|\\)/, HOME));
@@ -262,7 +264,8 @@ export function oneYesNoAtATime(ask) {
   };
 }
 
-export function createTools({ allowActions, leaving = () => false, notesFor = () => '', ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, rememberAllow = true, jobs = null, skills = null, mode = () => DEFAULT_MODE, onDid = () => {}, outside = false }) {
+export function createTools({ builtins = null, allowActions, leaving = () => false, notesFor = () => '', ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, rememberAllow = true, jobs = null, skills = null, mode = () => DEFAULT_MODE, onDid = () => {}, outside = false }) {
+  // builtins: the built-in abilities, when not the usual ones (tests).
   // outside: these tools are for another AI app's task (connections/outside.mjs): open takes apps and web pages only.
   // mode: how much Jarvis may do by itself (modes.mjs), read again for every step it takes.
   // Relative paths (and run_command) start in workdir: ~/Jarvis for the chat, its own folder for an agent.
@@ -327,7 +330,7 @@ export function createTools({ allowActions, leaving = () => false, notesFor = ()
   async function hands(...args) {
     if (!HANDS) throw new Error('This needs the Jarvis app.');
     if (leaving()) throw new Error('Stopped.'); // a background agent on its way out (agentrun.mjs)
-    const signal = args.at(-1) instanceof AbortSignal ? args.pop() : null; // for an act plan: cut off, it stops there
+    const signal = args.at(-1) instanceof AbortSignal ? args.pop() : null; // cut off, the helper stops there
     // Acting in an app may take the real cursor: meanwhile clicks go through the overlay, even where the Sidekick or
     // its bubble sits on the spot being clicked.
     const acts = args[0] === 'act', turn0 = privateTurn();
@@ -342,11 +345,12 @@ export function createTools({ allowActions, leaving = () => false, notesFor = ()
       else if (ev.ev === 'step' && Array.isArray(ev.bounds) && ev.bounds.length === 4 && ev.bounds.every(Number.isFinite)) ui({ kind: 'hands', step: { bounds: ev.bounds } });
     } : undefined;
     let r, child = null;
-    const onStart = acts ? (c) => { child = c; acting.add(c); if (signal?.aborted) stopHands(c); } : undefined;
+    const onStart = acts || signal ? (c) => { child = c; if (acts) acting.add(c); if (signal?.aborted) stopHands(c); } : undefined;
     const cut = () => stopHands(child);
-    if (acts) signal?.addEventListener('abort', cut, { once: true });
+    signal?.addEventListener('abort', cut, { once: true });
     try { r = await runHands(args, { timeout: args[0] === 'select' ? 600_000 : 120_000, onLine, onStart }); } finally { signal?.removeEventListener('abort', cut); if (acts) { acting.delete(child); ui({ kind: 'hands', on: false }); } }
     if (acts && !r.stdout.trim() && (r.err?.signal || r.err?.code === 143)) throw Object.assign(new Error('Stopped partway: nothing after that ran.'), { partial: true });
+    if (signal?.aborted && !r.stdout.trim()) throw new Error('Stopped.');
     // Started when it might still see more: its answer isn't used.
     if (privateTurn() !== turn0) {
       if (args[0] === 'capture' || args[0] === 'select') fs.unlink(args[1]).catch(() => {});
@@ -392,11 +396,25 @@ export function createTools({ allowActions, leaving = () => false, notesFor = ()
     return isYes(answer);
   }
 
+  // The path of a file that may be made or written over (after a yes), or an error that says why not.
+  async function mayWrite(file, ctx) {
+    if (!allowActions()) throw new Error(actionsOff);
+    const p = at(file), exists = await fs.stat(expand(p)).then(() => true, () => false);
+    const v = checkWrite(p, HOME, { exists, own, readOnly: readOnly() });
+    const f = allowed(v);
+    if (v.level === ASK && !(await confirm(v.reason, ctx))) throw new Error(`${userName} said no, so I didn't write ${p}.`);
+    return f;
+  }
+
+  // The kind of risk a built-in ability just asked about itself ("Send “…” to Ana?"). It belongs to one act call's own ctx, so
+  // nothing that runs at the same moment (an instant command) can use that yes.
+  const preapproved = new WeakMap();
   // A yes for something that can't be undone. With a known app it covers the same kind there for the rest of the
   // request, and the question says so. Otherwise ("front" or "browser" could be another app by the next call, and an
   // agent's whole run is one request) it covers that one step.
   async function allowRisk({ kind, label, app, step }, ctx) {
     if (allowedClicks.turn !== turn) allowedClicks = { turn, keys: new Set() };
+    if (ctx && preapproved.get(ctx) === kind) return true;
     const key = !rememberAllow || !app || /^(front|browser)$/i.test(app) ? null : `${app.toLowerCase()}|${kind}`;
     if (key && allowedClicks.keys.has(key)) return true;
     const covers = !key ? '' : kind === 'password' ? ' Allow covers the passwords it types there for the rest of this request.' : ` Allow covers every "${kind}" there for the rest of this request.`;
@@ -1079,12 +1097,7 @@ A drawing stays until the user clears it or the window changes; your next drawin
       name: 'write_file', description: 'Create or overwrite a text file with the given content (missing folders are made). Use this, not run_command, to create or change files: a new file needs no yes from the user; overwriting asks them. Several new files: one write_file call each, all in the same turn (a shell loop that makes files has to ask).',
       parameters: z.object({ path: z.string(), content: z.string() }), executionMode: 'sequential',
       execute: async ({ path: p, content }, ctx) => {
-        if (!allowActions()) throw new Error(actionsOff);
-        p = at(p);
-        const exists = await fs.stat(expand(p)).then(() => true, () => false);
-        const v = checkWrite(p, HOME, { exists, own, readOnly: readOnly() });
-        const f = allowed(v);
-        if (v.level === ASK && !(await confirm(v.reason, ctx))) throw new Error(`${userName} said no, so I didn't write ${p}.`);
+        const f = await mayWrite(p, ctx);
         await fs.mkdir(path.dirname(f), { recursive: true });
         await fs.writeFile(f, content);
         return `Wrote ${content.length} characters to ${f}.`;
@@ -1321,6 +1334,27 @@ A drawing stays until the user clears it or the window changes; your next drawin
       execute: async () => focus.stop(),
     }] : []),
   ];
+
+  // The built-in abilities (skills/builtin): each call gets what it needs from here, behind the same checks as the model's.
+  const tool = (name) => tools.find((t) => t.name === name) ?? { execute: async () => { throw new Error("I can't work in apps on this computer."); } };
+  tools.push(...createSkillTools((ctx) => ({
+    fetch: async (url, init = {}) => {
+      const v = await checkFetch(url);
+      if (v.level === BLOCK) throw new Error(`Blocked for safety: ${v.reason}`);
+      const signals = [AbortSignal.timeout(20_000), ...(ctx?.signal ? [ctx.signal] : []), ...(init.signal ? [init.signal] : [])];
+      return fetch(url, { ...init, signal: AbortSignal.any(signals) });
+    },
+    run: (cmd, args, opts) => run(cmd, args, { ...(ctx?.signal ? { signal: ctx.signal } : {}), ...opts }),
+    open: async (target, app) => { if (ctx?.signal?.aborted) throw new Error('Stopped.'); return tool('open').execute({ target, ...(app ? { app } : {}) }, ctx); },
+    act: (target, steps, { approved = '' } = {}) => {
+      const own = { ...ctx };
+      if (approved) preapproved.set(own, approved);
+      return tool('act_in_app').execute({ target, steps }, own);
+    },
+    look: (target) => tool('read_window').execute({ target }, ctx),
+    confirm: (question) => confirm(question, ctx, true), checkRead: (p) => allowed(checkRead(at(p), HOME)),
+    mayWrite: (p) => mayWrite(p, ctx), hands: (...args) => hands(...args, ...(ctx?.signal ? [ctx.signal] : [])), home: HOME, platform: process.platform, userName, now: () => Date.now(), signal: ctx?.signal,
+  }), builtins ? { skills: builtins } : {}));
 
   // What's in front, for the live state. Quick and never fails: '' if the helper is missing, slow or denied.
   async function whereNow() {

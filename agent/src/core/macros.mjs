@@ -18,6 +18,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { writeJson } from '../memory/store.mjs';
+import { skillRisk } from '../skills/builtin.mjs';
 
 export const MAX_MACROS = 40, MAX_STEPS = 40, MAX_NAME = 60, MAX_REQUEST = 600, MAX_LABEL = 200, MAX_SEEN = 100;
 
@@ -123,7 +124,7 @@ const LOOKS = new Set(['take_screenshot', 'list_windows', 'read_window', 'see_ph
 function onlyLooks(tool, args) {
   if (tool === 'macro') return args?.op !== 'run';
   if (tool === 'draw') return !(args?.beats ?? []).some((/** @type {any} */ b) => (b?.marks ?? []).some((/** @type {any} */ m) => ['type', 'open', 'handoff', 'copy'].includes(m?.kind ?? m?.do)));
-  return LOOKS.has(tool);
+  return LOOKS.has(tool) || skillRisk(tool, args) === 'read';
 }
 
 /** Watches one request at a time: begin(their words), did(what a tool did), other(another tool), end() → the task. */

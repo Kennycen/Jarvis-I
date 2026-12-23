@@ -11,13 +11,9 @@ coverage/
 htmlcov/
 .coverage
 
-# Dependencies and virtualenvs (recreated by setup / npm ci / python -m venv)
+# Dependencies (recreated by setup / npm ci)
 node_modules/
 .venv/
-venv/
-env/
-ENV/
-skills/.venv/
 
 # Python
 __pycache__/

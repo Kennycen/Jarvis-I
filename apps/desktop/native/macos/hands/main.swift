@@ -325,7 +325,7 @@ func walk(_ app: AXUIElement, _ w: Win? = nil, limit: Int = 260) -> [(AXUIElemen
 
 /// Any visible element whose text matches `query` (labels, headings, version numbers, plain text), best first:
 /// exact matches, then whole words, then contains; on screen in this window; smallest first (the text, not its container).
-func findText(_ app: AXUIElement, _ w: Win, _ query: String) -> [[String: Any]] { findTextEls(app, w, query).map { $0.1 } }
+func findText(_ app: AXUIElement, _ w: Win, _ query: String, limit: Int = 8) -> [[String: Any]] { findTextEls(app, w, query, limit: limit).map { $0.1 } }
 
 /// How text (lowercased, trimmed) holds the query: 0 the whole text, 1 a whole word or phrase in it, 2 only inside other
 /// words. Joined by . : _ / @ or \ isn't a word of its own: "speed" in a clip called "MTLSVideoP:speed.mp4" is part of a
@@ -1777,6 +1777,9 @@ case "front":
     if !title.isEmpty { o["title"] = title }
     out(o)
 
+case "calendar":
+    calendarCommand(Array(args.dropFirst()))
+
 case "apps":
     // For the Private mode picker in the panel only, so it lists every open app. Never for the model.
     var seen: Set<String> = []
@@ -1874,8 +1877,9 @@ case "find-text":
     // Looks through every window of the app ("app:X"), or every window on screen ("screen"), front to back,
     // because the text is often in a window that isn't the frontmost one.
     guard AXIsProcessTrusted() else { fail("Jarvis needs Accessibility permission to read other apps.") }
-    guard args.count >= 3 else { fail("usage: find-text <target> <text>") }
-    let t = args[1]
+    // "all": every match (200 at most), for telling whether something is there more than once.
+    guard args.count >= 3 else { fail("usage: find-text <target> <text> [scroll|all]") }
+    let t = args[1], most = args.count >= 4 && args[3] == "all" ? 200 : 8
     var wins: [Win]
     if t == "screen" { wins = windows().filter { !isJarvis($0.pid) } }
     else if t == "front", let f = resolve("front") { wins = windows().filter { $0.pid == f.pid } }
@@ -1886,7 +1890,7 @@ case "find-text":
     func search() {
         all = []
         for (z, w) in wins.prefix(12).enumerated() {
-            for (i, m) in findText(axApp(w), w, args[2]).enumerated() {
+            for (i, m) in findText(axApp(w), w, args[2], limit: most).enumerated() {
                 var m = m; m["window"] = winInfo(w); m["rank"] = z * 100 + i; all.append(m)
             }
         }
@@ -1897,7 +1901,7 @@ case "find-text":
        wins.prefix(12).contains(where: { scrollToText(axApp($0), $0, args[2]) }) { search() }
     // Exact text in any window beats a partial match in the front one.
     let exact = all.filter { (($0["text"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == args[2].trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
-    let ordered = (exact + all.filter { m in !exact.contains { ($0["rank"] as? Int) == (m["rank"] as? Int) } }).prefix(8)
+    let ordered = (exact + all.filter { m in !exact.contains { ($0["rank"] as? Int) == (m["rank"] as? Int) } }).prefix(most)
     out(["ok": true, "matches": Array(ordered)])
 
 case "act":
@@ -2331,6 +2335,11 @@ case "act":
         case "key":
             if Shot.only != .everything, leavesApp(s["key"] as? String ?? "") { out(["ok": false, "error": "Step \(i + 1): Private mode is on, and \(qt(s["key"] ?? "")) leaves its app, so it wasn't pressed.", "done": done]) }
             checkKey(s["key"] as? String ?? "", s, app, w.pid)
+            if let want = s["expect"] as? [String: Any] {
+                guard stillExpected(want, app) else { out(["ok": false, "error": "Step \(i + 1): \(NOT_EXPECTED)", "done": done]) }
+                mustHold = { stillExpected(want, app) } // and once more in the moment it is pressed
+            }
+            defer { mustHold = nil }
             emitStep(i, "key", nil, label: s["key"] as? String ?? "")
             let combo = (s["key"] as? String ?? "").lowercased().replacingOccurrences(of: " ", with: "")
             // Cmd+S in the background: its menu item is greyed out while the app is behind, so ask the app to save

@@ -32,6 +32,9 @@ for (const t of [mac, win, linux]) {
   assert.match(t, /github\.com\/EricTechPro\/jarvis/);
   assert.ok(!/\$\{|undefined/.test(t), 'every part is filled in');
 }
+// The built-in abilities, and only on a Mac the ones that need one.
+for (const t of [mac, win, linux]) assert.match(t, /Without connecting anything[^.]*weather[^.]*YouTube[^.]*flights/);
+assert.match(mac, /Internet Accounts/); for (const t of [win, linux]) assert.doesNotMatch(t, /Internet Accounts/);
 console.log('about tests: passed');
 // Scheduled jobs, skills and connections: one Abilities page with a tab each, and that they're made by asking.
 for (const t of [mac, win, linux]) {

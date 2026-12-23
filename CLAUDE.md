@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Jarvis is a voice-and-screen assistant for the Mac with an Iron Man personality: you talk, it sees the screen, points,
-draws and acts. It is a fork of Eric Tech's Jarvis (AGPL) with Python skills from Mark LV (non-commercial), and it is
+draws and acts. It is a fork of Eric Tech's Jarvis (AGPL), and it is
 being merged with the best of [Freefall](https://github.com/walidboulanouar/freefall) (MIT).
 
 **Read [docs/HANDOFF.md](docs/HANDOFF.md) first.** It says which phase the merge is in, what is done and what is next.
@@ -18,7 +18,6 @@ Update it before every commit.
 | `apps/phone` | The page the phone opens |
 | `agent/src` | Agent: Node, ES modules, sorted by job (`core`, `models`, `voice`, `screen`, `safety`, ...) |
 | `agent/tests` | Its tests, in the same folders, plus `ui` and `e2e` |
-| `skills/` | Python MCP server with 10 skills. Being replaced by Node |
 
 ## Commands
 
@@ -64,7 +63,8 @@ Live calls (Gemini or OpenAI) skip steps 1 and 3: `live.mjs`, `livebrain.mjs` an
 - **No releases or installers** until the licence check in HANDOFF is done. The repo is public by the owner's choice,
   and `LICENSES/` is left out on purpose until then.
 - **Don't push.** Commit only when the owner has agreed to it. Don't commit experiments.
-- **Ported Freefall code** keeps its MIT notice in the file header. Never copy or translate code from `skills/`.
+- **Ported Freefall code** keeps its MIT notice in the file header. Never bring back code from the old Python
+  `skills/` folder (in git history): its licence is non-commercial.
 - The user isn't a developer: nothing in daily use may need a terminal, and errors must say what to do in plain words.
 
 ## Code style

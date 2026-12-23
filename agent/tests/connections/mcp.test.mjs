@@ -184,3 +184,19 @@ console.log('mcp ok');
   assert.equal(m.has('notes3'), false);
   console.log('mcp tools ok');
 }
+
+{ // The old Python skills' entry goes, once; other connections stay as they are, also one of that name the user made.
+  const file = path.join(DIR, 'old-skills.json'), notes = { command: 'npx', args: ['-y', '@acme/notes-mcp'], enabled: false };
+  const m = createMcp({ file, secrets, manager: fake });
+  fs.writeFileSync(file, JSON.stringify({ mcpServers: { 'mark-skills': { command: '/x/skills/.venv/bin/python', args: ['-I', '/x/skills/server.py'], env: { GEMINI_API_KEY: '@jarvis-gemini-key' }, enabled: true }, notes } }));
+  assert.equal(await m.forgetOldSkills(), true);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).mcpServers, { notes });
+  assert.equal(await m.forgetOldSkills(), false);
+  fs.writeFileSync(file, JSON.stringify({ mcpServers: { 'mark-skills': { command: 'npx', args: ['-y', 'mine'] }, notes } }));
+  assert.equal(await m.forgetOldSkills(), false); assert.ok(m.has('mark-skills'));
+  // Only what Jarvis itself wrote: a program of their own that looks like it stays, with its key.
+  for (const own of [{ command: '/opt/homebrew/bin/python3', args: ['/me/skills/server.py'], env: { KEY: '@jarvis-secret' } }, { command: '/x/skills/.venv/bin/python', args: ['-I', '/y/skills/server.py'] }, { command: '/x/skills/.venv/bin/python', args: ['/x/skills/server.py'] }]) {
+    fs.writeFileSync(file, JSON.stringify({ mcpServers: { 'mark-skills': own } }));
+    assert.equal(await m.forgetOldSkills(), false, JSON.stringify(own)); assert.ok(m.has('mark-skills'));
+  }
+}

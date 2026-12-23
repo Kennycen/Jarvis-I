@@ -14,6 +14,7 @@ fs.writeFileSync(fake, `import fs from 'node:fs'; const a = process.argv.slice(2
 fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(a) + '\\n');
 const window = { id: 7, app: 'Mail', title: 'Draft', bounds: [0, 0, 800, 600] };
 const say = (o) => { console.log(JSON.stringify(o)); process.exit(0); };
+if (a[0] === 'calendar') { fs.appendFileSync(${JSON.stringify(log)}, '["waiting"]\\n'); await new Promise((r) => setTimeout(r, 20000)); fs.appendFileSync(${JSON.stringify(log)}, '["wrote"]\\n'); }
 if (a[0] !== 'act') say({ ok: true, window, controls: [], texts: [], note: 'Nothing.' });
 const p = JSON.parse(a[1]), done = [];
 if (p.mode === 'dry-run') say({ ok: true, dry: true, window, plan: p.steps.map((s, i) => ({ i, do: s.do, label: s.text ?? s.key ?? '', ...(s.do === 'key' ? {} : { bounds: [10 * i, 20, 30, 40] }), ...(s.text === 'Send' ? { asks: true } : {}) })) });
@@ -81,6 +82,26 @@ const plans = () => fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boole
   await t.act([{ do: 'key', key: 'cmd+s' }]); assert.equal(t.asked.length, 1);
   await t.quickAct({ do: 'key', key: 'cmd+s' }); assert.equal(t.asked.length, 2);
   await t.quickAct({ do: 'key', key: 'cmd+s' }); assert.equal(t.asked.length, 3);
+}
+{ // A built-in ability that asked by itself ("Send this to Ana?") isn't asked twice, and its yes is for that one call:
+  // not for another kind of risk, nor for an instant command that comes at the same moment.
+  const { z } = await import('zod');
+  let during = async () => {};
+  const skills = [{ name: 'sender', description: 'x', parameters: z.object({}), risk: 'danger', question: () => 'Send “hi” to Ana?', execute: async (args, env) => {
+    const sending = env.act('Mail', args.steps, { approved: 'send' }); await Promise.all([sending, during()]); return 'ok';
+  } }];
+  const t = make({ builtins: skills }), go = (steps) => t.tools.find((x) => x.name === 'sender').execute({ steps }, { toolCallId: 's1' });
+  assert.equal(await go([{ do: 'key', key: 'return' }]), 'ok'); assert.deepEqual(t.asked, ['Send “hi” to Ana?']);
+  await go([{ do: 'click_text', text: 'Delete' }]); assert.equal(t.asked.length, 3, 'deleting is something else');
+  t.asked.length = 0; during = () => t.quickAct({ do: 'click_text', text: 'Send' });
+  await go([{ do: 'key', key: 'return' }]); assert.equal(t.asked.length, 2, 'the instant command asked for itself');
+}
+{ // Stop ends a helper an ability is waiting for (macOS asking about the calendar), so nothing is written after it.
+  const { z } = await import('zod');
+  const t = make({ builtins: [{ name: 'cal', description: 'x', parameters: z.object({}), risk: 'read', execute: async (_a, env) => JSON.stringify(await env.hands('calendar', 'add', '{}')) }] });
+  const ctl = new AbortController(), t0 = Date.now(), p = t.tools.find((x) => x.name === 'cal').execute({}, { toolCallId: 'c1', signal: ctl.signal });
+  while (!fs.readFileSync(log, 'utf8').includes('waiting') && Date.now() - t0 < 5000) await new Promise((r) => setTimeout(r, 30));
+  ctl.abort(); await assert.rejects(p, /Stopped/); assert.ok(Date.now() - t0 < 6000); assert.ok(!fs.readFileSync(log, 'utf8').includes('wrote'));
 }
 { // Not even "Skip Allow prompts" takes the pointer in Background mode.
   const t = make({ answer: null, skipAllow: () => true });

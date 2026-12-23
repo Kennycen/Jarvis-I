@@ -53,6 +53,8 @@ for (const tool of ['run_command', 'write_file', 'use_connection', 'send_agent',
 assert.equal(why('do it', [click, { tool: 'draw', args: { beats: [{ marks: [{ kind: 'type', text: 'x' }] }] } }]), 'other', 'typing from a drawing');
 assert.equal(why('do it', [click, { tool: 'macro', args: { op: 'run' } }]), 'other', 'a macro inside a task');
 assert.equal(task('do it', [click, { tool: 'macro', args: { op: 'list' } }]).why, undefined);
+assert.equal(task('do it', [click, { tool: 'calendar', args: { do: 'list' } }]).why, undefined, 'an ability that only looked');
+assert.equal(why('do it', [click, { tool: 'calendar', args: { do: 'add' } }]), 'other');
 assert.equal(why('do it', [click, { do: 'broke' }]), 'halfway');
 assert.equal(task('do it', [click], { ok: false }).why, 'failed');
 assert.equal(why('do it', Array.from({ length: MAX_STEPS + 1 }, () => click)), 'long');

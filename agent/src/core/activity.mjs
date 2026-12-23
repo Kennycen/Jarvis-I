@@ -1,6 +1,7 @@
 // What Jarvis is doing and has done, in plain words, for the panel: "Reading notes.md" while a tool runs,
 // then "Read notes.md" in the recent list. Only names a file, app or site,
 // never a path, a command or what was typed.
+import { skillActivity } from '../skills/builtin.mjs';
 // Either slash, whatever the OS: a Windows path must never show in full on a Mac, or the other way round.
 const base = (p) => String(p ?? '').split(/[\\/]+/).filter(Boolean).at(-1) || 'a folder';
 const host = (u) => { try { return new URL(String(u)).hostname.replace(/^www\./, ''); } catch { return 'a page'; } };
@@ -44,7 +45,7 @@ export function describe(name, args = {}) {
       const what = /^https?:\/\//i.test(t) ? host(t) : short(base(t));
       return [`Opening ${what}`, `Opened ${what}`];
     }
-    default: return null;
+    default: return skillActivity(name, args);
   }
 }
 

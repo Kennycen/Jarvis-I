@@ -244,6 +244,28 @@ var holdsFocus: (() -> Bool)?
 /// Right before every real key, click or turn of the wheel: not while the user has the mouse, never in an app they
 /// switched to, and not once they have clicked out of the field being filled.
 func mayPost() -> Bool {
+    guard mayType() else { return false }
+    if let ok = mustHold, !ok() { wrongFront = NOT_EXPECTED; return false }
+    return true
+}
+let NOT_EXPECTED = "what's in the text box or which chat is open isn't what the user said yes to, so nothing was pressed." // messages.mjs looks for the end
+/// For a key that sends: what has to be true in the moment it is pressed ("expect" in the step).
+var mustHold: (() -> Bool)?
+/// Text as people read it, for comparing: no invisible marks, straight quotes, single spaces. As `plain` in messages.mjs.
+func plainText(_ s: String) -> String {
+    let hidden: (Unicode.Scalar) -> Bool = { [0xAD, 0xFE0F, 0xFEFF].contains($0.value) || (0x200B...0x200F).contains($0.value) || (0x202A...0x202E).contains($0.value) || (0x2060...0x206F).contains($0.value) }
+    var kept = String.UnicodeScalarView()
+    kept.append(contentsOf: s.precomposedStringWithCompatibilityMapping.unicodeScalars.filter { !hidden($0) })
+    return String(kept).replacingOccurrences(of: "[\u{2018}\u{2019}]", with: "'", options: .regularExpression).replacingOccurrences(of: "[\u{201C}\u{201D}]", with: "\"", options: .regularExpression)
+        .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+}
+/// Whether the box with the cursor holds exactly this text, and the window in front still has this name (when one is given).
+func stillExpected(_ want: [String: Any], _ app: AXUIElement) -> Bool {
+    guard let text = want["text"] as? String, !text.isEmpty, let box = focusedEl(app), let now = str(box, kAXValueAttribute), plainText(now) == plainText(text) else { return false }
+    guard let title = want["title"] as? String else { return true }
+    return attr(app, kAXFocusedWindowAttribute).flatMap { str($0 as! AXUIElement, kAXTitleAttribute) }.map { plainText($0) == plainText(title) } ?? false
+}
+private func mayType() -> Bool {
     if inBackground { return true }
     let before = pauses
     guard waitForUser(), wrongFront == nil else { return false }
@@ -375,6 +397,7 @@ func modeChecks(_ check: (String, Bool) -> Void) {
     check("a quick plan is only keys, plain scrolling and a click at the pointer", quick(["do": "key", "key": "ctrl+tab"]) && quick(["do": "scroll", "pages": 1.0]) && quick(["do": "click_at", "pointer": true]))
     check("anything that looks for something reads the window first", !quick(["do": "click_text", "text": "Send"]) && !quick(["do": "click_at", "x": 1.0, "y": 1.0]) && !quick(["do": "scroll", "text": "Inbox"]) && !quick(["do": "scroll", "to_end": true]) && !quick(["do": "type", "text": "x"]) && !isQuick([:], [["do": "key"]]))
     check("a page is most of the window, down is negative, and never more than ten", pageScroll(1, height: 1000) == -850 && pageScroll(-0.5, height: 1000) == 425 && pageScroll(99, height: 100) == -850)
+    check("the approved message and the box are compared whole, but not by their quotes or hidden marks", plainText("\u{200E}It\u{2019}s \u{201C}ok\u{201D}\n now\u{2026}") == plainText("it's \"ok\" now...") && plainText("bring 500") != plainText("bring 50") && plainText("caf\u{E9}") == plainText("cafe\u{301}"))
     check("a yes covers only what was asked", saidYes(yes, kind: "delete", label: "Delete draft") && !saidYes(yes, kind: "delete", label: "Delete account") && !saidYes(yes, kind: "send", label: "Delete draft") && !saidYes([:], kind: "delete", label: ""))
     check("a yes to one thing isn't a yes to all, even with confirmed beside it", !saidYes(["confirmed": true, "said": [["kind": "send", "label": ""]]], kind: "delete", label: "") && saidYes(["confirmed": true], kind: "delete", label: "x"))
     check("a control whose label changed isn't the one that was allowed", !sameControl(want: "Delete draft", now: "Delete account") && !sameControl(want: "Delete draft", now: nil))

@@ -10,7 +10,6 @@ import path from 'node:path';
 import { z } from 'zod';
 import { DEFAULT_MODE, checkMode, gateTools } from '../safety/modes.mjs';
 import { BLOCK, MCP_NAME, checkMcpServer } from '../safety/safety.mjs';
-import { GEMINI_FROM_JARVIS } from '../skills/markskills.mjs';
 import { DIR, readJson, writeJson } from '../memory/store.mjs';
 
 export const SECRET_MARK = '@jarvis-secret'; // an env or header value kept in the secret store
@@ -42,8 +41,7 @@ export function toConfig(name, e = {}) {
 export const whereOf = (e) => (e.url ? e.url : [e.command, ...(e.args ?? [])].join(' '));
 
 // manager: gg's MCPClientManager (a fake in tests). secrets: { get, set, delete } from secrets.mjs.
-// geminiKey: Jarvis's own Gemini key (or null), for a value marked GEMINI_FROM_JARVIS (mark-skills, markskills.mjs).
-export function createMcp({ file = path.join(DIR, 'mcp.json'), secrets, manager = null, geminiKey = async () => null, loadManager = defaultManager, paths = importPaths(), log = () => {} } = {}) {
+export function createMcp({ file = path.join(DIR, 'mcp.json'), secrets, manager = null, loadManager = defaultManager, paths = importPaths(), log = () => {} } = {}) {
   const live = new Map(); // name → { ok, tools, error, requiresAuth, needsKey }
   let mgr = manager, started = null;
   const getManager = async () => (mgr ??= await loadManager());
@@ -56,11 +54,6 @@ export function createMcp({ file = path.join(DIR, 'mcp.json'), secrets, manager 
     const cfg = toConfig(name, entry), missing = [];
     for (const field of ['env', 'headers']) {
       for (const [k, v] of Object.entries(cfg[field] ?? {})) {
-        if (v === GEMINI_FROM_JARVIS) {
-          const g = await geminiKey().catch(() => null);
-          if (g) cfg[field][k] = g; else delete cfg[field][k];
-          continue;
-        }
         if (!isSecretMark(v)) continue;
         const s = await secrets.get(secretName(name, `${field}:${k}`)).catch(() => null);
         if (s) cfg[field][k] = s; else missing.push(k);
@@ -146,13 +139,13 @@ export function createMcp({ file = path.join(DIR, 'mcp.json'), secrets, manager 
     return connect(name, e);
   }
 
-  /** Connects again the running servers that use Jarvis's Gemini key, after it's added, changed or removed. */
-  async function refreshGemini() {
-    if (!started) return;
-    await started;
-    const uses = (e) => Object.values(e.env ?? {}).includes(GEMINI_FROM_JARVIS);
-    await Promise.all(Object.entries(read().mcpServers).filter(([, e]) => e.enabled !== false && uses(e))
-      .map(([n, e]) => connect(n, e).catch((err) => live.set(n, { ok: false, tools: [], error: String(err?.message ?? err) }))));
+  /** The Python skills were a connection of their own until they were rewritten (skills/builtin); their program is gone, so
+   *  the entry goes too, when it is exactly what Jarvis wrote. True when there was one. A connection the user made stays. */
+  async function forgetOldSkills() {
+    const j = read(), e = j.mcpServers['mark-skills'];
+    const dir = /^(.+[\\/]skills)[\\/]\.venv[\\/]bin[\\/]python$/.exec(String(e?.command ?? ''))?.[1];
+    if (!dir || JSON.stringify(e.args) !== JSON.stringify(['-I', path.join(dir, 'server.py')])) return false;
+    return remove('mark-skills');
   }
 
   /** Every saved server and how it's doing, for the panel and the live state. */
@@ -209,7 +202,7 @@ export function createMcp({ file = path.join(DIR, 'mcp.json'), secrets, manager 
     return out;
   }
 
-  return { ready, probe, add, remove, setEnabled, login, refreshGemini, status, liveText, tools, tool, importable, has: (name) => !!read().mcpServers[name], dispose: async () => { await mgr?.dispose?.().catch(() => {}); } };
+  return { ready, probe, add, remove, setEnabled, login, forgetOldSkills, status, liveText, tools, tool, importable, has: (name) => !!read().mcpServers[name], dispose: async () => { await mgr?.dispose?.().catch(() => {}); } };
 }
 
 // gg's client, loaded only when a connection is first needed.

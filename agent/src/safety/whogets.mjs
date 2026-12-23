@@ -63,6 +63,8 @@ export function whoGets({ model, others = [], serverOf = () => null, labels = {}
   const asked = !model && !live ? 'Nowhere yet: no AI is connected.' : all.length ? `Go to ${list(all)}, when you ask something.` : `They stay on ${here}.`;
   lines.push({ id: 'screen', title: 'Your questions and screen pictures', text: asked });
 
+  if (model || live) lines.push({ id: 'read', title: 'What I read for you', text: all.length ? `Calendar entries, files, pages and the names of running programs, when you ask about them, go to ${list(all)}, with your question.` : `Calendar entries, files, pages and the names of running programs stay on ${here}.` });
+
   let spoken = '';
   if (voice) {
     spoken = live ? `goes to ${live} during a call` : !voice.on ? 'is off' : voice.online ? 'goes to Apple, to turn it into text' : voice.online === null ? 'may go to Apple, to turn it into text' : `stays on ${here}`;
@@ -74,6 +76,7 @@ export function whoGets({ model, others = [], serverOf = () => null, labels = {}
   if (connections.length) lines.push({ id: 'connections', title: 'Your connections', text: `${list(connections)} ${connections.length === 1 ? 'gets' : 'get'} what I look up or change there.` });
   const apps = !outside ? '' : outside.length ? list(outside) : 'The AI apps you allow';
   if (outside) lines.push({ id: 'outside', title: 'Other AI apps', text: `${apps} can see your screen when they ask, and ${outside.length === 1 ? 'gets' : 'get'} the results of ${outside.length === 1 ? 'its' : 'their'} tasks. They pass that on to the company behind them.` });
+  lines.push({ id: 'abilities', title: computer === 'Mac' ? 'Weather, videos, flights and messages' : 'Weather, videos and flights', text: `The place you name goes to Open-Meteo, the video to YouTube, and the trip to Google Flights, when you ask for them.${computer === 'Mac' ? ' A message goes out through Messages or WhatsApp, after you say yes to it.' : ''}` });
   lines.push({ id: 'web', title: 'What I look up on the web', text: 'Goes to the search engine and to the sites I open for you.' });
 
   const text = [

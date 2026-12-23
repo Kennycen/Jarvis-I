@@ -3,6 +3,7 @@
 // The hands helper does the keeping: it reads JARVIS_ONLY_APP from its environment and then sees no other window
 // (native/macos/shared/shot.swift). Setting it here, for the whole process, means no helper can be started without it.
 // What doesn't go through that helper but could still reach another app is refused here (checkMode asks first).
+import { reachingSkills } from '../skills/builtin.mjs';
 
 /** @typedef {{ id: string, name: string }} App  id: its bundle id */
 
@@ -31,7 +32,7 @@ export function setPrivateApp(a) {
 }
 
 // Opens other apps, or runs things that can: a command can take a picture or steer an app, and so can a connection.
-const REACH = new Set(['open', 'draw_open', 'run_command', 'use_connection', 'add_connection']);
+const REACH = new Set(['open', 'draw_open', 'run_command', 'use_connection', 'add_connection', ...reachingSkills()]);
 /** @param {unknown} s */
 const plain = (s) => String(s ?? '').trim().replace(/^(?:\/System)?\/Applications\/(?=[^/]+$)/i, '').replace(/\.app$/i, '').toLowerCase();
 

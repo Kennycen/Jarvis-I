@@ -25,7 +25,7 @@ cd ~/Desktop/Jarvis-I
 ./scripts/setup.sh
 ```
 
-It prints one plain line for each step, installs what is missing (Rust, tools, the skills), builds the app and puts **Jarvis** in your Applications folder. The first build takes a while. If a step fails it tells you what to do.
+It prints one plain line for each step, installs what is missing (Rust and other tools), builds the app and puts **Jarvis** in your Applications folder. The first build takes a while. If a step fails it tells you what to do.
 
 The first build makes a signing certificate for this Mac, kept in its own keychain. Because of it, **macOS asks for permissions (screen, microphone, accessibility) once**, not after every rebuild. If you had an older build installed, it asks one more time.
 
@@ -38,7 +38,7 @@ The first build makes a signing certificate for this Mac, kept in its own keycha
 5. Or click the Jarvis icon in the menu bar: a panel opens in the middle of the screen where you can type, and change the AI model, the voice and the microphone. The sliders button opens all settings.
 6. Doing something private? Under **What I can see**, pick one app. JARVIS then sees and uses only that app until you pick **Every app** again.
 
-Other keys (for example for weather or calendar skills) are added the same way: Settings → Connections.
+Weather, your calendar, messages, YouTube, flights and files work without any extra key. macOS asks once before JARVIS may use your calendar.
 
 ## Use from your phone
 

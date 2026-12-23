@@ -5,7 +5,7 @@ Start with [CLAUDE.md](CLAUDE.md) (layout, rules, traps) and [docs/HANDOFF.md](d
 
 ## Set up
 
-You need a Mac with Apple silicon, Xcode's command line tools, Node 22 or newer and, until phase 7, Python 3.12.
+You need a Mac with Apple silicon, Xcode's command line tools and Node 22 or newer.
 
 ```sh
 ./scripts/setup.sh
@@ -27,6 +27,7 @@ Commit messages say what changed and why: `feat: open the panel in the middle of
 | To add | Put it in | Also |
 |---|---|---|
 | A tool the model can use | `agent/src/core/tools.mjs` | A check in `safety.mjs`, a case in `agent/tests/safety/safety.test.mjs`, and a place in `modes.mjs`: `FREE` if it only looks, `ACTS` if it does something. A tool in neither is refused in Guide and Dry run |
+| An ability (weather, calendar...) | `agent/src/skills/builtin/`, and list it in `index.mjs` there | [How](docs/ARCHITECTURE.md#where-to-add-a-skill). Its risk decides the mode and the question |
 | A safety rule | `agent/src/safety/safety.mjs` | Tests for what it blocks and for what it must still allow |
 | A risky word ("delete", "send") | `agent/src/safety/riskwords.mjs`, then `node scripts/risk-words.mjs` | A case in `agent/tests/safety/riskwords.test.mjs` |
 | A chat model provider | Nothing, if the `gg-core` library knows it | Its key page in `KEY_LINKS`, `agent/src/models/providers.mjs` |

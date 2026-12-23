@@ -64,4 +64,11 @@ assert.equal(line({}, 'outside'), undefined); assert.ok(!/AI apps/.test(text({})
 assert.match(line({ outside: [] }, 'outside').text, /^The AI apps you allow can see your screen/); assert.match(text({ outside: [] }), /AI apps you allow can see your screen/);
 assert.match(line({ outside: ['Codex', 'Cursor'] }, 'outside').text, /^Codex and Cursor can see your screen/); assert.match(text({ outside: ['Codex'] }), /Codex can see your screen/);
 
+// The built-in abilities: each service is named, and what they read for the user goes where the questions go.
+for (const who of [/Open-Meteo/, /YouTube/, /Google Flights/]) assert.match(line({}, 'abilities').text, who);
+assert.match(line({}, 'abilities').text, /message.*Messages or WhatsApp/); assert.doesNotMatch(line({ computer: 'computer' }, 'abilities').text, /message/, 'only a Mac can send them');
+assert.match(line({}, 'read').text, /calendar.*files.*programs.*Google, with your question/i);
+assert.match(line({ model: { provider: 'local', id: 'x' }, serverOf: () => ({ label: 'Ollama', baseUrl: 'http://127.0.0.1:1' }) }, 'read').text, /stay on this Mac/);
+assert.equal(line({ model: null }, 'read'), undefined, 'nothing reads anything yet');
+
 console.log('whogets tests: passed');

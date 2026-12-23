@@ -2,6 +2,7 @@
 // The four modes: how much Jarvis may do by itself. checkMode is the first of two checks; the hands helper gets the mode
 // with every plan and checks again. gateTools puts checkMode in front of every tool, for the chat, Live calls and agents.
 // Private mode (privateapp.mjs) is asked first, in every mode.
+import { skillDryRun, skillRisk } from '../skills/builtin.mjs';
 import { checkPrivate, privateApp } from './privateapp.mjs';
 
 /** @typedef {'guide' | 'dry-run' | 'background' | 'drive'} Mode */
@@ -56,9 +57,10 @@ export function checkMode(tool, args, mode, { reads = false } = {}) {
   const ok = { level: 'safe', reason: '' };
   const m = cleanMode(mode), only = checkPrivate(tool, args);
   if (only.level === 'block') return only;
-  if (m === 'background' || m === 'drive' || FREE.has(tool)) return ok;
+  const risk = skillRisk(tool, args); // a built-in ability (skills/builtin): it says itself whether it only looks
+  if (m === 'background' || m === 'drive' || FREE.has(tool) || risk === 'read') return ok;
   if (tool === 'use_connection' && reads) return ok;
-  const did = ACTS.get(tool);
+  const did = ACTS.get(tool) ?? (risk ? () => skillDryRun(tool, args) : undefined);
   if (!did) return { level: 'block', reason: `${modeOf(m).label} mode is on, and ${tool} isn't on the list of things allowed in it.` };
   if (m === 'dry-run') return tool === 'act_in_app' ? ok : { level: 'block', reason: `Dry run: I would have ${did(args ?? {})}. Nothing was done. Tell the user that, and carry on with the steps that can be shown.` };
   return { level: 'block', reason: 'Guide mode is on: explain and point (draw) instead of doing it. Tell the user where to click; if they want you to do it, they can switch to Background mode.' };

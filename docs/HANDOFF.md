@@ -17,10 +17,10 @@ Mac, Windows and Linux, for people who aren't technical.
 | 1 | New folder layout, stable signing, lint and one check command | done |
 | 2 | Centre command centre, Gemini-first model picker | done, tried by the owner |
 | 3 | Modes (Dry-run, Background, Drive, Guide), Esc twice, wider risk checks | done, tried by the owner |
-| 4 | Instant commands, early start, voice without Gemini | built, installed, waiting for the owner to try it |
-| 5 | Password masking, Private mode, "who gets what", app notes | built, installed, waiting for the owner to try it |
-| 6 | Macros, MCP server for other agents | built, waiting for the owner to try it |
-| 7 | The 10 Python skills rewritten in Node | |
+| 4 | Instant commands, early start, voice without Gemini | done, tried by the owner |
+| 5 | Password masking, Private mode, "who gets what", app notes | done, tried by the owner |
+| 6 | Macros, MCP server for other agents | done, tried by the owner |
+| 7 | The 10 Python skills rewritten in Node | built, waiting for the owner to try it |
 | 8 | Licence check, public name, installers, website | later, separate plan |
 
 The full plan is in [superpowers/plans/2026-12-22-freefall-merge.md](superpowers/plans/2026-12-22-freefall-merge.md).
@@ -39,9 +39,11 @@ Technical decisions and their reasons are in [decisions/](decisions/).
 
 ## Must be settled before anyone else installs it
 
-1. **Licences.** The app is AGPL; `skills/` comes from Mark LV and is non-commercial. They can't be shipped together.
-   Phase 7 replaces `skills/`. Then restore `LICENSES/` (`git checkout 7f74b39 -- LICENSES`), add Freefall's MIT notice,
-   and decide what to do about old commits, which still hold the Mark LV code.
+1. **Licences.** The app is AGPL. Phase 7 removed `skills/`, which came from Mark LV and was non-commercial. Still to do:
+   restore `LICENSES/` (`git checkout 7f74b39 -- LICENSES`), add Freefall's MIT notice, and decide what to do about old
+   commits, which still hold the Mark LV code.
+   Weather comes from Open-Meteo: free for non-commercial use only, and it must be credited (CC BY 4.0; place names from
+   GeoNames). Put the credit on the website and in the app's About text, and check the terms again if money is ever involved.
 2. **The orb.** An old design note says it was modelled on Mark LV's. The code looks original; confirm it.
 3. **Claude Agent SDK** is proprietary and is bundled. Check whether it may ship inside an AGPL app.
 4. **The name.** "Jarvis" and Iron Man belong to Marvel/Disney.
@@ -56,6 +58,13 @@ scripts/check.sh
 ## Known problems
 
 - Windows and Linux code exists but isn't built or tested here.
+- **`send_message` was only tried against a stand-in app.** Try it first with a message to yourself. It relies on Messages
+  naming its window after the open chat and on WhatsApp showing the name at the top; if that's wrong it stops, it doesn't send.
+- `work_on_file` can't make mp3 or xlsx files, make a PDF smaller, or open mkv, avi, webm and old Office files (.xls, .ppt).
+  Real .rar, .webp and camera files weren't tried. On Windows and Linux it only does text, Office, table and zip/tar files.
+- **The calendar's Swift side (`calendar.swift`) has no tests of its own** and was never run: it needs the installed app's
+  permission. Try adding, moving and deleting an event, and one day of a repeating event, in a calendar that doesn't matter.
+- Settings, messages, the calendar and most of health are Mac only for now; elsewhere they say so.
 - **A real login page has not been tried yet.** The masking rules have self-tests, but a helper built by hand has no
   Accessibility permission, so only the installed app can show the black box. Try Safari and Chrome first.
 - Masking needs apps to report their password fields. One that doesn't, or a password shown as plain text, isn't hidden.
@@ -83,6 +92,30 @@ scripts/check.sh
   critical one, `cross-spawn`, only affects Windows. Update them in a commit of their own, before phase 8 at the latest.
 
 ## Log
+
+### 2026-12-22: Phase 7
+
+- The Python skills are gone. Eight abilities took their place in `agent/src/skills/builtin/`: `weather`, `calendar`,
+  `send_message`, `computer_settings`, `computer_health`, `youtube`, `find_flights`, `work_on_file`. How they plug in and what
+  a new one needs is at the top of `skills/builtin.mjs`; they follow the mode, Private mode and the questions like any tool.
+- **Differs from the plan:** the calendar is the Mac's own (EventKit, `hands/calendar.swift`), not Google's web service, which
+  needs a file from a developer console. A Google calendar is there once it's added in System Settings. The old web search was
+  dropped, the agent has one. The video player is part of `youtube` and `open`.
+- YouTube's terms forbid programs reading its pages, so words open the search page and the model clicks the video there.
+  Trending lists and downloads were left out for the same reason; captions are read from the page's own transcript.
+- Google Flights has no public API. The link that fills in the search isn't documented; it was tried in a real browser and
+  works except for premium economy, which the model picks on the page.
+- `send_message` works Messages and WhatsApp through `act_in_app`. It only sends when the open chat has exactly the name asked
+  for, asks with the person and the words, and presses Return once. Telegram is left out: its chat can't be checked.
+- `work_on_file` uses only Node and what macOS comes with. It never writes over a file; making one needs "Allow file edits".
+- A yes an ability asked for itself now belongs to that one call (`preapproved` in `tools.mjs`), and an ability that runs out
+  of time is told to stop (`signal`).
+- On start, Jarvis takes the old `mark-skills` connection out of `mcp.json`, only when it is exactly what Jarvis wrote.
+- Reviewed by a fresh agent; its 11 findings are fixed. Worth knowing: `expect` on a key step makes the hands helper compare the
+  whole text box and the window's name in the moment it presses the key; a yes/no question is now drawn whole (it was cut
+  after 7 lines), so a message is 500 characters at most; Stop ends a helper an ability is waiting for; and a table whose
+  numbers look like 1.234 gives no sums until the user says what the point means.
+- Task plan: [superpowers/plans/2026-12-22-phase-7-skills-in-node.md](superpowers/plans/2026-12-22-phase-7-skills-in-node.md).
 
 ### 2026-12-22: Phase 6
 
