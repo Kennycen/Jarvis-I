@@ -1,6 +1,6 @@
-// The panel that opens from the menu bar or tray icon. It has two views: the command centre (command.js), which it opens
-// on, and behind its Settings button a sidebar of pages. Home (what's going on) and Memory,
-// then a page per group of settings: Model, Appearance, Speaking, Listening, Shortcuts, General, Second brain, and What's new.
+// The panel that opens from the menu bar or tray icon: one window of one size, a list of pages beside the open one.
+// Home is the command centre (command.js), What I can do is the list of abilities (features.js), Recent is what I did;
+// the rest are settings. A page with no title of its own gets one from TITLES.
 // The sidecar owns every value: it sends the whole state when the panel opens and after each change, and the
 // panel sends back the same actions the menu used ({type:'menu', id}). Opened in a plain browser it shows a
 // labelled preview with sample data instead.
@@ -18,7 +18,7 @@
   let state = null, tab = 'home', deferred = false;
   // What's open in the panel itself: a key field (provider id, 'fish' or 'gemini'), the row action waiting for its
   // Confirm, each long list's page (pg) and how many rows fit on one (per, measured), Memory's tab and its search.
-  const ui = { key: null, kind: {}, arm: null, add: { label: '', url: '', key: '', images: false }, addSent: null, note: { app: '', text: '' }, noteSent: null, pg: {}, per: {}, base: {}, rec: null, mtab: 'facts', tabs: {}, q: '', bindShown: new Set() };
+  const ui = { key: null, kind: {}, arm: null, add: { label: '', url: '', key: '', images: false }, addSent: null, note: { app: '', text: '' }, noteSent: null, pg: {}, per: {}, base: {}, rec: null, mtab: 'facts', tabs: {}, q: '', fq: '', bindShown: new Set() };
   let armTimer = 0;
   const disarm = () => { clearTimeout(armTimer); if (ui.arm) { ui.arm = null; return true; } return false; };
 
@@ -212,25 +212,23 @@
     const s = state.status;
     $('led').className = `led${s.state === 'ready' ? ' on' : s.state === 'busy' ? ' busy' : ''}`;
     const now = $('now');
-    // The command centre has the model and the task in its own rows, so its header only says how things are.
-    if (view === 'command') now.replaceChildren(el('b', { textContent: state.listening === 'call' ? 'In a call' : state.listening ? 'Listening' : s.state === 'busy' ? 'Working' : s.state === 'off' ? 'No AI connected yet' : s.text }));
-    else now.replaceChildren(el('b', { textContent: s.text }), state.model ? ` · ${state.model.name}` : s.state === 'off' ? ' · Sign in on the Model page' : '');
+    now.replaceChildren(el('b', { textContent: state.listening === 'call' ? 'In a call' : state.listening ? 'Listening' : s.state === 'busy' ? 'Working' : s.state === 'off' ? 'No AI connected yet' : s.text }), state.model ? ` with ${state.model.name}` : '');
     now.title = now.textContent;
-    $('ver').textContent = `v${state.version}`;
     updateButton();
     react();
-    // The sidebar marks a page that needs you: no account to answer with.
+    // The list marks a page that needs you: no account to answer with, or an update.
     mark('model', s.state === 'off' ? 'not signed in' : null);
+    mark('general', state.update.available ? 'update ready' : null);
   }
-  // One button for updates, updated in place (not rebuilt) so it keeps focus: Check for updates, then Update to x
-  // (it downloads, installs and restarts), then Done. "Up to date" shows for a few seconds after a check.
+  // The update button: Check for updates, then Update to x (it downloads, installs and restarts), then Done. The General
+  // page has it always; the header only while there's something to install. "Up to date" shows for a few seconds after a check.
   const FRESH = 6000;
   let freshTimer = 0;
-  function updateButton() {
-    const u = state.update, b = $('head-update'), v = u.available;
+  const updateNow = () => act(state?.update?.available ? 'install_update' : 'update');
+  function updateLook() {
+    const u = state.update, v = u.available;
     const fresh = u.result?.ok && Date.now() - (u.result.at ?? 0) < FRESH;
-    const [label, aria, kind, off] =
-      u.done ? ['Done', `Jarvis ${u.done} is installed. Restarting`, 'ghost', true]
+    return u.done ? ['Done', `Jarvis ${u.done} is installed. Restarting`, 'ghost', true]
       : u.installing ? ['Updating…', `Installing Jarvis ${v}`, 'ghost', true]
       : v ? (u.page ? [`Get ${v}`, `Open the download page for Jarvis ${v}`, 'primary', false] : [`Update to ${v}`, `Install Jarvis ${v} and restart`, 'primary', false])
       : u.checking ? ['Checking…', 'Checking for updates', 'ghost', true]
@@ -238,25 +236,17 @@
       : fresh ? ['Up to date', `Jarvis ${state.version} is up to date`, 'ghost', true]
       : u.result ? ['Check again', "Couldn't check for updates. Check again", 'ghost', false]
       : ['Check for updates', 'Check for updates', 'ghost', false];
-    b.hidden = false; b.textContent = label; b.disabled = off;
-    b.className = `px btn mini ${kind}`;
-    b.setAttribute('aria-label', aria);
-    b.title = u.result && !u.result.ok && !v && !u.checking ? u.result.error ?? "Couldn't check for updates." : '';
-    clearTimeout(freshTimer);
-    if (fresh) freshTimer = setTimeout(() => state && updateButton(), FRESH - (Date.now() - u.result.at) + 50);
   }
-  $('head-update').addEventListener('click', () => act(state?.update?.available ? 'install_update' : 'update'));
-  // Quit asks first: the first press turns it into Confirm for 4 s, the second quits.
-  const quitB = $('head-quit');
-  let quitTimer = 0;
-  const unarmQuit = () => { clearTimeout(quitTimer); quitB.setAttribute('aria-pressed', 'false'); quitB.setAttribute('aria-label', 'Quit Jarvis'); };
-  quitB.addEventListener('click', () => {
-    if (quitB.getAttribute('aria-pressed') === 'true') { unarmQuit(); act('quit'); return; }
-    quitB.setAttribute('aria-pressed', 'true'); quitB.setAttribute('aria-label', 'Confirm: quit Jarvis');
-    quitTimer = setTimeout(unarmQuit, 4000);
-  });
+  function updateButton() {
+    const u = state.update, b = $('head-update'), [label, aria, , off] = updateLook();
+    b.hidden = !(u.available || u.installing || u.done); b.textContent = label; b.disabled = off;
+    b.setAttribute('aria-label', aria);
+    const left = u.result?.ok ? FRESH - (Date.now() - (u.result.at ?? 0)) : 0;
+    clearTimeout(freshTimer);
+    if (left > 0 && tab === 'general') freshTimer = setTimeout(() => state && render(), left + 50);
+  }
+  $('head-update').addEventListener('click', updateNow);
   function mark(page, why) {
-    if (page === 'model') $('open-settings').classList.toggle('flag', !!why || !!state.update.available);
     const b = $(`nav-${page}`);
     b.classList.toggle('flag', !!why);
     let sr = b.querySelector('.sr-only');
@@ -336,7 +326,7 @@
   const QUIPS = { jarvis: 'At your service.' };
   let quipTimer = 0, seen = { look: null, update: null, opened: 0 };
   function quip(text, secs = 2.6) {
-    const q = $('saying'), n = $('by');
+    const q = $('saying'), n = $('now');
     clearTimeout(quipTimer);
     q.textContent = text; q.classList.add('on'); n.classList.add('quiet');
     quipTimer = setTimeout(() => { q.classList.remove('on'); n.classList.remove('quiet'); }, secs * 1000);
@@ -351,23 +341,47 @@
     seen.look = state.look; seen.update = state.update.available;
   }
 
-  // ---------------------------------------------------------------- Home
-  function home() {
-    const u = state.update;
-    const mac = state.os === 'mac';
+  // ---------------------------------------------------------------- What I can do
+  // The list from features.js, a tab per kind; searching looks through all of them. Try it puts the words in Home's field.
+  function featuresPage() {
+    const groups = window.JarvisFeatures.features(state), t = pageTab('features', groups.map((g) => [g.id, g.label]));
     return [
-      el('div', { className: 'group' },
-        el('h2', { className: 'sr-only', textContent: 'Actions' }),
-        el('div', { className: 'actions' },
-          // askKeys: the type-to-ask shortcut (a tap of two modifier keys), so it can be learnt from the button.
-          btn('Ask', () => act('ask', true), { kind: u.available ? 'ghost' : 'primary', k: 'ask', disabled: state.busy,
-            aria: state.askKeys ? `Ask ${state.name}, or tap ${state.askKeys} anywhere` : `Ask ${state.name}`, title: state.askKeys ? `Or tap ${state.askKeys} anywhere` : null }),
-          btn('Show list', () => act('list', true), { k: 'list' }),
-          state.snap ?? mac ? btn('Ask about an area', () => act('snap', true), { k: 'snap' }) : null,
-          state.busy ? btn('Stop', () => act('stop'), { k: 'stop' }) : btn('New chat', () => act('new'), { k: 'new', disabled: !state.canNew, aria: 'Start a new conversation' }),
-          mac ? null : btn(`Show ${state.name}`, () => act('show', true), { k: 'show' }))),
-      recentList(),
-    ].flat();
+      el('div', { className: 'find' }, el('span', { className: 'px field' },
+        el('input', { type: 'search', id: 'find-features', value: ui.fq, placeholder: 'Search, like “calendar” or “shortcut”', 'aria-label': 'Search what I can do', autocomplete: 'off', spellcheck: false, dir: 'auto',
+          on: { input: (e) => { ui.fq = e.target.value; refreshFeatures(); }, keydown: (e) => { if (e.key === 'Escape' && ui.fq) { e.preventDefault(); e.stopPropagation(); e.target.value = ui.fq = ''; refreshFeatures(); } } } }))),
+      featureList(groups, t),
+    ];
+  }
+  function featureList(groups, t) {
+    const q = ui.fq.trim(), rows = q ? window.JarvisFeatures.find(groups, q) : groups.find((g) => g.id === t).items;
+    const list = rows.length ? el('ul', { className: 'list feats', 'aria-label': q ? `Results for ${q}` : null }, rows.map(featureRow))
+      : el('p', { className: 'empty', textContent: `Nothing here for “${q}”. Ask me on Home: I may still be able to help.` });
+    return el('div', { className: 'featbox', id: 'featbox' },
+      q ? null : tabRow('What I can do', 'feat-panel', groups.map((g) => [g.id, g.label]), t, (id) => { ui.tabs.features = id; }),
+      q ? list : tabPanel('feat-panel', t, list),
+      el('p', { className: 'sr-only', role: 'status', textContent: q ? `${rows.length} found` : '' }));
+  }
+  function featureRow(x) {
+    const go = () => (x.say ? (show('home'), command.fill(x.say)) : x.act ? act(x.act, true) : openPage(x.page, x.tab));
+    return el('li', { className: 'item feat' },
+      el('span', { className: 'text' }, x.name,
+        el('small', { textContent: x.text }),
+        x.missing ? el('small', { className: 'needs', textContent: `${x.missing}.` }) : x.say ? el('small', { className: 'quote', textContent: `“${x.say}”` }) : null),
+      x.plain ? null : btn(x.go, go, { kind: 'ghost mini', k: `feat:${x.id}`, aria: x.say ? `Try “${x.say}”` : `${x.go}: ${x.name}` }));
+  }
+  // Searching redraws just the list, so the field keeps its focus and caret.
+  function refreshFeatures() {
+    const groups = window.JarvisFeatures.features(state);
+    $('featbox')?.replaceWith(featureList(groups, pageTab('features', groups.map((g) => [g.id, g.label]))));
+  }
+  // ---------------------------------------------------------------- Recent
+  function activity() {
+    return [
+      el('div', { className: 'links' },
+        link('Show my list', () => act('list', true), { k: 'list', aria: 'Show my list of reminders on the screen' }),
+        state.os === 'mac' ? null : link(`Show ${state.name}`, () => act('show', true), { k: 'show' })),
+      ...recentList(),
+    ];
   }
   function recentList() {
     const { box, nav } = paged('recent', state.recent, (r) => el('li', { className: `item ${r.kind}` },
@@ -375,7 +389,7 @@
       el('span', { className: 'text', dir: 'auto', textContent: r.kind === 'ask' ? `“${r.text}”` : r.text, title: r.text }),
       el('span', { className: 'meta', textContent: ago(r.at) })), { label: 'Recent' });
     return [
-      el('div', { className: 'group paged' }, el('div', { className: 'ghead' }, el('h2', { textContent: 'Recent' })), box),
+      el('div', { className: 'group paged' }, box),
       foot(state.usage ? el('p', { className: 'usage', textContent: `Today: ${state.usage.requests} request${state.usage.requests === 1 ? '' : 's'} · ${tokens(state.usage.tokens)} tokens` }) : null, nav),
     ];
   }
@@ -976,7 +990,7 @@
       w ? group('Type to me', 'Tap two keys together to open a text box by the cursor.', null,
         picks('Type-to-ask keys', [...w.pairs, ['off', 'Off']], w.value, (x) => act(`write:${x}`), 'write',
           Object.fromEntries([...w.pairs.map(([id, keys]) => [id, `Tap ${keys} together, anywhere, to type to me.`]),
-            ['off', 'No tap opens the text box, so the keys stay free for other apps. The Ask button on Home still opens it.']]))) : null,
+            ['off', 'No tap opens the text box, so the keys stay free for other apps. You can still type to me on Home.']]))) : null,
       group('Other keys', 'Press Change, then the new keys. Esc cancels.', null,
         sc.keys.map(({ id, words }) => {
           const rec = ui.rec === id, label = SHORTCUT_LABELS[id] ?? id;
@@ -1106,7 +1120,18 @@
           link('Save diagnostics', () => act('diagnostics'), { k: 'diagnostics', aria: 'Save a diagnostics file to send when something goes wrong' }),
           // Only once there is one: the latest error anyone saw, in full, for pasting into a report.
           state.problem ? link('Copy last error', copyProblem, { k: 'copy-problem' }) : null)),
+      aboutGroup(),
     ];
+  }
+  // The version with its update button, and Quit: here and not beside the window's Close, which only hides the panel.
+  function aboutGroup() {
+    const u = state.update, [label, aria, kind, off] = updateLook();
+    const failed = u.result && !u.result.ok && !u.available && !u.checking;
+    return group('Version and quitting', null, null,
+      el('div', { className: 'setting' }, el('span', {}, `Jarvis ${state.version}`, failed ? el('small', { className: 'wrap late', textContent: u.result.error ?? "Couldn't check for updates." }) : null),
+        btn(label, updateNow, { kind: `${kind} mini`, k: 'update', disabled: off, aria })),
+      el('div', { className: 'setting' }, el('span', {}, 'Quit Jarvis', el('small', { className: 'wrap', textContent: 'Turns me off until you open me again. Closing this window only hides it.' })),
+        armed('Quit', 'Confirm', 'quit', 'quit', 'Quit Jarvis')));
   }
   // ---------------------------------------------------------------- Second brain
   // A folder of their notes the chat works from (secondbrain.mjs): an existing one, its locations found by name and
@@ -1264,11 +1289,28 @@
   }
 
   // ---------------------------------------------------------------- render
-  const PANES = { home, memory, abilities: abilitiesPage, model: modelPage, appearance: appearancePage, speaking: speakingPage, listening: listeningPage, shortcuts: shortcutsPage, phone: phonePage, general: generalPage, secondbrain: secondBrainPage, whatsnew: whatsNewPage };
+  const PANES = { home: () => [], features: featuresPage, activity, speaking: speakingPage, listening: listeningPage, shortcuts: shortcutsPage, phone: phonePage, model: modelPage, memory, abilities: abilitiesPage, secondbrain: secondBrainPage, appearance: appearancePage, general: generalPage, whatsnew: whatsNewPage };
+  // What each page is for, on top of it. The pages left out say it in their own first section.
+  const TITLES = {
+    features: ['What I can do', 'Try it puts the words in your ask field on Home, where you can change them first.'],
+    activity: ['Recent', 'What you asked and what I did, newest first.'],
+    speaking: ['Speaking', 'How I answer you, and the voice I use.'],
+    listening: ['Listening', 'How I hear you, and when the microphone opens.'],
+    shortcuts: ['Shortcuts', 'Keys that reach me from any app.'],
+    model: ['Model', 'Pick an AI, and sign in to the ones you use.'],
+    memory: ['Memory', 'What I know about you and what you planned. Remove anything you like.'],
+    abilities: ['Abilities', 'What I learned, tasks I can repeat, and the apps I can use.'],
+  };
+  // A page's title, unless its first section already says the same.
+  function titled(nodes) {
+    const t = TITLES[tab];
+    if (!t || nodes[0]?.querySelector?.('h2')?.textContent === t[0]) return nodes;
+    return [el('div', { className: 'ghead page-head' }, el('h2', { textContent: t[0] }), el('p', { textContent: t[1] })), ...nodes];
+  }
   // focusKey: what to focus after (a data-k, or an element id); otherwise whatever had focus keeps it.
   function render(focusKey, animate = false) {
     if (!state) return;
-    if (view === 'command') { head(); command.update(state); return; }
+    if (tab === 'home') { head(); command.update(state); return; }
     const active = document.activeElement;
     // Never rebuild under someone typing a key: catch up when they leave the field.
     if (!focusKey && !animate && active?.tagName === 'INPUT' && active.closest('.pane')) { deferred = true; return; }
@@ -1281,7 +1323,7 @@
     const same = render.tab === tab; render.tab = tab;
     const before = new Set([...pane.querySelectorAll('[data-anim]')].filter(shown).map((n) => n.dataset.anim));
     // A page with a list fits it to the room left and pages it; any other page scrolls.
-    const draw = () => { pane.replaceChildren(...PANES[tab]().flat().filter(Boolean));
+    const draw = () => { pane.replaceChildren(...titled(PANES[tab]().flat().filter(Boolean)));
     pane.classList.toggle('paged', !!pane.querySelector('.pagebox')); keepGone(); };
     draw();
     // Lists show as many rows as fit: drawn once to measure, again if a different number fits.
@@ -1315,29 +1357,15 @@
   }
 
   // ---------------------------------------------------------------- sidebar and keys
-  // The two views. The window takes each one's size (main.rs: panel_view).
-  let view = 'command';
   const command = window.JarvisCommand.create({
     root: $('command'), el, act,
     ask: (text) => invoke('panel_ask', { text }).then(() => true, () => { note("That didn't send. Try again.", true); return false; }),
-    openSettings: (page, key) => {
-      setView('settings');
-      if (page === 'model' && ['gemini', 'openai'].includes(key)) return openKey(key);
-      if (page === 'model' && key) ui.tabs.model = 'accounts';
-      show(page, true);
-    },
+    openSettings: (page, key) => (page === 'model' && ['gemini', 'openai'].includes(key) ? openKey(key) : openPage(page, key)),
   });
   // The Model page with a provider's key field open.
   function openKey(id) { ui.tabs.model = 'accounts'; show('model', true); ui.key = id; render(`key-${id}`); }
-  function setView(v, resize = true) {
-    if (v === view) return;
-    view = v;
-    $('frame').dataset.view = v; $('command').hidden = v !== 'command'; $('settings').hidden = v !== 'settings';
-    disarm(); ui.key = null; unarmQuit(); hideTip();
-    if (resize) invoke('panel_view', { settings: v === 'settings' }).catch(() => {});
-  }
-  $('open-settings').addEventListener('click', () => { setView('settings'); render(null, true); navi(tab).focus(); });
-  $('back').addEventListener('click', () => { setView('command'); render(); command.focus(); });
+  // A page, on one of its tabs when named.
+  function openPage(page, on) { if (on && page === 'memory') ui.mtab = on; else if (on) ui.tabs[page] = on; show(page, true); }
   $('close-panel').addEventListener('click', () => hide(true));
   // The header moves the window, like a title bar.
   $('head').addEventListener('mousedown', (e) => { if (e.button === 0 && !e.target.closest('button')) invoke('drag_window').catch(() => {}); });
@@ -1360,7 +1388,7 @@
     render(null, changed);
     const t = navi(name);
     if (changed) { t.classList.remove('ping'); void t.offsetWidth; t.classList.add('ping'); }
-    if (focus) t.focus();
+    if (name === 'home' && focus) command.focus(); else if (focus) t.focus();
   }
   document.querySelector('.side').addEventListener('animationend', (e) => e.target.classList.remove('ping'));
   for (const t of TABS) navi(t).addEventListener('click', () => show(t));
@@ -1370,7 +1398,7 @@
     if (i < 0) return;
     const n = TABS.length;
     const j = e.key === 'ArrowDown' ? (i + 1) % n : e.key === 'ArrowUp' ? (i + n - 1) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
-    if (j >= 0) { e.preventDefault(); show(TABS[j], true); }
+    if (j >= 0) { e.preventDefault(); show(TABS[j]); navi(TABS[j]).focus(); }
   });
   // Changing a shortcut on the Shortcuts page: the next key with Control, Option (Alt) or Command (Win) is the new one.
   const KEY_CODE = /^(Key[A-Z]|Digit\d|F\d{1,2}|Space|Backquote|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash)$/;
@@ -1408,7 +1436,7 @@
     if (k) { next.focus(); setTimeout(() => document.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus(), 200); }
   });
   // The recent list's "2m ago" stays true while it's open.
-  setInterval(() => { if (tab === 'home' && !document.hidden) render(); }, 30000);
+  setInterval(() => { if (tab === 'activity' && !document.hidden) render(); }, 30000);
 
   // Switching on and off. main.rs calls these as it shows the window and before it hides it. One listener, and it
   // only acts on the animation that's playing now: a close cut short (the window hides on the last frame, which
@@ -1420,25 +1448,24 @@
     else if (e.animationName === 'crt-off' && body.classList.contains('shutting')) { body.classList.remove('shutting'); body.classList.add('shut'); }
   });
   window.__panelOpen = () => {
-    setView('command', false); // main.rs gives the window this view's size as it opens
+    show('home'); ui.fq = '';
     body.classList.remove('shut', 'shutting', 'opening');
     // Jarvis switches on with the panel, and waves if it's been a while.
     if (avatar) { avatar.kit.vanish(null, true); setTimeout(() => { avatar.appear(); if (Date.now() - seen.opened > 10 * 60e3) setTimeout(() => avatar.act('wave'), 500); seen.opened = Date.now(); }, REDUCED.matches ? 0 : 120); }
-    setTimeout(() => view === 'command' && command.focus(), 0);
+    setTimeout(() => tab === 'home' && command.focus(), 0);
     if (REDUCED.matches) return render(null, false);
     void body.offsetWidth;
     body.classList.add('opening');
     render(null, true);
   };
   window.__panelShut = () => {
-    disarm(); ui.key = null; unarmQuit(); command.stop();
+    disarm(); ui.key = null; command.stop();
     body.classList.remove('opening');
     if (REDUCED.matches) { body.classList.add('shut'); return; }
     body.classList.add('shutting');
   };
   // A click anywhere else puts an armed Confirm back.
   document.addEventListener('pointerdown', (e) => {
-    if (!e.target.closest?.('#head-quit')) unarmQuit();
     if (ui.arm && !e.target.closest?.('.arm[aria-pressed="true"], .ibtn[aria-pressed="true"]')) {
       const text = document.querySelector('.pane .arm[aria-pressed="true"]');
       disarm(); calmIcons(); if (text) render(); // a tick or X goes back in place, so it can ease back
@@ -1450,9 +1477,9 @@
       const first = !state; state = m.state;
       if (ui.arm && !document.querySelector(`[data-k="${CSS.escape(ui.arm)}"]`)) ui.arm = null;
       render(null, first);
-      if (m.state.tab) { setView('settings'); show(m.state.tab, true); } // opened for a reason (asked with nothing signed in: the Model page)
+      if (m.state.tab) show(m.state.tab, true); // opened for a reason (asked with nothing signed in: the Model page)
     }
-    else if (m.kind === 'voice') { if (m.type === 'final' && view === 'command') hide(true); else command.voice(m); } // heard: out of the way of the answer
+    else if (m.kind === 'voice') { if (m.type === 'final' && tab === 'home') hide(true); else command.voice(m); } // heard: out of the way of the answer
     else if (m.kind === 'note') note(m.text, m.bad, m.copy);
     else if (m.kind === 'brain') onBrain(m);
     else if (m.kind === 'copied' && m.which === 'problem') note(m.ok ? 'Copied the error details. Paste them into your report.' : "Couldn't copy the error details. Try Save diagnostics.", !m.ok);
@@ -1590,7 +1617,7 @@
     // ?v=0.1.36&from=0.1.35: What's new as it looks just after updating from one version to the other.
     if (q.get('v')) s.version = q.get('v');
     if (q.get('from')) s.whatsNewFrom = q.get('from');
-    if (q.get('tab')) setTimeout(() => { if (q.get('mtab')) ui.mtab = q.get('mtab'); if (q.get('atab')) ui.tabs.abilities = q.get('atab'); setView('settings'); show(q.get('tab')); render(); }, 0);
+    if (q.get('tab')) setTimeout(() => { if (q.get('mtab')) ui.mtab = q.get('mtab'); if (q.get('atab')) ui.tabs.abilities = q.get('atab'); show(q.get('tab')); render(); }, 0);
     setTimeout(() => window.__panel({ kind: 'state', state: s }), 0);
     return async (cmd, args) => {
       if (cmd === 'pick_folder') return '/Users/you/Documents/Notes';

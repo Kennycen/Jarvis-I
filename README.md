@@ -35,7 +35,7 @@ The first build makes a signing certificate for this Mac, kept in its own keycha
 2. It asks for an AI key. Get a **free Gemini key** at <https://aistudio.google.com/apikey>, paste it into the window, and you are done. The key is kept in your Mac's keychain, never in this folder.
 3. Hold **⌃ + ⌥** (Control + Option) and talk.
 4. Simple commands like "scroll down", "next tab" or "open Notes" happen at once, even without internet.
-5. Or click the Jarvis icon in the menu bar: a panel opens in the middle of the screen where you can type, and change the AI model, the voice and the microphone. The sliders button opens all settings.
+5. Or click the Jarvis icon in the menu bar: a window opens in the middle of the screen where you can type, and change the AI model, the voice and the microphone. **What I can do** in the list on the left shows everything JARVIS can help with, and the pages below it are the settings.
 6. Doing something private? Under **What I can see**, pick one app. JARVIS then sees and uses only that app until you pick **Every app** again.
 
 Weather, your calendar, messages, YouTube, flights and files work without any extra key. macOS asks once before JARVIS may use your calendar.
@@ -44,7 +44,7 @@ Weather, your calendar, messages, YouTube, flights and files work without any ex
 
 It is off until you turn it on, either in the setup guide (step "Use me from your phone?") or later:
 
-1. On the Mac, click the Jarvis icon → **Settings** (the sliders button) → **Phone**, and switch on **Phone remote**.
+1. On the Mac, click the Jarvis icon → **Phone**, and switch on **Phone remote**.
 2. With the phone on the same Wi-Fi, scan the QR code with its camera and open the link.
 3. **The first time, the phone warns that the connection isn't private.** That's expected: your Mac made its own certificate, so nothing goes through anyone else's server. On iPhone tap **Show Details → Visit this website**; on Android **Advanced → Proceed**.
 4. Tap **Link this phone**. To keep it, use Share → **Add to Home Screen**.

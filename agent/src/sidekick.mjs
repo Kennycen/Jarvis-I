@@ -455,8 +455,8 @@ const keyWords = (accel) => accel.replace(/Key|Digit/g, '').split('+')
 const TRAY = MAC ? 'menu bar' : 'system tray';
 // Where settings live now: the panel that opens from the icon (the menu is just the basics). Linux trays don't
 // report clicks, so there it's the icon's menu, or starting Jarvis again (which also works with no tray at all).
-// The settings pages: every page I send someone to is behind the panel's Settings button.
-const PANEL = LINUX ? 'the panel (Open Panel… in my tray icon\'s menu, or open Jarvis again from your apps, then its Settings button)' : MAC ? `the panel (click my ${TRAY} icon, then its Settings button)` : 'the panel (click my icon by the clock, behind the ^ arrow if it isn\'t showing, or open Jarvis again from the Start menu, then its Settings button)';
+// Where the pages are: every page I send someone to is in the list on the left of the panel.
+const PANEL = LINUX ? 'the panel (Open Panel… in my tray icon\'s menu, or open Jarvis again from your apps)' : MAC ? `the panel (click my ${TRAY} icon)` : 'the panel (click my icon by the clock, behind the ^ arrow if it isn\'t showing, or open Jarvis again from the Start menu)';
 // What the shortcuts are on Wayland: whatever keys they bound to these commands in their desktop's settings.
 // JARVIS_LAUNCH: how this copy is started (the app says: plain jarvis for a package, the AppImage's path for one).
 const LAUNCH = process.env.JARVIS_LAUNCH || 'jarvis';

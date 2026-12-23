@@ -48,8 +48,6 @@ static PANEL_GEN: AtomicUsize = AtomicUsize::new(0);
 static PANEL_CLOSING: AtomicBool = AtomicBool::new(false);
 /// How long the panel's close animation runs (panel.css: --shut).
 const PANEL_SHUT_MS: u64 = 150;
-/// The panel shows its settings pages, not the small command view it opens on.
-static PANEL_SETTINGS: AtomicBool = AtomicBool::new(false);
 const PANEL_OPEN_JS: &str = "window.__panelOpen&&__panelOpen()";
 
 struct Sidecar(Mutex<Option<ChildStdin>>);
@@ -121,7 +119,7 @@ pub(crate) fn to_panel(app: &AppHandle, msg: &Value) {
     }
 }
 
-/// Listening, for the command view's ask field and microphone row. Only while it's open: levels come 20 times a second.
+/// Listening, for the ask field and microphone row. Only while it's open: levels come 20 times a second.
 pub(crate) fn to_open_panel(app: &AppHandle, msg: &Value) {
     if app.get_webview_window(PANEL_LABEL).is_some_and(|w| w.is_visible().unwrap_or(false)) {
         to_panel(app, msg);
@@ -430,7 +428,7 @@ fn diagnostics(app: &AppHandle) -> Value {
     };
     let panel = app.get_webview_window(PANEL_LABEL).map(|w| {
         json!({ "visible": w.is_visible().ok(), "at": w.outer_position().ok().map(|p| [p.x, p.y]),
-                "size": w.outer_size().ok().map(|s| [s.width, s.height]), "settings": PANEL_SETTINGS.load(Ordering::SeqCst) })
+                "size": w.outer_size().ok().map(|s| [s.width, s.height]) })
     });
     let mut perms = helper_perms(&["--perms"]);
     if cfg!(target_os = "macos") {
@@ -626,29 +624,7 @@ fn panel_hide(app: AppHandle, back: Option<bool>) {
     hide_panel(&app, if back == Some(true) { "close" } else { "panel" });
 }
 
-/// The command view or the settings pages: the window takes that view's size, around its own middle.
-#[tauri::command]
-fn panel_view(app: AppHandle, settings: bool) {
-    if let Some(w) = app.get_webview_window(PANEL_LABEL) {
-        resize_panel(&w, settings);
-    }
-}
-
-/// The window takes the size of the settings pages or the command view, around its own middle.
-fn resize_panel(w: &WebviewWindow, settings: bool) {
-    if PANEL_SETTINGS.swap(settings, Ordering::SeqCst) == settings {
-        return;
-    }
-    let screen = w.current_monitor().ok().flatten().or_else(|| w.primary_monitor().ok().flatten());
-    let (Some(m), Ok(at), Ok(size)) = (screen, w.outer_position(), w.outer_size()) else {
-        PANEL_SETTINGS.store(!settings, Ordering::SeqCst); // not done: the next try isn't skipped
-        return;
-    };
-    let now = panel_place::Rect { x: at.x as f64, y: at.y as f64, w: size.width as f64, h: size.height as f64 };
-    set_panel_rect(w, &m, Some(now.middle()));
-}
-
-/// Asked in the command view: the panel goes first, so what's behind it is in view, then the agent gets the text.
+/// Asked on the panel's Home page: the panel goes first, so what's behind it is in view, then the agent gets the text.
 #[tauri::command]
 fn panel_ask(app: AppHandle, text: String) {
     hide_panel(&app, "ask");
@@ -752,10 +728,8 @@ fn tray_image() -> tauri::image::Image<'static> {
 
 // ---------- panel ----------
 
-/// The command view: one ask field and a few rows.
-const COMMAND_SIZE: (f64, f64) = (520.0, 584.0);
-/// The settings pages: wide enough for the sidebar beside a page.
-const SETTINGS_SIZE: (f64, f64) = (640.0, 600.0);
+/// The panel's one size, whatever page is open: room for the list of pages beside a page.
+const PANEL_SIZE: (f64, f64) = (760.0, 640.0);
 
 /// Plays the panel's close animation, then hides it (unless it was opened again meanwhile). why: what closed it,
 /// for the log (blur, icon, esc, close, ask, panel).
@@ -813,7 +787,6 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
             }
             PANEL_GEN.fetch_add(1, Ordering::SeqCst);
             PANEL_CLOSING.store(false, Ordering::SeqCst);
-            resize_panel(w, false); // it opens on the command view, also when it was closing from Settings
             let _ = w.eval(PANEL_OPEN_JS);
             let _ = w.set_focus();
             return;
@@ -828,7 +801,7 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
         None => {
             let b = WebviewWindowBuilder::new(app, PANEL_LABEL, WebviewUrl::App("panel/index.html".into()))
                 .title("Jarvis")
-                .inner_size(COMMAND_SIZE.0, COMMAND_SIZE.1)
+                .inner_size(PANEL_SIZE.0, PANEL_SIZE.1)
                 .resizable(false)
                 .maximizable(false)
                 .minimizable(false)
@@ -863,7 +836,6 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
             }
         }
     };
-    PANEL_SETTINGS.store(false, Ordering::SeqCst);
     place_panel(app, &w, rect);
     PANEL_GEN.fetch_add(1, Ordering::SeqCst);
     PANEL_CLOSING.store(false, Ordering::SeqCst);
@@ -887,17 +859,16 @@ fn place_panel(app: &AppHandle, w: &WebviewWindow, icon: Option<tauri::Rect>) {
         .and_then(|(x, y)| app.monitor_from_point(x, y).ok().flatten())
         .or_else(|| app.primary_monitor().ok().flatten());
     if let Some(m) = monitor {
-        set_panel_rect(w, &m, None);
+        set_panel_rect(w, &m);
     }
 }
 
-/// Gives the panel its view's size on screen `m`, with its middle at `at`, or in the middle of the screen.
-fn set_panel_rect(w: &WebviewWindow, m: &tauri::Monitor, at: Option<(f64, f64)>) {
+/// Gives the panel its size, in the middle of screen `m` (smaller when the screen is).
+fn set_panel_rect(w: &WebviewWindow, m: &tauri::Monitor) {
     let s = m.scale_factor();
     let wa = m.work_area();
     let area = panel_place::Rect { x: wa.position.x as f64, y: wa.position.y as f64, w: wa.size.width as f64, h: wa.size.height as f64 };
-    let (pw, ph) = if PANEL_SETTINGS.load(Ordering::SeqCst) { SETTINGS_SIZE } else { COMMAND_SIZE };
-    let r = panel_place::place(area, at.unwrap_or_else(|| area.middle()), (pw * s, ph * s), 8.0 * s);
+    let r = panel_place::place(area, area.middle(), (PANEL_SIZE.0 * s, PANEL_SIZE.1 * s), 8.0 * s);
     set_panel_size(w, r.w, r.h, s);
     set_panel_position(w, r.x, r.y, s);
 }
@@ -2009,7 +1980,7 @@ fn main() {
         .manage(HighlightChord(Mutex::new(vec!["control".into(), "command".into()])))
         .manage(VoiceModel(Mutex::new(None)))
         .manage(PermGuide(Mutex::new(None)))
-        .invoke_handler(tauri::generate_handler![buddy, ink_wait, set_hot, set_hit_rects, sidecar_send, set_typing, perm_status, perm_request, perm_guide, screen_check, open_settings, onboarding_finish, guide_close, panel_hide, panel_view, panel_ask, pick_folder, esc_watch, relaunch, focus_guide, guide_aside, drag_window])
+        .invoke_handler(tauri::generate_handler![buddy, ink_wait, set_hot, set_hit_rects, sidecar_send, set_typing, perm_status, perm_request, perm_guide, screen_check, open_settings, onboarding_finish, guide_close, panel_hide, panel_ask, pick_folder, esc_watch, relaunch, focus_guide, guide_aside, drag_window])
         .on_menu_event(|app, e| match e.id.as_ref() {
             "quit" => app.exit(0),
             "restart" => spawn_sidecar(app),

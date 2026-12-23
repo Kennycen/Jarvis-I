@@ -22,7 +22,7 @@ Mac, Windows and Linux, for people who aren't technical.
 | 5 | Password masking, Private mode, "who gets what", app notes | done, tried by the owner |
 | 6 | Macros, MCP server for other agents | done, tried by the owner |
 | 7 | The 10 Python skills rewritten in Node | built, waiting for the owner to try it |
-| 8 | Licence check and the first Mac download | [planned](superpowers/plans/2026-12-22-phase-8-first-download.md), waiting for the owner's approval |
+| 8 | Licence check and the first Mac download | [planned](superpowers/plans/2026-12-22-phase-8-first-download.md), on hold until the owner has tested everything |
 
 The full plan is in [superpowers/plans/2026-12-22-freefall-merge.md](superpowers/plans/2026-12-22-freefall-merge.md).
 
@@ -30,7 +30,9 @@ The full plan is in [superpowers/plans/2026-12-22-freefall-merge.md](superpowers
 
 - Free and open source, built on Jarvis I. Not a rewrite on Freefall.
 - The GitHub repo stays public. `LICENSES/` comes back when the app is ready for other people to try.
-- Clicking the icon opens a compact command centre in the middle of the screen. Full settings sit behind a gear.
+- Clicking the icon opens one window in the middle of the screen, always the same size: a list of pages on the left, the
+  command centre as Home. One button closes it; Quit is on the General page (22 December 2026; before, settings sat behind a gear).
+- The Claude Agent SDK stays for now: the app isn't shared with anyone yet, and testing comes first.
 - Default mode is Background: work inside apps, ask only before sending, deleting, paying or entering passwords.
   Those four are asked even with "Skip Allow prompts" on (22 December 2026).
 - Gemini is recommended (free tier). Every other provider stays a real choice.
@@ -96,6 +98,16 @@ scripts/check.sh
   critical one, `cross-spawn`, only affects Windows. Update them in a commit of their own, before phase 8 at the latest.
 
 ## Log
+
+### 2026-12-22: One window, and a page for what Jarvis can do
+
+- The owner found two ways to close side by side (Quit and the X), a window that changed size, and too many features to
+  find. Now: one `PANEL_SIZE`, the pages in named groups with icons, Quit and updates on the General page, and the gear, Back
+  and `panel_view` are gone. The old Home list is the page Recent.
+- "What I can do" (`ui/panel/features.js`): every ability in five tabs with a search. Try it fills Home's ask field and sends
+  nothing; a row that needs something first says so and leads there. **A new ability needs a row there**, and
+  `tests/ui/features.test.mjs` checks that every row leads somewhere.
+- Tried in a browser with sample data (no AI, Guide mode, Windows, an update, a low screen), not yet in the real app.
 
 ### 2026-12-22: Phase 7
 

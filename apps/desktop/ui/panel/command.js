@@ -1,11 +1,11 @@
-// The command centre: the panel's first view. Ask, the mode, the model, the output, the microphone, Live voice and what's going on.
+// The command centre: the panel's Home page. Ask, the mode, the model, the output, the microphone, Live voice and what's going on.
 // The agent owns every value, as for the settings pages: this draws the state it sends and sends back what was picked.
 // The picker functions only turn that state into choices, so tests can run them without a page.
 (() => {
   'use strict';
 
   // ---------------------------------------------------------------- what each picker offers
-  // A picker is { value, groups: [{ label, items: [{ value, label }] }] }. 'add:…' values open Settings instead.
+  // A picker is { value, groups: [{ label, items: [{ value, label }] }] }. 'add:…' values open a settings page instead.
   const more = (value, label) => ({ label: 'More', items: [{ value, label }] });
 
   // How much it may do by itself. The agent's list, weakest first.
@@ -103,10 +103,16 @@
     const form = el('form', { className: 'px field cmd-ask' }, mic, field, go);
     const heard = el('p', { className: 'sr-only', role: 'status', 'aria-live': 'polite' });
 
-    // A row: its name, a hint under it when there's something to know, and the control.
+    // Words to try: they go in the field, to be read and changed before asking. All work with nothing else set up.
+    const fill = (text) => { field.value = text; typed(); field.focus(); };
+    const ideas = el('div', { className: 'cmd-try', role: 'group', 'aria-label': 'Things to try' },
+      ["What's on my screen?", "What's the weather today?", 'Open Safari'].map((t) => el('button', { className: 'px say', type: 'button', textContent: t, on: { click: () => fill(t) } })),
+      el('button', { className: 'link', type: 'button', id: 'cmd-more', textContent: 'See what I can do', on: { click: () => openSettings('features') } }));
+
+    // A setting: its name, the control, and under it what the choice in use means.
     const row = (id, name, control) => {
-      const hint = el('small', { id: `cmd-${id}-hint` });
-      return { hint, node: el('div', { className: 'cmd-row' }, el('span', { className: 'cmd-name' }, el('span', { id: `cmd-${id}-name`, textContent: name }), hint), control) };
+      const hint = el('small', { id: `cmd-${id}-hint` }), top = el('span', { className: 'cmd-name' }, el('span', { id: `cmd-${id}-name`, textContent: name }));
+      return { hint, top, node: el('div', { className: 'cmd-row' }, top, control, hint) };
     };
     const picker = (id, name, onpick) => {
       const select = el('select', { id: `cmd-${id}`, 'aria-labelledby': `cmd-${id}-name`, 'aria-describedby': `cmd-${id}-hint`, on: { change: () => { const v = select.value; if (v.startsWith('add:')) select.value = shown.value; onpick(v); } } });
@@ -129,7 +135,7 @@
     const output = picker('output', 'Output', (v) => (v === 'add:voice' ? openSettings('speaking') : act(v)));
     const input = picker('mic', 'Microphone', (v) => micActs(v, !!state.voice?.on || state.voiceMode === 'live').forEach((id) => act(id)));
     const meter = el('span', { className: 'cmd-meter', 'aria-hidden': 'true' }, Array.from({ length: BARS }, () => el('i')));
-    input.select.parentElement.before(meter);
+    input.top.append(meter);
     const liveSwitch = el('button', { className: 'px switch', type: 'button', role: 'switch', id: 'cmd-live', 'aria-labelledby': 'cmd-live-name', 'aria-describedby': 'cmd-live-hint' });
     const live = row('live', 'Live voice', liveSwitch);
 
@@ -137,7 +143,7 @@
     const nowBtn = el('button', { className: 'px btn ghost mini', type: 'button' });
     // Who gets the questions, the screen and the voice, with the settings above.
     const goes = el('p', { className: 'cmd-goes' });
-    root.replaceChildren(form, heard, el('div', { className: 'cmd-rows' }, mode.node, only.node, model.node, output.node, input.node, live.node, goes), el('div', { className: 'cmd-now' }, nowText, nowTime, nowBtn));
+    root.replaceChildren(form, heard, ideas, el('div', { className: 'cmd-rows' }, mode.node, only.node, model.node, output.node, input.node, live.node), goes, el('div', { className: 'cmd-now' }, nowText, nowTime, nowBtn));
 
     form.addEventListener('submit', (e) => { e.preventDefault(); if (state && !state.model) return openSettings('model', 'gemini'); const text = field.value.trim(); if (!text || !state) return; Promise.resolve(ask(text)).then((sent) => { if (sent) { field.value = ''; typed(); } }); }); // not sent: the words stay
     const typed = () => { const none = !!state && !state.model; go.textContent = none ? 'Add a free key' : 'Ask'; go.disabled = !none && !field.value.trim(); };
@@ -161,27 +167,31 @@
 
     return {
       focus() { field.focus(); field.select(); },
+      fill,
       update(s) {
         state = s; listening = !!s.listening;
         form.classList.toggle('listening', listening); mic.setAttribute('aria-pressed', String(listening));
         const says = listening ? 'Listening' : '';
         if (heard.textContent !== says) heard.textContent = says;
         if (!listening) level(0);
+        ideas.hidden = !s.model;
         mode.draw(modePicker(s));
         mode.hint.textContent = s.modes?.find((m) => m.id === s.mode)?.short ?? '';
         const onlyOne = s.private?.app;
         only.node.hidden = !s.private; only.node.classList.toggle('private', !!onlyOne);
         only.draw(privatePicker(s));
-        only.hint.textContent = onlyOne ? 'Private mode: the rest stays hidden from me' : 'Pick one app to turn on Private mode';
+        only.hint.textContent = onlyOne ? 'Private mode: the rest stays hidden from me.' : 'Pick one app to turn on Private mode.';
         goes.textContent = s.whoGets?.text ?? '';
         model.draw(modelPicker(s), 'Not connected');
-        model.hint.textContent = s.model ? '' : 'Gemini has a free tier';
+        model.hint.textContent = s.model ? 'The AI that answers you.' : 'Gemini has a free tier.';
         output.draw(outputPicker(s));
+        output.hint.textContent = s.voiceMode === 'live' ? 'The voice you talk with.' : s.replies === 'voice' ? 'How my answers sound.' : 'I answer in writing.';
         input.draw(micPicker(s), 'Not available here');
+        input.hint.textContent = !s.voice ? 'Type to me instead.' : s.voice.on || s.voiceMode === 'live' ? 'How I hear you.' : 'Off, so I only read what you type.';
         const isLive = s.voiceMode === 'live';
         liveSwitch.setAttribute('aria-checked', String(isLive));
         const who = s.liveProvider === 'openai' ? 'OpenAI' : 'Gemini';
-        live.hint.textContent = s[`${s.liveProvider ?? 'gemini'}Key`] ? `A hands-free call, through ${who}` : who === 'OpenAI' ? 'Needs an OpenAI key' : 'Needs a Gemini key, or pick OpenAI in Settings';
+        live.hint.textContent = s[`${s.liveProvider ?? 'gemini'}Key`] ? `Talk hands-free, in a call with ${who}.` : who === 'OpenAI' ? 'Needs an OpenAI key.' : 'Needs a Gemini key, or OpenAI on the Speaking page.';
         mic.hidden = !s.voice; if (!listening || !words) field.placeholder = placeholder();
         if (!listening) words = false;
         const micName = isLive ? (s.listening === 'call' ? 'End the call' : 'Start a Live call') : listening ? 'Stop listening' : 'Talk';

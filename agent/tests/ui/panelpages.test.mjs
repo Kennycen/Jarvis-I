@@ -15,6 +15,13 @@ assert.deepEqual(PANES, navPages, 'a render function per page, in order');
 assert.ok(navPages.includes('secondbrain') && /function secondBrainPage\(\)/.test(js), 'the Second brain page');
 assert.match(html, />Second brain</);
 
+// The pages are in named groups, so the list can be read at a glance; every button has its icon.
+const nav = html.match(/<nav[^]*?<\/nav>/)[0];
+assert.deepEqual([...nav.matchAll(/<h2 class="nav-h" id="([a-z-]+)">/g)].map((m) => m[1]), [...nav.matchAll(/aria-labelledby="([a-z-]+)"/g)].map((m) => m[1]), 'each group is named');
+assert.equal((nav.match(/<button/g) ?? []).length, (nav.match(/<svg[^>]*aria-hidden="true"/g) ?? []).length);
+assert.deepEqual(navPages.slice(0, 3), ['home', 'features', 'activity']);
+assert.match(nav, />What I can do</);
+
 // About: no button, pane, render code or link left.
 assert.ok(!navPages.includes('about') && !/nav-about|pane-about/.test(html));
 assert.ok(!/aboutPage|function maker|const KEN\b|show\('about'/.test(js), 'no About render code');
@@ -27,6 +34,7 @@ const { aboutJarvis } = await import('../../src/core/about.mjs');
 const man = aboutJarvis({ name: 'R', looks: ['A', 'B'], mac: true, linux: false, snap: true, pointer: true, voice: true, hotkeys: true, wake: true });
 assert.ok(!/and About \(|in About/.test(man), 'the manual has no About page');
 assert.match(man, /Second brain \(/);
+assert.match(man, /What I can do/); assert.ok(!/Settings button|Back returns/.test(man), 'the manual describes the one window');
 assert.ok(navPages.includes('phone') && /function phonePage\(\)/.test(js), 'the Phone page');
 assert.match(man, /Phone \(Phone remote, off until/, 'and the manual knows it');
 assert.match(js, /act\(`phone:\$\{p\.enabled \? 'off' : 'on'\}`\)/, 'its switch sends phone:on / phone:off');

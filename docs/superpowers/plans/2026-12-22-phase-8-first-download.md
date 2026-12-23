@@ -3,7 +3,8 @@
 **Goal:** someone who isn't technical can download Jarvis for an Apple silicon Mac from this repo's GitHub page, open it
 and start talking, and the licences are in order.
 
-**State:** waiting for the owner's approval. Nothing below has been started.
+**State:** on hold. The owner wants to test everything first and isn't sharing the app yet, so the licence work waits and
+the Claude Agent SDK stays in the app for now. Step 2 below has to happen before anyone else gets a copy.
 
 ## What the owner decided (22 December 2026)
 

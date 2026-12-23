@@ -1,6 +1,15 @@
 {
   "updates": [
     {
+      "version": null,
+      "date": "2026-12-22",
+      "items": [
+        { "kind": "new", "title": "See what I can do", "text": "A page with everything I can help with, a search, and words to try for each one." },
+        { "kind": "improved", "title": "One window, one size", "text": "Every page is in one list on the left, and the window no longer grows and shrinks." },
+        { "kind": "improved", "title": "One way to close", "text": "The X closes the window. Quitting me is on the General page, so the two aren't mixed up." }
+      ]
+    },
+    {
       "version": "0.2.12",
       "date": "2026-11-27",
       "items": [

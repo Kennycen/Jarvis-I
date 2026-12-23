@@ -151,15 +151,31 @@ view.update({ ...full, model: null, geminiKey: false });
 submit(); click('#cmd-live');
 assert.deepEqual(last(), ['settings model gemini', 'settings model gemini'], 'no AI yet: both lead to the Gemini key');
 
+// Words to try: they go in the field to be read and changed, never sent by themselves.
+view.update(full); last();
+view.fill("What's the weather today?");
+assert.equal($('#command-ask').value, "What's the weather today?"); assert.equal($('.cmd-go').disabled, false); assert.deepEqual(last(), []);
+$('#command-ask').value = '';
+const say = doc.querySelectorAll('.cmd-try button'); assert.ok(say.length >= 3);
+say[0].dispatchEvent(new dw.Event('click')); assert.ok($('#command-ask').value.length > 5); assert.deepEqual(last(), []);
+click('#cmd-more'); assert.deepEqual(last(), ['settings features'], 'and the way to everything I can do');
+view.update({ ...full, model: null }); assert.equal($('.cmd-try').hidden, true, 'nothing to try before an AI is connected');
+
 // Wiring: its files load, the two views and their buttons are there, and every control has a name.
 const html = read('ui/panel/index.html'), panel = read('ui/panel/panel.js'), rust = read('src-tauri/src/main.rs');
 assert.ok(html.indexOf('command.js') > 0 && html.indexOf('command.js') < html.indexOf('src="panel.js"'), 'before panel.js');
 assert.match(html, /href="command\.css"/);
-for (const id of ['command', 'settings', 'open-settings', 'back', 'close-panel']) assert.ok(html.includes(`id="${id}"`), id);
-for (const id of ['open-settings', 'back', 'close-panel']) assert.match(html, new RegExp(`id="${id}"[^>]*aria-label="[^"]+"`), `${id} is named`);
-assert.match(panel, /invoke\('panel_view', \{ settings: [^}]+\}\)/);
+for (const id of ['command', 'close-panel']) assert.ok(html.includes(`id="${id}"`), id);
+assert.match(html, /id="close-panel"[^>]*aria-label="Close"/);
+// One window: the command centre is its Home page, so there's no second view, no way back from it and no second size.
+assert.ok(html.indexOf('id="pane-home"') < html.indexOf('id="command"') && html.indexOf('id="command"') < html.indexOf('id="pane-features"'), 'Home holds the command centre');
+assert.ok(!/id="(open-settings|back|head-quit)"/.test(html), 'one button in the header closes it: Quit is on the General page');
+assert.doesNotMatch(html.match(/<header[^]*?<\/header>/)[0], />\s*(Quit|Close)\s*</);
+assert.match(panel, /armed\('Quit', 'Confirm', 'quit', 'quit', 'Quit Jarvis'\)/, 'and still asks first');
+assert.ok(!/panel_view|resize_panel|COMMAND_SIZE|SETTINGS_SIZE/.test(rust + panel), 'one size, whatever page is open');
+assert.equal((rust.match(/PANEL_SIZE: \(f64, f64\)/g) ?? []).length, 1);
 assert.doesNotMatch(read('src-tauri/src/voice.rs').match(/matches!\(kind, Some\(([^)]*)\)/)[1], /state/, 'listening or not comes from the agent, so a hidden panel never misses it');
-for (const c of ['panel_view', 'panel_ask']) assert.match(rust, new RegExp(`generate_handler!\\[[^\\]]*\\b${c}\\b`), `${c} is a command`);
+for (const c of ['panel_ask']) assert.match(rust, new RegExp(`generate_handler!\\[[^\\]]*\\b${c}\\b`), `${c} is a command`);
 const side = fs.readFileSync(new URL('../../src/sidekick.mjs', import.meta.url), 'utf8');
 assert.match(side, /m\.type === 'panel_ask'/); assert.match(side, /id\.startsWith\('output:'\)/); assert.match(side, /id === 'talk'/);
 // A key page opens only for a service on the list, never a link from the page itself.
