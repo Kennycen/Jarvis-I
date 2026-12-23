@@ -9,7 +9,8 @@ a log entry at the top of the log, and correct anything that is no longer true. 
 [Freefall](https://github.com/walidboulanouar/freefall) into this app. Later it must install like any normal program on
 Mac, Windows and Linux, for people who aren't technical.
 
-**Branch:** `feat/freefall-merge`. One local commit per finished phase; nothing is pushed.
+**Branch:** `feat/freefall-merge`, one commit per finished phase. The owner had it pushed to the public repo
+(`Kennycen/Jarvis-I`) on 22 December 2026. It is not merged into `main`.
 
 | Phase | What | State |
 |---|---|---|
@@ -21,7 +22,7 @@ Mac, Windows and Linux, for people who aren't technical.
 | 5 | Password masking, Private mode, "who gets what", app notes | done, tried by the owner |
 | 6 | Macros, MCP server for other agents | done, tried by the owner |
 | 7 | The 10 Python skills rewritten in Node | built, waiting for the owner to try it |
-| 8 | Licence check, public name, installers, website | later, separate plan |
+| 8 | Licence check and the first Mac download | [planned](superpowers/plans/2026-12-22-phase-8-first-download.md), waiting for the owner's approval |
 
 The full plan is in [superpowers/plans/2026-12-22-freefall-merge.md](superpowers/plans/2026-12-22-freefall-merge.md).
 
@@ -34,19 +35,22 @@ The full plan is in [superpowers/plans/2026-12-22-freefall-merge.md](superpowers
   Those four are asked even with "Skip Allow prompts" on (22 December 2026).
 - Gemini is recommended (free tier). Every other provider stays a real choice.
 - Keep the blue HUD look.
+- For the first download (22 December 2026): the name stays "Jarvis" for now, this repo keeps its history, "Sign in with
+  Claude" stays, and it is for the Mac without a paid Apple account.
 
 Technical decisions and their reasons are in [decisions/](decisions/).
 
 ## Must be settled before anyone else installs it
 
 1. **Licences.** The app is AGPL. Phase 7 removed `skills/`, which came from Mark LV and was non-commercial. Still to do:
-   restore `LICENSES/` (`git checkout 7f74b39 -- LICENSES`), add Freefall's MIT notice, and decide what to do about old
-   commits, which still hold the Mark LV code.
+   restore `LICENSES/` (`git checkout 7f74b39 -- LICENSES`), add Freefall's MIT notice, and say in the notices which old
+   commits hold the Mark LV code (they stay, by the owner's choice).
    Weather comes from Open-Meteo: free for non-commercial use only, and it must be credited (CC BY 4.0; place names from
    GeoNames). Put the credit on the website and in the app's About text, and check the terms again if money is ever involved.
-2. **The orb.** An old design note says it was modelled on Mark LV's. The code looks original; confirm it.
-3. **Claude Agent SDK** is proprietary and is bundled. Check whether it may ship inside an AGPL app.
-4. **The name.** "Jarvis" and Iron Man belong to Marvel/Disney.
+2. **The orb** is settled: porting Mark LV's was planned but never done. `overlay/jarvis.js` still draws the original globe.
+3. **Claude Agent SDK** is proprietary and bundled, which doesn't fit the AGPL: the phase 8 plan takes it out of the
+   download. Anthropic's rules also limit offering Claude sign-in in other apps; the owner decides before the first release.
+4. **The name.** "Jarvis" and Iron Man belong to Marvel/Disney. Kept for now by the owner.
 
 ## Check the current state
 
