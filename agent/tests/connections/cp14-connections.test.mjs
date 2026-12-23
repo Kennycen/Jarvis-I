@@ -16,15 +16,21 @@ const SIDECAR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 
 // A fake hands helper (a .mjs runs on this Node, so it works on Windows too), set before tools.mjs is imported.
 const handsLog = path.join(TMP, 'hands.jsonl'), handsFake = path.join(TMP, 'hands.mjs');
-fs.writeFileSync(handsFake, `import fs from 'node:fs'; const a = process.argv.slice(2);
+fs.writeFileSync(handsFake, `#!/usr/bin/env node
+import fs from 'node:fs'; const a = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(handsLog)}, JSON.stringify(a) + '\\n');
 const win = { id: 7, app: 'TextEdit', title: 'notes.txt', bounds: [0, 0, 800, 600] };
 let o = { ok: true, window: win };
 if (a[0] === 'act') o = { ok: true, done: JSON.parse(a[1]).steps.map((s) => s.do), window: win };
 if (a[0] === 'apps') { fs.appendFileSync(${JSON.stringify(handsLog)}, JSON.stringify(['only', process.env.JARVIS_ONLY_APP ?? '']) + '\\n'); o = { ok: true, apps: [{ id: 'com.apple.mail', name: 'Mail' }, { id: 'com.apple.Safari', name: 'Safari' }] }; }
 if (a[0] === 'ui') o = { ok: true, window: win, controls: [], texts: [], note: 'Nothing to list.' };
+if (a[0] === 'capture') { fs.writeFileSync(a[1], 'x'); o = { ok: true, window: win, pixels: [800, 600] }; }
+const kept = ${JSON.stringify(path.join(TMP, 'secret-'))} + a[1];
+if (a[0] === 'secret-get') o = fs.existsSync(kept) ? { ok: true, found: true, value: fs.readFileSync(kept, 'utf8') } : { ok: true, found: false };
+if (a[0] === 'secret-set') fs.writeFileSync(kept, fs.readFileSync(0, 'utf8'));
+if (a[0] === 'secret-delete') fs.rmSync(kept, { force: true });
 console.log(JSON.stringify(o));
-`);
+`, { mode: 0o755 }); // the keychain store starts it directly
 process.env.JARVIS_HANDS = handsFake;
 
 const { startFakeMcp } = await import('./fakemcpserver.mjs');
@@ -156,7 +162,7 @@ function startSidekick(home, { hands = '' } = {}) {
   });
   p.stderr.resume();
   return {
-    seen, send: (m) => p.stdin.write(`${JSON.stringify(m)}\n`),
+    seen, pid: p.pid, send: (m) => p.stdin.write(`${JSON.stringify(m)}\n`),
     next: (test, ms = 15_000) => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error(`timed out waiting; saw ${seen.map((s) => s.type).join(',')}`)), ms); waiters.push({ test, res: (v) => { clearTimeout(t); res(v); } }); }),
     stop: () => new Promise((r) => { p.once('exit', r); p.kill(); }),
   };
@@ -225,6 +231,67 @@ if (process.platform === 'darwin') {
   assert.equal((await sk.next((m) => m.type === 'voice_config' && m.only === '')).only, '', 'and off again');
   await sk.stop();
   console.log('CP-14 private mode and app notes ok');
+}
+
+// Macros and other AI apps, in the running agent: "run <name>" without any AI, and Codex using Jarvis through the real bridge.
+if (process.platform === 'darwin') {
+  const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'jcp-'))), data = path.join(home, 'data', 'Jarvis', 'Data');
+  fs.mkdirSync(data, { recursive: true });
+  fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ onboarded: true, mode: 'background' }));
+  fs.writeFileSync(path.join(data, 'macros.json'), JSON.stringify({ version: 1, seen: {}, macros: [{ id: 'mabcdef12', name: 'Tidy notes', request: 'tidy my notes', calls: [{ do: 'act', app: 'TextEdit', steps: [{ do: 'click_text', text: 'Sort' }] }, { do: 'act', app: 'TextEdit', steps: [{ do: 'key', key: 'cmd+s' }] }], finish: null, runs: 0, at: 1 }] }));
+  const sk = startSidekick(home, { hands: handsFake });
+  await sk.next((m) => m.type === 'voice_config');
+  const panel = (test) => sk.next((m) => m.type === 'panel' && m.msg?.kind === 'state' && test(m.msg.state)).then((m) => m.msg.state);
+  const acts = () => fs.readFileSync(handsLog, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l[0] === 'act').map((l) => JSON.parse(l[1]));
+  sk.send({ type: 'panel_open' });
+  assert.deepEqual((await panel((s) => s.macros)).macros.list.map((m) => m.steps), [['click “Sort”', 'press cmd+s']]);
+  fs.writeFileSync(handsLog, '');
+  const ran = panel((s) => s.macros.list[0].runs === 1);
+  sk.send({ type: 'panel_ask', text: 'Run tidy notes.' });
+  await ran;
+  assert.deepEqual(acts().map((p) => [p.app, p.mode, p.steps.map((s) => s.text ?? s.key)]), [['TextEdit', 'background', ['Sort']], ['TextEdit', 'background', ['cmd+s']]], 'no AI is connected here: it ran by itself, in order, with the mode');
+  assert.ok(sk.seen.some((m) => JSON.stringify(m).includes('Done: Tidy notes.')));
+  // Guide mode: said, not done.
+  sk.send({ type: 'menu', id: 'mode:guide', via: 'panel' }); await panel((s) => s.mode === 'guide');
+  fs.writeFileSync(handsLog, '');
+  const told = sk.next((m) => JSON.stringify(m).includes("Guide mode is on, so I didn't run it"));
+  sk.send({ type: 'panel_ask', text: 'run tidy notes' }); await told; assert.equal(fs.readFileSync(handsLog, 'utf8').includes('"act"'), false);
+
+  // Other AI apps: nothing listens until the switch is on.
+  const sock = path.join(data, 'mcp.sock');
+  assert.ok(!fs.existsSync(sock));
+  const env = { ...process.env, HOME: home, USERPROFILE: home, JARVIS_DATA_DIR: path.join(home, 'data'), JARVIS_HANDS: handsFake };
+  sk.send({ type: 'menu', id: 'outside:on' }); // not from the panel: ignored
+  await new Promise((r) => setTimeout(r, 1000)); assert.ok(!fs.existsSync(sock), 'only the panel switches it on');
+  let on = panel((s) => s.outside?.running);
+  sk.send({ type: 'menu', id: 'outside:on', via: 'panel' });
+  assert.match((await on).whoGets.text, /The AI apps you allow can see your screen/);
+  const token = fs.readFileSync(path.join(TMP, 'secret-mcp-token'), 'utf8'); assert.match(token, /^[0-9a-f]{64}$/);
+  assert.ok(!fs.readFileSync(path.join(data, 'settings.json'), 'utf8').includes(token), 'the token is only in the keychain');
+
+  const bridge = spawn(process.execPath, [path.join(SIDECAR, 'connections', 'mcpbridge.mjs')], { env, stdio: ['pipe', 'pipe', 'inherit'] });
+  let out = '', n = 0;
+  bridge.stdout.on('data', (d) => { out += d; });
+  const rpc = async (method, params) => { const id = ++n; bridge.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`); for (let i = 0; i < 1000; i++) { const m = out.split('\n').slice(0, -1).map((l) => JSON.parse(l)).find((x) => x.id === id); if (m) return m.result; await new Promise((r) => setTimeout(r, 10)); } throw new Error(`no answer to ${method}`); };
+  await rpc('initialize', { protocolVersion: '2025-11-25', clientInfo: { name: 'codex-mcp-client' } });
+  // The question goes to the user's screen, and a message the other app could send can't answer it.
+  const asked = sk.next((m) => m.msg?.kind === 'ask' && /Codex/.test(m.msg.placeholder ?? ''));
+  const looked = rpc('tools/call', { name: 'observe', arguments: { app: 'TextEdit' } });
+  const q = (await asked).msg;
+  sk.send({ type: 'answer', id: q.id, text: 'Allow' });
+  const seen = await looked;
+  assert.equal(seen.isError, undefined, JSON.stringify(seen)); assert.match(seen.content[0].text, /TextEdit, "notes\.txt".*Guide mode/s); assert.equal(seen.content[1].type, 'image');
+  const no = await rpc('tools/call', { name: 'run_task', arguments: { task: 'Delete my notes' } });
+  assert.ok(no.isError); assert.match(no.content[0].text, /Guide mode.*Only .* can change that/s);
+  assert.ok(!fs.readdirSync(os.tmpdir()).some((f) => f.startsWith(`jarvis-outside-${sk.pid}-`)), 'the picture is not left behind');
+  const off = panel((s) => s.outside && !s.outside.on);
+  sk.send({ type: 'menu', id: 'outside:off', via: 'panel' }); await off;
+  assert.ok(!fs.existsSync(sock)); assert.ok(!fs.existsSync(path.join(TMP, 'secret-mcp-token')), 'and the token is gone');
+  assert.match((await rpc('tools/call', { name: 'observe' })).content[0].text, /isn't running, or isn't open/);
+  bridge.stdin.end();
+  await sk.stop();
+  fs.rmSync(home, { recursive: true, force: true });
+  console.log('CP-14 macros and other apps ok');
 }
 
 if (['darwin', 'win32'].includes(process.platform)) {

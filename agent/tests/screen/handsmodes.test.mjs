@@ -55,6 +55,20 @@ const plans = () => fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boole
   await t.act([{ do: 'key', key: 'cmd+s' }]);
   assert.equal(t.asked.length, 2, 'the next request asks again');
 }
+{ // What macros are made of (macros.mjs): each call that worked, with the app it was in; one that stopped halfway; and a no is marked as one.
+  const did = [], t = make({ onDid: (d) => did.push(d) });
+  await t.act([{ do: 'click_text', text: 'Inbox' }]);
+  assert.deepEqual(did, [{ do: 'act', app: 'Mail', steps: [{ do: 'click_text', text: 'Inbox' }] }]);
+  t.state.answer = null;
+  await assert.rejects(t.act([{ do: 'click_text', text: 'Send' }]), (e) => e.declined === true);
+  assert.equal(did.length, 1, 'nothing ran');
+  await assert.rejects(t.act([{ do: 'click_text', text: 'Inbox' }, { do: 'click_text', text: 'Send' }]), (e) => e.declined === true);
+  assert.deepEqual(did[1], { do: 'broke' });
+  t.state.mode = 'guide';
+  const { gateTools } = await import('../../src/safety/modes.mjs');
+  gateTools(t.tools, () => t.state.mode);
+  await assert.rejects(t.act([{ do: 'click_text', text: 'Inbox' }]), (e) => e.refused === true);
+}
 { // "Skip Allow prompts" never covers sending, deleting, paying or a password.
   for (const step of [{ do: 'click_text', text: 'Send' }, { do: 'click_text', text: 'Delete' }, { do: 'key', key: 'return' }, { do: 'fill', field: 'Password', text: 'x' }]) {
     const t = make({ answer: null, skipAllow: () => true });

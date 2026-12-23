@@ -45,7 +45,7 @@ const ACTS = new Map(Object.entries({
 const FREE = new Set(['take_screenshot', 'list_windows', 'read_window', 'draw', 'see_photo', 'read_file', 'list_files', 'search_files', 'web_search', 'web_fetch',
   'remember_commitment', 'update_commitment', 'snooze_reminder', 'list_commitments', 'show_list', 'forget_fact', 'plan_steps', 'about_jarvis', 'set_mode',
   'schedule_job', 'update_job', 'list_jobs', 'use_skill', 'install_skill', 'save_skill', 'forget_skill', 'start_focus', 'stop_focus',
-  'connection_tools', 'app_note', 'tell_agent', 'stop_agent', 'answer_agent', 'agent_report', 'plan', 'finish']);
+  'connection_tools', 'app_note', 'macro', 'tell_agent', 'stop_agent', 'answer_agent', 'agent_report', 'plan', 'finish']);
 
 /** Whether a tool may run in this mode: { level: 'safe' | 'block', reason }.
  *  `reads`: for use_connection, whether that server's tool only reads (checkMcpCall found it SAFE).
@@ -73,7 +73,7 @@ export function gateTools(tools, mode) {
     /** @this {any} @param {any} args @param {any} ctx */
     const gated = async function execute(args, ctx) {
       const v = checkMode(t.name, args, mode());
-      if (v.level === 'block') throw new Error(v.reason);
+      if (v.level === 'block') throw Object.assign(new Error(v.reason), { refused: true });
       return run.call(this, args, ctx);
     };
     t.execute = /** @type {any} */ (Object.assign(gated, { moded: true, ...(run.guarded ? { guarded: true } : {}) }));

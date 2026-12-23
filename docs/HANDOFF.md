@@ -17,9 +17,9 @@ Mac, Windows and Linux, for people who aren't technical.
 | 1 | New folder layout, stable signing, lint and one check command | done |
 | 2 | Centre command centre, Gemini-first model picker | done, tried by the owner |
 | 3 | Modes (Dry-run, Background, Drive, Guide), Esc twice, wider risk checks | done, tried by the owner |
-| 4 | Instant commands, early start, voice without Gemini | built, waiting for the owner to try it |
-| 5 | Password masking, Private mode, "who gets what", app notes | built, waiting for the owner to try it |
-| 6 | Macros, MCP server for other agents | |
+| 4 | Instant commands, early start, voice without Gemini | built, installed, waiting for the owner to try it |
+| 5 | Password masking, Private mode, "who gets what", app notes | built, installed, waiting for the owner to try it |
+| 6 | Macros, MCP server for other agents | built, waiting for the owner to try it |
 | 7 | The 10 Python skills rewritten in Node | |
 | 8 | Licence check, public name, installers, website | later, separate plan |
 
@@ -60,6 +60,12 @@ scripts/check.sh
   Accessibility permission, so only the installed app can show the black box. Try Safari and Chrome first.
 - Masking needs apps to report their password fields. One that doesn't, or a password shown as plain text, isn't hidden.
   On a very large page a password field that isn't in use can be missed: the search has a time limit.
+- Macros are only made from typed or spoken requests in Classic, not from a Live call (one can be run there). A macro finds
+  buttons by their words, so it stops working when the app changes language; the AI then takes over.
+- `jarvis mcp` was tested with a stand-in client, not yet with the real Claude Code, Codex or Cursor.
+- An outside app's task has no file tools, but it can read what an app shows on screen, so also a file it finds through
+  Finder. The question for each app says "look at your screen and work in your apps". An outside app that quits after it was
+  given its task's id leaves the task running: its row and Esc twice stop it.
 - Private mode refuses the usual macOS shortcuts that leave an app, but not ones the user made themselves.
   An unmasked file exists for a moment in the user's own temp folder, before its name is given to anyone.
 - Windows and Linux have no masking and no Private mode. The setup guide says so there and the picker isn't shown.
@@ -77,6 +83,20 @@ scripts/check.sh
   critical one, `cross-spawn`, only affects Windows. Update them in a commit of their own, before phase 8 at the latest.
 
 ## Log
+
+### 2026-12-22: Phase 6
+
+- Macros: "run <name>" repeats a task without the AI (`core/macros.mjs`, rules adapted from Freefall's routines). New Macros
+  tab under Abilities, a `macro` tool for doing it by voice.
+- `jarvis mcp`: Claude Code, Codex or Cursor can use the running app (`connections/outside.mjs`). Switch and setup text under
+  Abilities > Connections. Their tasks run as operator agents with fewer rights than the user's own.
+- Errors now say what kind they are: `declined` (the user said no) and `refused` (mode, Private mode or a safety rule).
+- **Differs from the plan:** a macro is offered the second time the same steps are done, not after every task; a question each
+  time would be a nuisance. The last task can always be saved from the page or by asking.
+- A review by a fresh agent found 12 problems, all fixed with a test where one was possible. The worst: a sign-in could be saved
+  with its password in the request, an outside task could open the user's files, and Esc twice let an outside app start again.
+- `open` now also checks the app a link is opened in, so a program can't be started by its path that way.
+- Task plan: [superpowers/plans/2026-12-22-phase-6-macros-and-mcp.md](superpowers/plans/2026-12-22-phase-6-macros-and-mcp.md).
 
 ### 2026-12-22: Phase 5
 

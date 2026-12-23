@@ -37,13 +37,14 @@ const list = (/** @type {string[]} */ a) => (a.length < 2 ? a.join('') : `${a.sl
  *  @typedef {{ label: string, baseUrl: string }} Server  where a local model runs */
 
 /** @param {{ model: Pick | null, others?: Pick[], serverOf?: (modelId: string) => Server | null | undefined, labels?: Record<string, string>, computer?: string, voice?: { on: boolean, online?: boolean | null, live?: string | null } | null,
- *    replies?: string | null, phone?: string | null, connections?: string[] }} o
+ *    replies?: string | null, phone?: string | null, connections?: string[], outside?: string[] | null }} o
  *  model: the one that answers. others: models that heavier jobs, agents and backups use. serverOf: where a local model runs.
  *  computer: 'Mac' or 'computer'. voice.online: speech goes to Apple (null: not known). voice.live: who a Live call is with.
  *  replies: what speaks, when replies are spoken. phone: who turns phone recordings into text, when the phone is on.
  *  connections: the names of the services that are connected (MCP servers).
+ *  outside: other AI apps may use Jarvis; the ones allowed so far. null: switched off.
  *  @returns {{ lines: { id: string, title: string, text: string }[], text: string }} */
-export function whoGets({ model, others = [], serverOf = () => null, labels = {}, computer = 'Mac', voice = null, replies = null, phone = null, connections = [] }) {
+export function whoGets({ model, others = [], serverOf = () => null, labels = {}, computer = 'Mac', voice = null, replies = null, phone = null, connections = [], outside = null }) {
   const here = `this ${computer}`;
   /** Who receives what a model is asked; [] when it runs here. @param {Pick} m @returns {string[]} */
   const receivers = (m) => {
@@ -71,6 +72,8 @@ export function whoGets({ model, others = [], serverOf = () => null, labels = {}
   if (said) lines.push({ id: 'replies', title: 'Spoken replies', text: `They ${said}.` });
   if (phone) lines.push({ id: 'phone', title: 'Recordings from your phone', text: phone === here ? `They stay on ${here}.` : `They go to ${phone}, to turn them into text.` });
   if (connections.length) lines.push({ id: 'connections', title: 'Your connections', text: `${list(connections)} ${connections.length === 1 ? 'gets' : 'get'} what I look up or change there.` });
+  const apps = !outside ? '' : outside.length ? list(outside) : 'The AI apps you allow';
+  if (outside) lines.push({ id: 'outside', title: 'Other AI apps', text: `${apps} can see your screen when they ask, and ${outside.length === 1 ? 'gets' : 'get'} the results of ${outside.length === 1 ? 'its' : 'their'} tasks. They pass that on to the company behind them.` });
   lines.push({ id: 'web', title: 'What I look up on the web', text: 'Goes to the search engine and to the sites I open for you.' });
 
   const text = [
@@ -79,6 +82,7 @@ export function whoGets({ model, others = [], serverOf = () => null, labels = {}
     ...(replies && !['mac', 'voicestudio'].includes(replies) && !all.includes(companyOf(replies, labels)) ? [`${companyOf(replies, labels)} reads replies out.`] : []),
     ...(phone && phone !== here && !all.includes(phone) ? [`${phone} gets recordings from your phone.`] : []),
     ...(connections.length ? [`Your connections (${connections.length > 3 ? `${connections.slice(0, 2).join(', ')} and ${connections.length - 2} more` : list(connections)}) get what I look up or change there.`] : []),
+    ...(outside ? [`${apps} can see your screen when they ask.`] : []),
   ].join(' ');
   return { lines, text };
 }

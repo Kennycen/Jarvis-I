@@ -486,12 +486,14 @@ const RUNNABLE = /\.(app|command|sh|bash|zsh|tool|terminal|scpt|scptd|applescrip
 // Where installed apps live: opening one there just starts it. Linux lists them as .desktop files.
 const APP_DIRS = ['/Applications/', '/System/Applications/', '/System/Library/CoreServices/', '/usr/share/applications/', '/usr/local/share/applications/', '/var/lib/flatpak/exports/share/applications/', '/var/lib/snapd/desktop/applications/'];
 
-/** open: websites and mail, documents and folders, and apps by name. Not scripts, installers or odd links. */
-export function checkOpen(target, home, { executable = false } = {}) {
+/** open: websites and mail, documents and folders, and apps by name. Not scripts, installers or odd links.
+ *  outside: for another AI app's task (connections/outside.mjs), only websites and apps by name. */
+export function checkOpen(target, home, { executable = false, outside = false } = {}) {
   home = slash(home);
   const t = String(target ?? '').trim();
   if (!t) return verdict(BLOCK, 'Nothing to open.');
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(t)?.[1]?.toLowerCase();
+  if (outside && scheme !== 'http' && scheme !== 'https' && (scheme || /^[~/.]/.test(t))) return verdict(BLOCK, 'a task from another app can open apps by name and web pages, not files, folders or other links.');
   if (scheme && !/^[a-z]:\\/i.test(t)) {
     if (scheme === 'http' || scheme === 'https' || scheme === 'mailto') return verdict(SAFE);
     if (scheme === 'ms-settings') return verdict(SAFE); // a page of Windows Settings, nothing that runs (#81)

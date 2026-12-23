@@ -23,6 +23,8 @@ WEB_EXT=(--external:@mozilla/readability --external:turndown --external:turndown
   --external:@huggingface/transformers --external:ogg-opus-decoder "${WEB_EXT[@]}" \
   --banner:js="import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" \
   --log-level=warning
+# `jarvis mcp`, which other AI apps start (mcpbridge.mjs): small, and nothing from outside.
+"$ES" src/connections/mcpbridge.mjs --bundle --platform=node --format=esm --target=node22 --outfile=dist/mcpbridge.mjs --log-level=warning
 # The sign-in pages GG Coder's libraries show in the browser say Jarvis (rebrand.mjs); fails if their words moved.
 node src/models/rebrand.mjs dist/sidekick.mjs dist/agentrun.mjs
 # The readers and their dependencies, laid out as npm installed them (a nested copy travels with its parent).

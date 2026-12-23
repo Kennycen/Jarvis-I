@@ -19,7 +19,7 @@ import {
 } from '@kenkaiiii/gg-core';
 import { execFile, execFileSync, fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs/promises';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import os from 'node:os';
@@ -49,6 +49,9 @@ import { DEFAULT_MODE, MODES, cleanMode, gateTools, isStronger, modeLine, modeOf
 import { cleanPrivateApp, privateApp, setPrivateApp } from './safety/privateapp.mjs';
 import { whoGets } from './safety/whogets.mjs';
 import { createAppNotes, notesLine, openAppNamed } from './memory/appnotes.mjs';
+import { TOKEN, createOutside, setupFor, socketFor } from './connections/outside.mjs';
+import { createMacroDesk } from './core/macrodesk.mjs';
+import { runMacro } from './core/macrorun.mjs';
 import { SLOW_TOOLS, copyText, createTools, expand, fitImage, imageBlock, oneYesNoAtATime, winOpen } from './core/tools.mjs';
 import { describeMarks } from './core/marks.mjs';
 import { faviconFor } from './screen/draw.mjs';
@@ -715,9 +718,11 @@ const userName = (() => {
 // Live call, she says them after draw answers, and draw's overlay messages wait in the call for her voice (livecall.mjs).
 let turnVoice = null;
 const appNotes = createAppNotes(path.join(DATA_DIR, 'app-notes.json')); // short wishes per app (appnotes.mjs)
+// Macros (macrodesk.mjs): tasks that worked, saved to be run again by name.
+const macros = createMacroDesk({ file: path.join(DATA_DIR, 'macros.json'), userName, ask: (o, signal) => ask(o, signal), play: (m, signal) => playSteps(m, signal), offers: () => config.macroOffers !== false, changed: () => panel() });
 const { tools, hands, quickAct, stopHands, stopCommands, whereNow, frontNow: frontData, frontBounds, ink, nextTurn } = createTools({
   focus: HANDS_OK ? { start: (m, t) => startFocus(m, t), stop: () => stopFocus() } : null,
-  notesFor: (app) => notesLine(appNotes.forApp(app)),
+  notesFor: (app) => notesLine(appNotes.forApp(app)), onDid: (d) => macros.did(d),
   firedReminders: () => firedReminders,
   allowActions: () => config.allowActions, skipAllow: () => !!config.allowActions && !!config.skipAllow, mode: () => config.mode, ask, openUrl, userName,
   ui: (m) => { if (!liveCall.holdDraw(m)) ui(m); },
@@ -871,14 +876,20 @@ tools.push({
     return 'Removed.';
   },
 });
+tools.push(macros.tool);
 gateTools(tools, () => config.mode);
+// A macro uses the tools as they are here: behind the mode and the safety rules, but without the loop guard, which would
+// take waiting for a slow page (the same click again) for a model that is stuck.
+const macroTools = Object.fromEntries(['open', 'act_in_app'].map((n) => [n, tools.find((t) => t.name === n)?.execute]));
+const playSteps = (m, signal) => runMacro(m, { open: macroTools.open, act: macroTools.act_in_app ?? (() => { throw Object.assign(new Error("I can't act in apps on this computer."), { refused: true }); }), mode: () => config.mode }, signal);
 let requestNo = 0; // the request being answered (nextTurn), for holdAfterLaunch
 holdAfterLaunch(tools, () => requestNo);
 // Every call's outcome in the log and a stop for loops (loopguard.mjs), for Classic and Live alike.
 guardTools(tools, { log: (kind, data) => logLine(kind, data), request: () => requestNo, goals: true });
 // A new request: Classic starts one per message, a Live call one per turn of theirs. Per-turn Allows, screenshot and
 // window freshness, the ink and the hold after send_agent all go by it.
-const startRequest = () => (requestNo = nextTurn());
+let offering = null; // "Save it as a macro?" (offerMacro): it goes when a new request starts, so it never holds up that one's questions
+const startRequest = () => { offering?.abort(); return (requestNo = nextTurn()); };
 
 // The step trail: plan_steps names the parts; a part marked "now" ticks off when the other tool calls of that
 // turn succeed, or shows the first error (in plain words) when one fails. No extra round trips for progress.
@@ -1208,11 +1219,11 @@ let credsBaseUrl;
 // One run at a time: a new request waits for (or interrupts) the current one. Folding waits until none is left.
 let queued = 0;
 let stops = 0; // how often everything was stopped: a message still waiting its turn then is dropped
-function enqueue(text, { interrupt = false, image = null, note = '', byVoice = false, listenAfter = false, news = null, via = null } = {}) {
+function enqueue(text, { interrupt = false, image = null, note = '', byVoice = false, listenAfter = false, news = null, via = null, macro = null } = {}) {
   if (interrupt && busy) interruptQuietly('new request');
   queued++;
   const at = stops;
-  running = running.then(() => at === stops && prompt(text, image, note, byVoice, news, listenAfter, via)).catch((e) => console.error('prompt', e))
+  running = running.then(() => at === stops && (macro ? playMacro(macro, { byVoice, via }) : prompt(text, image, note, byVoice, news, listenAfter, via))).catch((e) => console.error('prompt', e))
     .finally(() => { if (--queued === 0) maybeCompact(); });
   return running;
 }
@@ -1232,7 +1243,10 @@ const sinceWords = () => (words && Date.now() - words.at < 120_000 ? { heard: wo
 /** A request in their own words: an instant command is done here, anything else goes to the model. */
 function request(text, opts = {}) {
   const plain = !opts.image && !opts.note && !onboarding && !intro && !liveCall.open && (opts.interrupt || !busy) && HANDS_OK;
+  offering?.abort();
   if (!opts.byVoice) frontApp = null; // looked up while they talked: not for something typed later
+  const macro = plain && macros.match(text);
+  if (macro) { instant.take('').catch(() => {}); return enqueue(text, { ...opts, macro }); }
   if (!plain || !instant.looks(text)) { if (plain) instant.take('').catch(() => {}); return enqueue(text, opts); }
   if (busy) interruptQuietly('new request');
   const at = stops;
@@ -1240,6 +1254,66 @@ function request(text, opts = {}) {
     if (ok) { activity.asked(text); logLine('instant', { chars: text.length }); stir(); return menu(); }
     return at === stops ? enqueue(text, opts) : undefined;
   }).catch((e) => console.error('instant', e));
+}
+// "Run <name>", or Run on the Macros page: played without the model, which gets the request only when a step isn't there
+// any more. Stop, Esc and a new request end it like any other request.
+let macroNote = ''; // what the macro did already, for the model that finishes it
+async function playMacro(m, { byVoice = false, via = null } = {}) {
+  const at = stops, t0 = Date.now(), ctl = controller = new AbortController();
+  busy = true; busySince = t0; quiet = false; turnWords = '';
+  stir(); startRequest(); await instant.settled();
+  activity.asked(`Run ${m.name}`); activity.start('macro', 'macro', { op: 'run', name: m.name }); menu();
+  ui({ kind: 'agent', e: { type: 'start' } });
+  let r;
+  try { r = await playSteps(m, ctl.signal); }
+  catch (e) { console.error('macro', e); r = { end: 'stopped', declined: false, why: 'The macro stopped: something went wrong. Try it again, or ask me to do it.' }; }
+  finally { busy = false; activity.end('macro', r?.end !== 'done'); ui({ kind: 'agent', e: { type: 'done' } }); stir(); menu(); }
+  logLine('macro', { end: r.end, declined: r.declined, ms: Date.now() - t0 });
+  if (ctl.signal.aborted || at !== stops) return;
+  if (r.end === 'done') { macroDone.push(m.name); await macros.ran(m.id).catch(() => {}); panel(); return say(`Done: ${m.name}.`, 'happy'); }
+  if (r.end === 'ai') { macroNote = r.note; return prompt(m.request, null, '', byVoice, null, false, via); }
+  say(r.end === 'stopped' && r.declined ? "Okay, I didn't." : r.why || 'Stopped.', r.declined ? 'happy' : 'concerned');
+}
+const macroDone = []; // run since the model last heard from us
+function macrosRan() {
+  const ran = macroDone.splice(0).slice(-5);
+  return ran.length ? `Their saved macro ${ran.map((x) => `“${x}”`).join(', ')} ran to the end since your last reply, so don't do it again.` : '';
+}
+// After a task that worked, once it's quiet: save it as a macro? (only the second time the same steps were done)
+async function offerMacro() {
+  for (let i = 0; i < 60; i++) {
+    await new Promise((r) => { setTimeout(r, 1000).unref?.(); });
+    if (busy || queued) return;
+    if (saidPending || asks.size || barAsk || voiceBusy || voiceListening || liveCall.open || onboarding) continue;
+    offering = new AbortController();
+    return macros.offer(offering.signal);
+  }
+}
+// Other AI apps on this computer using this Jarvis (connections/outside.mjs): off until switched on in Abilities > Connections.
+const JARVIS_EXE = process.env.JARVIS_EXE || (MAC ? '/Applications/Jarvis.app/Contents/MacOS/jarvis' : 'jarvis');
+const outside = createOutside({
+  socket: socketFor(DATA_DIR), token: () => outsideToken(), userName, ask: (o, signal) => ask(o, signal),
+  mode: () => config.mode, privateApp, busy: () => busy || queued > 0 || liveCall.open || voiceBusy, ready: () => !onboarding && HANDS_OK,
+  // Taken by the hands helper like every other picture, so password fields and Private mode count here too.
+  capture: async (app) => {
+    const file = path.join(os.tmpdir(), `jarvis-outside-${process.pid}-${randomBytes(6).toString('hex')}.jpg`);
+    const r = await hands('capture', file, !app ? 'front' : app.toLowerCase() === 'screen' ? 'screen' : `app:${app}`, '1568');
+    return { app: r.window?.app ?? '', title: r.window?.title ?? '', image: await imageBlock(file, 'image/jpeg') };
+  },
+  point: ({ text, say: line }) => Promise.race([ink.show([{ say: line, marks: [{ kind: 'point', at: { text } }] }], `outside-${randomBytes(4).toString('hex')}`, { fade: 20 }), new Promise((r) => { setTimeout(r, 15_000).unref?.(); })]),
+  agents, log: (kind, data) => logLine(kind, data), changed: () => panel(),
+});
+let tokenRead = null; // the keychain is asked once
+const outsideToken = () => (tokenRead ??= secrets.get(TOKEN).catch((e) => { tokenRead = null; throw e; }));
+async function setOutside(on) {
+  if (on) {
+    if (!(await outsideToken())) { const t = randomBytes(32).toString('hex'); await secrets.set(TOKEN, t); tokenRead = Promise.resolve(t); }
+    await outside.start();
+  } else {
+    await outside.stop();
+    tokenRead = null; await secrets.delete(TOKEN).catch(() => {}); // the next time it is a new one
+  }
+  config.outsideApps = on; saveConfig();
 }
 // The welcome tour: job tickets for what it can do and a medal for their goal, spoken when replies are.
 let tourPending = null, tours = 0;
@@ -1623,6 +1697,8 @@ const liveCall = createLiveCall({
 // news: the agent ids this system turn passes on.
 const snoozeListenOn = () => VOICE_OK && !!config.voice && !!config.snoozeListen && voiceReady() && !intro;
 async function prompt(text, image = null, note = '', byVoice = false, news = null, listenAfter = false, via = null) {
+  const handed = macroNote; // a macro that needs finishing: what it did already. This request's only
+  macroNote = '';
   // What they said, word for word, for the handoffs below (a heavy model, a background agent). System lines aren't theirs.
   turnWords = news || intro || String(text).startsWith('(') ? '' : String(text);
   nextMessageLearn(turnWords);
@@ -1655,7 +1731,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
   turnVoice = voice;
   if (voice && intro) guideVoices.add(voice.id);
   const spoken = voice && new SpeechText((t) => voice.say(t), speech.localOpts?.());
-  let stalled = false, watch = null, learnAfter = false;
+  let stalled = false, watch = null, learnAfter = false, worked = false;
   try {
     // Voice: a short first line before a tool ("On it, checking Paris.") is a beat: it's spoken, but not
     // shown, so the card or bubble starts with the answer. It shows after all if no tool follows.
@@ -1696,7 +1772,9 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
     if (brief) { config.briefDay = brief.day; saveConfig(); logLine('brief', { todoist: !!config.briefTodoist && HANDS_OK }); }
     const fromPhone = via === 'phone' ? `\n(Sent from ${userName}'s phone: they may be away from the screen, so say in words what you did and what's there rather than pointing at it.)` : '';
     await instant.settled(); // "scroll down and…": the scroll may still be running
-    const onScreen = [takeQuizNote(), ink.listNote(), instant.note()].filter(Boolean).join(' '); // a quiz's score, lists changed on their cards
+    // The rest of a macro isn't a task of its own, nor is what a system line starts.
+    if (turnWords && !handed) macros.begin(turnWords);
+    const onScreen = [takeQuizNote(), ink.listNote(), instant.note(), macrosRan(), handed].filter(Boolean).join(' '); // a quiz's score, lists changed on their cards
     // They spoke first: untold news rides along with their message, so it's never announced separately afterwards.
     const along = desk.along(text, { intro: !!intro, news: !!news, agentish });
     const stamped = `[${stampNow()}] ${text}${onScreen ? `\n(${onScreen})` : ''}${along}`;
@@ -1773,7 +1851,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
         releaseBeat(true);
         if (SLOW_TOOLS.has(e.name)) voice?.beat(); // nothing said yet: "One sec." so it's never silent
         use.tools++;
-        noteTool(e.name);
+        noteTool(e.name); macros.other(e.name, e.args);
         logLine('tool', toolLog({ turn, id: e.toolCallId, name: e.name, args: e.args }));
         toolNames.set(e.toolCallId, e.name);
         if (process.env.JARVIS_USAGE) { toolT.set(e.toolCallId, Date.now()); console.error(`[tool] ${e.name} ${JSON.stringify(e.args ?? {}).slice(0, 160)}`); }
@@ -1811,6 +1889,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
     autoTurn = listen ? turn : null;
     ui({ kind: 'agent', e: stalled ? { type: 'error', message: stallMessage(), speech: voice?.id ?? null } : { type: 'done', speech: voice?.id ?? null, ...(listen ? { listen } : {}) } });
     logUsage({ ...use, ms: Date.now() - use.t });
+    worked = !stalled && !controller.signal.aborted;
     learnAfter = !config.lite && shouldLearn({ on: config.learnSkills !== false, okTools: learn.ok, errors: learn.bad, aborted: stalled || controller.signal.aborted, system: !turnWords, saved: learn.saved });
     logLine('timing', { kind: 'model', heard: byVoice ? words?.ms : undefined, start: byVoice && words ? use.t - words.at : undefined, ...first, done: Date.now() - use.t });
     logLine('request_done', { turn, ms: Date.now() - use.t, calls: use.calls, tools: use.tools, in: use.in, cacheRead: use.cacheRead, cacheWrite: use.cacheWrite, out: use.out });
@@ -1839,6 +1918,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
   } finally {
     watch?.stop();
     busy = false; turnVoice = null; turnImage = null;
+    macros.end({ ok: worked }); if (worked) offerMacro().catch((e) => console.error('macro offer', e));
     stir(); saidCap = setTimeout(() => { saidPending = false; stir(); }, 90_000);
     // A tool cut off by Stop never reports back: end its tag too, or the Sidekick kept showing it ("looking at
     // CapCut") on every later request, with their own tags queued behind it.
@@ -1853,6 +1933,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
   }
   if (retryNext) {
     const r = retryNext; retryNext = null; retryInfo = r.info;
+    macroNote = handed; // the next model has to know it too
     enqueue(r.text, { image: r.image, note: r.note, byVoice: r.byVoice, listenAfter: r.listenAfter, news: r.news });
   }
 }
@@ -2543,6 +2624,7 @@ function dataGoes() {
     replies: VOICE_ON() ? tts().id : null, // while Live is picked too: a typed question is still read out
     phone: phone.state().enabled ? { Gemini: 'Google' }[notesBy()] ?? notesBy() : null,
     connections: mcp.status().filter((c) => c.enabled).map((c) => c.name),
+    outside: config.outsideApps ? outside.clients() : null,
   });
 }
 function panelState() {
@@ -2595,7 +2677,7 @@ function panelState() {
     usage: usageToday.requests ? { requests: usageToday.requests, tokens: usageToday.tokens } : null,
     facts: listFacts().slice().reverse().map((f) => ({ id: f.id, text: f.text })),
     jobs: listJobs().map(jobRow),
-    connections: mcp.status(),
+    connections: mcp.status(), outside: HANDS_OK ? { on: !!config.outsideApps, running: outside.running(), clients: outside.clients() } : null, macros: HANDS_OK ? macros.state() : null,
     skills: listSkills().map((k) => ({ slug: k.slug, name: k.name, description: k.description, readonly: !!k.readonly })), learnSkills: config.learnSkills !== false,
     commitments: openCommitments().map((c) => ({ id: c.id, text: c.text, due: c.due ?? null, when: c.due ? `${fmtWhen(c.due)}${c.repeat ? ` · repeats ${repeatLabel(c.repeat)}` : ''}` : '', overdue: !!(c.due && c.due < Date.now()), repeat: c.repeat ?? null })),
     look: config.look ?? DEFAULT_LOOK, looks: LOOKS.map(([id, label]) => [id, label]), name: lookName(),
@@ -2817,10 +2899,11 @@ async function listApps() {
 function stopEverything() {
   const was = busy || queued > 0, acting = [instant.stop(), stopHands(), stopCommands()].some(Boolean), working = agents.stopWorking(), call = liveCall.open, open = asks.size;
   stops++;
+  const apps = outside.hold();
   endIntro(); controller?.abort(); speech.stop(); ink.stop(was); send({ type: 'listen_cancel' });
   if (call) liveCall.hangUp('esc');
   asks.cancelAll();
-  if (!(was || acting || working || call || open)) return; // Esc Esc in another app, with nothing of ours going on
+  if (!(was || acting || working || call || open || apps)) return; // Esc Esc in another app, with nothing of ours going on
   logLine('stopped', { by: 'esc twice', agents: working });
   menu();
   say(working ? `Stopped everything, and ${working} agent${working === 1 ? '' : 's'}.` : 'Stopped everything.', 'happy');
@@ -2975,6 +3058,22 @@ async function onMenu(id, via) {
     await done.catch((e) => { logLine('mcp_panel', { what, error: String(e?.message ?? e).slice(0, 160) }); if (what === 'login') say(`${name}'s sign-in didn't finish: ${e.message}`, 'concerned'); else panelNote(`${name}: ${e.message}`, true); });
     menu();
   }
+  else if (/^macro:(run|remove|save):?\w*$/.test(id)) {
+    const [, what, key] = id.split(':');
+    if (what === 'save') await macros.saveShown().then((x) => panelNote(`Saved. Say “run ${x.name}” any time.`), (e) => panelNote(e.message, true));
+    else if (what === 'remove') { await macros.remove(key).catch((e) => panelNote(e.message, true)); }
+    else { const m = macros.find(key); if (m) enqueue('', { interrupt: true, macro: m }); }
+    menu();
+  }
+  else if ((id === 'outside:on' || id === 'outside:off') && via === 'panel') { // only the user, on that page
+    await setOutside(id === 'outside:on').catch((e) => { logLine('outside_switch', { error: String(e?.message ?? e).slice(0, 160) }); panelNote(/in the way/.test(e?.message) ? e.message : "That didn't work: I couldn't save the key for it. Try again in a moment.", true); });
+    menu();
+  }
+  else if (/^outside:copy:(claude|codex|cursor)$/.test(id)) {
+    const ok = await copyText(setupFor(id.slice(13), JARVIS_EXE), shellCall).catch(() => false);
+    panelNote(ok ? (id.endsWith('cursor') ? 'Copied. Paste it into the mcp.json file in Cursor.' : 'Copied. Paste it into a terminal and press Return.') : "I couldn't copy it. Try again.", !ok);
+  }
+  else if (id === 'macrooffers') { config.macroOffers = config.macroOffers === false; saveConfig(); menu(); }
   else if (id === 'askconnect') await typeToAsk({ value: 'Connect my ' });
   else if (id === 'learnskills') { config.learnSkills = config.learnSkills === false; saveConfig(); if (!config.learnSkills) dropLearn(); menu(); }
   else if (id === 'morningbrief') { config.morningBrief = !config.morningBrief; saveConfig(); menu(); }
@@ -3402,6 +3501,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   // Copy details: the last error someone saw, with the version and OS, scrubbed (never other text).
   else if (m.type === 'secondbrain') onSecondBrain(m);
   else if (m.type === 'app_note') appNotes.add(m.app, m.text).then(menu).catch((e) => panelNote(String(e?.message ?? e), true));
+  else if (m.type === 'macro_rename') macros.rename(String(m.id), m.name).catch((e) => { panelNote(String(e?.message ?? e), true); panel(); });
   else if (m.type === 'copy_problem') copyProblem(m.from).catch((e) => console.error('copy problem', e));
   // The shell's answers to what tools asked of it (Linux screenshots and copying).
   else if (m.type === 'screenshot_done' || m.type === 'clipboard_done') shellAnswer(m);
@@ -3421,6 +3521,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   if (busy) syncSession();
   liveCall.hangUp('quit');
   agents.stopAll();
+  outside.stop().catch(() => {});
   mcp.dispose();
   phone.close();
   closeSpare();
@@ -3477,6 +3578,8 @@ function scheduleReminders() {
   }, wait);
 }
 scheduleReminders();
+// Not without a first yes to it: it was switched on before, in the panel.
+if (config.outsideApps) setOutside(true).then(() => menu()).catch((e) => console.error('outside', e));
 
 // Scheduled jobs (jobs.mjs): at its time each one starts a background agent, with the usual safety checks and Allow
 // prompts; what it finds comes back as agent news (desk.tick). A recurring job carries on in its last run's folder.

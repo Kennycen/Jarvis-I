@@ -271,6 +271,9 @@ html, body { height: 100%; background: transparent; }
 .noteform { margin-bottom: 8px; }
 .noteform .field { min-width: 0; flex: 1 1 0; }
 .noteform .note-app { flex: 0 0 132px; }
+/* A macro being renamed: the field takes the row. */
+.item.renaming { grid-template-columns: minmax(0, 1fr); padding: 5px 0; }
+.item.renaming .field { flex: 1 1 0; min-width: 0; }
 .keykinds { display: grid; gap: 6px; }
 .keykinds[hidden] { display: none; }
 .ok { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: var(--t-body); line-height: 1.25; white-space: nowrap; }

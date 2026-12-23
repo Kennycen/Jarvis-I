@@ -36,10 +36,11 @@ console.log('about tests: passed');
 // Scheduled jobs, skills and connections: one Abilities page with a tab each, and that they're made by asking.
 for (const t of [mac, win, linux]) {
   assert.match(t, /Memory: three tabs, What I Remember[^]*, Commitments \([^]*and App Notes \(/);
-  assert.match(t, /Abilities: three tabs, Skills \(how-tos you learned, each with View[^]*Learn Skills on the General page[^]*Connections \([^]*and Routines \(Morning Briefing/);
+  assert.match(t, /Abilities: four tabs, Skills \(how-tos you learned, each with View[^]*Learn Skills on the General page[^]*Macros \(tasks you did in apps[^]*Connections \([^]*and Routines \(Morning Briefing/);
   assert.ok(!/, (Routines|Connections) \(/.test(t.slice(t.indexOf('Then the settings pages'))), 'not settings pages any more');
   assert.match(t, /Scheduled Jobs: work a background agent does at set times, made by asking you \(schedule_job\)[^]*Run Now, Pause or Resume, and Remove/);
   assert.match(t, /Connections \(apps and services you use through their MCP servers[^]*only added by asking you[^]*the button Connect an App/);
+  assert.match(t, /the switch Let Other AI Apps Use Jarvis, off at first[^]*never change the mode or answer a question for them\. Then the settings pages/);
 }
 assert.match(mac, /kept in the Keychain\) and Routines/);
 assert.match(win, /kept in the Windows key store\) and Routines/);

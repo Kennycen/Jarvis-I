@@ -59,4 +59,9 @@ assert.match(line({ connections: ['linear'] }, 'connections').text, /^linear get
 assert.match(text({ connections: ['a', 'b', 'c', 'd'] }), /\(a, b and 2 more\)/);
 assert.match(text({ voice: { on: true, online: false, live: 'gemini' }, replies: 'fish' }), /Fish Audio reads replies out/, 'typed questions are still read out while Live is picked');
 assert.equal(companyOf('codex'), 'OpenAI');
+// Other AI apps that may use Jarvis: only while it's switched on.
+assert.equal(line({}, 'outside'), undefined); assert.ok(!/AI apps/.test(text({})));
+assert.match(line({ outside: [] }, 'outside').text, /^The AI apps you allow can see your screen/); assert.match(text({ outside: [] }), /AI apps you allow can see your screen/);
+assert.match(line({ outside: ['Codex', 'Cursor'] }, 'outside').text, /^Codex and Cursor can see your screen/); assert.match(text({ outside: ['Codex'] }), /Codex can see your screen/);
+
 console.log('whogets tests: passed');

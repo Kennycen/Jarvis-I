@@ -8,6 +8,7 @@ mod esc2;
 mod fullscreen;
 #[cfg(target_os = "linux")]
 mod linux;
+mod mcp;
 mod panel_place;
 mod sidecar;
 #[cfg(target_os = "macos")]
@@ -1987,6 +1988,10 @@ fn second_launch(app: &AppHandle, args: &[String]) {
 }
 
 fn main() {
+    // Before anything of the app starts: `jarvis mcp` is not a second Jarvis.
+    if mcp::asked(&std::env::args().collect::<Vec<_>>()) {
+        mcp::run();
+    }
     #[cfg(target_os = "linux")]
     linux::init();
     tauri::Builder::default()

@@ -442,12 +442,12 @@
     ];
   }
   // ---------------------------------------------------------------- Abilities
-  // What I can do beyond talking, a tab each: skills I know, apps I'm connected to, and what I do on my own.
-  const ABILITY_TABS = [['skills', 'Skills'], ['connections', 'Connections'], ['routines', 'Routines']];
+  // What I can do beyond talking, a tab each: skills I know, tasks I can repeat, apps I'm connected to, and what I do on my own.
+  const ABILITY_TABS = [['skills', 'Skills'], ['macros', 'Macros'], ['connections', 'Connections'], ['routines', 'Routines']];
   function abilitiesPage() {
     const t = pageTab('abilities', ABILITY_TABS);
     const head = el('div', { className: 'mhead' }, tabRow('Abilities', 'ab-panel', ABILITY_TABS, t, (id) => { ui.tabs.abilities = id; }));
-    const { body, foot: end } = t === 'connections' ? connectionsTab() : t === 'routines' ? routinesTab() : skillList();
+    const { body, foot: end } = t === 'macros' ? macrosTab() : t === 'connections' ? connectionsTab() : t === 'routines' ? routinesTab() : skillList();
     return [head, tabPanel('ab-panel', t, ...body), end];
   }
   // How-tos I learned (by asking me to remember how, or on my own after a long task that worked). View opens the file;
@@ -461,6 +461,43 @@
         x.readonly ? null : armed('Remove', 'Confirm', `skill:forget:${x.slug}`, `skill:forget:${x.slug}`, `Remove the skill ${x.name}`))),
     { label: 'Skills', empty: `None yet. Say “remember how to do this” after I've done something.` });
     return { body: [el('div', { className: 'group paged' }, box)], foot: foot(k.length ? el('p', { className: 'usage', textContent: `${k.length} skill${k.length === 1 ? '' : 's'}` }) : null, nav) };
+  }
+  // Macros: tasks I did once that I can repeat without thinking (agent/src/core/macros.mjs). Saved from the last task
+  // here, by asking me, or when I offer it.
+  function macrosTab() {
+    const m = state.macros;
+    if (!m) return { body: [el('p', { className: 'empty', textContent: "I can't work in other apps on this computer, so there is nothing to repeat." })], foot: null };
+    // Saved under its new name (or gone): the field closes.
+    if (ui.macro && !m.list.some((x) => x.id === ui.macro.id && x.name === ui.macro.was)) {
+      const k = `macro:rename:${ui.macro.id}`;
+      ui.macro = null;
+      queueMicrotask(() => document.querySelector(`.pane [data-k="${k}"]`)?.focus());
+    }
+    const steps = (x) => `${x.steps.join(', ')}${x.more ? ', then I look and finish it' : ''}`;
+    const rename = (x) => {
+      const save = () => { const name = ui.macro.name.trim(); if (!name || name === x.name) { ui.macro = null; return render(`macro:rename:${x.id}`); } document.querySelector('[data-k="macro:save-name"]')?.focus(); /* the page isn't redrawn while a field has the keyboard */ send({ type: 'macro_rename', id: x.id, name }); };
+      return el('li', { className: 'item renaming' }, el('div', { className: 'keyform' },
+        el('span', { className: 'px field' }, el('input', { id: 'macro-name', value: ui.macro.name, 'aria-label': `New name for ${x.name}`, type: 'text', autocomplete: 'off', dir: 'auto', maxLength: 60,
+          on: { input: (e) => { ui.macro.name = e.target.value; }, keydown: (e) => { if (e.key === 'Enter') save(); else if (e.key === 'Escape') { e.stopPropagation(); ui.macro = null; render(`macro:rename:${x.id}`); } } } })),
+        btn('Save', save, { k: 'macro:save-name' })));
+    };
+    const { box, nav } = paged('macros', m.list, (x) => (ui.macro?.id === x.id ? rename(x) : el('li', { className: 'item mem' },
+      el('span', { className: 'text', dir: 'auto', title: steps(x) }, x.name, el('small', { textContent: steps(x) })),
+      el('span', { className: 'row-btns' },
+        link('Run', () => act(`macro:run:${x.id}`, true), { k: `macro:run:${x.id}`, aria: `Run ${x.name}` }),
+        link('Rename', () => { ui.macro = { id: x.id, was: x.name, name: x.name }; render(); $('macro-name')?.select(); }, { k: `macro:rename:${x.id}`, aria: `Rename ${x.name}` }),
+        armed('Remove', 'Confirm', `macro:remove:${x.id}`, `macro:remove:${x.id}`, `Remove the macro ${x.name}`)))),
+    { label: 'Macros', empty: 'None yet. Ask me to do something in an app, then save it here.' });
+    return {
+      body: [
+        el('div', { className: 'group' }, el('div', { className: 'ghead' }, el('p', { className: 'wrap', textContent: 'Tasks I repeat when you say “run” and the name. I still ask before sending, deleting or paying.' })),
+          m.last ? el('div', { className: 'setting lasttask' }, el('span', { dir: 'auto', title: steps(m.last) }, m.last.name, el('small', { textContent: `Your last task: ${steps(m.last)}` })),
+            el('span', { className: 'row-btns' }, btn('Save as macro', () => act('macro:save'), { k: 'macro:save', aria: `Save “${m.last.name}” as a macro` }))) : null,
+          toggle('Offer to save tasks', 'When you ask for the same thing twice.', m.offers, () => act('macrooffers'), 'macrooffers')),
+        el('div', { className: 'group paged' }, box),
+      ],
+      foot: foot(m.list.length ? el('p', { className: 'usage', textContent: `${m.list.length} of 40` }) : null, nav),
+    };
   }
   function factList() {
     const f = state.facts, q = ui.q.trim().toLowerCase();
@@ -994,9 +1031,21 @@
             on: { click: () => act(`mcp:${x.enabled ? 'off' : 'on'}:${x.name}`) } }))));
     }, { label: 'Connections', empty: 'No apps connected yet.' });
     return {
-      body: [group(null, 'Apps like Linear and Notion I can use for you.', null), el('div', { className: 'group paged' }, box)],
+      body: [group(null, 'Apps like Linear and Notion I can use for you.', null), el('div', { className: 'group paged' }, box), outsideGroup()],
       foot: foot(btn('Connect an app', () => act('askconnect', true), { k: 'askconnect' }), nav),
     };
+  }
+  // The other way round: AI apps on this computer that may use me (agent/src/connections/outside.mjs).
+  function outsideGroup() {
+    const o = state.outside;
+    if (!o) return null;
+    const copy = (id, name) => link(name, () => act(`outside:copy:${id}`), { k: `outside:copy:${id}`, aria: `Copy the setup for ${name}` });
+    return el('div', { className: 'group' },
+      toggle('Let other AI apps use Jarvis', !o.on ? 'Off. Apps like Claude Code can’t reach me.' : !o.running ? 'Not running. Switch it off and on again.'
+        : o.clients.length ? `Allowed now: ${o.clients.join(', ')}.` : 'On. I ask you about each app the first time.', o.on, () => act(`outside:${o.on ? 'off' : 'on'}`), 'outside'),
+      o.on ? el('div', { className: 'setting' },
+        el('span', {}, 'Copy the setup for', el('small', { className: 'wrap', textContent: 'Paste it in a terminal, or in mcp.json for Cursor. They can’t change the mode or answer for you.' })),
+        el('span', { className: 'row-btns' }, copy('claude', 'Claude Code'), copy('codex', 'Codex'), copy('cursor', 'Cursor'))) : null);
   }
   // ---------------------------------------------------------------- Phone
   // The phone remote (the sidecar's phone/): off until switched on; then a QR code links a phone, linked phones are
@@ -1497,6 +1546,9 @@
       sound: true, notch: q.has('notch') || q.has('capsule') ? 'drop' : null, notchReal: q.has('notch'), actions: false, skipAllow: false, login: { on: true }, mode: q.get('mode') ?? 'background',
       private: q.get('os') === 'win' ? null : { app: q.get('private') === '1' ? { id: 'com.apple.Safari', name: 'Safari' } : null, apps: [['com.google.Chrome', 'Google Chrome'], ['com.apple.mail', 'Mail'], ['com.apple.Safari', 'Safari']].map(([id, name]) => ({ id, name })) },
       whoGets: { text: 'Your questions and screen pictures go to Anthropic. Your voice stays on this Mac. Fish Audio reads replies out.', lines: [] },
+      macros: { offers: true, last: { request: 'open Notes and start a shopping list', name: 'open Notes and start a shopping list', steps: ['open Notes', 'click “New Note”', 'click “Checklist”'] },
+        list: [{ id: 'm1', name: 'Morning mail', steps: ['open Mail', 'click “Inbox”', 'choose “Unread” in “Filter”'], more: false, runs: 4 }, { id: 'm2', name: 'New invoice', steps: ['open https://app.example.com', 'click “Invoices”', 'click “New”'], more: true, runs: 1 }] },
+      outside: { on: q.has('outside'), running: q.has('outside'), clients: q.get('outside') === 'used' ? ['Claude Code', 'Codex'] : [] },
       appNotes: [{ app: 'Mail', notes: ['Sign emails with “Best, Sam”', 'Keep replies under five lines'] }, { app: 'Notes', notes: ['New notes go in the Inbox folder'] }],
       modes: [{ id: 'guide', label: 'Guide', short: 'Shows you where to click. Never clicks or types itself.' }, { id: 'dry-run', label: 'Dry run', short: 'Marks where it would click and type, and does nothing.' }, { id: 'background', label: 'Background', short: 'Works in your apps without moving your pointer.' }, { id: 'drive', label: 'Drive', short: 'Uses your real pointer. Move the mouse or type to pause it.' }],
       update: { available: new URLSearchParams(location.search).has('update') && new URLSearchParams(location.search).get('update') !== 'failed' ? '0.9.1' : null, installing: false, checking: false, result: null },
@@ -1513,7 +1565,7 @@
     if (['openai', 'mac'].includes(q.get('tts'))) Object.assign(s, { tts: q.get('tts'), openaiKey: true });
     if (q.has('openai')) Object.assign(s, { openaiKey: true, openaiShared: true, geminiKey: false, fishKey: false, tts: 'openai', liveProvider: 'openai' });
     if (q.has('busy')) Object.assign(s, { busy: true, busySince: at - 4000, status: { state: 'busy', text: 'Reading notes.md' } });
-    if (q.has('empty')) Object.assign(s, { recent: [], facts: [], appNotes: [], commitments: [], jobs: [], skills: [], connections: [], usage: null });
+    if (q.has('empty')) Object.assign(s, { macros: { list: [], last: null, offers: true }, recent: [], facts: [], appNotes: [], commitments: [], jobs: [], skills: [], connections: [], usage: null });
     if (q.has('many')) {
       const things = ['Prefers short answers', 'Drinks oat flat whites', 'Works late on Thursdays', 'Has a cat called Miso', 'Training for a 10k in March', 'Learning Japanese', 'Uses Figma for design', 'Ships on Fridays', 'Allergic to peanuts', 'Sister is called Ana'];
       s.facts = Array.from({ length: 100 }, (_, i) => ({ id: `f${i}`, text: `${things[i % things.length]}${i >= things.length ? ` (${Math.floor(i / things.length) + 1})` : ''}` }));
@@ -1560,6 +1612,11 @@
       if (id.startsWith('private:') && s.private) { s.private.app = s.private.apps.find((a) => a.id === id.slice(8)) ?? null; again(); }
       if (id.startsWith('appnote:remove:')) { const [app, text] = id.slice(15).split(':').map(decodeURIComponent); s.appNotes = s.appNotes.map((a) => (a.app === app ? { ...a, notes: a.notes.filter((t) => t !== text) } : a)).filter((a) => a.notes.length); again(); }
       if (args?.msg?.type === 'app_note') { const { app, text } = args.msg, has = s.appNotes.find((a) => a.app === app); if (has) has.notes.push(text); else s.appNotes.push({ app, notes: [text] }); again(); }
+      if (id.startsWith('macro:remove:')) { s.macros.list = s.macros.list.filter((m) => m.id !== id.slice(13)); again(); }
+      if (id === 'macro:save') { s.macros.list.push({ id: `m${s.macros.list.length + 5}`, ...s.macros.last, more: false, runs: 0 }); s.macros.last = null; again(); }
+      if (id === 'macrooffers') { s.macros.offers = !s.macros.offers; again(); }
+      if (args?.msg?.type === 'macro_rename') { const m = s.macros.list.find((x) => x.id === args.msg.id); if (m) m.name = args.msg.name; again(); }
+      if (id === 'outside:on' || id === 'outside:off') { s.outside.on = s.outside.running = id === 'outside:on'; s.outside.clients = []; again(); }
       if (id === 'voice' && s.voice) { s.voice.on = !s.voice.on; again(); }
       if (id.startsWith('voicemode_')) { s.voiceMode = id.slice(10); again(); }
       if (id === 'stop') { Object.assign(s, { busy: false, status: { state: 'ready', text: 'Ready' } }); again(); }

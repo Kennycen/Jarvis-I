@@ -36,6 +36,7 @@ export function describe(name, args = {}) {
     case 'remove_connection': return [`Removing ${short(args.name)}`, `Removed ${short(args.name)}`];
     case 'connection_tools': return [`Checking ${short(args.server)}`, `Checked ${short(args.server)}`];
     case 'use_connection': return [`Using ${short(args.server)}`, `Used ${short(args.server)}`];
+    case 'macro': return args.op === 'run' ? [`Running the macro ${short(args.name)}`, `Ran the macro ${short(args.name)}`] : args.op === 'save' ? ['Saving a macro', 'Saved a macro'] : null;
     case 'schedule_job': return [`Scheduling ${short(args.title)}`, `Scheduled ${short(args.title)}`];
     case 'update_job': return args.action === 'run_now' ? ['Starting a job', 'Started a job'] : ['Updating a job', 'Updated a job'];
     case 'open': {

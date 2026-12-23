@@ -46,6 +46,8 @@ Open `apps/desktop/ui/panel/index.html` (or `onboarding`) in a browser to see th
    stops for a yes or the pointer (`needs`); `actplan.mjs` asks and sends the rest.
 
 Instant commands ("scroll down") skip the model: `core/instant.mjs` reads them, the same tools and safety run them.
+Macros ("run <name>", `core/macros.mjs`) replay saved steps through the same tools. Other AI apps come in through `jarvis mcp`
+and `connections/outside.mjs`; their tasks run as operator agents.
 Live calls (Gemini or OpenAI) skip steps 1 and 3: `live.mjs`, `livebrain.mjs` and `livecall.mjs` use the same tools and safety.
 
 ## Rules
@@ -54,6 +56,7 @@ Live calls (Gemini or OpenAI) skip steps 1 and 3: `live.mjs`, `livebrain.mjs` an
   change gets a case in `tests/safety/safety.test.mjs`. Never loosen a rule to make something work; ask the owner.
 - **Pictures of the screen** are taken only in `native/macos/shared/shot.swift`: it hides password fields and keeps to
   Private mode's app. Anything new that sends data out goes into `safety/whogets.mjs`.
+- **Other AI apps** never get a tool that changes the mode, answers a question or reaches the user's own conversation.
 - **No secrets in this folder.** Keys live in the macOS keychain (`secrets.mjs`), other data in `~/Jarvis/Data`.
 - **Tests stay green** after every change. Write the failing test first.
 - **Gemini is the recommended model** because it has a free tier. Never make a feature Gemini-only without saying so in

@@ -57,6 +57,8 @@ Inside `agent/src`, `sidekick.mjs` is the program itself and `agentrun.mjs` runs
 | `phone/feed.mjs` | turns the agent's messages into the phone's chat feed |
 | `phone/transcribe.mjs`, `phone/devicespeech.mjs` | phone voice notes to text: Gemini, else OpenAI, else speech recognition on this Mac |
 | `core/instant.mjs`, `core/instantrun.mjs` | "scroll down" and the like, done without a model. The first reads the words, the second runs them through the normal tools |
+| `core/macros.mjs`, `core/macrorun.mjs`, `core/macrodesk.mjs` | macros: what is kept of a task, replaying it, and the offer plus the `macro` tool |
+| `connections/mcpserver.mjs`, `connections/mcpbridge.mjs`, `connections/outside.mjs` | other AI apps using Jarvis: the protocol, `jarvis mcp`, and the running app's end |
 | `voice/realtime.mjs`, `voice/openaivoice.mjs`, `voice/openailive.mjs` | OpenAI's voices and Live calls. `openailive.mjs` makes OpenAI look like Gemini to `live.mjs` |
 | `voice/macvoice.mjs` | the Mac's own voice (`say`) |
 | `bench/speed.mjs` | how fast Jarvis was, from the `timing` lines in its log |
@@ -112,6 +114,35 @@ guide shows the full list and the command centre a short version. A new provider
 **App notes.** `memory/appnotes.mjs` keeps up to 5 notes for each of 10 apps. The model gets them with a look at that app.
 They are the user's wishes, never permission: no safety check reads them. When the model wants to save one, the user sees
 the exact words first, because a page could have suggested it.
+
+## Macros
+
+`tools.mjs` reports every `act_in_app` and `open` that worked (`onDid`). `macros.mjs` turns a finished request into calls made
+of names: words on a button, a field's name, and which words of the request went into it. Whatever can't be kept that way
+ends the macro there, and the AI does the rest. Anything that reads like a secret, or a password field in any step, makes the
+whole task unfit: the request is stored too, and the password may be in it.
+
+`macrorun.mjs` replays the calls through the same tools, behind the mode and safety checks but without the loop guard (waiting
+for a slow page looks like a loop). How it ends matters: a step that isn't there goes to the AI; an error marked `declined` or
+`refused` never does, because the AI would look for a way round it. Neither does a mode lowered on the way.
+
+## Other AI apps
+
+```
+Claude Code --stdio--> jarvis mcp (mcp.rs, mcpbridge.mjs) --socket + token--> outside.mjs --> an operator agent
+```
+
+Off by default; only the panel switches it on. The socket is `~/Jarvis/Data/mcp.sock` (a named pipe on Windows), the token is
+in the keychain and new each time it is switched on. Each app is asked about once per start of Jarvis. Its name is only what it
+calls itself, and any program running as the user could start `jarvis mcp`, so the question is the real gate.
+
+A task runs with `outside` set in `agents.mjs`: no file tools or commands, `open` takes only apps and web pages, "Skip Allow
+prompts" doesn't count, and nothing of the user's conversation goes in. Its result goes back to the app; the user's chat only
+learns which app has a task and its state, never words that app wrote. Its questions are answered on its row, not through the
+model. It does work in apps, so it can read whatever an app shows, a document in Finder's preview included.
+
+Questions about apps come one at a time. Esc twice ends their tasks and each app has to be allowed again; a cancelled
+`run_task` stops its task. A call answers within 50 seconds, the question included, because clients give up after about a minute.
 
 ## Where to add a skill
 

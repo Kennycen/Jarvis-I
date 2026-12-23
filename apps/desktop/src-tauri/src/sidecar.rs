@@ -3,7 +3,7 @@
 use super::*;
 use std::io::{BufRead, BufReader};
 
-fn find_node() -> Option<PathBuf> {
+pub(crate) fn find_node() -> Option<PathBuf> {
     if let Ok(p) = std::env::var("JARVIS_NODE") {
         return Some(PathBuf::from(p));
     }
@@ -61,7 +61,7 @@ pub(crate) fn spawn_sidecar(app: &AppHandle) {
         .stderr(stderr);
     // Linux: "x11" or "wayland", for what the sidecar offers and how it words things (platform.mjs).
     // Windows: which program owns the tray icon, so the sidecar can show it next to the clock (wintray.mjs).
-    #[cfg(windows)]
+    // Everywhere: what other AI apps start (`jarvis mcp`, mcp.rs).
     cmd.env("JARVIS_EXE", std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default());
     #[cfg(target_os = "linux")]
     cmd.env("JARVIS_SESSION", crate::linux::session().name()).env("JARVIS_LAUNCH", crate::linux::launch_command());

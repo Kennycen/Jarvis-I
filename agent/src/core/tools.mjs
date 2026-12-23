@@ -174,7 +174,7 @@ function controlList(controls, texts = []) {
     + (words.length ? `\nText on screen: ${words.join(' | ')}` : '');
 }
 // A safety verdict: blocked throws with the reason, otherwise returns the checked absolute path.
-const allowed = (v) => { if (v.level === BLOCK) throw new Error(`Blocked for safety: ${v.reason}`); return v.path; };
+const allowed = (v) => { if (v.level === BLOCK) throw Object.assign(new Error(`Blocked for safety: ${v.reason}`), { refused: true }); return v.path; };
 // Shrinks an image to at most 1568 px on its long side (Claude's own cap), never enlarging small ones. Returns [w, h].
 export async function fitImage(file) {
   const size = async () => parseSipsSize((await run('sips', ['-g', 'pixelWidth', '-g', 'pixelHeight', file])).stdout);
@@ -262,7 +262,8 @@ export function oneYesNoAtATime(ask) {
   };
 }
 
-export function createTools({ allowActions, leaving = () => false, notesFor = () => '', ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, rememberAllow = true, jobs = null, skills = null, mode = () => DEFAULT_MODE }) {
+export function createTools({ allowActions, leaving = () => false, notesFor = () => '', ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, rememberAllow = true, jobs = null, skills = null, mode = () => DEFAULT_MODE, onDid = () => {}, outside = false }) {
+  // outside: these tools are for another AI app's task (connections/outside.mjs): open takes apps and web pages only.
   // mode: how much Jarvis may do by itself (modes.mjs), read again for every step it takes.
   // Relative paths (and run_command) start in workdir: ~/Jarvis for the chat, its own folder for an agent.
   // fileDir: where the file tools' relative paths and run_command start instead, when set (the chat's second brain,
@@ -345,7 +346,7 @@ export function createTools({ allowActions, leaving = () => false, notesFor = ()
     const cut = () => stopHands(child);
     if (acts) signal?.addEventListener('abort', cut, { once: true });
     try { r = await runHands(args, { timeout: args[0] === 'select' ? 600_000 : 120_000, onLine, onStart }); } finally { signal?.removeEventListener('abort', cut); if (acts) { acting.delete(child); ui({ kind: 'hands', on: false }); } }
-    if (acts && !r.stdout.trim() && (r.err?.signal || r.err?.code === 143)) throw new Error('Stopped partway: nothing after that ran.');
+    if (acts && !r.stdout.trim() && (r.err?.signal || r.err?.code === 143)) throw Object.assign(new Error('Stopped partway: nothing after that ran.'), { partial: true });
     // Started when it might still see more: its answer isn't used.
     if (privateTurn() !== turn0) {
       if (args[0] === 'capture' || args[0] === 'select') fs.unlink(args[1]).catch(() => {});
@@ -594,7 +595,7 @@ export function createTools({ allowActions, leaving = () => false, notesFor = ()
       send: (part) => { if (ctx?.signal?.aborted) throw new Error('Stopped.'); return hands('act', JSON.stringify(part), ...(ctx?.signal ? [ctx.signal] : [])); },
       mode, userName, signal: ctx?.signal,
       askDrive: () => askPointer(app, ctx, once),
-      askRisk: (risk) => allowRisk({ ...risk, app }, ctx),
+      askRisk: (risk) => { if (risk.kind === 'password') onDid({ do: 'secret' }); return allowRisk({ ...risk, app }, ctx); },
     });
     try { return await send(plan); } catch (err) {
       const i = +(/^Step (\d+): no visible text "/.exec(String(err?.message ?? err))?.[1] ?? 0) - 1;
@@ -612,7 +613,7 @@ export function createTools({ allowActions, leaving = () => false, notesFor = ()
       const words = String(hits[0].text ?? q).trim() || q;
       const risk = isRiskyClick(words) ? { kind: riskyKind(words), label: words } : null;
       if (risk && !(await allowRisk({ ...risk, app, step: s }, ctx))) {
-        throw Object.assign(new Error(`${userName} said no, so I didn't click "${words}" (nothing after it ran either).`), { partial: i > 0 });
+        throw Object.assign(new Error(`${userName} said no, so I didn't click "${words}" (nothing after it ran either).`), { partial: i > 0, declined: true });
       }
       const before = err.done ?? plan.steps.slice(0, i).map((x) => x.do);
       let res;
@@ -997,11 +998,15 @@ export function createTools({ allowActions, leaving = () => false, notesFor = ()
               if (asked !== 'front' && lastRead?.app) plan.app = lastRead.app;
               res = await act();
             }
+          } catch (err) {
+            if (err?.partial || err?.done?.length) onDid({ do: 'broke' }); // macros.mjs: a task that stopped halfway isn't repeated
+            throw err;
           } finally {
             if (lastShot && mapped.some((s) => s.do !== 'wait')) lastShot.used = true;
           }
           return finish(res);
           function finish(res) {
+            onDid({ do: 'act', app: res.window.app, steps: mapped });
             // Typing the helper couldn't read back (a field with no value to check, hands/main.swift TYPED_UNCONFIRMED):
             // it may not have landed, so the model looks before saying anything was sent.
             const note = (res.done ?? []).some((d) => /couldn't confirm the field took it/.test(d))
@@ -1124,7 +1129,8 @@ A drawing stays until the user clears it or the window changes; your next drawin
         // "Unable to find application named example.com" and cost a retry. App bundles ("Notes.app") stay apps.
         if (/^(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$/i.test(t) && !/\.app$/i.test(t)) t = `https://${t}`;
         const isFile = /^[~/.]/.test(t) && await fs.stat(expand(t)).then((s) => s.isFile() && (s.mode & 0o111) !== 0, () => false);
-        allowed(checkOpen(t, HOME, { executable: isFile }));
+        allowed(checkOpen(t, HOME, { executable: isFile, outside }));
+        if (app) allowed(checkOpen(app, HOME, { outside })); // `open -a` starts a program given by its path too
         agentChangesScreen();
         lastRead = null; // an app or page comes to the front: act_in_app's "front" isn't the window read before any more
         // mailto: has no //, but it's a link too (it used to be taken for an app name and fail).
@@ -1140,6 +1146,7 @@ A drawing stays until the user clears it or the window changes; your next drawin
         if (r.err && /Unable to find application/i.test(r.stderr)) throw new Error(`There's no app called "${inApp.length ? app : t}" on ${THIS_COMPUTER} (not installed, or it has another name). Don't look for it another way; tell ${userName} and carry on with the rest.`);
         if (r.err) throw new Error(r.stderr.trim() || `Couldn't open ${t}.`);
         if (lastShot) lastShot.used = true;
+        onDid({ do: 'open', target: t, ...(inApp.length ? { app: String(app) } : {}) });
         return `Opened ${t}${inApp.length ? ` in ${app}` : ''}.`;
       },
     },

@@ -83,6 +83,10 @@ cases('open', (t) => checkOpen(t, HOME), [
 
 assert.equal(checkOpen('~/tools/runme', HOME, { executable: true }).level, BLOCK, 'executable files without an extension');
 assert.equal(checkOpen('~/Documents', HOME).level, SAFE, 'folders open');
+// For another AI app's task: apps by name and web pages, nothing on the disk and no other links.
+for (const t of ['~/Jarvis/Data/settings.json', '~/Documents', '/etc/hosts', './x', 'C:\\Users\\x\\a.txt', 'mailto:a@b.c', 'ms-settings:display']) assert.equal(checkOpen(t, HOME, { outside: true }).level, BLOCK, t);
+for (const t of ['Safari', 'https://example.com', 'http://example.com/a']) assert.equal(checkOpen(t, HOME, { outside: true }).level, SAFE, t);
+assert.equal(checkOpen('file:///x', HOME, { outside: true }).level, BLOCK);
 
 cases('link', checkLink, [
   ['https://www.anthropic.com/news', SAFE],

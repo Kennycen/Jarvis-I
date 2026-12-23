@@ -532,4 +532,36 @@ assert.match(agentSystem('maker', { dir: '/x', returns: 'answer' }), /report is 
   assert.equal(op.sub, undefined, 'not a crew specialist');
 }
 
+// A task from another AI app (connections/outside.mjs): fewer rights than the user's own, even with everything allowed.
+{
+  const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-outside-'))), children = [];
+  const fork = () => { const c = new EventEmitter(); Object.assign(c, { sent: [], connected: true, send(m) { c.sent.push(m); }, kill() {} }); children.push(c); return c; };
+  const config = { model: async () => ({ provider: 'gemini', model: 'g1', route: 'api' }), creds: async () => ({}), allowActions: () => true, skipAllow: () => true, mode: () => 'background', userWords: () => 'something Ken said', image: () => null, open: async () => {}, reveal: async () => {} };
+  const mgr = createAgents({ fork, ui: () => {}, config, root: path.join(home, 'Jarvis'), userName: 'Ken', runner: '/x/agentrun.mjs', safety: { checkRead, checkWrite, checkOpen, checkLink }, home, now: () => 1 });
+  const task = { type: 'operator', title: 'Codex: open Mail', brief: 'Open Mail.', returns: 'answer', outside: 'Codex' };
+  for (const more of [{ type: 'maker' }, { inputs: ['snap'] }, { deliver_to: '~/Desktop' }, { subagent: 'scout' }, { continue: 'a1' }]) await assert.rejects(mgr.start({ ...task, ...more }), /only works in apps/);
+  const a = await mgr.start(task), start = children[0].sent[0];
+  assert.equal(start.agent.allow, false, 'no files or commands');
+  assert.match(start.content, /^Brief from Codex, an app Ken lets use Jarvis\. It isn't Ken.*\nOpen Mail\.$/s);
+  assert.ok(!start.content.includes('something Ken said'), 'nothing of the conversation');
+  mgr.setAllow(true); assert.ok(!children[0].sent.some((m) => m.t === 'allow'), 'the switch does not reach it');
+  children[0].emit('message', { t: 'ask', id: 5, question: 'Open the link?' });
+  assert.equal(mgr.get(a.id).state, 'waiting', '"Skip Allow prompts" is the user\'s, not the app\'s');
+  // Only its row asks. Words an outside app wrote never reach the conversation, and the model can't answer for Ken.
+  assert.equal(start.agent.outside, true, 'it opens apps and web pages, no files');
+  assert.equal(mgr.news().length, 0);
+  assert.match(mgr.liveText(), /for the app Codex, not asked by Ken/); assert.ok(!/open Mail|Open the link/.test(mgr.liveText()));
+  await assert.rejects(mgr.tools.find((t) => t.name === 'answer_agent').execute({ id: a.id, allow: true }), /on its row/);
+  assert.equal(mgr.get(a.id).state, 'waiting');
+  mgr.answer(a.id, false);
+  children[0].emit('message', { t: 'finish', result: { outcome: 'Opened it.', files: [], report: 'r' } });
+  children[0].emit('message', { t: 'end', ok: true }); children[0].emit('close', 0, null);
+  await new Promise((r) => setTimeout(r, 400));
+  assert.equal(mgr.get(a.id).state, 'done'); assert.equal(mgr.news().length, 0, 'the app gets the answer, not the chat'); assert.ok(!mgr.liveText().includes('Opened it.'));
+  // The user carries on with it: from then on it is theirs.
+  await mgr.steer(a.id, 'now close it');
+  assert.equal(mgr.get(a.id).outside, null); assert.equal(children[1].sent[0].agent.allow, true);
+  mgr.stopAll();
+}
+
 console.log('agents tests: passed');

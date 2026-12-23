@@ -36,7 +36,7 @@ export async function runPlan(plan, { send, mode, askDrive, askRisk, userName = 
       if (signal?.aborted) throw new Error('Stopped.');
       if (!yes) {
         const what = err.needs === 'drive' ? "so I didn't use the mouse" : `so I didn't ${err.kind === 'password' ? 'type the password' : label ? `do "${label}"` : 'do it'}`;
-        throw Object.assign(new Error(`${userName} said no (or didn't answer), ${what}. Nothing after it ran.${done.length ? ` Done before it: ${done.join(', ')}.` : ''} Don't try it another way; ask what they'd like instead.`), { done: [...done], partial: done.length > 0 });
+        throw Object.assign(new Error(`${userName} said no (or didn't answer), ${what}. Nothing after it ran.${done.length ? ` Done before it: ${done.join(', ')}.` : ''} Don't try it another way; ask what they'd like instead.`), { done: [...done], partial: done.length > 0, declined: true });
       }
       if (err.needs === 'drive') borrow = true;
       from += at;
