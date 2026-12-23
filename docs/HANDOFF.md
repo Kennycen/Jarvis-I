@@ -9,8 +9,8 @@ a log entry at the top of the log, and correct anything that is no longer true. 
 [Freefall](https://github.com/walidboulanouar/freefall) into this app. Later it must install like any normal program on
 Mac, Windows and Linux, for people who aren't technical.
 
-**Branch:** `feat/freefall-merge`, one commit per finished phase. The owner had it pushed to the public repo
-(`Kennycen/Jarvis-I`) and merged into `main` on 22 December 2026.
+**Branch:** `main`, in the public repo (`Kennycen/Jarvis-I`). `feat/freefall-merge` was merged on 22 December 2026 and
+removed the day after.
 
 | Phase | What | State |
 |---|---|---|
@@ -98,6 +98,26 @@ scripts/check.sh
   critical one, `cross-spawn`, only affects Windows. Update them in a commit of their own, before phase 8 at the latest.
 
 ## Log
+
+### 2026-12-23: Why Jarvis was slow
+
+- **Cause: 53 to 55 seconds for every picture of a window.** Apple's `screencapture` saves it in 0.1 s, then tags the file for
+  Spotlight. Spotlight was stuck on the owner's Mac, so the tool hung until that timed out, and the helper waited for it. In
+  the five finished tasks of 22 December that took such pictures it was 90% of the time. Pictures of the whole screen never
+  used the tool. macOS' own log shows it: `log show --predicate 'process == "screencapture"'` (`MDItemSetAttributes failed`).
+- Window pictures now come straight from ScreenCaptureKit (`direct` in `shot.swift`), between the same password searches and
+  with the same Private mode checks. Nothing new is sent to anyone. The tool stays for older macOS, as the way back and for
+  the crosshair, and is ended once its picture is saved, or after 6 s without one.
+- Before macOS 26 a window's child windows are left out of its picture: there they are squeezed into the same size, which would
+  put a password's black box beside its field. That path was tried on macOS 27 only, on a test window.
+- `timing` lines now also say `look` (taking pictures), `tools` and `ai` (waiting for the model), and Live calls have lines of
+  their own (`core/turnclock.mjs`). When someone stopped talking in a Live call is a guess from how loud the microphone was.
+- **Not tried in the real app yet:** the checks pass and the new build is installed, but no window picture was taken with it. Ask
+  "what's in this window?", then run `node agent/bench/speed.mjs 1`: "taking pictures" should be about a second or less.
+- **Measured, not changed:** about 1.7 s for each trip to the model (Sonnet, thinking on high), 2 to 5 trips a task; 0.4 to 0.5 s
+  writing an `act_in_app` call, so acting while it's written isn't worth it. Not measured: a spoken Classic request (none in
+  the log yet) and thinking on low. **Waiting for the owner:** `open` handing back the app's buttons and text (one trip less,
+  but it sends more to the provider), and a lower thinking level.
 
 ### 2026-12-22: One window, and a page for what Jarvis can do
 

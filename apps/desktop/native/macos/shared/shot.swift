@@ -124,21 +124,92 @@ enum Shot {
         return (img, box.area)
     }
 
+    /// One window straight from macOS, without its shadow. nil when it can't: then the tool tries.
+    private static func direct(_ id: Int, maxPx: Int?) -> CGImage? {
+        guard #available(macOS 14.2, *) else { return nil }
+        let done = DispatchSemaphore(value: 0)
+        let box = Box()
+        SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: true) { content, _ in
+            guard let win = content?.windows.first(where: { Int($0.windowID) == id }) else { _ = done.signal(); return }
+            let filter = SCContentFilter(desktopIndependentWindow: win)
+            #if compiler(>=6.2)
+            if #available(macOS 26.0, *) {
+                // What Apple's own tool asks for: with the window's child windows, and as large as they need (shotArea).
+                let cfg = SCScreenshotConfiguration()
+                cfg.showsCursor = false
+                cfg.ignoreShadows = true
+                cfg.ignoreClipping = true
+                cfg.includeChildWindows = true
+                SCScreenshotManager.captureScreenshot(contentFilter: filter, configuration: cfg) { shot, _ in
+                    box.image = shot?.sdrImage
+                    _ = done.signal()
+                }
+                return
+            }
+            #endif
+            let cfg = SCStreamConfiguration()
+            cfg.width = max(1, Int((filter.contentRect.width * CGFloat(filter.pointPixelScale)).rounded()))
+            cfg.height = max(1, Int((filter.contentRect.height * CGFloat(filter.pointPixelScale)).rounded()))
+            cfg.showsCursor = false
+            cfg.ignoreShadowsSingleWindow = true
+            cfg.ignoreGlobalClipSingleWindow = true
+            // They would be squeezed into the same size here, and a password's black box would land beside its field.
+            cfg.includeChildWindows = false
+            SCScreenshotManager.captureImage(contentFilter: filter, configuration: cfg) { img, _ in
+                box.image = img
+                _ = done.signal()
+            }
+        }
+        guard done.wait(timeout: .now() + 4) == .success, let img = box.image else { return nil }
+        return shrunk(img, maxPx)
+    }
+    /// The picture with its longest side at most maxPx.
+    static func shrunk(_ img: CGImage, _ maxPx: Int?) -> CGImage? {
+        guard let maxPx, max(img.width, img.height) > maxPx else { return img }
+        let k = CGFloat(maxPx) / CGFloat(max(img.width, img.height)), w = max(1, Int((CGFloat(img.width) * k).rounded())), h = max(1, Int((CGFloat(img.height) * k).rounded()))
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.interpolationQuality = .high
+        ctx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return ctx.makeImage()
+    }
+
     private final class Box: @unchecked Sendable { var image: CGImage?; var area = CGRect.zero }
 
     // ---------------------------------------------------------------- the screencapture tool
 
-    private static func tool(_ args: [String], whileRunning: () -> Void = {}) -> Bool {
+    /// Taking a picture is quick; the tool can still hang for a minute afterwards, tagging the file for Spotlight, when that
+    /// is stuck. So it is waited for only until its picture is saved. limit: how long it may take to get that far (none
+    /// while the user is dragging). exe: for the self-test.
+    static func tool(_ args: [String], limit: Double? = nil, exe: String = "/usr/sbin/screencapture", whileRunning: () -> Void = {}) -> Bool {
         let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        p.executableURL = URL(fileURLWithPath: exe)
         p.arguments = args
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
         guard (try? p.run()) != nil else { return false }
         toolLock.lock(); running = (p, args.last ?? ""); toolLock.unlock()
         defer { toolLock.lock(); running = nil; toolLock.unlock() }
-        while p.isRunning { whileRunning(); usleep(8000) }
+        let now = { ProcessInfo.processInfo.systemUptime }, start = now()
+        var savedAt: Double?
+        while p.isRunning {
+            if savedAt == nil { whileRunning(); if saved(args.last ?? "") { savedAt = now() } }
+            if let at = savedAt ?? limit.map({ start + $0 }), now() - at > (savedAt == nil ? 0 : 0.3) {
+                p.terminate()
+                for _ in 0..<25 where p.isRunning { usleep(8000) }
+                if p.isRunning { kill(p.processIdentifier, SIGKILL) }
+                return savedAt != nil
+            }
+            usleep(8000)
+        }
         return p.terminationStatus == 0
+    }
+    private static let TOOL_LIMIT = 6.0
+    /// Whether a whole PNG or JPEG is there: both say where they end.
+    private static func saved(_ file: String) -> Bool {
+        guard let f = FileHandle(forReadingAtPath: file) else { return false }
+        defer { try? f.close() }
+        guard let size = try? f.seekToEnd(), size > 8, (try? f.seek(toOffset: size - 8)) != nil, let end = try? f.readToEnd() else { return false }
+        return end.elementsEqual([0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82]) || end.suffix(2).elementsEqual([0xFF, 0xD9])
     }
     /// The helper is being stopped: its tool goes too (the crosshair would stay), and so does the picture it was making.
     static func endTool() {
@@ -154,7 +225,7 @@ enum Shot {
     private static func viaFile(_ args: [String], jpg: Bool = false, maxPx: Int? = nil) -> CGImage? {
         let file = NSTemporaryDirectory() + "jarvis-look-\(getpid()).\(jpg ? "jpg" : "png")"
         defer { try? FileManager.default.removeItem(atPath: file) }
-        guard tool(["-x", "-t", jpg ? "jpg" : "png"] + args + [file]) else { return nil }
+        guard tool(["-x", "-t", jpg ? "jpg" : "png"] + args + [file], limit: TOOL_LIMIT) else { return nil }
         return load(file, maxPx: maxPx)
     }
     /// Decoded at once: the picture would otherwise be read from the file later, after it's gone.
@@ -182,7 +253,7 @@ enum Shot {
         if isOff(pid) { throw only == .unknown ? Mask.Hold.privateUnset : .privateGone }
         var sure = true
         let out = try masked(.app(pid), near: nil, stays: stays) {
-            guard let img = viaFile(["-o", "-l", String(id)], jpg: jpg, maxPx: maxPx) else { return nil }
+            guard let img = direct(id, maxPx: maxPx) ?? viaFile(["-o", "-l", String(id)], jpg: jpg, maxPx: maxPx) else { return nil }
             let p = place([img.width, img.height])
             sure = p.sure
             return (img, p.area)
@@ -240,6 +311,6 @@ enum Shot {
     static func works() -> Bool {
         let file = NSTemporaryDirectory() + "jarvis-screencheck-\(getpid()).jpg"
         defer { try? FileManager.default.removeItem(atPath: file) }
-        return tool(["-x", "-t", "jpg", file]) && ((try? FileManager.default.attributesOfItem(atPath: file))?[.size] as? Int ?? 0) > 0
+        return tool(["-x", "-t", "jpg", file], limit: TOOL_LIMIT) && ((try? FileManager.default.attributesOfItem(atPath: file))?[.size] as? Int ?? 0) > 0
     }
 }

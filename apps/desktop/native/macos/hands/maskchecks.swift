@@ -126,4 +126,29 @@ func maskChecks(_ check: (String, Bool) -> Void) {
     check("private: its window gone, no picture of the screen", held { try Shot.image(nil) } == .privateGone)
     check("private: nor to look at here", held { try Shot.image(nil, stays: true) } == .privateGone)
     check("private: nor of another app's window", held { try Shot.window(1, pid: 1, jpg: true) { _ in (.zero, true) } } == .privateGone)
+
+    let wide = CGContext(data: nil, width: 2940, height: 1666, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.makeImage()!
+    check("shrunk: the longest side fits and the shape stays", Shot.shrunk(wide, 1568).map { $0.width == 1568 && $0.height == 889 } == true)
+    check("shrunk: a small picture is left alone", Shot.shrunk(wide, 4000)?.width == 2940 && Shot.shrunk(wide, nil)?.width == 2940)
+
+    // Apple's screenshot tool can hang once its picture is saved (Spotlight stuck: 54 s for each picture). sh stands in for it.
+    let dir = NSTemporaryDirectory() + "jarvis-toolcheck-\(getpid())"
+    try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(atPath: dir) }
+    let ready = dir + "/ready.png", file = dir + "/out.png"
+    let dot = CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.makeImage()!
+    _ = Shot.save(dot, to: ready, png: true)
+    let tool = { (script: String, limit: Double?) -> (ok: Bool, secs: Double, picture: Bool) in
+        try? FileManager.default.removeItem(atPath: file)
+        let t = ProcessInfo.processInfo.systemUptime
+        let ok = Shot.tool(["-c", script, "sh", ready, file], limit: limit, exe: "/bin/sh")
+        return (ok, ProcessInfo.processInfo.systemUptime - t, Shot.load(file) != nil)
+    }
+    let hung = tool("cp \"$1\" \"$2\"; exec sleep 20", nil), silent = tool("exec sleep 20", 0.5), half = tool("head -c 60 \"$1\" > \"$2\"; exec sleep 20", 0.8)
+    check("tool: a saved picture is used though the tool hangs", hung.ok && hung.picture && hung.secs < 3)
+    check("tool: with no picture it is given up at its limit", !silent.ok && silent.secs < 3)
+    check("tool: half a picture isn't one", !half.ok && half.secs < 3)
+    let fine = tool("cp \"$1\" \"$2\"", nil)
+    check("tool: one that ends by itself is fine", fine.ok && fine.picture)
+    check("tool: one that fails is a failure", !tool("exit 1", nil).ok)
 }

@@ -30,7 +30,7 @@ const until = async (fn, ms = 2000) => {
   while (!fn()) { if (Date.now() - t0 > ms) throw new Error('timed out'); await new Promise((r) => setTimeout(r, 5)); }
 };
 
-const setup = ({ tools = [], key = 'k', answer = null, newTurn, now } = {}) => {
+const setup = ({ tools = [], key = 'k', answer = null, newTurn, now, log } = {}) => {
   const t = fakeTransport();
   const uis = [], sends = [], asks = [], switched = [];
   const call = createLiveCall({
@@ -41,7 +41,7 @@ const setup = ({ tools = [], key = 'k', answer = null, newTurn, now } = {}) => {
     toClassic: () => switched.push('classic'),
     anim: (name) => ({ tool: 'read', label: name }),
     hangUpHint: 'tap ⌃⌥ to hang up',
-    newTurn, now,
+    newTurn, now, log,
   });
   return { t, call, uis, sends, asks, switched, agentEvents: () => uis.filter((m) => m.kind === 'agent').map((m) => m.e) };
 };
@@ -471,6 +471,21 @@ const setup = ({ tools = [], key = 'k', answer = null, newTurn, now } = {}) => {
   assert.match(src, /m\.type === 'live_cancel'\) cancelHighlightOpen\(liveCall\)/);
   const rust = fs.readFileSync(new URL('../../../apps/desktop/src-tauri/src/voice.rs', import.meta.url), 'utf8');
   assert.match(rust, /Some\("live_cancel"\) => Some\(json!\(\{ "type": "live_cancel" \}\)\)/, 'the shell passes live_cancel straight to the sidecar');
+}
+
+{ // How long her answer took goes in the log: numbers only, never a word that was said.
+  let at = 0;
+  const lines = [], { t, call } = setup({ now: () => at, log: (k, d) => lines.push([k, d]) });
+  await call.toggle();
+  await until(() => t.calls.length === 1);
+  const s = t.calls[0], loud = Buffer.alloc(640); // 20 ms
+  for (let i = 0; i < 320; i++) loud.writeInt16LE(i % 2 ? 6000 : -6000, i * 2);
+  at = 1000; call.pcm(loud.toString('base64'));
+  s.server({ serverContent: { inputTranscription: { text: 'What time is it' } } });
+  at = 1800; s.server({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: 'AQACAA==' } }] } } });
+  s.server({ serverContent: { turnComplete: true } });
+  assert.deepEqual(lines.filter(([k]) => k === 'timing'), [['timing', { kind: 'live', voice: 800 }]]);
+  call.hangUp('tap');
 }
 
 console.log('livecall tests passed');

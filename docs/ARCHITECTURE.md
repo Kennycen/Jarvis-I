@@ -60,6 +60,7 @@ Inside `agent/src`, `sidekick.mjs` is the program itself and `agentrun.mjs` runs
 | `connections/mcpserver.mjs`, `connections/mcpbridge.mjs`, `connections/outside.mjs` | other AI apps using Jarvis: the protocol, `jarvis mcp`, and the running app's end |
 | `voice/realtime.mjs`, `voice/openaivoice.mjs`, `voice/openailive.mjs` | OpenAI's voices and Live calls. `openailive.mjs` makes OpenAI look like Gemini to `live.mjs` |
 | `voice/macvoice.mjs` | the Mac's own voice (`say`) |
+| `core/turnclock.mjs` | where a request's time went (pictures, tools, the AI), for the `timing` lines |
 | `bench/speed.mjs` | how fast Jarvis was, from the `timing` lines in its log |
 | `phone/quick.mjs` | the quick buttons (play/pause, volume, mute, lock) |
 
@@ -99,6 +100,7 @@ for the password fields on screen, before and after the picture, and paints them
 closed: if it can't be checked (no Accessibility permission, a page that is still loading, too many fields), there is no
 picture. The others are searched for within a time limit, so on a very large page one can be missed. When there is no
 picture, the answer carries `held` with the reason in plain words, and the agent passes that on instead of trying another way.
+Pictures come from ScreenCaptureKit; Apple's `screencapture` tool is the way back, with a time limit, because it hangs when Spotlight does.
 
 **Private mode** (Mac only). `config.privateApp` is the one app Jarvis may see and use. Only the panel can change it. The
 agent keeps it in its own environment (`JARVIS_ONLY_APP`), so every hands helper and background agent it starts has it; the

@@ -17,7 +17,8 @@ export const timings = (text) => text.split('\n').flatMap((l) => { const m = /^\
 const ROWS = /** @type {[string, string, string][]} */ ([
   ['instant', 'heard', 'keys let go → words in'], ['instant', 'sinceWords', 'words in → done'], ['instant', 'act', 'the action itself'],
   ['model', 'heard', 'keys let go → words in'], ['model', 'start', 'words in → sent to the model'], ['model', 'text', 'sent → first words'], ['model', 'tool', 'sent → first action starts'],
-  ['model', 'acted', 'sent → first action done'], ['model', 'write', 'spent writing act_in_app calls'], ['model', 'done', 'sent → all done'],
+  ['model', 'acted', 'sent → first action done'], ['model', 'write', 'spent writing act_in_app calls'], ['model', 'look', 'taking pictures of the screen'], ['model', 'tools', 'all tools together'], ['model', 'ai', 'waiting for the AI'], ['model', 'done', 'sent → all done'],
+  ['live', 'voice', 'you stop talking → first sound'], ['live', 'tool', 'you stop talking → first action starts'], ['live', 'acted', 'you stop talking → first action done'],
 ]);
 /** @param {any[]} all */
 export function table(all) {

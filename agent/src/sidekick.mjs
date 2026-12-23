@@ -44,6 +44,7 @@ import { KEY_NAME as SYNC_KEY, MIN_PASSPHRASE, checkFolder, folderReady, merge a
 import { EMOTES, EchoFilter, ReplyStream, ThoughtFilter } from './core/reply.mjs';
 import { downloadModel, isReady, modelDir, sizeLabel, totalBytes } from './voice/voicemodel.mjs';
 import { createInstant } from './core/instantrun.mjs';
+import { createToolClock } from './core/turnclock.mjs';
 import { createAsks } from './core/asks.mjs';
 import { DEFAULT_MODE, MODES, cleanMode, gateTools, isStronger, modeLine, modeOf } from './safety/modes.mjs';
 import { cleanPrivateApp, privateApp, setPrivateApp } from './safety/privateapp.mjs';
@@ -1762,6 +1763,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
     const first = {}; // when the first words, tool and finished tool came, for the timing line
     const mark = (k) => { first[k] ??= Date.now() - use.t; };
     const use = { t: Date.now(), model: config.model, calls: 0, tools: 0, in: 0, cacheRead: 0, cacheWrite: 0, out: 0 };
+    const spent = createToolClock(); // pictures, tools and the model, for the timing line
     const learn = { ok: 0, bad: 0, saved: false }; // for the skill pass: tools that worked, ones that failed
     const soon = frontSoon; frontSoon = null;
     frontNow = await frontWithin(soon && Date.now() - soon.at < 8000 ? soon.p : whereNow());
@@ -1842,7 +1844,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
       }
       else if (e.type === 'tool_call_start') {
         if (e.name !== 'send_agent') release();
-        doneWriting(); mark('tool');
+        doneWriting(); mark('tool'); spent.start(e.toolCallId, e.name);
         if (e.name === 'act_in_app' && writeFrom) first.write = (first.write ?? 0) + Date.now() - writeFrom; // what acting while it's still written could save
         writeFrom = null;
         spoken?.flush(); // a beat before a tool is said now, not after the tool
@@ -1856,7 +1858,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
         ui({ kind: 'agent', e: { type: 'tool', id: e.toolCallId, anim: anim(e.name, e.args ?? {}) } });
         if (activity.start(e.toolCallId, e.name, e.args ?? {})) panel();
       } else if (e.type === 'tool_call_end') {
-        mark('acted');
+        mark('acted'); spent.end(e.toolCallId);
         if (toolNames.get(e.toolCallId) === 'send_agent') { if (e.isError) release(); else { launched = true; hold = null; hatching = false; } }
         { const n = toolNames.get(e.toolCallId); if (e.isError) learn.bad++; else if (n !== 'plan_steps' && n !== 'use_skill') learn.ok++; if (n === 'save_skill' && !e.isError) learn.saved = true; }
         activity.end(e.toolCallId, e.isError); panel();
@@ -1889,7 +1891,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
     logUsage({ ...use, ms: Date.now() - use.t });
     worked = !stalled && !controller.signal.aborted;
     learnAfter = !config.lite && shouldLearn({ on: config.learnSkills !== false, okTools: learn.ok, errors: learn.bad, aborted: stalled || controller.signal.aborted, system: !turnWords, saved: learn.saved });
-    logLine('timing', { kind: 'model', heard: byVoice ? words?.ms : undefined, start: byVoice && words ? use.t - words.at : undefined, ...first, done: Date.now() - use.t });
+    logLine('timing', { kind: 'model', heard: byVoice ? words?.ms : undefined, start: byVoice && words ? use.t - words.at : undefined, ...first, ...spent.sums(), done: Date.now() - use.t });
     logLine('request_done', { turn, ms: Date.now() - use.t, calls: use.calls, tools: use.tools, in: use.in, cacheRead: use.cacheRead, cacheWrite: use.cacheWrite, out: use.out });
   } catch (err) {
     lastFailed = true;

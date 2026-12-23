@@ -25,6 +25,11 @@ for (const name of ["a label's … matches three typed dots", 'a field with no v
   assert.ok(files.length > 15);
   const takes = /usr\/sbin\/screencapture|SCScreenshotManager|SCStream\(|CGWindowListCreateImage|CGDisplayCreateImage|CGDisplayStream|AVCaptureScreenInput/;
   assert.deepEqual(files.filter((f) => takes.test(fs.readFileSync(f, 'utf8'))).map((f) => path.basename(f)), ['shot.swift']);
+  // A window's picture comes straight from macOS. Apple's tool, which can hang for a minute when Spotlight is stuck, is
+  // only the way back, and never without a time limit.
+  const shot = fs.readFileSync(files.find((f) => f.endsWith('shot.swift')), 'utf8');
+  assert.match(shot, /guard let img = direct\(id, maxPx: maxPx\) \?\? viaFile\(/);
+  assert.match(shot, /guard tool\(.+limit: TOOL_LIMIT\) else \{ return nil \}/);
 }
 if (process.platform !== 'darwin' || spawnSync('swiftc', ['--version']).status !== 0) {
   assert.match(src, /replacingOccurrences\(of: "\\u\{2026\}", with: "\.\.\."\)/, 'fold maps … to three dots');
