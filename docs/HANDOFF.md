@@ -21,7 +21,7 @@ Mac, Windows and Linux, for people who aren't technical.
 | 4 | Instant commands, early start, voice without Gemini | done, tried by the owner |
 | 5 | Password masking, Private mode, "who gets what", app notes | done, tried by the owner |
 | 6 | Macros, MCP server for other agents | done, tried by the owner |
-| 7 | The 10 Python skills rewritten in Node | built, waiting for the owner to try it |
+| 7 | The 10 Python skills rewritten in Node | done, tried by the owner |
 | 8 | Licence check and the first Mac download | [planned](superpowers/plans/2026-12-22-phase-8-first-download.md), on hold until the owner has tested everything |
 
 The full plan is in [superpowers/plans/2026-12-22-freefall-merge.md](superpowers/plans/2026-12-22-freefall-merge.md).
@@ -107,7 +107,7 @@ scripts/check.sh
 - "What I can do" (`ui/panel/features.js`): every ability in five tabs with a search. Try it fills Home's ask field and sends
   nothing; a row that needs something first says so and leads there. **A new ability needs a row there**, and
   `tests/ui/features.test.mjs` checks that every row leads somewhere.
-- Tried in a browser with sample data (no AI, Guide mode, Windows, an update, a low screen), not yet in the real app.
+- Tried in a browser with sample data (no AI, Guide mode, Windows, an update, a low screen), then by the owner in the real app: it all works.
 
 ### 2026-12-22: Phase 7
 
