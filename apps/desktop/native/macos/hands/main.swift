@@ -283,6 +283,9 @@ func nearbyLabel(_ e: AXUIElement) -> String? {
     return nil
 }
 
+/// What a field shows, as the AI may read it.
+func told(_ label: String, _ shows: String, _ n: Int = 80) -> String { keepBack(label, shows) ? KEPT_BACK : String(shows.prefix(n)) }
+
 /// Controls scrolled out of view come after the visible ones (marked offscreen), so long pages and chat
 /// histories can't push what's actually on screen off the list.
 func walk(_ app: AXUIElement, _ w: Win? = nil, limit: Int = 260) -> [(AXUIElement, [String: Any])] {
@@ -308,7 +311,10 @@ func walk(_ app: AXUIElement, _ w: Win? = nil, limit: Int = 260) -> [(AXUIElemen
                 if FIELD_ROLES.contains(role), title == nil, let ph = placeholder, label == ph, let near = nearbyLabel(el), near != ph { label = "\(near) (\(ph))" }
                 var item: [String: Any] = ["role": ROLE_NAME[role] ?? role, "label": String(label.prefix(80)),
                                            "bounds": [Int(f.minX), Int(f.minY), Int(f.width), Int(f.height)]]
-                if role != "AXSecureTextField", let v = strOf(c[8]), !v.isEmpty { item["value"] = String(v.prefix(80)) }
+                // The subrole too: some apps call a password field an ordinary one with that subrole (Freefall's #2992).
+                if role != "AXSecureTextField", let v = strOf(c[8]), !v.isEmpty, !FIELD_ROLES.contains(role) || !isSecure(el) {
+                    item["value"] = FIELD_ROLES.contains(role) && keepBack("\(label) \(placeholder ?? "")", v) ? KEPT_BACK : String(v.prefix(80))
+                }
                 if (c[9] as? Bool) == true { item["focused"] = true }
                 // Mostly on screen counts as visible; a sliver at the edge doesn't.
                 let seen = view.intersection(f)
@@ -794,6 +800,8 @@ func scanText(_ app: AXUIElement, _ w: Win, wantOn: Bool = true, wantOff: Bool =
         visited += 1
         let a = attrs(el, [kAXRoleAttribute, kAXValueAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXPositionAttribute, kAXSizeAttribute, kAXChildrenAttribute])
         let role = strOf(a[0]) ?? ""
+        // A web page's field has its text inside it as well: not read where the field's own value isn't told.
+        if FIELD_ROLES.contains(role), isSecure(el) || strOf(a[1]).map({ keepBack(focusOf(el).label, $0) }) == true { continue }
         if role == "AXStaticText" || role == "AXHeading", let f = frameOf(a[4], a[5]) {
             let norm = { (t: String) in t.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces) }
             if win.intersects(f) {
@@ -1288,14 +1296,22 @@ func pressMenuShortcut(_ app: AXUIElement, _ combo: String, press: Bool = true) 
     }
     return greyed ? .greyedOut : .notFound
 }
-func typeText(_ s: String) {
+/// The text in pieces, one key event each. each: one for every character, as a keyboard does: an app that reads the keys
+/// itself (Calculator) takes only the first character of an event (Freefall's pull request #3002).
+func keyChunks(_ s: String, each: Bool) -> [String] {
+    s.reduce(into: [String]()) { out, c in
+        if !each, let last = out.last, last.utf16.count + String(c).utf16.count <= 16 { out[out.count - 1].append(c) } else { out.append(String(c)) }
+    }
+}
+/// each: the app shows no text field, so its keys go one by one.
+func typeText(_ s: String, each: Bool = false) {
     // The user took the mouse or keyboard: wait, then go on only if the text would still land in the same field.
     let field = bgApp.flatMap(focusedEl), outer = holdsFocus
     if outer == nil { holdsFocus = { field.flatMap { f in bgApp.flatMap(focusedEl).map { CFEqual(f, $0) } } ?? true } }
     defer { holdsFocus = outer }
-    for chunk in Array(s.utf16).chunked(16) {
+    for chunk in keyChunks(s, each: each) {
         guard mayPost() else { return }
-        var u = chunk
+        var u = Array(chunk.utf16)
         let d = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: true)!, up = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: false)!
         d.keyboardSetUnicodeString(stringLength: u.count, unicodeString: &u)
         up.keyboardSetUnicodeString(stringLength: u.count, unicodeString: &u)
@@ -1306,7 +1322,6 @@ func typeText(_ s: String) {
         Thread.sleep(forTimeInterval: 0.012)
     }
 }
-extension Array { func chunked(_ n: Int) -> [[Element]] { stride(from: 0, to: count, by: n).map { Array(self[$0 ..< Swift.min($0 + n, count)]) } } }
 
 let KEYS: [String: CGKeyCode] = ["return": 36, "enter": 36, "tab": 48, "space": 49, "delete": 51, "backspace": 51, "escape": 53, "esc": 53,
     "left": 123, "right": 124, "down": 125, "up": 126, "home": 115, "end": 119, "pageup": 116, "pagedown": 121, "forwarddelete": 117,
@@ -2176,7 +2191,7 @@ case "act":
             let text = s["text"] as? String ?? "", into = focusedEl(app), before = into.flatMap { str($0, kAXValueAttribute) }
             checkTyping(text, into: into, label: "", s, w.pid)
             emitStep(i, "type", into, text: text)
-            typeText(text)
+            typeText(text, each: hidden)
             if userBusy || wrongFront != nil { break }
             // Typing the app dropped (some ignore keys sent in the background) must stop here: a following
             // Return would submit whatever the field held before. A field with no value to read back can't be
@@ -2187,7 +2202,7 @@ case "act":
                 let now = into.flatMap { str($0, kAXValueAttribute) }
                 switch typeVerdict(before: before, now: now, text: text) {
                 case .dropped:
-                    out(["ok": false, "error": "Step \(i + 1): typed, but the text field still shows \"\(qt((now ?? "").prefix(80)))\", so I stopped before the next step. Use {do:'fill', field, text} instead, or the open tool for a web address or a site's search results page.", "done": done])
+                    out(["ok": false, "error": "Step \(i + 1): typed, but the text field still shows \"\(qt(told(focusOf(into).label, now ?? "")))\", so I stopped before the next step. Use {do:'fill', field, text} instead, or the open tool for a web address or a site's search results page.", "done": done])
                 case .unconfirmed: unconfirmed = true
                 case .took: break
                 }
@@ -2245,9 +2260,9 @@ case "act":
                 if shows.isEmpty, !settable.boolValue || ((attr(e, "AXReadOnly") as? Bool) == true) {
                     out(["ok": false, "error": "Step \(i + 1): \"\(qt(label))\" can't be typed in; it opens a picker. Use click_text on it, then on the month arrows (e.g. 'Next Month') and the day (its label reads like 'Choose Monday, November 16th, 2026').", "done": done])
                 }
-                out(["ok": false, "error": "Step \(i + 1): typed into \"\(qt(label))\" but it shows \"\(qt(shows.prefix(80)))\". If a cookie banner or pop-up covers the page, close it first (click_text its button), then fill again; otherwise check the field with read_window.", "done": done])
+                out(["ok": false, "error": "Step \(i + 1): typed into \"\(qt(label))\" but it shows \"\(qt(told(label, shows)))\". If a cookie banner or pop-up covers the page, close it first (click_text its button), then fill again; otherwise check the field with read_window.", "done": done])
             }
-            done.append("\(label) = \"\(axRole(e) == "AXSecureTextField" ? "••••" : String(shows.prefix(60)))\"")
+            done.append("\(label) = \"\(axRole(e) == "AXSecureTextField" ? "••••" : told(label, shows, 60))\"")
             controls = walk(app, w)
         case "choose":
             // A dropdown (native, custom or a picker) by label or id: open it, find the option (scrolling the

@@ -59,6 +59,14 @@ const texts = () => plans().map((p) => p.steps.map((s) => s.text));
   }
   const t = make(); t.early('Asks'); await new Promise((r) => setTimeout(r, 300)); assert.equal(t.asked.length, 0, 'never a question before the plan is there');
 }
+{ // One click written 40 times in one plan: a few run, and the model is told. A saved macro keeps every step it has.
+  const t = make(), many = Array(40).fill(c('Plus'));
+  const said = await t.act(many);
+  assert.equal(texts()[0].length, 5); assert.match(said, /written 40 times in a row.*did not run/s);
+  assert.equal(t.did[0].steps.length, 5, 'a macro gets what really ran');
+  await t.tools.find((x) => x.name === 'act_in_app').execute({ target: 'Mail', steps: many.slice(0, 8) }, { toolCallId: 'macro-m1', saved: true });
+  assert.equal(texts().at(-1).length, 8);
+}
 { // Any other failure is the plan's own: told as it is, and not tried a second time.
   const t = make(); t.early('Broken');
   await assert.rejects(t.act([c('Broken'), c('Next')]), /Step 1: the user kept using the mouse/); assert.deepEqual(texts(), [['Broken']]);

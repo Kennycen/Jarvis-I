@@ -19,6 +19,11 @@ export const FAIL_LIMIT = 3;
 // take_screenshot then a stale click_at can't alternate forever. Eric's v0.2.9 Live call needed 2 in one turn.
 export const RAN_NOTHING_FREE = 3;
 export const STUCK_MESSAGE = "these app steps keep failing: stop, take_screenshot once to see what's actually on screen, then either hand it to the operator (send_agent with type operator and a complete brief) or tell the user what's blocking it. No more act_in_app this request.";
+// ponytail: clicks in a row, each a different one, that change nothing in the window before the next is refused. A model
+// that misses by a few pixels each time never repeats itself, so the count above doesn't see it (Freefall's #2994, its number).
+export const STILL_LIMIT = 4;
+export const STILL_MESSAGE = `the last ${STILL_LIMIT} clicks in a row changed nothing in that window: take_screenshot, look at what's actually there and try another way in (a key, a menu, scrolling, a field), or tell the user what's in the way.`;
+const onlyClicks = (args) => Array.isArray(args?.steps) && args.steps.some((x) => /^click/.test(x?.do)) && args.steps.every((x) => /^(click|wait$)/.test(x?.do));
 // A goal: act_in_app's first click, by its text or id, so rewordings of one attempt count as one. Clicks by screenshot
 // pixels (click_at) are one goal, AT, wherever they land.
 const AT = 'act_in_app|@pixels';
@@ -58,6 +63,7 @@ const REASONS = [
   [/^Blocked for safety/, 'blocked'], [/switched off/, 'actions_off'], [/said no/, 'declined'],
   [/^Stopped before (clicking|choosing)/, 'needs_yes'],
   [/Accessibility|Screen Recording permission/, 'permission'],
+  [/^"[^"]*" was clicked once, not twice/, 'repeated'],
   [/timed out/i, 'timeout'],
   [/No matching window/i, 'no_window'],
   [/no visible text|no text "/, 'no_visible_text'],
@@ -100,6 +106,7 @@ const harmless = (args) => Array.isArray(args?.steps) && args.steps.length > 0 &
 export function guardTools(tools, { log = () => {}, request = () => 0, goals = false } = {}) {
   let last = null; // the latest call that ran in this request: { key, sig, same, req }
   let fails = { req: null, n: 0, by: new Map(), free: 0 }; // failed act_in_app calls this request, in all and by goal
+  let still = { req: null, n: 0, win: null }; // clicks in a row that left the window as it was (win: its digest)
   const lastSig = new Map(); // tool name → its latest result's digest
   for (const t of tools) {
     const run = t.execute;
@@ -110,6 +117,12 @@ export function guardTools(tools, { log = () => {}, request = () => 0, goals = f
       if (last?.key === key && last.same >= LOOP_LIMIT && !LOOKS.has(t.name)) {
         log('tool_outcome', { id, name: t.name, ok: false, reason: 'loop_guard', same: last.same });
         throw new Error(LOOP_MESSAGE);
+      }
+      if (still.req !== req) still = { req, n: 0, win: null };
+      const stillNow = still, clicks = t.name === 'act_in_app' && onlyClicks(args);
+      if (clicks && still.n >= STILL_LIMIT) {
+        log('tool_outcome', { id, name: t.name, ok: false, reason: 'loop_guard', still: still.n });
+        throw new Error(STILL_MESSAGE);
       }
       const goal = goals ? goalOf(t.name, args) : null;
       if (fails.req !== req) fails = { req, n: 0, by: new Map(), pixels: 0, free: 0 };
@@ -133,6 +146,11 @@ export function guardTools(tools, { log = () => {}, request = () => 0, goals = f
         const same = !blind && last?.key === key && last.sig === sig ? last.same + 1 : 1;
         last = { key, sig, same, req };
         if (!err && !blind) lastSig.set(t.name, sig);
+        if (!err && !blind && t.name === 'act_in_app') {
+          const win = digest(raw.slice(raw.indexOf('\nNow showing: ')));
+          if (win !== stillNow.win) stillNow.n = 0; else if (clicks) stillNow.n++;
+          stillNow.win = win;
+        } else if (!err && LOOKS.has(t.name) && sig !== prev) stillNow.n = 0; // a canvas shows what a click did only in the picture
         const msg = String(err?.message ?? err);
         log('tool_outcome', { id, name: t.name, ok: !err, changed: err || prev == null ? null : sig !== prev, same, ms: Date.now() - t0, ...(err ? { reason: reasonOf(msg), ...(SCREEN_TOOLS.has(t.name) ? { error: errorText(msg) } : {}) } : {}) });
       }

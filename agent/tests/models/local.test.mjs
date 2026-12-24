@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { LOCAL_API_KEY_PLACEHOLDER, getAuthStorageKeys, getModel, getModelsForProvider } from '@kenkaiiii/gg-core';
 import {
   LMSTUDIO, MAX_SERVERS, MIN_CONTEXT, OLLAMA, OLLAMA_KEY, connectLocal, contextNote, downNote, forgetLocal, localModels, newServer, noModelsNote,
-  serverFor, serverList, serverUrl, syncLocal,
+  serverFor, serverList, serverUrl, syncLocal, warmLocal,
 } from '../../src/models/local.mjs';
 
 const model = (rawId, o = {}) => ({ rawId, endpointId: 'ollama', contextWindow: 4096, contextWindowKnown: false, supportsTools: true, supportsImages: true, supportsThinking: true, ...o });
@@ -141,3 +141,13 @@ assert.match(contextNote(8192, gpu), /GPU box says this model has only 8k/);
 assert.equal(contextNote(MIN_CONTEXT, gpu), '');
 
 console.log('local: ok');
+
+// Ollama lets a model go after five idle minutes: it is loaded again while they talk or type, not after (Freefall #3020).
+{
+  const asked = [], load = async (server, raw, o) => { asked.push([server.baseUrl, raw, o.load]); return 32768; };
+  await warmLocal('local/ollama/qwen3-vl:8b', load);
+  assert.deepEqual(asked, [[OLLAMA.baseUrl, 'qwen3-vl:8b', true]]);
+  for (const id of ['local/ollama/qwen3-vl:cloud', 'local/ollama/gpt-oss:120b-cloud', 'local/lmstudio/qwen3-vl-8b', 'local/gpu-box/Qwen/Qwen3-VL-32B', 'claude-opus-5-5', undefined]) await warmLocal(id, load);
+  assert.equal(asked.length, 1, 'nothing goes to a cloud model, another server or another service');
+  await warmLocal('local/ollama/gone', async () => { throw new Error('not running'); }); // the request itself says what's wrong
+}

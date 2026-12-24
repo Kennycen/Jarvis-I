@@ -1,7 +1,7 @@
 // An act_in_app plan that stops halfway: the helper says what it needs, the user is asked, and only the rest is sent.
 // With a scripted helper. Run: npm test -- actplan
 import assert from 'node:assert/strict';
-import { dryRunText, riskQuestion, runPlan } from '../../src/core/actplan.mjs';
+import { SAME_CLICKS, cutRepeats, dryRunText, riskQuestion, runPlan } from '../../src/core/actplan.mjs';
 
 const stop = (o) => Object.assign(new Error(o.error ?? 'stopped'), o);
 // answers: what the helper does with each plan it gets (an error to throw, or a result).
@@ -85,6 +85,38 @@ const no = async () => { throw new Error('asked for nothing'); };
   const ctl = new AbortController();
   const h = helper(stop({ needs: 'drive', at: 0, done: [] }));
   await assert.rejects(runPlan({ steps }, { send: h.send, mode: () => 'background', signal: ctl.signal, askDrive: async () => { ctl.abort(); return false; }, askRisk: no }), /Stopped/);
+}
+// A small model can write one line over and over (Freefall #3019: 60 clicks on one spot in one reply).
+const send = { do: 'click_text', text: 'Send' }, asksSend = (at, where = { app: 'Mail' }, done = []) => stop({ needs: 'yes', kind: 'send', label: 'Send', where, at, done });
+const sending = (h, o = {}) => ({ send: h.send, mode: () => 'background', askDrive: no, ...o });
+{ // Send written twice in a row is pressed once, however wide the yes was; nothing after it runs, and nobody is asked again.
+  const h = helper(asksSend(0), asksSend(1, { app: 'Mail' }, ['clicked "Send"']));
+  let asked = 0;
+  await assert.rejects(runPlan({ steps: [send, { do: 'click_text', text: ' send ' }, { do: 'key', key: 'return' }] }, sending(h, { askRisk: async () => { asked++; return true; } })),
+    (e) => /^"Send" was clicked once, not twice\./.test(e.message) && e.partial === true && !e.declined && e.done.join() === 'clicked "Send"');
+  assert.equal(asked, 1); assert.equal(h.got.length, 2, 'the copy never went back to the helper with a yes');
+}
+{ // Delete, then Delete in the dialog that asks "are you sure": the same word, another button. Both are asked as before.
+  const del = { do: 'click_text', text: 'Delete' }, at = (n, near) => stop({ needs: 'yes', kind: 'delete', label: 'Delete', where: { app: 'Notes', ...(near ? { near } : {}) }, at: n, done: [] });
+  const h = helper(at(0), at(1, 'Delete this note?'), { window: win, done: ['a', 'b'] });
+  let asked = 0;
+  await runPlan({ steps: [del, del] }, sending(h, { askRisk: async () => { asked++; return true; } }));
+  assert.equal(asked, 2);
+}
+{ // The same button for another item (near), or again after another step, isn't a copy.
+  for (const steps of [[{ ...send, near: 'Ana' }, { ...send, near: 'Ben' }], [send, { do: 'wait', seconds: 1 }, send]]) {
+    const h = helper(asksSend(0), asksSend(steps.length - 1), { window: win, done: ['a'] });
+    await runPlan({ steps }, sending(h, { askRisk: async () => true }));
+    assert.equal(h.got.length, 3);
+  }
+}
+{ // Clicks that risk nothing may repeat (a plus button), but not without end.
+  const plus = { do: 'click_at', x: 57, y: 222 }, few = [...Array(SAME_CLICKS).fill(plus), { do: 'key', key: 'return' }];
+  assert.deepEqual(cutRepeats(few), { steps: few, note: '' });
+  const r = cutRepeats([send, ...Array(39).fill(plus)]);
+  assert.equal(r.steps.length, 1 + SAME_CLICKS); assert.match(r.note, /did not run/);
+  const other = [...Array(9).fill({ do: 'key', key: 'down' }), ...Array(9).fill({ do: 'scroll' }), ...Array(9).fill(0).map((_, i) => ({ do: 'click', id: i }))];
+  assert.equal(cutRepeats(other).steps.length, 27, 'keys, scrolls and other places are left alone');
 }
 // The questions say what would happen, where.
 assert.match(riskQuestion({ kind: 'delete', label: 'Delete post', app: 'Safari', step: { do: 'click_text' } }), /^Click "Delete post" in Safari\?/);

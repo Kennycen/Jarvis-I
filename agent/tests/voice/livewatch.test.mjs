@@ -40,6 +40,19 @@ function setup({ sent = () => true, pace = PACE.gemini } = {}) {
   return { watch, helpers, frames, seen, pass, push: (d) => { if (!sent()) return false; frames.push(d); return true; } };
 }
 
+{ // A look that never gets an answer (Freefall #3011: "Listening" for minutes on an old picture): a new helper takes over.
+  const s = setup();
+  s.watch.start(s.push); s.pass(0);
+  s.pass(15_000); s.watch.talking(); s.pass(4000);
+  assert.equal(s.helpers.length, 1, 'a slow one gets its time');
+  s.pass(4000);
+  assert.equal(s.helpers[0].closed, true); assert.equal(s.helpers.length, 2);
+  s.helpers[0].on({ jpg: 'late' }); assert.deepEqual(s.frames, [], 'the old one is not listened to any more');
+  s.helpers[1].on({ jpg: 'A' }); assert.deepEqual(s.frames, ['A']);
+  s.watch.stop(); s.pass(60_000); assert.equal(s.helpers.length, 2, 'nothing starts after the call');
+  const dead = setup(); dead.watch.start(dead.push); dead.pass(200_000);
+  assert.equal(dead.helpers.length, 4); assert.deepEqual(dead.seen, [false], 'after three more tries the call is told it sees nothing');
+}
 { // It looks at once, sends what it gets, and only asks again once the helper has answered.
   const s = setup();
   s.watch.start(s.push);

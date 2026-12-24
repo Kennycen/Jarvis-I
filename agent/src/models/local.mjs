@@ -2,7 +2,7 @@
 // add (llama.cpp, vLLM, oMLX…). gg-core finds the models and talks to them; this picks the ones Jarvis can use and
 // keeps their context window honest.
 import {
-  DEFAULT_LOCAL_ENDPOINTS, LOCAL_API_KEY_PLACEHOLDER, clearRuntimeModels, localAuthStorageKey, parseLocalModelId, probeEndpoint,
+  DEFAULT_LOCAL_ENDPOINTS, LOCAL_API_KEY_PLACEHOLDER, clearRuntimeModels, localAuthStorageKey, ollamaServedContext, parseLocalModelId, probeEndpoint,
   registerRuntimeModels, toModelInfo,
 } from '@kenkaiiii/gg-core';
 
@@ -94,6 +94,17 @@ export async function syncLocal(auth, servers, { windows, probe } = {}) {
   clearRuntimeModels((m) => m.provider === 'local' && !on.some((s) => onServer(s.id)(m)));
   const results = await Promise.all(on.map((s) => connectLocal(auth, s, { windows, probe }).catch(() => ({ ok: false, models: [], all: 0 }))));
   return new Map(on.map((s, i) => [s.id, results[i]]));
+}
+
+/**
+ * Has Ollama load a model before it's needed: it lets one go after five idle minutes, and loading takes seconds. One
+ * already loaded answers at once and stays longer. Only the model's name is sent, only to Ollama on this computer, and
+ * never for a cloud model. A failure is left to the request, which says what's wrong. @param {string} [id]
+ */
+export async function warmLocal(id, load = ollamaServedContext) {
+  const { endpointId, rawId } = parseLocalModelId(id ?? '') ?? {};
+  if (endpointId !== OLLAMA.id || /[:-]cloud$/.test(rawId)) return;
+  await load(OLLAMA, rawId, { load: true }).catch(() => {});
 }
 
 /** What to say when a server is connected but none of its models can be used. `short`: one line, for its row. */

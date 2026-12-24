@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { FAIL_LIMIT, GOAL_LIMIT, LOOP_LIMIT, STUCK_MESSAGE, guardTools } from '../../src/core/loopguard.mjs';
+import { FAIL_LIMIT, GOAL_LIMIT, LOOP_LIMIT, STILL_LIMIT, STUCK_MESSAGE, guardTools } from '../../src/core/loopguard.mjs';
 
 // A fake act_in_app whose window text is whatever `screen` holds, so a test says when the screen moved.
 const setup = () => {
@@ -364,3 +364,27 @@ assert.equal(LOOP_LIMIT, 3);
 }
 
 console.log('loop guard tests: passed');
+
+// Different clicks that all change nothing (Freefall #2994: a few pixels further each time, or another button). The window
+// is the signal, not the words about the click. Only clicks count, and a new look that shows something else starts over.
+{
+  const st = { runs: 0, screen: '1 button "Save"', pixels: 'A' }; let req = 1;
+  const tools = guardTools([
+    { name: 'act_in_app', execute: async (a) => { st.runs++; return `In Chrome: ${JSON.stringify(a.steps)}.\nNow showing: Studio\n${st.screen}`; } },
+    { name: 'take_screenshot', execute: async () => ({ content: [{ type: 'image', data: st.pixels, mediaType: 'image/jpeg' }] }) },
+  ], { request: () => req });
+  const act = (...steps) => tools[0].execute({ target: 'front', steps }, {}), look = () => tools[1].execute({}, {});
+  let x = 0; const click = () => act({ do: 'click_at', x: x++, y: 5 }, { do: 'wait', seconds: 1 });
+  await look();
+  for (let i = 0; i <= STILL_LIMIT; i++) await click(); // the first only shows what the window is like
+  await assert.rejects(click(), /clicks in a row changed nothing.*take_screenshot/s);
+  assert.equal(st.runs, STILL_LIMIT + 1, 'the refused one did not run');
+  await look(); await assert.rejects(click(), /changed nothing/, 'the same picture: still stuck');
+  await act({ do: 'key', key: 'tab' }); await assert.rejects(click(), /changed nothing/, 'a key may run, but it changed nothing either');
+  st.pixels = 'B'; await look(); await click(); // a canvas: only the picture shows what a click did
+  for (let i = 1; i < STILL_LIMIT; i++) await click();
+  st.screen = '1 button "Saved"'; await act({ do: 'key', key: 'return' });
+  for (let i = 0; i < STILL_LIMIT; i++) await click();
+  await assert.rejects(click(), /changed nothing/);
+  req++; await click(); // a new request starts from zero
+}

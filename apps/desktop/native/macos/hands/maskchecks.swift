@@ -134,6 +134,7 @@ func maskChecks(_ check: (String, Bool) -> Void) {
     // Password managers: their windows, and the parts of them that show.
     let vault = { (id: String?, app: String?, title: String?) in Vaults.matches(bundle: id, app: app, title: title) }
     check("vault: known by its id or its name", vault("com.1password.1password", nil, nil) && vault("com.apple.Passwords", "Passwords", nil) && vault(nil, "1Password 8", nil) && vault("org.x", "KeePassXC", nil) && vault(nil, "SecurityAgent", nil))
+    check("vault: Keeper, Enpass, NordPass and Password Safe too", ["Keeper Password Manager", "Enpass", "NordPass", "NordPass Password Manager", "pwSafe", "Password Safe"].allSatisfy { vault(nil, $0, nil) } && !vault(nil, "Keeper", nil) && !vault(nil, "NordVPN", nil))
     check("vault: the Passwords pane of System Settings, not the others", vault("com.apple.systempreferences", "System Settings", "Passwords") && !vault("com.apple.systempreferences", "System Settings", "Wi-Fi"))
     check("vault: other apps aren't", !vault("com.apple.Safari", "Safari", "Passwords") && !vault(nil, nil, nil) && !vault("com.apple.TextEdit", "TextEdit", "1Password.txt"))
     // Apps the user hid are treated the same.

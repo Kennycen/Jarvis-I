@@ -23,7 +23,9 @@ enum Vaults {
         "com.apple.keychainaccess", "com.apple.Passwords", "com.apple.SecurityAgent",
     ]
     /// The start of an app's name, in small letters and digits only: a renamed or unlisted build still counts.
-    private static let names = ["1password", "bitwarden", "keepass", "dashlane", "lastpass", "protonpass", "keychainaccess", "securityagent"]
+    private static let names = ["1password", "bitwarden", "keepass", "dashlane", "lastpass", "protonpass", "keychainaccess", "securityagent",
+        // From Freefall's pull request #2999. Keeper by its whole name: other apps are called Keeper too.
+        "keeperpasswordmanager", "enpass", "nordpass", "pwsafe", "passwordsafe"]
     private static func bare(_ s: String?) -> String { String((s ?? "").lowercased().filter { $0.isLetter || $0.isNumber }) }
 
     /// The apps the user hid, by id in small letters. The agent gives them to jarvis-hands in the environment and to

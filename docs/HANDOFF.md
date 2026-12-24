@@ -163,6 +163,35 @@ scripts/check.sh
 
 ## Log
 
+### 2026-12-24: 20 more Freefall pull requests (#2992 to #3014)
+
+- **Taken, rebuilt here:** none of them was merged there.
+  - #3014, #2992: what a card, code or bank field holds, and a card number, IBAN or US social security number in any field, goes to the AI as "(filled in,
+    kept private)" (`keepBack` in `modes.swift`; `walk` and `scanText` use it). **A picture of the screen still shows it**: only passwords are blacked out there.
+  - #3002: where an app shows no text field, each character is its own key (`keyChunks`). Calculator took only the first of "2+2=". An emoji is no longer cut in two.
+  - #2994: 4 different clicks in a row that change nothing stop the next one until a new screenshot shows something else (`STILL_LIMIT` in `loopguard.mjs`).
+  - #2999: Keeper, Enpass, NordPass and Password Safe count as password managers, by name (`vaults.swift`).
+  - #3011: a look at the screen during a call that gets no answer in 20 s is given up and a new helper starts (`livewatch.mjs`).
+- **Already fine here:** #3005 (Stop ends the wait at once), #3008 (partly: an old screenshot or a moved window is refused; Freefall also looks at the pixels
+  round the click), #3009 (a yes sends a new request), #3006 (its server can be added under own servers).
+- **Left for the owner to choose:** #3004, Live calls with Grok (needs a paid xAI key). #3000 is an Android app: Jarvis has its phone page.
+- **Doesn't apply:** #2993, #2995, #2996, #2998, #3001, #3010, #3012, #3013 (Freefall's own tests, types and messages, or closed there).
+- **Not done:** the Windows helper has none of the Mac helper's changes above.
+- **Try first in the installed app:** "type 2+2= in Calculator", and read a form with a made-up card number in it.
+
+### 2026-12-24: Freefall's 10 newest pull requests (#3015 to #3024), compared with Jarvis
+
+- **Why:** the owner asked which of them Jarvis needs. All 10 were still open and unreviewed there. The ideas were rebuilt here; no code was copied.
+- **Taken, #3019 (the same click over and over):** a yes for "every send" or "Always allow here" let every copy of a Send click in one plan through. Now a
+  risky click written twice in a row runs once and the plan ends there (`runPlan` in `actplan.mjs`); the same word in a dialog that follows still counts as
+  another button. Harmless clicks stop after 5 in a row (`cutRepeats`), except in saved macros.
+- **Taken, #3020 (Ollama):** the model was loaded ahead only once per start, and Ollama drops it after 5 idle minutes. Now it is loaded again when you start
+  talking or typing (`warmLocal` in `local.mjs`). LM Studio and own servers aren't covered.
+- **Already fine here:** #3016 (the agent library retries busy services), #3018 (keys and typing need no screenshot), #3024 (Live without a key is worked
+  out each time, nothing stays waiting), #3015 (address bars and search boxes don't count as sending).
+- **Doesn't apply:** #3021 (translated readme), #3022 (a Linux interface, a draft), #3023 (playing a voice file). #3017 (Windows) is worth another look in phase 8.
+- **Not tried:** a real app or a real Ollama (not installed on this Mac). Tested with stand-ins.
+
 ### 2026-12-24: Fewer questions, steps in the corner, a weather card
 
 - **Why:** the owner ran a long task (a job site, then a resume in Overleaf). It asked too often, and the steps moved about with the orb.

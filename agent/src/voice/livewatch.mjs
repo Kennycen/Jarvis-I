@@ -25,6 +25,7 @@ export const PACE = { gemini: { fastMs: 1000, burstMs: 1000 }, openai: { fastMs:
 const VOICE_MS = 1000, TOOL_MS = 4000, ACT_MS = 2000, IDLE_MS = 3000; // how long talking, a tool and acting keep the pace up; the pace without them
 const CHECK_MS = 1000; // looking whether anything changed costs nothing outside this Mac
 const RETRIES = 3, RETRY_MS = 2000;
+const ANSWER_MS = 20_000; // a look that takes this long is stuck: without an answer nothing would ever be looked at again
 const ACTS = new Set(['act_in_app', 'open']);
 
 /** How long after the last picture the next one may go. running: tools at work now. @param {{ now: number, voiceAt: number, toolAt: number, actAt: number, running: number }} s @param {Pace} pace */
@@ -42,7 +43,7 @@ export function frameGap({ now, voiceAt, toolAt, actAt, running }, pace) {
 export function createLiveWatch({ open, pace = () => PACE.gemini, onSees = () => {}, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }) {
   /** @type {((jpg: string) => boolean) | null} */ let push = null; // null: no call to watch for
   /** @type {Helper | null} */ let helper = null;
-  /** @type {any} */ let timer = null;
+  /** @type {any} */ let timer = null, /** @type {any} */ late = null;
   let gen = 0, asked = false, fresh = true, tries = 0, sees = true;
   let speaking = false; // her voice is being made: no pictures then, unless a tool is at work
   let sentAt = -Infinity, lookAt = -Infinity, voiceAt = -Infinity, toolAt = -Infinity, actAt = -Infinity, running = 0;
@@ -57,12 +58,14 @@ export function createLiveWatch({ open, pace = () => PACE.gemini, onSees = () =>
   function look() {
     if (!helper) return;
     asked = true; lookAt = now();
+    const g = gen;
+    late = setTimer(() => hear(g, { ended: true }), ANSWER_MS);
     helper.look(fresh);
   }
   /** What a helper says; one that was replaced is no longer listened to. @param {number} g @param {Answer} a */
   function hear(g, a) {
     if (g !== gen || !push) return;
-    asked = false;
+    asked = false; clearTimer(late);
     if (a.unsupported) { shut(); return see(false); }
     if (a.ended) {
       shut();
@@ -79,7 +82,7 @@ export function createLiveWatch({ open, pace = () => PACE.gemini, onSees = () =>
     } else if (a.held) see(false);
     plan();
   }
-  function shut() { clearTimer(timer); timer = null; gen++; helper?.close(); helper = null; asked = false; }
+  function shut() { clearTimer(timer); clearTimer(late); timer = null; gen++; helper?.close(); helper = null; asked = false; }
   function launch() {
     const g = ++gen;
     fresh = true; asked = false; lookAt = -Infinity;

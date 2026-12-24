@@ -13,7 +13,7 @@ import { DEFAULT_MODE, checkMode, gateTools } from '../safety/modes.mjs';
 import { createSkillTools } from '../skills/builtin.mjs';
 import { privateTurn } from '../safety/privateapp.mjs';
 import { killTree } from './proctree.mjs';
-import { dryRunText, riskQuestion, runPlan } from './actplan.mjs';
+import { cutRepeats, dryRunText, riskQuestion, runPlan } from './actplan.mjs';
 import { mayStartEarly, sameStep } from './earlystep.mjs';
 import { CARDS, DrawArgs, LIMITS, checkDraw, createLists, createParts, createPhotos, describeParts, faviconFor, pickTextMatch, quizNote, resolveTargets, wholeLines } from '../screen/draw.mjs';
 import { plain } from '../memory/intro.mjs';
@@ -1065,7 +1065,9 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
         executionMode: 'sequential',
         execute: async ({ target = 'front', steps: given }, ctx) => {
           const asked = String(target || 'front');
-          const steps = given.filter((s) => !['read_window', 'take_screenshot', 'screenshot'].includes(s.do)).map(ownStep);
+          const whole = given.filter((s) => !['read_window', 'take_screenshot', 'screenshot'].includes(s.do)).map(ownStep);
+          // One click over and over is a model that got stuck. A saved macro's steps (macrorun.mjs) all ran before.
+          const { steps, note: cut } = ctx?.saved ? { steps: whole, note: '' } : cutRepeats(whole);
           // Only reading steps (models sometimes send read_window here): read the window instead of failing the call.
           if (!steps.length) return readWindow(asked);
           const dry = mode() === 'dry-run';
@@ -1108,7 +1110,7 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
             const res = await hands('act', JSON.stringify({ steps: mapped, ...target0, mode: 'dry-run' }));
             const marks = res.plan.filter((p) => p.bounds).map((p) => ({ kind: 'num', n: p.i + 1, at: { rect: p.bounds }, tone: p.asks ? 'amber' : 'accent' }));
             if (marks.length) await draw({ beats: [{ say: "Here's where I would click and type.", marks }] }, ctx).catch(() => {});
-            return dryRunText(res);
+            return dryRunText(res) + cut;
           }
           // Delete, pay, send, sign out, passwords: the helper stops there with the real label, and runAct asks. Asked
           // from here it would be the model's words, which can match a longer label ("Delete" finds "Delete account").
@@ -1140,8 +1142,8 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
             onDid({ do: 'act', app: res.window.app, steps: mapped });
             // Typing the helper couldn't read back (a field with no value to check, hands/main.swift TYPED_UNCONFIRMED):
             // it may not have landed, so the model looks before saying anything was sent.
-            const note = (res.done ?? []).some((d) => /couldn't confirm the field took it/.test(d))
-              ? '\nNot confirmed: the typed text couldn\'t be read back, so it may not be there. take_screenshot and check the text is in the field (or posted, with the box cleared) before telling the user it was done, sent or replied; if it isn\'t, say so.' : '';
+            const note = ((res.done ?? []).some((d) => /couldn't confirm the field took it/.test(d))
+              ? '\nNot confirmed: the typed text couldn\'t be read back, so it may not be there. take_screenshot and check the text is in the field (or posted, with the box cleared) before telling the user it was done, sent or replied; if it isn\'t, say so.' : '') + cut;
             if (!res.controls) return `In ${res.window.app}: ${res.done.join(', ')}.${note}`;
             lastRead = { win: res.window.id, app: res.window.app, controls: res.controls, turn };
             return `In ${res.window.app}: ${res.done.join(', ')}.${note}\nNow showing: ${res.window.title || res.window.app}\n${controlList(res.controls, res.texts)}`;

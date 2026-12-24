@@ -21,7 +21,7 @@ const TOOK_OVER = /using the mouse/i; // the user took the mouse back; the rest 
 export async function runMacro(macro, { open, act, mode, sleep = (ms) => new Promise((r) => { setTimeout(r, ms); }) }, signal) {
   const acts = () => mode() === 'background' || mode() === 'drive';
   if (!acts()) return { end: 'told', why: `${mode() === 'guide' ? 'Guide mode' : 'Dry run'} is on, so I didn't run it. It would ${wordsOf(macro).join(', ')}${macro.finish ? ', and then finish by looking at the screen' : ''}.` };
-  const ctx = { signal, toolCallId: `macro-${macro.id}` };
+  const ctx = { signal, toolCallId: `macro-${macro.id}`, saved: true }; // saved: these steps ran before (cutRepeats in actplan.mjs)
   /** @type {string[]} */
   const done = [];
   const changed = () => stopped(false, 'The mode was changed, so I stopped the macro.');

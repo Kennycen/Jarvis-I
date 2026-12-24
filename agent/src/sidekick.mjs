@@ -93,7 +93,7 @@ import { scaleFor } from './screen/pointing.mjs';
 import { createActivity } from './core/activity.mjs';
 import { canCircle, canSnap, cleanMics, highlightChord, talkChords, hasHands, hasHotkeys, hasVoice, hasWakeWord, linuxSession, micTrouble, needsVoiceModel, platformLine, samePair, seesPointer, writeChord, writeChords } from './platform/platform.mjs';
 import { BILLING_LINKS, CHATGPT_USAGE, KEY_LINKS, openAuth, accountKeys, fallbackModel, keyCards, keyKinds, seesImages, signInCards } from './models/providers.mjs';
-import { OLLAMA, connectLocal, contextNote, downNote, forgetLocal, isSmallModel, newServer, noModelsNote, serverFor, serverList, syncLocal as syncServers, withWindow } from './models/local.mjs';
+import { OLLAMA, connectLocal, contextNote, downNote, forgetLocal, isSmallModel, newServer, noModelsNote, serverFor, serverList, syncLocal as syncServers, warmLocal, withWindow } from './models/local.mjs';
 import { activityLogs, buildReport, redact, reportDir, reportName, reveal, run, scrubConfig, tail } from './core/diagnostics.mjs';
 import { detailsText, explain } from './core/errors.mjs';
 import { aboutJarvis } from './core/about.mjs';
@@ -1757,9 +1757,9 @@ async function readyAgent() {
   return null;
 }
 // About to be asked (talk keys down, the ask bubble open): Claude Code starts now instead of after the words
-// arrive. Queued like a request, so it never swaps the agent under one that's running.
+// arrive, and Ollama loads the model again if it let it go. Queued like a request, so it never swaps the agent under one that's running.
 function warmUp() {
-  running = running.then(async () => { if (!busy && !(await readyAgent())) agent?.warm?.(); }).catch(() => {});
+  running = running.then(async () => { if (!busy && !(await readyAgent())) { agent?.warm?.(); if (config.provider === 'local') warmLocal(config.model); } }).catch(() => {});
 }
 // The front window, looked up when the talk keys are let go: the words take a moment more to arrive.
 let frontSoon = null;

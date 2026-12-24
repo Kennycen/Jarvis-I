@@ -6,12 +6,36 @@
 /** where: the app and site the button is in, as the helper read it (safety/standingyes.mjs).
  *  @typedef {{ kind: string, label: string, app?: string, step: Step, where?: any }} Risk */
 
+const CLICKS = new Set(['click', 'click_text', 'click_at']);
+/** Whether a step is the same click as the one written right before it. @param {Step | undefined} a @param {Step | undefined} b */
+const sameClick = (a, b) => {
+  const id = (/** @type {Step} */ s) => JSON.stringify([s.do, s.id, s.text, s.near, s.x, s.y].map((v) => (typeof v === 'string' ? v.trim().toLowerCase() : v ?? null)));
+  return !!a && !!b && CLICKS.has(b.do) && id(a) === id(b);
+};
+// ponytail: the same click this many times in a row, then the plan ends and the model looks. A small model can write one
+// line until it runs out of room (Freefall's pull request #3019: 60 clicks on one spot). Raise it if real work (a plus
+// button) gets cut off.
+export const SAME_CLICKS = 5;
+/** A plan up to where one click repeats without end, and what to tell the model then. @param {Step[]} steps */
+export function cutRepeats(steps) {
+  for (let i = 1, n = 1; i < steps.length; i++) {
+    n = sameClick(steps[i - 1], steps[i]) ? n + 1 : 1;
+    if (n <= SAME_CLICKS) continue;
+    let all = n;
+    while (sameClick(steps[i], steps[i + all - n + 1])) all++;
+    return { steps: steps.slice(0, i), note: `\nThe same click was written ${all} times in a row. Only the first ${SAME_CLICKS} ran; the others and every step after them did not run. Look at what they changed, then click again only if it's still needed.` };
+  }
+  return { steps, note: '' };
+}
+/** What a question is about: the same button in the same place gives the same words. @param {any} err */
+const aboutOf = (err) => JSON.stringify([err.kind, err.label, err.where?.bundle, err.where?.site, err.where?.near]);
+
 /** @param {{ steps: Step[], [k: string]: any }} plan
  *  @param {{ send: (plan: any) => Promise<any>, mode: () => string, askDrive: (step: Step) => Promise<boolean>, askRisk: (risk: Risk) => Promise<boolean>, userName?: string, signal?: AbortSignal, start?: { from: number, done: string[] } }} o
  *  start: the steps before these already ran, on their own (earlystep.mjs): how many, and what they did.
  *  @returns {Promise<any>} the helper's result, with everything done in `done` */
 export async function runPlan(plan, { send, mode, askDrive, askRisk, userName = 'The user', signal, start = { from: 0, done: [] } }) {
-  let from = start.from, borrow = false;
+  let from = start.from, borrow = false, risked = { at: -1, about: '' };
   /** @type {Set<string>} */
   const asked = new Set();
   let steps = plan.steps;
@@ -34,6 +58,15 @@ export async function runPlan(plan, { send, mode, askDrive, askRisk, userName = 
       asked.add(key);
       done.push(...(err.done ?? []));
       const label = String(err.label ?? '');
+      // Send (delete, pay) written twice in a row: the copy was planned before anyone saw what the first one did, and a yes
+      // for the rest of the request, or for good, would let every copy through. A dialog's own button is another place.
+      if (err.needs === 'yes') {
+        const now = from + at - start.from, about = aboutOf(err);
+        if (risked.at === now - 1 && risked.about === about && sameClick(plan.steps[now - 1], plan.steps[now])) {
+          throw Object.assign(new Error(`"${label}" was clicked once, not twice. The plan had that click twice in a row, so the copy and every step after it did not run. Look at what the first click did, then click it again only if it's still needed.`), { done: [...done], partial: true });
+        }
+        risked = { at: now, about };
+      }
       const yes = err.needs === 'drive' ? await askDrive(step) : await askRisk({ kind: String(err.kind ?? 'send'), label, step, ...(err.where ? { where: err.where } : {}) });
       if (signal?.aborted) throw new Error('Stopped.');
       if (!yes) {

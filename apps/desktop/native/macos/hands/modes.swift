@@ -188,6 +188,27 @@ private let SECRET: NSRegularExpression = {
 /// Whether a field's name says it takes a card, a bank account or a code that proves who they are.
 func isSecretField(_ label: String) -> Bool { readings(label).contains { has(SECRET, $0) } }
 
+/// Whether what a field holds stays on this Mac: the field is for a card, a bank account or a code, or its text has the
+/// shape of a card number, an IBAN or a US social security number. The AI is told it's filled in, not with what.
+/// The idea is Freefall's (pull request #3014). A picture of the screen still shows it: only passwords are blacked out there.
+func keepBack(_ label: String, _ value: String) -> Bool {
+    let v = value.trimmingCharacters(in: .whitespacesAndNewlines)
+    return !v.isEmpty && (isSecretField(label) || secretShape(v))
+}
+let KEPT_BACK = "(filled in, kept private)"
+private func secretShape(_ v: String) -> Bool {
+    let tight = v.filter { $0 != " " && $0 != "-" }, digit = { (c: Character) in c.isASCII && c.isNumber }
+    if v.range(of: "^[0-9]{3}-[0-9]{2}-[0-9]{4}$", options: .regularExpression) != nil { return true }
+    // Cards begin with 2 to 6, which leaves out book and article numbers. The last digit has to fit the others.
+    if (13...19).contains(tight.count), tight.allSatisfy(digit), let first = tight.first, "23456".contains(first) {
+        let sum = tight.reversed().enumerated().reduce(0) { n, d in let x = d.element.wholeNumberValue! * (d.offset % 2 == 1 ? 2 : 1); return n + (x > 9 ? x - 9 : x) }
+        return sum % 10 == 0
+    }
+    // An IBAN has a check of its own: moved round and read as one number, it leaves 1 when divided by 97.
+    guard tight.range(of: "^[A-Za-z]{2}[0-9]{2}[A-Za-z0-9]{11,30}$", options: .regularExpression) != nil else { return false }
+    return (tight.dropFirst(4) + tight.prefix(4)).uppercased().reduce(0) { n, c in let x = Int(String(c), radix: 36)!; return (n * (x > 9 ? 100 : 10) + x) % 97 } == 1
+}
+
 // ---------- keys that send or delete ----------
 
 /// Apps where Return in the text box sends.
@@ -585,6 +606,14 @@ func modeChecks(_ check: (String, Bool) -> Void) {
     check("typing those letters doesn't", ["q", "w", "shift+w", "ctrl+w", "cmd+e"].allSatisfy { riskyKey($0, plain, app: nil, defaultButton: nil) == nil })
     check("card and code fields", ["Card number", "CVV", "Security code", "Kartennummer", "Numéro de carte", "IBAN", "Verification code", "One-time code", "卡号", "card_number", "ＣＶＣ"].allSatisfy(isSecretField))
     check("fields that only sound like them", !["Card title", "Zip code", "Promo code", "Country code", "Name", "Email", "Business card design", "Discard", "Card", ""].contains(where: isSecretField))
+    // Freefall's pull request #3014: a filled card field is a plain text field, so its number went to the AI as "value".
+    check("kept back: what a card, code or bank field holds", keepBack("Card number", "4111 1111 1111 1111") && keepBack("CVV", "123") && keepBack("Verification code", "482913") && keepBack("卡号", "1"))
+    check("kept back: a card, IBAN or US social security number in any field", keepBack("Number", "4111 1111 1111 1111") && keepBack("", "5555-5555-5555-4444") && keepBack("Notes", "GB82 WEST 1234 5698 7654 32") && keepBack("ID", "123-45-6789"))
+    check("not kept back: ordinary fields and numbers", ![("Search", "shoes"), ("City", "Berlin"), ("Quantity", "12"), ("Phone", "+49 170 1234567"), ("ISBN", "9780306406157"), ("Order", "4111 1111 1111 1112"), ("Order", "AB12CDEFGHIJKLMN"), ("Zip code", "10115"), ("Date", "2026-12-24"), ("Card number", " "), ("CVV", "")].contains { keepBack($0.0, $0.1) })
+    // #3002: Calculator takes only the first character of a key event, so "2+2=" in one event entered 2.
+    check("typing: a key for each character where the app shows no text field", keyChunks("2+2=", each: true) == ["2", "+", "2", "="])
+    check("typing: a text field gets a few at a time, never half an emoji", keyChunks(String(repeating: "a", count: 15) + "😀b", each: false) == [String(repeating: "a", count: 15), "😀b"] && keyChunks(String(repeating: "a", count: 33), each: false).map(\.count) == [16, 16, 1])
+    check("typing: nothing is lost", ["", "Grüße, 👨‍👩‍👧‍👦!", "a\r\nb"].allSatisfy { t in [true, false].allSatisfy { keyChunks(t, each: $0).joined() == t } })
     var hand = UserMoves()
     let drift = (0..<60).map { i in hand.counts(at: Double(i) * 0.05, CGPoint(x: 100 + (i % 2) * 9, y: 100)) }
     check("steady: a pointer that shakes in place isn't the user", !drift.contains(true))
