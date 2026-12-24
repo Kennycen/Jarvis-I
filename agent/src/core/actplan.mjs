@@ -6,15 +6,16 @@
 /** @typedef {{ kind: string, label: string, app?: string, step: Step }} Risk */
 
 /** @param {{ steps: Step[], [k: string]: any }} plan
- *  @param {{ send: (plan: any) => Promise<any>, mode: () => string, askDrive: (step: Step) => Promise<boolean>, askRisk: (risk: Risk) => Promise<boolean>, userName?: string, signal?: AbortSignal }} o
+ *  @param {{ send: (plan: any) => Promise<any>, mode: () => string, askDrive: (step: Step) => Promise<boolean>, askRisk: (risk: Risk) => Promise<boolean>, userName?: string, signal?: AbortSignal, start?: { from: number, done: string[] } }} o
+ *  start: the steps before these already ran, on their own (earlystep.mjs): how many, and what they did.
  *  @returns {Promise<any>} the helper's result, with everything done in `done` */
-export async function runPlan(plan, { send, mode, askDrive, askRisk, userName = 'The user', signal }) {
-  let from = 0, borrow = false;
+export async function runPlan(plan, { send, mode, askDrive, askRisk, userName = 'The user', signal, start = { from: 0, done: [] } }) {
+  let from = start.from, borrow = false;
   /** @type {Set<string>} */
   const asked = new Set();
   let steps = plan.steps;
   /** @type {string[]} */
-  const done = [];
+  const done = [...start.done];
   for (;;) {
     try {
       const res = await send({ ...plan, steps, mode: mode(), ...(borrow ? { borrow: true } : {}) });
@@ -27,7 +28,7 @@ export async function runPlan(plan, { send, mode, askDrive, askRisk, userName = 
       if (!step || !['drive', 'yes'].includes(err.needs) || asked.has(key)) {
         // An ordinary failure. Steps are numbered from where this part began, so count from the start again.
         if (from) err.message = String(err.message).replace(/^Step (\d+)/, (/** @type {string} */ _, /** @type {string} */ n) => `Step ${+n + from}`);
-        throw done.length ? Object.assign(err, { done: [...done, ...(err.done ?? [])], partial: true }) : err;
+        throw done.length ? Object.assign(err, { done: [...done, ...(err.done ?? [])], ...(done.length > start.done.length ? { partial: true } : {}) }) : err;
       }
       asked.add(key);
       done.push(...(err.done ?? []));
@@ -41,8 +42,10 @@ export async function runPlan(plan, { send, mode, askDrive, askRisk, userName = 
       if (err.needs === 'drive') borrow = true;
       from += at;
       steps = steps.slice(at);
+      // Saying yes took their pointer to the button: the click still goes to where they pointed when they asked.
+      if (step.pointer && Array.isArray(err.spot)) { const { pointer: _p, ...rest } = steps[0]; steps = [{ ...rest, x: err.spot[0], y: err.spot[1], global: true }, ...steps.slice(1)]; }
       // Exactly what they said yes to goes along: the helper asks again when it is something else by now.
-      if (err.needs === 'yes') steps = [{ ...step, said: [...(step.said ?? []), { kind: String(err.kind ?? ''), label }] }, ...steps.slice(1)];
+      if (err.needs === 'yes') steps = [{ ...steps[0], said: [...(step.said ?? []), { kind: String(err.kind ?? ''), label }] }, ...steps.slice(1)];
     }
   }
 }

@@ -136,6 +136,19 @@ func maskChecks(_ check: (String, Bool) -> Void) {
     check("vault: known by its id or its name", vault("com.1password.1password", nil, nil) && vault("com.apple.Passwords", "Passwords", nil) && vault(nil, "1Password 8", nil) && vault("org.x", "KeePassXC", nil) && vault(nil, "SecurityAgent", nil))
     check("vault: the Passwords pane of System Settings, not the others", vault("com.apple.systempreferences", "System Settings", "Passwords") && !vault("com.apple.systempreferences", "System Settings", "Wi-Fi"))
     check("vault: other apps aren't", !vault("com.apple.Safari", "Safari", "Passwords") && !vault(nil, nil, nil) && !vault("com.apple.TextEdit", "TextEdit", "1Password.txt"))
+    // Apps the user hid are treated the same.
+    let hiddenBefore = Vaults.hidden
+    Vaults.hidden = Vaults.parse("com.example.bank,com.Example.Mail, ,a b")
+    check("hidden: only real app ids are taken", Vaults.hidden == ["com.example.bank", "com.example.mail"] && Vaults.parse(nil).isEmpty && Vaults.parse("").isEmpty)
+    check("hidden: known by its id, whatever its name", vault("com.example.bank", "My Bank", nil) && vault("com.example.MAIL", nil, nil) && !vault("com.example.other", "com.example.bank", nil))
+    if let me = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == "com.apple.finder" }) {
+        Vaults.hidden = ["com.apple.finder"]
+        check("hidden: why there is no picture, and no clicks", Vaults.hold(me.processIdentifier, []) == .hiddenApp && handsOff(me.processIdentifier)?.contains("the user hid") == true)
+        check("hidden: its windows have no titles", windows().allSatisfy { $0.pid != me.processIdentifier || $0.title.isEmpty })
+        Vaults.hidden = []
+        check("hidden: shown again", Vaults.hold(me.processIdentifier, []) == nil && handsOff(me.processIdentifier) == nil)
+    }
+    Vaults.hidden = hiddenBefore
     let win = { (vault: Bool, covers: Bool, r: CGRect) in Vaults.Seen(pid: 1, vault: vault, covers: covers, bounds: r) }
     let v = CGRect(x: 100, y: 100, width: 200, height: 100)
     check("vault: all of it when nothing is over it", Vaults.rects([win(true, true, v)]) == [v])

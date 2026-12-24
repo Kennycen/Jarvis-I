@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { checkMode, gateTools, modeLine } from '../../src/safety/modes.mjs';
-import { checkPrivate, cleanPrivateApp, privateApp, setPrivateApp } from '../../src/safety/privateapp.mjs';
+import { checkPrivate, cleanHiddenApps, cleanPrivateApp, hiddenApps, hideApps, privateApp, privateTurn, setPrivateApp } from '../../src/safety/privateapp.mjs';
 
 assert.equal(privateApp(), null, 'off to begin with');
 assert.deepEqual(cleanPrivateApp({ id: 'com.apple.Safari', name: 'Safari', more: 1 }), { id: 'com.apple.Safari', name: 'Safari' });
@@ -78,3 +78,24 @@ if (a[0] === 'capture') fs.writeFileSync(a[1], 'x'); console.log(JSON.stringify(
   fs.rmSync(dir, { recursive: true, force: true });
 }
 console.log('privateapp tests: passed');
+
+// Hidden apps: every helper started later knows them, and what was started before one was added isn't used any more.
+{
+  const bank = { id: 'com.example.bank', name: 'My Bank' }, mail = { id: 'com.apple.mail', name: 'Mail' };
+  assert.deepEqual(hiddenApps(), []);
+  const before = privateTurn();
+  hideApps([bank, mail, bank, { id: 'a b', name: 'x' }, null]);
+  assert.deepEqual(hiddenApps(), [bank, mail], 'each once, and only real ones');
+  assert.equal(process.env.JARVIS_HIDE_APPS, 'com.example.bank,com.apple.mail');
+  assert.ok(privateTurn() > before);
+  const same = privateTurn(); hideApps([bank, mail]); assert.equal(privateTurn(), same, 'the same list is no change');
+  hideApps([bank]); assert.equal(privateTurn(), same, 'showing one again stops nothing');
+  hideApps([]); assert.equal(process.env.JARVIS_HIDE_APPS, undefined);
+  assert.deepEqual(cleanHiddenApps('x'), []); assert.equal(cleanHiddenApps(Array.from({ length: 80 }, (_, i) => ({ id: `c.${i}`, name: 'x' }))).length, 50);
+  const side = fs.readFileSync(new URL('../../src/sidekick.mjs', import.meta.url), 'utf8');
+  assert.match(side, /hideApps\(config\.hiddenApps\); \/\/ before any helper starts/);
+  assert.match(side, /id\.startsWith\('hide:'\) && MAC && via === 'panel'/, 'only the panel changes it, never the model');
+  assert.match(side, /id\.startsWith\('unhide:'\) && MAC && via === 'panel'/);
+  assert.match(fs.readFileSync(new URL('../../src/agentrun.mjs', import.meta.url), 'utf8'), /m\?\.t === 'hidden'/, 'working agents hear of it');
+  console.log('hidden apps tests: passed');
+}

@@ -609,6 +609,8 @@ export function createAgents({ fork, ui, config, root, userName = 'The user', ru
     setAllow: (on) => { for (const [id, p] of procs) if (p.child.connected && !agents.get(id)?.outside) p.child.send({ t: 'allow', on: !!on }); },
     /** Private mode for the ones already working; one started later gets it when it starts. */
     setPrivate: (app) => { for (const p of procs.values()) if (p.child.connected) p.child.send({ t: 'private', app }); },
+    /** The apps the user hid; more: one was added, so what they were doing ends. */
+    setHidden: (apps, more) => { for (const p of procs.values()) if (p.child.connected) p.child.send({ t: 'hidden', apps, more }); },
     setMode: (mode) => { for (const p of procs.values()) if (p.child.connected) p.child.send({ t: 'mode', mode }); },
     /** Stops every working agent (Esc twice); how many. */
     stopWorking: () => { stops++; return [...procs.keys()].filter((id) => stop(id)).length; },

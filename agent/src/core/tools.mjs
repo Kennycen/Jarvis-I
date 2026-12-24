@@ -14,6 +14,7 @@ import { createSkillTools } from '../skills/builtin.mjs';
 import { privateTurn } from '../safety/privateapp.mjs';
 import { killTree } from './proctree.mjs';
 import { dryRunText, riskQuestion, runPlan } from './actplan.mjs';
+import { mayStartEarly, sameStep } from './earlystep.mjs';
 import { CARDS, DrawArgs, LIMITS, checkDraw, createLists, createParts, createPhotos, describeParts, faviconFor, pickTextMatch, quizNote, resolveTargets, wholeLines } from '../screen/draw.mjs';
 import { plain } from '../memory/intro.mjs';
 import { linuxSession, seesPointer } from '../platform/platform.mjs';
@@ -201,6 +202,16 @@ export const imageBlock = async (file, mediaType) => {
   return { type: 'image', mediaType, data };
 };
 
+// One step of act_in_app.
+const ActStep = z.object({
+  // read_window and take_screenshot aren't steps (the result already shows the window), but models put them
+  // in anyway; they're dropped instead of failing the whole call.
+  do: z.enum(['click_text', 'fill', 'choose', 'scroll', 'set', 'focus', 'click', 'type', 'key', 'click_at', 'wait', 'read_window', 'take_screenshot', 'screenshot']),
+  id: z.number().int().optional(), field: z.string().optional(), text: z.string().optional(), option: z.string().optional(), near: z.string().optional(),
+  key: z.string().optional(), direction: z.enum(['down', 'up', 'left', 'right']).optional(), amount: z.number().int().optional(), to_end: z.boolean().optional(),
+  x: z.number().optional(), y: z.number().optional(), seconds: z.number().optional(),
+});
+
 // deps: what the tools need from the app (settings, overlay, input bubble, menu). State lives per instance.
 const BROWSERS = /^(browser|safari|google chrome|chrome|arc|firefox|microsoft edge|edge|brave browser|brave|opera|vivaldi)$/i;
 const ADDRESS = /^(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$/i;
@@ -224,7 +235,7 @@ export function frontLine(f, who = 'The user') {
   let url = '';
   try { if (f.url) { const u = new URL(f.url); url = /^https?:$/.test(u.protocol) ? cut(u.host + u.pathname.replace(/\/$/, ''), 120) : ''; } } catch { /* not a URL */ }
   const title = f.title ? ` — "${cut(String(f.title).replace(/\s+/g, ' ').trim(), 120)}"` : '';
-  return `- Right now ${who} is in ${f.app}${title}${url ? ` (${url})` : ''}. This was just checked and overrides any app or page from earlier messages; they can still ask about something elsewhere.`;
+  return `- Right now ${who} is in ${f.app}${f.hidden ? ", which they hid from you (you can't see, read or use it)" : title}${url ? ` (${url})` : ''}. This was just checked and overrides any app or page from earlier messages; they can still ask about something elsewhere.`;
 }
 
 // Git settings a downloaded repo's own config could use to run a program from a "read-only" git status or log:
@@ -377,7 +388,7 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
           : 'Accessibility is off for Jarvis, so I can\'t read or control other apps yet. I just opened System Settings → Privacy & Security → Accessibility: switch on Jarvis there, then ask again. Tell the user exactly that, briefly.'), res.held ? { held: 'access' } : {});
       }
       // What an act plan did before it stopped, in the helper's words, and what it needs to go on (actplan.mjs).
-      throw Object.assign(new Error(res.error || 'That did not work.'), Array.isArray(res.done) ? { done: res.done } : {}, res.held ? { held: res.held } : {}, res.needs ? { needs: res.needs, at: res.at, kind: res.kind, label: res.label } : {});
+      throw Object.assign(new Error(res.error || 'That did not work.'), Array.isArray(res.done) ? { done: res.done } : {}, res.held ? { held: res.held } : {}, res.needs ? { needs: res.needs, at: res.at, spot: res.spot, kind: res.kind, label: res.label } : {});
     }
     return res;
   }
@@ -617,17 +628,18 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
   // there, not that spot on the canvas). Several matches are never guessed between, and words that could delete, pay,
   // send or sign out ask first, as the helper does for click_text. An error after that is marked partial: steps
   // before the click have run, so the plan isn't to be run again whole.
-  async function runAct(plan, ctx, { app = plan.app ?? '', once = false } = {}) {
+  async function runAct(plan, ctx, { app = plan.app ?? '', once = false, start = { from: 0, done: [] } } = {}) {
     // Every plan goes with the mode. When the helper stops for a yes or the pointer, this asks and sends the rest.
-    const send = (p) => runPlan(p, {
+    const send = (p, start) => runPlan(p, {
+      start,
       send: (part) => { if (ctx?.signal?.aborted) throw new Error('Stopped.'); return hands('act', JSON.stringify(part), ...(ctx?.signal ? [ctx.signal] : [])); },
       mode, userName, signal: ctx?.signal,
       askDrive: () => askPointer(app, ctx, once),
       askRisk: (risk) => { if (risk.kind === 'password' || risk.kind === 'card') onDid({ do: 'secret' }); return allowRisk({ ...risk, app }, ctx); },
     });
-    try { return await send(plan); } catch (err) {
-      const i = +(/^Step (\d+): no visible text "/.exec(String(err?.message ?? err))?.[1] ?? 0) - 1;
-      const s = plan.steps[i];
+    try { return await send(plan, start); } catch (err) {
+      const i = +(/^Step (\d+): no visible text "/.exec(String(err?.message ?? err))?.[1] ?? 0) - 1; // counted in the whole plan
+      const s = plan.steps[i - start.from];
       if (s?.do !== 'click_text' || s.near || !String(s.text ?? '').trim()) throw err;
       const where = plan.window != null ? `window:${plan.window}` : plan.app ? `app:${plan.app}` : 'front';
       const q = String(s.text).trim(), bare = q.replace(/[\s.:?!,;\u2026]+$/, '');
@@ -643,12 +655,60 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
       if (risk && !(await allowRisk({ ...risk, app, step: s }, ctx))) {
         throw Object.assign(new Error(`${userName} said no, so I didn't click "${words}" (nothing after it ran either).`), { partial: i > 0, declined: true });
       }
-      const before = err.done ?? plan.steps.slice(0, i).map((x) => x.do);
+      const before = err.done ?? plan.steps.slice(0, i - start.from).map((x) => x.do);
       let res;
-      try { res = await send({ ...plan, steps: [{ do: 'click_at', x: b[0] + b[2] / 2, y: b[1] + b[3] / 2, global: true, real: true, ...(risk ? { said: [risk] } : {}) }, ...plan.steps.slice(i + 1)] }); }
+      try { res = await send({ ...plan, steps: [{ do: 'click_at', x: b[0] + b[2] / 2, y: b[1] + b[3] / 2, global: true, real: true, ...(risk ? { said: [risk] } : {}) }, ...plan.steps.slice(i + 1 - start.from)] }); }
       catch (e) { throw Object.assign(e, { partial: true }); }
       return { ...res, done: [...before, `clicked "${q}" (read off the screen)`, ...(res.done ?? []).slice(1)] };
     }
+  }
+  // The first step of an act_in_app plan the model is still writing (earlystep.mjs): it goes to the helper by itself, and
+  // the call takes over from there. It never asks: a step that needs a yes or the pointer stops before anything is done,
+  // and then the whole plan runs the ordinary way. One at a time, and none after a plan in this request went wrong or
+  // the same step ran in it already, so the loop guard sees what it always saw.
+  let early = null, failedTurn = -1;
+  const ran = new Set(); // `turn|target|step`
+  const ranKey = (target, step) => JSON.stringify([turn, String(target).toLowerCase(), Object.entries(step ?? {}).sort()]);
+  // confirmed, said, label, real, global and pointer are ours to set (what the user allowed, what was read), never the model's.
+  const ownStep = ({ confirmed: _c, said: _s, label: _l, real: _r, global: _g, pointer: _p, how: _h, ...s }) => s;
+  /** Where a plan goes: the exact window read for this request when it's that app, as an app can have several. */
+  function planPlace(asked) {
+    const sameApp = lastRead?.turn === turn && (asked === 'front' || (lastRead.app ?? '').toLowerCase().includes(asked.toLowerCase()) || (asked.toLowerCase() === 'browser'));
+    const t = sameApp ? `window:${lastRead.win}` : asked;
+    return { t, sameApp, target0: t === 'front' ? {} : t.startsWith('window:') ? { window: +t.slice(7) } : { app: t } };
+  }
+  /** @returns {boolean} whether it was started */
+  function startEarly({ target, step: given }, signal) {
+    const parsed = ActStep.safeParse(given);
+    if (process.platform !== 'darwin' || !HANDS || early || failedTurn === turn || !parsed.success) return false;
+    const step = ownStep(parsed.data);
+    if (!mayStartEarly({ target, step }) || !['background', 'drive'].includes(mode()) || checkMode('act_in_app', {}, mode()).level === 'block' || ran.has(ranKey(target, step))) return false;
+    ran.add(ranKey(target, step));
+    if (CHANGING.has(step.do)) agentChangesScreen();
+    early = { turn, target, step, result: hands('act', JSON.stringify({ steps: [step], ...planPlace(target).target0, mode: mode(), more: true }), ...(signal ? [signal] : [])).then((res) => ({ res }), (err) => ({ err })) };
+    return true;
+  }
+  /** The full call is here: what its first step did ({ res }), or null when it still has to run. Throws what went wrong with it. */
+  async function claimEarly(target, step) {
+    if (!early || early.turn !== turn) return null;
+    const e = early, { res, err } = await e.result;
+    early = null;
+    const same = e.target === target && sameStep(e.step, step);
+    if (err) {
+      const nothing = err.needs || (!err.partial && /No matching window|no visible text "/.test(String(err.message)));
+      if (nothing || (!same && !err.partial && !err.done?.length)) return null;
+      throw err;
+    }
+    if (same) return res;
+    throw Object.assign(new Error(`This plan isn't the one you began: while you were writing, its first step already ran in ${res.window.app}: ${res.done.join(', ')}. Nothing in this call ran. Look at the screen, then go on from there.`), { done: res.done });
+  }
+  /** For the model's next message: a first step that ran for a plan that never came. '' when there is none. */
+  async function earlyNote() {
+    if (!early) return '';
+    const e = early, { res, err } = await e.result;
+    if (early === e) early = null;
+    if (res) return `Your last plan was cut off while you were writing it, but its first step had already run in ${res.window.app}: ${res.done.join(', ')}. The rest didn't.`;
+    return err.partial ? `Your last plan was cut off while you were writing it. Its first step (${e.step.do} in ${e.target}) may or may not have run.` : '';
   }
   // One step of an instant command (instantrun.mjs): the model's own route through the mode, the questions and the helper,
   // but in the window in front and without reading it first where the step needs nothing from it.
@@ -961,20 +1021,12 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
         description: "Do things in another app for the user: click, fill in forms, pick from dropdowns and date pickers, scroll, press keys. Steps run in order; put a whole task in one call. {do:'click_text', text} clicks a link, button or tab by its visible words (no read_window needed). {do:'fill', field, text} fills one text field: field is its label or placeholder as shown (or id), it replaces the text and checks it took; use one fill per field, never click a label and type. {do:'choose', field, option} picks an option in a dropdown, select menu, type-to-search box or picker: it opens it, types or scrolls through the list (hundreds of options, even lists that only load rows as they scroll) and picks; field is its label or id. Never scroll a dropdown list yourself. To go to a web address, use the open tool (instant), not the address bar. To search a site that has a search page (YouTube, Google, Amazon, Wikipedia…), open its search URL (e.g. https://www.youtube.com/results?search_query=…) instead of typing into its search box, unless the user asks you to use the box: then fill it (fill replaces any old search) and press return. Many identical buttons or fields (a Reply under every post): add near, words from that item (author or first words of the post), to click_text or fill and it uses the one belonging to that item, scrolling to it. {do:'scroll', direction:'down'|'up'|'left'|'right', amount, text or id} scrolls the page, or the list or panel under that text or control; needed only for content that loads as you scroll: {do:'scroll', direction:'down', to_end:true} keeps going until the feed stops loading more, in one step; then read_window lists everything that loaded. Things already on the page don't need scrolling: click_text, fill and draw find them anywhere on it and scroll there themselves. {do:'click', id}; {do:'key', key} e.g. 'return', 'tab', 'escape'; {do:'type', text} only when the cursor is already in a text field; {do:'click_at', x, y} pixels in your latest screenshot, last resort; {do:'wait', seconds}. Dates: fill the date field with the date as the page shows dates (e.g. 10/30/2026); if a calendar opens instead, choose the month and year, then click_text the day (its label often reads like 'Choose Friday, October 30th, 2026'). After the steps the result lists the window's controls and text as they are now (after scrolls too), with fresh ids and field values, so check them there instead of calling read_window again. Every item on a long page ('reply to each post'): scroll with to_end if it loads more, one read_window, then one act_in_app call doing every item with near. Never survey a page by scrolling and screenshotting, and never stop at the first screenful. Never submit payments, send messages or delete things unless the user clearly asked for exactly that; showing or pointing at a button is not a request to click it. Clicks on delete, pay, send or sign-out buttons always ask the user first, so when they asked you to click one, call act_in_app right away instead of asking in your reply; the app asks them. After a click that sends (Reply, Send, Post, Comment, Submit), take_screenshot to check it went through before saying so.",
         parameters: z.object({
           target: z.string().optional(),
-          steps: z.array(z.object({
-            // read_window and take_screenshot aren't steps (the result already shows the window), but models put them
-            // in anyway; they're dropped instead of failing the whole call.
-            do: z.enum(['click_text', 'fill', 'choose', 'scroll', 'set', 'focus', 'click', 'type', 'key', 'click_at', 'wait', 'read_window', 'take_screenshot', 'screenshot']),
-            id: z.number().int().optional(), field: z.string().optional(), text: z.string().optional(), option: z.string().optional(), near: z.string().optional(),
-            key: z.string().optional(), direction: z.enum(['down', 'up', 'left', 'right']).optional(), amount: z.number().int().optional(), to_end: z.boolean().optional(),
-            x: z.number().optional(), y: z.number().optional(), seconds: z.number().optional(),
-          })).min(1).max(40),
+          steps: z.array(ActStep).min(1).max(40),
         }),
         executionMode: 'sequential',
         execute: async ({ target = 'front', steps: given }, ctx) => {
           const asked = String(target || 'front');
-          // confirmed, said, label, real and global are ours to set (what the user allowed, what was read), never the model's.
-          const steps = given.filter((s) => !['read_window', 'take_screenshot', 'screenshot'].includes(s.do)).map(({ confirmed: _c, said: _s, label: _l, real: _r, global: _g, ...s }) => s);
+          const steps = given.filter((s) => !['read_window', 'take_screenshot', 'screenshot'].includes(s.do)).map(ownStep);
           // Only reading steps (models sometimes send read_window here): read the window instead of failing the call.
           if (!steps.length) return readWindow(asked);
           const dry = mode() === 'dry-run';
@@ -986,22 +1038,32 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
             const r = await tools.find((x) => x.name === 'open').execute({ target: url, app: /^(front|browser)$/i.test(asked) ? undefined : asked });
             return `${r} (went straight to the address instead of typing it)`;
           }
-          // Stay on the exact window read for this request: an app can have several, and keystrokes must land in this one.
-          const sameApp = lastRead?.turn === turn && (asked === 'front' || (lastRead.app ?? '').toLowerCase().includes(asked.toLowerCase()) || (asked.toLowerCase() === 'browser'));
-          const t = sameApp ? `window:${lastRead.win}` : asked;
+          let head = null; // what the first step did, when it ran while the rest was still being written
+          try { head = dry ? null : await claimEarly(asked, steps[0]); }
+          catch (err) { failedTurn = turn; if (err?.partial || err?.done?.length) onDid({ do: 'broke' }); throw err; }
+          if (!dry) ran.add(ranKey(asked, steps[0]));
+          // Stay on the exact window read for this request: keystrokes must land in this one.
+          const { t, sameApp, target0 } = planPlace(asked);
           // Ids up to the first click come from read_window; after a click the helper re-reads the page itself.
           const firstClick = steps.findIndex((s) => s.do === 'click' || s.do === 'click_text');
           const upTo = firstClick < 0 ? steps.length : firstClick + 1;
           const spec = t === 'front' || t.startsWith('window:') ? t : `app:${t}`;
-          const live = steps.slice(0, upTo).some((s) => s.id != null) ? await liveControls(spec) : null;
           const mapped = [];
-          for (const [i, s] of steps.entries()) {
-            if (s.do === 'click_at' && s.x != null && s.y != null) { const [x, y] = await shotPoint(s.x, s.y); mapped.push({ ...s, x, y, global: true }); }
-            else if (live && i < upTo && s.id != null) { const c = live(s.id); mapped.push({ ...s, id: c.id, label: c.label }); }
-            else mapped.push(s);
+          let live = null;
+          try {
+            live = steps.slice(0, upTo).some((s) => s.id != null) ? await liveControls(spec) : null;
+            for (const [i, s] of steps.entries()) {
+              if (s.do === 'click_at' && s.x != null && s.y != null) { const [x, y] = await shotPoint(s.x, s.y); mapped.push({ ...s, x, y, global: true }); }
+              else if (live && i < upTo && s.id != null) { const c = live(s.id); mapped.push({ ...s, id: c.id, label: c.label }); }
+              else mapped.push(s);
+            }
+          } catch (err) {
+            if (!head) throw err;
+            // Said here, or the model would do the first step again. It wasn't a free try either (loopguard.mjs): something ran.
+            failedTurn = turn; onDid({ do: 'broke' });
+            throw Object.assign(new Error(`${err.message} The first step already ran in ${head.window.app}, so don't repeat it: ${head.done.join(', ')}. The rest didn't.`), { done: head.done });
           }
           const appName = sameApp && lastRead.app ? lastRead.app : asked;
-          const target0 = t === 'front' ? {} : t.startsWith('window:') ? { window: +t.slice(7) } : { app: t };
           // Dry run: the helper finds each place and touches nothing; the places are numbered on screen.
           if (dry) {
             const res = await hands('act', JSON.stringify({ steps: mapped, ...target0, mode: 'dry-run' }));
@@ -1011,8 +1073,8 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
           }
           // Delete, pay, send, sign out, passwords: the helper stops there with the real label, and runAct asks. Asked
           // from here it would be the model's words, which can match a longer label ("Delete" finds "Delete account").
-          const plan = { steps: mapped, ...target0 };
-          const act = () => runAct(plan, ctx, { app: appName });
+          const plan = head ? { steps: mapped.slice(1), window: head.window.id } : { steps: mapped, ...target0 };
+          const act = () => runAct(plan, ctx, { app: appName, ...(head ? { start: { from: 1, done: head.done } } : {}) });
           let res;
           try {
             try { res = await act(); }
@@ -1023,10 +1085,12 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
               // The window read earlier closed (a date picker or popup): use the app's front window instead.
               if (!plan.window || !/No matching window/.test(String(err?.message ?? err))) throw err;
               delete plan.window;
-              if (asked !== 'front' && lastRead?.app) plan.app = lastRead.app;
+              if (head) plan.app = head.window.app;
+              else if (asked !== 'front' && lastRead?.app) plan.app = lastRead.app;
               res = await act();
             }
           } catch (err) {
+            failedTurn = turn;
             if (err?.partial || err?.done?.length) onDid({ do: 'broke' }); // macros.mjs: a task that stopped halfway isn't repeated
             throw err;
           } finally {
@@ -1386,5 +1450,5 @@ A drawing stays until the user clears it or the window changes; your next drawin
     return Array.isArray(b) && b.length === 4 && b.every(Number.isFinite) ? b : null;
   }
   gateTools(tools, mode);
-  return { tools, hands, quickAct, stopHands, stopCommands, whereNow, frontNow, frontBounds, ink: inkEvents, nextTurn: () => ++turn };
+  return { tools, hands, quickAct, startEarly, earlyNote, stopHands, stopCommands, whereNow, frontNow, frontBounds, ink: inkEvents, nextTurn: () => { ran.clear(); return ++turn; } };
 }

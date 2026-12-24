@@ -77,4 +77,9 @@ assert.match(line({}, 'read').text, /calendar.*files.*programs.*Google, with you
 assert.match(line({ model: { provider: 'local', id: 'x' }, serverOf: () => ({ label: 'Ollama', baseUrl: 'http://127.0.0.1:1' }) }, 'read').text, /stay on this Mac/);
 assert.equal(line({ model: null }, 'read'), undefined, 'nothing reads anything yet');
 
+// Apps the user hid are named where the pictures are explained.
+{
+  const line = (hidden) => whoGets({ model: { provider: 'gemini', id: 'x' }, hidden }).lines.find((l) => l.id === 'screen').text;
+  assert.match(line(['My Bank', 'Mail']), /I never see My Bank and Mail\.$/); assert.doesNotMatch(line([]), /never see/);
+}
 console.log('whogets tests: passed');

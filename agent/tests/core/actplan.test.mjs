@@ -29,6 +29,18 @@ const no = async () => { throw new Error('asked for nothing'); };
   assert.deepEqual(h.got[1], { steps: steps.slice(1), window: 4, mode: 'background', borrow: true });
   assert.deepEqual(h.got[2], { steps: [{ do: 'key', key: 'return', said: [{ kind: 'send', label: 'Message' }] }], window: 4, mode: 'background', borrow: true });
 }
+{ // The first step ran while the plan was still being written (earlystep.mjs): only the rest goes, counted from the start.
+  const o = { mode: () => 'background', askDrive: async () => true, askRisk: no, start: { from: 1, done: ['clicked'] } };
+  const h = helper({ window: win, done: ['a', 'b'] });
+  assert.deepEqual((await runPlan({ steps: steps.slice(1), window: 1 }, { ...o, send: h.send })).done, ['clicked', 'a', 'b']);
+  const h2 = helper(stop({ error: 'Step 1: no field called "To"', done: [] }));
+  await assert.rejects(runPlan({ steps: steps.slice(1) }, { ...o, send: h2.send }), (e) => /^Step 2: /.test(e.message) && e.done.join() === 'clicked' && !e.partial);
+}
+{ // A click where they point, which needed a yes first: it goes where they pointed, not where they pressed Allow.
+  const h = helper(stop({ needs: 'drive', at: 0, done: [], spot: [40, 50] }), { window: win, done: ['right-clicked'] });
+  await runPlan({ steps: [{ do: 'click_at', pointer: true, how: 'right' }], quick: true }, { send: h.send, mode: () => 'background', askDrive: async () => true, askRisk: no });
+  assert.deepEqual(h.got[1].steps, [{ do: 'click_at', how: 'right', x: 40, y: 50, global: true }]);
+}
 { // A no: nothing more is sent, and the error says what was done and what wasn't.
   const h = helper(stop({ needs: 'drive', at: 1, done: ['filled'] }));
   await assert.rejects(runPlan({ steps }, { send: h.send, mode: () => 'background', askDrive: async () => false, askRisk: no, userName: 'Ken' }),

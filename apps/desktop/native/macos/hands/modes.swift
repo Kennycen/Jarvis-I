@@ -25,6 +25,16 @@ func isQuick(_ plan: [String: Any], _ steps: [[String: Any]]) -> Bool {
         }
     }
 }
+/// The kinds of click: "click", "double click" and "right click".
+enum ClickHow: String { case single, double, right }
+/// The mouse events of a click, in order; count tells apps it is the second press of a double click.
+func clickEvents(_ how: ClickHow) -> [(type: CGEventType, count: Int64)] {
+    switch how {
+    case .single: return [(.mouseMoved, 0), (.leftMouseDown, 1), (.leftMouseUp, 1)]
+    case .double: return [(.mouseMoved, 0), (.leftMouseDown, 1), (.leftMouseUp, 1), (.leftMouseDown, 2), (.leftMouseUp, 2)]
+    case .right: return [(.mouseMoved, 0), (.rightMouseDown, 1), (.rightMouseUp, 1)]
+    }
+}
 /// How far "a page" scrolls, in points: most of the window, so a little of what was there stays. Up is positive.
 func pageScroll(_ pages: Double, height: Double) -> Int32 { Int32((-max(-10, min(10, pages)) * height * 0.85).rounded()) }
 
@@ -37,9 +47,14 @@ var stepAt = 0
 var stepDone: [String] = []
 
 /// The answer for a plan that stopped because step `at` needs the pointer (the agent asks, then sends the rest).
+/// Where the user pointed when a click for the pointer's own spot began.
+var pointedAt: CGPoint?
 func driveNeeded() -> [String: Any] {
-    ["ok": false, "needs": "drive", "at": stepAt, "done": stepDone,
+    var d: [String: Any] = ["ok": false, "needs": "drive", "at": stepAt, "done": stepDone,
      "error": "Step \(stepAt + 1) needs the real mouse and keyboard, and Background mode leaves those to the user."]
+    // Saying yes moves their pointer: this is where it was, for the click that follows.
+    if let p = pointedAt { d["spot"] = [Double(p.x), Double(p.y)] }
+    return d
 }
 /// Stops before a step that needs the user's yes. kind: the risky word, "send", "delete", "quit", "close", "password" or "card".
 func askFirst(kind: String, label: String, _ error: String) -> Never {
@@ -348,9 +363,10 @@ let NOTHING_MOVED = " (nothing moved: it may already be at the end. If it isn't,
 /// The key or mouse button that is down right now, so it's never left down when the helper is stopped.
 var heldKey: CGKeyCode?
 var heldMouse: CGPoint?
+var heldButton: CGMouseButton = .left
 func letGo() {
     if let k = heldKey, let up = CGEvent(keyboardEventSource: src, virtualKey: k, keyDown: false) { up.flags = []; up.post(tap: .cghidEventTap); if let p = bgPid { up.postToPid(p) } }
-    if let p = heldMouse { CGEvent(mouseEventSource: src, mouseType: .leftMouseUp, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap) }
+    if let p = heldMouse { CGEvent(mouseEventSource: src, mouseType: heldButton == .right ? .rightMouseUp : .leftMouseUp, mouseCursorPosition: p, mouseButton: heldButton)?.post(tap: .cghidEventTap) }
     heldKey = nil; heldMouse = nil
 }
 private var stopSignals: [DispatchSourceSignal] = []
@@ -432,6 +448,9 @@ func modeChecks(_ check: (String, Bool) -> Void) {
     check("an unknown mode is refused", planMode(["mode": "root"]) == nil && planMode(["mode": 3]) == nil)
     let yes: [String: Any] = ["said": [["kind": "delete", "label": "Delete draft"]]]
     let quick: (([String: Any]) -> Bool) = { isQuick(["quick": true], [$0]) }
+    check("a click is one press, a double click two that count up", clickEvents(.single).map { $0.count } == [0, 1, 1] && clickEvents(.double).map { $0.count } == [0, 1, 1, 2, 2])
+    check("a right click presses the other button", clickEvents(.right).map { $0.type } == [.mouseMoved, .rightMouseDown, .rightMouseUp] && clickEvents(.single).map { $0.type } == [.mouseMoved, .leftMouseDown, .leftMouseUp])
+    check("an unknown kind of click is refused", ClickHow(rawValue: "triple") == nil && ClickHow(rawValue: "right") == .right)
     check("a quick plan is only keys, plain scrolling and a click at the pointer", quick(["do": "key", "key": "ctrl+tab"]) && quick(["do": "scroll", "pages": 1.0]) && quick(["do": "click_at", "pointer": true]))
     check("anything that looks for something reads the window first", !quick(["do": "click_text", "text": "Send"]) && !quick(["do": "click_at", "x": 1.0, "y": 1.0]) && !quick(["do": "scroll", "text": "Inbox"]) && !quick(["do": "scroll", "to_end": true]) && !quick(["do": "type", "text": "x"]) && !isQuick([:], [["do": "key"]]))
     check("a page is most of the window, down is negative, and never more than ten", pageScroll(1, height: 1000) == -850 && pageScroll(-0.5, height: 1000) == 425 && pageScroll(99, height: 100) == -850)

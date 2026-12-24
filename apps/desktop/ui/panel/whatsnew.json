@@ -4,6 +4,10 @@
       "version": null,
       "date": "2026-12-23",
       "items": [
+        { "kind": "new", "title": "Hide apps from me", "text": "Pick apps I never see, read or click, such as your bank. It's under General." },
+        { "kind": "new", "title": "Double click and right click", "text": "Point at something and say it. It happens at once." },
+        { "kind": "improved", "title": "Quicker in your apps", "text": "I can start the first step while I'm still planning the rest." },
+        { "kind": "improved", "title": "Your ChatGPT sign-in is noticed", "text": "Setup shows when ChatGPT is already signed in on this Mac." },
         { "kind": "new", "title": "Live calls see your screen", "text": "While we talk, I keep an eye on your screen, so you can ask about what's on it." },
         { "kind": "new", "title": "Listen while I talk", "text": "I can hear you while I speak. Gemini only: switch it on under Speaking." },
         { "kind": "new", "title": "See it work first", "text": "The welcome page shows what I'd do with three commands, before you set anything up." },

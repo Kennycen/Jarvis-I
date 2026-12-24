@@ -1,5 +1,5 @@
 // Every picture of the screen is taken here, and nowhere else: that way none goes out with a password field in it
-// (mask.swift) or a password manager in it (vaults.swift), with another app in it while Private mode is on, or with Jarvis in it (macOS 14+, ScreenCaptureKit).
+// (mask.swift) or a password manager or an app the user hid in it (vaults.swift), with another app in it while Private mode is on, or with Jarvis in it (macOS 14+, ScreenCaptureKit).
 // Windows in `keep` still show (the pen strokes being asked about). Older macOS: the screencapture tool, Jarvis and all.
 // A picture that may not be taken throws a Mask.Hold, which says why in plain words.
 import AppKit
@@ -105,7 +105,7 @@ enum Shot {
             let list = Vaults.onScreen()
             switch scope {
             case .screen: return Vaults.rects(list)
-            case .app(let pid): if Vaults.isVault(pid, list) { throw Mask.Hold.vault }; return []
+            case .app(let pid): if let why = Vaults.hold(pid, list) { throw why }; return []
             }
         }
         var fields = try vaults() + ask()

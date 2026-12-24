@@ -54,6 +54,7 @@ assert.match(by(mac, 'message').text, /ask/i);
 
 // A Live call that watches the screen says so, before anybody starts one.
 assert.match(by({ ...mac, liveWatch: true }, 'live').text, /see your screen/); assert.doesNotMatch(by(mac, 'live').text, /see your screen/);
+assert.equal(by({ ...mac, hidden: { apps: [], open: [] } }, 'hide').page, 'general'); assert.match(by({ ...mac, hidden: { apps: [{ id: 'a', name: 'A' }], open: [] } }, 'hide').text, /^1 app/); assert.ok(!by(win, 'hide'));
 assert.equal(by({ ...mac, steadyPointer: false }, 'steady').page, 'general'); assert.match(by({ ...mac, steadyPointer: true }, 'steady').text, /^On/); assert.ok(!by(win, 'steady'));
 
 // Finding: by its name, its words or what people call it; every word has to match; nothing found is an empty list.

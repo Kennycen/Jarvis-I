@@ -11,6 +11,10 @@ import { codexModels, probeCodex, resolveCodex } from './models/codex.mjs';
 import { BLOCK, SAFE, checkDrawAction, checkLink, checkMcpCall, checkOpen, checkPhoneAction, checkRead, checkWrite, isYes, toolLog } from './safety/safety.mjs';
 import { agentsRoot, createAgents, holdAfterLaunch, newsDesk, wantsAgent } from './agents/agents.mjs';
 import { agentEvents, stallWatch } from './core/agentstream.mjs';
+import { watchReply } from './core/earlystep.mjs';
+import { providerRegistry } from '@kenkaiiii/gg-ai';
+import { chatgptHere } from './models/foundsignin.mjs';
+import { tapPlans } from './models/plantap.mjs';
 import { CATALOG_PROVIDERS, createCatalogs } from './models/catalogs.mjs';
 import {
   AUTH_PROVIDERS, OPENAI_CHATGPT_KEY, apiKeyStorageKeys, claudeCodeEnv, dualAuthProvider, ensureClaudeCodeBinary, getAuthStorageKeys, getContextWindow, getDefaultModel, getModel,
@@ -47,7 +51,7 @@ import { createInstant } from './core/instantrun.mjs';
 import { createToolClock } from './core/turnclock.mjs';
 import { createAsks } from './core/asks.mjs';
 import { DEFAULT_MODE, MODES, cleanMode, gateTools, isStronger, modeLine, modeOf } from './safety/modes.mjs';
-import { cleanPrivateApp, privateApp, setPrivateApp, steadyPointer } from './safety/privateapp.mjs';
+import { cleanHiddenApps, cleanPrivateApp, hiddenApps, hideApps, privateApp, setPrivateApp, steadyPointer } from './safety/privateapp.mjs';
 import { whoGets } from './safety/whogets.mjs';
 import { createAppNotes, notesLine, openAppNamed } from './memory/appnotes.mjs';
 import { TOKEN, createOutside, setupFor, socketFor } from './connections/outside.mjs';
@@ -148,8 +152,9 @@ try { mkdirSync(WORKDIR, { recursive: true }); } catch (e) { console.error(`[wor
 // a marker), ChatGPT is Continue with ChatGPT. Everything else, Kimi, Grok and Gemini included, takes an API key.
 const OAUTH = {
   anthropic: (cb, signal) => signInWithClaudeCode(auth, cb, { signal }),
-  // The current sign-in's ID token skips OpenAI's account picker.
-  openai: async (cb, signal) => { const previous = await auth.getCredentials(OPENAI_CHATGPT_KEY).catch(() => null); return loginChatGPT(cb, { ...(previous ? { previous } : {}), signal }); },
+  // The current sign-in's ID token skips OpenAI's account picker. OpenAI knows each app by its own registration: ours is
+  // kept apart, so Jarvis is never taken for another app that uses the same library (rebrand.mjs has the name).
+  openai: async (cb, signal) => { const previous = await auth.getCredentials(OPENAI_CHATGPT_KEY).catch(() => null); return loginChatGPT(cb, { registrationFile: path.join(DATA_DIR, 'openai-client.json'), ...(previous ? { previous } : {}), signal }); },
 };
 const PROVIDER_LABELS = { ...Object.fromEntries(AUTH_PROVIDERS.map((p) => [p.value, p.label])), local: 'Local models' };
 // What a sign-in is called (the product), where the provider's label is the company.
@@ -167,6 +172,7 @@ const DEFAULT_LOOK = 'jarvis';
 const DEFAULTS = {
   provider: null, model: null, sound: true, allowActions: false, skipAllow: false, voice: true,
   privateApp: null, // Private mode (macOS): the one app I may look at and work in, { id, name }; null: every app
+  hiddenApps: [], // apps the user hid (macOS), [{ id, name }]: black in every picture, never read or clicked
   mode: DEFAULT_MODE, driveOk: false, // how much I may do by myself (safety/modes.mjs), and whether they said yes to Drive once
   secondBrain: null, // the user's second brain (secondbrain.mjs): { root, raw, context, research, projects, agents }, '' = found in root; null = off
   heavy: { code: '', computer: '', web: '', draw: '', agents: '' }, // hybrid models: a model for each kind of heavy job ('provider:model'), '' = the default model (route.mjs)
@@ -247,6 +253,8 @@ let shellInfo = null; // resolves the shell's reply to it: screens, tray, panel,
   config.mode = cleanMode(config.mode);
   config.privateApp = process.platform === 'darwin' ? cleanPrivateApp(config.privateApp) : null;
   setPrivateApp(config.privateApp); // before any helper starts
+  config.hiddenApps = process.platform === 'darwin' ? cleanHiddenApps(config.hiddenApps) : [];
+  hideApps(config.hiddenApps); // before any helper starts
   steadyPointer(config.steadyPointer);
   // A look that's gone (the old blob or the anime girl) is JARVIS now.
   if (!LOOKS.some(([id]) => id === config.look)) config.look = DEFAULT_LOOK;
@@ -727,7 +735,7 @@ let turnVoice = null;
 const appNotes = createAppNotes(path.join(DATA_DIR, 'app-notes.json')); // short wishes per app (appnotes.mjs)
 // Macros (macrodesk.mjs): tasks that worked, saved to be run again by name.
 const macros = createMacroDesk({ file: path.join(DATA_DIR, 'macros.json'), userName, ask: (o, signal) => ask(o, signal), play: (m, signal) => playSteps(m, signal), offers: () => config.macroOffers !== false, changed: () => panel() });
-const { tools, hands, quickAct, stopHands, stopCommands, whereNow, frontNow: frontData, frontBounds, ink, nextTurn } = createTools({
+const { tools, hands, quickAct, startEarly, earlyNote, stopHands, stopCommands, whereNow, frontNow: frontData, frontBounds, ink, nextTurn } = createTools({
   focus: HANDS_OK ? { start: (m, t) => startFocus(m, t), stop: () => stopFocus() } : null,
   notesFor: (app) => notesLine(appNotes.forApp(app)), onDid: (d) => macros.did(d),
   firedReminders: () => firedReminders,
@@ -1199,7 +1207,7 @@ function makeAgent(cc) {
   if (cc) {
     const sid = session?.id;
     agent = new ClaudeCodeAgent({
-      ...common, executable: cc.executable, env: cc.env, cwd: WORKDIR, keepWarm: true,
+      ...common, onReply: newReply, executable: cc.executable, env: cc.env, cwd: WORKDIR, keepWarm: true,
       resume: ccResume?.session === sid ? ccResume.state : null,
       onResume: (state) => { ccResume = { session: sid, state }; },
     });
@@ -1221,6 +1229,10 @@ function makeAgent(cc) {
   });
 }
 let credsBaseUrl;
+// Acting while a plan is still being written (core/earlystep.mjs): only in the chat, and only for the request under way.
+let planStep = null;
+const newReply = () => { const mine = planStep; return watchReply((first) => { if (mine && mine === planStep) mine(first); }); };
+tapPlans(providerRegistry, newReply);
 
 // One run at a time: a new request waits for (or interrupts) the current one. Folding waits until none is left.
 let queued = 0;
@@ -1796,7 +1808,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
     await instant.settled(); // "scroll down and…": the scroll may still be running
     // The rest of a macro isn't a task of its own, nor is what a system line starts.
     if (turnWords && !handed) macros.begin(turnWords);
-    const onScreen = [takeQuizNote(), ink.listNote(), instant.note(), macrosRan(), handed].filter(Boolean).join(' '); // a quiz's score, lists changed on their cards
+    const onScreen = [takeQuizNote(), ink.listNote(), instant.note(), await earlyNote(), macrosRan(), handed].filter(Boolean).join(' '); // a quiz's score, lists changed on their cards
     // They spoke first: untold news rides along with their message, so it's never announced separately afterwards.
     const along = desk.along(text, { intro: !!intro, news: !!news, agentish });
     const stamped = `[${stampNow()}] ${text}${onScreen ? `\n(${onScreen})` : ''}${along}`;
@@ -1829,6 +1841,10 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
     };
     const ctl = controller;
     watch = stallWatch(STALL_MS, () => { stalled = true; logLine('stalled', { turn, ms: Date.now() - use.t }); ctl.abort(); });
+    planStep = (first) => {
+      if (hold != null || launched || ctl.signal.aborted) return; // meant for an agent, or stopped
+      if (startEarly(first, ctl.signal)) { mark('early'); logLine('early_step', { turn, do: first.step.do }); }
+    };
     for await (const e of agentEvents(agent.prompt(content))) {
       watch.event(e);
       if (e.type === 'text_delta') {
@@ -1938,7 +1954,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
       ui({ kind: 'agent', e: { type: 'error', message: msg, speech: voice?.id ?? null } });
     }
   } finally {
-    watch?.stop();
+    watch?.stop(); planStep = null;
     busy = false; turnVoice = null; turnImage = null;
     macros.end({ ok: worked }); if (worked) offerMacro().catch((e) => console.error('macro offer', e));
     stir(); saidCap = setTimeout(() => { saidPending = false; stir(); }, 90_000);
@@ -2640,7 +2656,7 @@ function dataGoes() {
   return whoGets({
     model: pick.provider && pick.model ? { provider: pick.provider, id: pick.model } : null, others, serverOf: (id) => serverFor(servers(), id), labels: PROVIDER_LABELS,
     computer: MAC ? 'Mac' : 'computer',
-    voice: VOICE_OK ? { on: !!config.voice || live, online: MAC ? (langInfo && langInfo.id === speechLangId() ? !!langInfo.online : null) : false, live: live ? liveProvider() : null, watching: !!liveWatch } : null, onlyApp: privateApp()?.name ?? null,
+    voice: VOICE_OK ? { on: !!config.voice || live, online: MAC ? (langInfo && langInfo.id === speechLangId() ? !!langInfo.online : null) : false, live: live ? liveProvider() : null, watching: !!liveWatch } : null, onlyApp: privateApp()?.name ?? null, hidden: hiddenApps().map((a) => a.name),
     replies: VOICE_ON() ? tts().id : null, // while Live is picked too: a typed question is still read out
     phone: phone.state().enabled ? { Gemini: 'Google' }[notesBy()] ?? notesBy() : null,
     connections: mcp.status().filter((c) => c.enabled).map((c) => c.name),
@@ -2716,7 +2732,7 @@ function panelState() {
       mics: mics.list, mic: config.mic ?? '', micAuto: mics.list.find((x) => x.id === mics.auto)?.name ?? '',
       download: NEEDS_MODEL && config.voice && !voiceReady() ? { status: voiceModel.status, pct: voiceModel.total ? Math.floor((voiceModel.done / voiceModel.total) * 100) : 0, size: sizeLabel() } : null,
     } : null,
-    sound: !!config.sound, actions: !!config.allowActions, skipAllow: !!config.skipAllow, steadyPointer: MAC && HANDS_OK ? !!config.steadyPointer : null, mode: config.mode, modes: MODES, private: MAC && HANDS_OK ? { app: privateApp(), apps: openApps } : null, whoGets: dataGoes(), appNotes: appNotes.all(), lite: !!config.lite, hybrid: { on: !!config.hybrid, jobs: JOB_KINDS.map((j) => ({ ...j, value: parseSpec(config.heavy?.[j.kind])?.spec ?? '' })), active: routed?.spec ?? '' }, subagents: { on: !!config.subagents, delegate: DELEGATE_MODES.includes(config.delegate) ? config.delegate : 'ask', codex: { ...codexState, models: codexModels(codexState) }, crew: SUBAGENTS.map((s) => { const c = activeCrew(config.crew, crewRunnable, hybridActive() ? config.heavy : null).find((x) => x.id === s.id); return { id: s.id, label: s.label, hint: s.hint, value: parseSpec(config.crew?.[s.id])?.spec ?? '', via: c?.via ?? '', uses: c?.spec.spec ?? '' }; }) }, efforts: Object.fromEntries(SLOTS.map((k) => [k, config.efforts?.[k] ?? ''])), fallbacks: { on: !!config.backups, slots: [0, 1].map((i) => parseSpec(config.fallbacks?.[i])?.spec ?? ''), limited: limits.list().filter((l) => !l.key.includes(':') && (isQuota(l.kind) || l.kind === 'busy')).map((l) => ({ label: PROVIDER_LABELS[l.key] ?? l.key, until: l.until })), unavailable: limits.list().filter((l) => !(isQuota(l.kind) || l.kind === 'busy')).map((l) => ({ label: PROVIDER_LABELS[l.key] ?? modelName(l.key.split(':').slice(1).join(':')) ?? l.key, why: becauseOf(l.kind), until: l.until })), using: routed && /^backup/.test(routed.slot ?? '') ? routed.spec : '' }, notch: notchMode(), notchReal: notchScreen, brief: { on: !!config.morningBrief, todoist: !!config.briefTodoist, canTodoist: HANDS_OK }, focus: HANDS_OK ? { until: focusBlock?.until ?? null, task: focusBlock?.task ?? '', list: distractionList(), custom: !!config.distractions } : null, sync: { dir: config.syncDir || '', at: syncInfo.at, error: syncInfo.error, paused: !!syncInfo.paused }, secondBrain: brainState(), gameMode: HANDS_OK ? config.gameSidebar !== false : null,
+    sound: !!config.sound, actions: !!config.allowActions, skipAllow: !!config.skipAllow, steadyPointer: MAC && HANDS_OK ? !!config.steadyPointer : null, mode: config.mode, modes: MODES, private: MAC && HANDS_OK ? { app: privateApp(), apps: openApps.filter((a) => !isHidden(a.id)) } : null, hidden: MAC && HANDS_OK ? { apps: hiddenApps(), open: openApps.filter((a) => !isHidden(a.id) && a.id !== privateApp()?.id) } : null, whoGets: dataGoes(), appNotes: appNotes.all(), lite: !!config.lite, hybrid: { on: !!config.hybrid, jobs: JOB_KINDS.map((j) => ({ ...j, value: parseSpec(config.heavy?.[j.kind])?.spec ?? '' })), active: routed?.spec ?? '' }, subagents: { on: !!config.subagents, delegate: DELEGATE_MODES.includes(config.delegate) ? config.delegate : 'ask', codex: { ...codexState, models: codexModels(codexState) }, crew: SUBAGENTS.map((s) => { const c = activeCrew(config.crew, crewRunnable, hybridActive() ? config.heavy : null).find((x) => x.id === s.id); return { id: s.id, label: s.label, hint: s.hint, value: parseSpec(config.crew?.[s.id])?.spec ?? '', via: c?.via ?? '', uses: c?.spec.spec ?? '' }; }) }, efforts: Object.fromEntries(SLOTS.map((k) => [k, config.efforts?.[k] ?? ''])), fallbacks: { on: !!config.backups, slots: [0, 1].map((i) => parseSpec(config.fallbacks?.[i])?.spec ?? ''), limited: limits.list().filter((l) => !l.key.includes(':') && (isQuota(l.kind) || l.kind === 'busy')).map((l) => ({ label: PROVIDER_LABELS[l.key] ?? l.key, until: l.until })), unavailable: limits.list().filter((l) => !(isQuota(l.kind) || l.kind === 'busy')).map((l) => ({ label: PROVIDER_LABELS[l.key] ?? modelName(l.key.split(':').slice(1).join(':')) ?? l.key, why: becauseOf(l.kind), until: l.until })), using: routed && /^backup/.test(routed.slot ?? '') ? routed.spec : '' }, notch: notchMode(), notchReal: notchScreen, brief: { on: !!config.morningBrief, todoist: !!config.briefTodoist, canTodoist: HANDS_OK }, focus: HANDS_OK ? { until: focusBlock?.until ?? null, task: focusBlock?.task ?? '', list: distractionList(), custom: !!config.distractions } : null, sync: { dir: config.syncDir || '', at: syncInfo.at, error: syncInfo.error, paused: !!syncInfo.paused }, secondBrain: brainState(), gameMode: HANDS_OK ? config.gameSidebar !== false : null,
     login: login.supported ? { on: login.on } : null,
     update: { available: update.available, installing: update.installing, checking: update.checking, result: update.result, page: update.page, done: update.done },
     intro: !!intro,
@@ -2734,7 +2750,7 @@ let langInfo = null; // what the voice helper settled on for it: { id, engine, o
 // speech model (in Live the helper has no takes; its wake word opens a call, live_wake).
 const liveTalk = () => MAC && voiceModeOf(config) === 'live';
 const voiceConfig = () => {
-  send({ type: 'voice_config', enabled: VOICE_OK && (liveTalk() || (config.voice && voiceReady())), mute: config.muteWhileTalking !== false, sound: !!config.sound, wake: WAKE_OK && !!config.wakeWord, wakeName: config.wakeName || '', lang: MAC ? speechLangId() : 'auto', only: privateApp()?.id ?? '', live: voiceModeOf(config) === 'live', ...(NEEDS_MODEL ? { model: MODEL_DIR } : {}) });
+  send({ type: 'voice_config', enabled: VOICE_OK && (liveTalk() || (config.voice && voiceReady())), mute: config.muteWhileTalking !== false, sound: !!config.sound, wake: WAKE_OK && !!config.wakeWord, wakeName: config.wakeName || '', lang: MAC ? speechLangId() : 'auto', only: privateApp()?.id ?? '', hide: hiddenApps().map((a) => a.id).join(','), live: voiceModeOf(config) === 'live', ...(NEEDS_MODEL ? { model: MODEL_DIR } : {}) });
   // The native listening pill beside the cursor stays hidden while the notch capsule is where I appear.
   send({ type: 'pill', on: notchMode() === 'off' });
 };
@@ -2901,6 +2917,7 @@ async function setMode(mode, { by, signal } = {}) {
  *  was started with the old setting. */
 function setPrivate(app, id) {
   if (!app && id) return panelNote("That app isn't open any more. Open it, then pick it again.", true);
+  if (app && isHidden(app.id)) return panelNote(`${app.name} is hidden from me. Take it off the hidden apps first.`, true);
   if ((app?.id ?? '') === (privateApp()?.id ?? '')) return;
   instant.stop(); stopHands(); stopCommands(); controller?.abort(); asks.cancelAll();
   setPrivateApp(app); config.privateApp = privateApp(); saveConfig();
@@ -2908,6 +2925,21 @@ function setPrivate(app, id) {
   agents.setPrivate(privateApp());
   voiceConfig(); menu();
   logLine('private', { on: !!app });
+}
+const isHidden = (id) => hiddenApps().some((a) => a.id === id);
+/** Hidden apps, from the panel only, like Private mode. Hiding one ends what is acting: it could be about that app. */
+function setHidden(id, hide) {
+  const app = openApps.find((a) => a.id === id);
+  if (hide && !app) return panelNote("That app isn't open any more. Open it, then pick it again.", true);
+  if (hide && id === privateApp()?.id) return panelNote(`Private mode is on for ${app.name}. Turn that off first.`, true);
+  if (hide === isHidden(id)) return;
+  if (hide) { instant.stop(); stopHands(); stopCommands(); controller?.abort(); asks.cancelAll(); }
+  hideApps(hide ? [...hiddenApps(), app] : hiddenApps().filter((a) => a.id !== id));
+  config.hiddenApps = hiddenApps(); saveConfig();
+  liveWatch?.restart();
+  agents.setHidden(hiddenApps(), hide);
+  voiceConfig(); menu();
+  logLine('hidden', { on: hide, count: hiddenApps().length });
 }
 // The apps to pick from. Asked for when the panel opens; the model never sees this list.
 /** @type {{ id: string, name: string }[]} */
@@ -3157,6 +3189,8 @@ async function onMenu(id, via) {
   else if (id === 'snap') areaSnap();
   else if (id === 'list') showList({ seconds: 20 });
   else if (id.startsWith('appnote:remove:')) { const [app, text] = id.slice(15).split(':').map(decodeURIComponent); await appNotes.remove(app, text); menu(); }
+  else if (id.startsWith('hide:') && MAC && via === 'panel') setHidden(id.slice(5), true);
+  else if (id.startsWith('unhide:') && MAC && via === 'panel') setHidden(id.slice(7), false);
   else if (id.startsWith('private:') && MAC && via === 'panel') setPrivate(openApps.find((a) => a.id === id.slice(8)) ?? null, id.slice(8));
   else if (id.startsWith('mic:') && VOICE_OK) { config.mic = id.slice(4, 304); saveConfig(); micPick(); menu(); }
   else if (id === 'mutetalk') { config.muteWhileTalking = config.muteWhileTalking === false; saveConfig(); voiceConfig(); menu(); }
@@ -3312,6 +3346,12 @@ async function introAnswer(text) {
 }
 
 // ---------- setup guide ----------
+let chatgptFound = false; // someone is signed in to ChatGPT in another app here (foundsignin.mjs): only shown on its card
+async function lookForChatgpt() {
+  if (oauthOn.get('openai') || !(await chatgptHere())) return;
+  chatgptFound = true;
+  if (onboarding) obState();
+}
 function obState() {
   const current = getModel(config.model);
   ob({
@@ -3322,7 +3362,7 @@ function obState() {
     snap: SNAP_OK, circle: CIRCLE_OK, session: SESSION, bind: HOTKEYS_OK ? null : BIND, sizes: SIZES,
     step: config.onboardStep ?? 0,
     voiceMode: voiceModeOf(config), // the step-2 pick: Classic (any brain) or Live (a Gemini Live call, needs a Gemini key)
-    oauth: signInCards(Object.keys(OAUTH), (id) => oauthOn.get(id), PROVIDER_LABELS),
+    oauth: signInCards(Object.keys(OAUTH), (id) => oauthOn.get(id), PROVIDER_LABELS, (id) => id === 'openai' && chatgptFound),
     apikey: keyCards(AUTH_PROVIDERS, (id) => keyOn.get(id)),
     connected: current && signedIn.get(config.provider) ? { provider: PROVIDER_LABELS[config.provider] ?? config.provider, model: current.name } : null,
     keys: keys(), whoGets: dataGoes(),
@@ -3387,7 +3427,7 @@ async function filesStatus(request) {
 
 let keysBefore = null;
 async function onGuide(m) {
-  if (m.type === 'ob_hello') { onboarding = true; await Promise.all([refreshAuth(), listMacVoices()]); await voiceKeysLoaded; obState(); }
+  if (m.type === 'ob_hello') { onboarding = true; await Promise.all([refreshAuth(), listMacVoices()]); await voiceKeysLoaded; obState(); lookForChatgpt(); }
   else if (m.type === 'ob_closed') { onboarding = false; endIntro(); stopShowcase(); if (tourPending) setTimeout(playTour, 800); }
   else if (m.type === 'ob_firstlook') { const r = firstLook(m.text); if (r) ob({ kind: 'firstlook', ...r }); }
   else if (m.type === 'ob_showcase') playShowcase();

@@ -55,6 +55,7 @@ Inside `agent/src`, `sidekick.mjs` is the program itself and `agentrun.mjs` runs
 | `phone/lan.mjs` | picks the Wi-Fi address (skips VPN and virtual adapters) |
 | `phone/feed.mjs` | turns the agent's messages into the phone's chat feed |
 | `phone/transcribe.mjs`, `phone/devicespeech.mjs` | phone voice notes to text: Gemini, else OpenAI, else speech recognition on this Mac |
+| `core/earlystep.mjs` | Reads a plan for `act_in_app` while the model still writes it, and says when its first step can start |
 | `core/instant.mjs`, `core/instantrun.mjs` | "scroll down" and the like, done without a model. The first reads the words, the second runs them through the normal tools |
 | `core/macros.mjs`, `core/macrorun.mjs`, `core/macrodesk.mjs` | macros: what is kept of a task, replaying it, and the offer plus the `macro` tool |
 | `connections/mcpserver.mjs`, `connections/mcpbridge.mjs`, `connections/outside.mjs` | other AI apps using Jarvis: the protocol, `jarvis mcp`, and the running app's end |
@@ -104,6 +105,16 @@ closed: if it can't be checked (no Accessibility permission, a page that is stil
 picture. The others are searched for within a time limit, so on a very large page one can be missed. When there is no
 picture, the answer carries `held` with the reason in plain words, and the agent passes that on instead of trying another way.
 Pictures come from ScreenCaptureKit; Apple's `screencapture` tool is the way back, with a time limit, because it hangs when Spotlight does.
+
+**Acting early.** In the chat, on the Mac, the first step of an `act_in_app` plan can run while the model writes the rest: only a click on
+words or filling a named field, only the first tool call of a reply, never anything risky or secret, and only in Background and
+Drive. The letters come from `claudecode.mjs` or `models/plantap.mjs`; `tools.mjs` sends the step (`startEarly`), and the full call
+takes over from step two (`claimEarly`). A step that would need a yes or the pointer does nothing early: the whole plan then runs the
+ordinary way. If the plan never comes, the next message tells the model what was done.
+
+**Hidden apps** (General page) use the same code as password managers, below: `JARVIS_HIDE_APPS` for `jarvis-hands`, the `hide` command
+for `jarvis-voice` (always before `only`, which lets it take pictures), and a message to agents already running. Their window titles are
+left out too. It goes by app, so one website in a browser can't be hidden.
 
 **Password managers.** `shared/vaults.swift` knows them by id and name. The parts of their windows that show are painted black, a picture
 of such a window itself is refused, and `handsOff` keeps clicks and keys out of them.

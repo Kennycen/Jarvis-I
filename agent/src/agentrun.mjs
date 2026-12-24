@@ -14,7 +14,7 @@ import { agentEvents } from './core/agentstream.mjs';
 import { createTools } from './core/tools.mjs';
 import { guardTools } from './core/loopguard.mjs';
 import { DEFAULT_MODE, cleanMode, isStronger } from './safety/modes.mjs';
-import { setPrivateApp } from './safety/privateapp.mjs';
+import { hideApps, setPrivateApp } from './safety/privateapp.mjs';
 import { agentSystem, checkFinish, steersAfterTurn, toolsFor } from './agents/agents.mjs';
 
 // stdout isn't the app's protocol here, but the sidecar only reads stderr from this process.
@@ -57,8 +57,10 @@ process.on('message', (m) => {
   else if (m?.t === 'steer' && typeof m.text === 'string') steer(m.text.slice(0, 4000));
   else if (m?.t === 'allow') allow = !!m.on;
   else if (m?.t === 'mode') { const was = mode; mode = cleanMode(m.mode); if (isStronger(was, mode)) stopHands(); } // a running plan keeps its old mode
-  else if (m?.t === 'private') { // what it starts from now on sees only that app; what it had started, and what it asked, ends
-    setPrivateApp(m.app); stopHands(); stopCommands();
+  else if (m?.t === 'private' || m?.t === 'hidden') { // what it starts from now on keeps to that; what it had started, and what it asked, ends
+    if (m.t === 'private') setPrivateApp(m.app); else hideApps(m.apps);
+    if (m.t === 'hidden' && !m.more) return;
+    stopHands(); stopCommands();
     for (const [id, r] of [...waiting]) if (asking.delete(id)) { waiting.delete(id); send({ t: 'ask_cancel', id }); r(null); }
   }
   else if (m?.t === 'stop') leave(143);

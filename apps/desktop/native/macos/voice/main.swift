@@ -1786,6 +1786,7 @@ Thread.detachNewThread {
         // The panel's mic picker: the list, and a pick (a UID from it; none or "" is automatic).
         case "mics": DispatchQueue.main.async { emit(InputDevice.list()) }
         // Private mode: the one app circled areas may show ("" is every app). No pictures before this has come.
+        case "hide": Vaults.hidden = Vaults.parse(msg["apps"] as? String) // the apps the user hid; always sent before "only"
         case "only": Shot.only = Shot.parse(msg["app"] as? String)
         // Live mode on or off, and the open call's mic stream (livemic.swift).
         case "live_mode": let on = msg["on"] as? Bool == true; DispatchQueue.main.async { voice.setLiveMode(on) }

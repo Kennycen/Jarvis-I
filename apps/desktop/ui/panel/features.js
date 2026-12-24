@@ -21,7 +21,7 @@
         ask({ id: 'show', name: 'Show you where to click', text: 'I point at the button and draw on the screen.', say: 'Show me where to change my wallpaper', words: 'guide point draw teach how learn' }),
         ask({ id: 'act', name: 'Do it for you', text: 'I click and type in your apps.', say: 'Open Notes and start a shopping list', words: 'click type app control automate', ...acts }),
         state.snap ?? mac ? { id: 'area', name: 'Ask about one area', text: 'Draw a box round something, then ask about it.', act: 'snap', go: 'Pick an area', words: 'snip crop part region box' } : null,
-        ask({ id: 'quick', name: 'Quick commands', text: 'Scroll, change tabs, zoom, open apps. Done at once, without the AI.', say: 'Open Safari', words: 'fast scroll tab zoom instant', ...acts }),
+        ask({ id: 'quick', name: 'Quick commands', text: 'Scroll, click, double click, right click, change tabs, zoom, open apps. Done at once, without the AI.', say: 'Open Safari', words: 'fast scroll tab zoom instant pointer menu', ...acts }),
         ask({ id: 'agents', name: 'Work in the background', text: 'An agent does a longer job while you carry on.', say: 'Send an agent to compare three standing desks', words: 'subagent research long task job' }),
       ] },
       { id: 'everyday', label: 'Everyday', items: [
@@ -59,6 +59,7 @@
         { id: 'stop', name: 'Stop everything', text: 'Press Esc twice, in any app.', plain: true, words: 'escape cancel halt' },
         { id: 'mode', name: 'Choose how much I do', text: 'From only explaining to using your pointer.', page: 'home', go: 'Pick a mode', words: 'mode guide dry run background drive permission' },
         state.private ? { id: 'private', name: 'Let me see one app only', text: state.private.app ? `On. I only see ${state.private.app.name}.` : 'Private mode hides everything else from me.', page: 'home', go: 'Pick an app', words: 'private privacy hide screen' } : null,
+        state.hidden ? { id: 'hide', name: 'Hide apps from me', text: state.hidden.apps.length ? `${state.hidden.apps.length} app${state.hidden.apps.length === 1 ? '' : 's'} hidden. I never see or use them.` : 'Pick apps I never see or use, like your bank.', page: 'general', words: 'private privacy hide bank black out secret screen picture' } : null,
         state.steadyPointer != null ? { id: 'steady', name: 'Steady pointer', text: state.steadyPointer ? 'On. Small drift doesn’t pause me.' : 'For a head pointer or joystick that drifts by itself.', page: 'general', words: 'assistive accessibility eye tracker joystick gamepad drift mouse' } : null,
         { id: 'allow', name: 'File and command permission', text: state.actions ? 'On. I can change files and run commands.' : 'Off. I can’t change files or run commands.', page: 'general', words: 'allow permission safety terminal edit' },
         { id: 'ai', name: 'Choose the AI', text: state.model ? `Now: ${state.model.name}. Gemini has a free tier.` : 'None yet. Gemini has a free tier.', page: 'model', words: 'model gemini claude openai chatgpt key account local ollama' },

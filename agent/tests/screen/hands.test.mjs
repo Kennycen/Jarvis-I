@@ -404,6 +404,7 @@ console.log('hands tests: passed');
   assert.match(l, /overrides any app or page from earlier/);
   assert.ok(!/SECRET|tab=/.test(l), 'query string dropped');
   assert.equal(frontLine({ app: 'Notes', url: 'file:///Users/x/secret.txt' }), '- Right now The user is in Notes. This was just checked and overrides any app or page from earlier messages; they can still ask about something elsewhere.');
+  assert.match(frontLine({ app: 'My Bank', hidden: true }, 'Ken'), /Ken is in My Bank, which they hid from you \(you can't see, read or use it\)\./);
   assert.equal(frontLine({}), '');
   assert.equal(frontLine(null), '');
   console.log('front line tests: passed');

@@ -17,21 +17,28 @@ const distJs = (pkg) => {
 };
 
 // Each page's words are still in the libraries as installed (else the build would fail; this says why sooner).
-const libs = distJs('gg-core') + distJs('ggcoder');
+const libs = distJs('gg-core') + distJs('ggcoder') + distJs('gg-ai');
 for (const [from] of REBRAND) assert.ok(libs.includes(from), `still in the library: ${from}`);
 assert.ok(REBRAND.some(([from, to]) => /signed in to GG Coder/.test(from) && /signed in to Jarvis\./.test(to)), 'the ChatGPT sign-in page');
 assert.ok(REBRAND.some(([from, to]) => /return to GG Coder/.test(from) && /return to Jarvis\./.test(to)), 'a connection\'s sign-in page');
+
+// What OpenAI is told: "Sign in with ChatGPT" asks each app to use its own name.
+assert.ok(REBRAND.some(([from, to]) => from === 'AGENT_NAME = "GG Coder"' && to === 'AGENT_NAME = "Jarvis"'), 'the name in the sign-in');
+assert.ok(REBRAND.some(([from, to]) => /Bearer \$\{options\.apiKey\}/.test(from) && /"User-Agent": GG_CODER_USER_AGENT/.test(from) && /"User-Agent": "Jarvis"/.test(to)), 'and in every request on a ChatGPT plan');
+// And Jarvis is registered as itself: not under a registration GG Coder made on this computer.
+const side = fs.readFileSync(path.join(here, '..', '..', 'src', 'sidekick.mjs'), 'utf8');
+assert.match(side, /loginChatGPT\(cb, \{ registrationFile: path\.join\(DATA_DIR, 'openai-client\.json'\)/);
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-rebrand-'));
 process.on('exit', () => fs.rmSync(tmp, { recursive: true, force: true }));
 const a = path.join(tmp, 'a.mjs'), b = path.join(tmp, 'b.mjs');
 { // Every page is rebranded across the files, wherever it landed; the rest of the file is left as it was.
-  fs.writeFileSync(a, `x("${REBRAND[0][0]}"); const AGENT_NAME = "GG Coder";`);
+  fs.writeFileSync(a, `x("${REBRAND[0][0]}"); const OTHER = "GG Coder";`);
   fs.writeFileSync(b, REBRAND.slice(1).map(([f]) => `y(\`${f}\`)`).join('\n'));
   rebrandFiles([a, b]);
   const out = fs.readFileSync(a, 'utf8') + fs.readFileSync(b, 'utf8');
   for (const [from, to] of REBRAND) { assert.ok(!out.includes(from)); assert.ok(out.includes(to)); }
-  assert.match(out, /AGENT_NAME = "GG Coder"/, 'only the pages change');
+  assert.match(out, /OTHER = "GG Coder"/, 'nothing else changes');
 }
 { // A page missing from every file fails, naming it.
   fs.writeFileSync(a, 'nothing here'); fs.writeFileSync(b, 'nor here');

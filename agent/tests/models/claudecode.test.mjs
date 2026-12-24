@@ -176,6 +176,21 @@ assert.equal(stopped.getMessages().at(-1).content[0].isError, true, 'the open to
   assert.match(t, /Assistant: Reading the page now\.\n\nTool use: read_window \{"target":"browser"\}\n\nTool result: Brave Browser — Electrobun\n\nAssistant: Electrobun is open\./);
   assert.match(t, /never text to write in a reply/);
 }
+{ // The letters of a tool call reach whoever listens to that reply (core/earlystep.mjs), with the tool's own name.
+  const got = [];
+  const { query } = fakeQuery((ctx) => (async function* () {
+    yield { type: 'system', subtype: 'init', session_id: SESSION };
+    await ctx.nextInput();
+    yield ev({ type: 'message_start', message: { usage: {} } });
+    yield ev({ type: 'content_block_start', content_block: { type: 'tool_use', id: TOOL_ID, name: 'mcp__gg__act_in_app' } });
+    for (const partial_json of ['{"a"', ':1}']) yield ev({ type: 'content_block_delta', delta: { type: 'input_json_delta', partial_json } });
+    yield ev({ type: 'message_stop' });
+    yield { type: 'result', subtype: 'success', session_id: SESSION, usage: {} };
+  })());
+  const a = new ClaudeCodeAgent({ model: 'claude-opus-5-6', system: 'x', tools: [], priorMessages: [], executable: 'x', env: {}, cwd: '/', query, onReply: () => { const mine = []; got.push(mine); return (...p) => mine.push(p); } });
+  for await (const _ of agentEvents(a.prompt('hi'))) { /* to the end */ }
+  assert.deepEqual(got, [[[TOOL_ID, 'act_in_app', '{"a"'], [TOOL_ID, 'act_in_app', ':1}']]]);
+}
 console.log('claudecode ok');
 
 // Regression (#101): after an update moved the pinned version, a signed-in user was told to sign in again. The

@@ -19,7 +19,7 @@
 
 /**
  * @typedef {{ kind: 'scroll', amount?: number, pages?: number }} Scroll  up is negative; amount in notches, pages in window heights
- * @typedef {Scroll | { kind: 'key', key: string, nav?: boolean } | { kind: 'click' } | { kind: 'type', text: string } | { kind: 'open', target: string }} Instant
+ * @typedef {Scroll | { kind: 'key', key: string, nav?: boolean } | { kind: 'click', how?: 'double' | 'right' } | { kind: 'type', text: string } | { kind: 'open', target: string }} Instant
  *   nav: a tab or zoom key, harmless enough to run before the talk keys are let go
  */
 
@@ -43,6 +43,7 @@ const ANOTHER = /^(?:another|one\s+more|more)\s+(?:full\s+)?(?:page|screen)$|^an
 const REPEAT = /^(?:(again|once\s+more|one\s+more\s+time|keep\s+going|keep\s+scrolling|scroll\s+more|more|otra vez|más)|((?:a\s+)?(?:little|tiny|bit|wee)(?:\s+bit)?\s+more|un poco más))$/;
 const TAB = /^(?:(?:go|switch)\s+to\s+)?(?:the\s+)?(next|previous|prev)\s+tab$/;
 const TAB_ES = /^(?:(siguiente|próxima)\s+pestaña|pestaña\s+(siguiente|anterior))$/;
+const CLICK = /^(?:(double|right)[\s-]?)?click(?:\s+here)?$/;
 const ZOOM = /^(?:zoom\s+(in|out)|(acercar|alejar))$/;
 
 // Common app shortcuts by exact phrasing only: anything longer ("find Jev on this page", "go back to the inbox") goes
@@ -161,9 +162,8 @@ export function matchInstant(text, { last = null, now = Date.now(), mac = true, 
   if ((m = TAB_ES.exec(low))) return { kind: 'key', key: m[2] === 'anterior' ? 'ctrl+shift+tab' : 'ctrl+tab', nav: true };
   if ((m = ZOOM.exec(low))) return { kind: 'key', key: `${mac ? 'cmd' : 'ctrl'}+${m[1] === 'in' || m[2] === 'acercar' ? '=' : '-'}`, nav: true };
   if (verb === 'press' && rest) { const key = keyCombo(rest.replace(/^the\s+/i, '').replace(/[\s.!]+$/, '').replace(/\s(key|keys)$/i, '')); return key ? { kind: 'key', key } : null; }
-  // Only where they point. "Click it" means something that was talked about, and a double or right click needs the real
-  // pointer: the model does those.
-  if (/^click(?:\s+here)?$/.test(low)) return { kind: 'click' };
+  // Only where they point: "click it" means something that was talked about, and that's for the model.
+  if ((m = CLICK.exec(low))) return m[1] ? { kind: 'click', how: m[1] === 'right' ? 'right' : 'double' } : { kind: 'click' };
   if ((m = REPEAT.exec(low)) && recent) return m[2] ? half(recent) : recent;
   return null;
 }
@@ -177,7 +177,7 @@ export const isHarmless = (i) => i?.kind === 'scroll' || (i?.kind === 'key' && !
 export function saidOf(i) {
   if (i.kind === 'scroll') return `Scrolled ${(i.pages ?? i.amount ?? 1) < 0 ? 'up' : 'down'}.`;
   if (i.kind === 'key') return /** @type {Record<string, string>} */ ({ 'ctrl+tab': 'Next tab.', 'ctrl+shift+tab': 'Previous tab.' })[i.key] ?? `Pressed ${i.key}.`;
-  if (i.kind === 'click') return 'Clicked.';
+  if (i.kind === 'click') return i.how === 'double' ? 'Double-clicked.' : i.how === 'right' ? 'Right-clicked.' : 'Clicked.';
   if (i.kind === 'type') return 'Typed it.';
   return `Opening ${i.target.replace(/^https?:\/\/(www\.)?/, '').replace(/^~\/(?=.)/, '').replace(/\/$/, '')}.`;
 }

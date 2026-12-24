@@ -1,13 +1,20 @@
-// The browser pages GG Coder's libraries show after a sign-in name GG Coder; in the shipped app they say Jarvis.
+// The browser pages GG Coder's libraries show after a sign-in name GG Coder; in the shipped app they say Jarvis. So does
+// the name OpenAI is given in "Sign in with ChatGPT": its terms ask every app to use its own.
 // bundle.sh runs this over the bundles after esbuild: `node rebrand.mjs <file>…`. Each page's words must be found in
 // one of the files, or the build fails (a library update changed them; update the pair here).
-// Only these pages: the rest of the library's wording, and about.mjs's "Sign-in is shared with GG Coder", stay.
+// Only these: the rest of the library's wording, and about.mjs's "Sign-in is shared with GG Coder", stay.
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 export const REBRAND = [
   // ChatGPT sign-in callback (@kenkaiiii/gg-core).
   ["<h1>You're signed in to GG Coder.</h1>", "<h1>You're signed in to Jarvis.</h1>"],
+  // The name in the sign-in itself, which OpenAI shows and keeps with the registration, and the message when it's refused.
+  ['AGENT_NAME = "GG Coder"', 'AGENT_NAME = "Jarvis"'],
+  ["plan use isn't enabled for GG Coder.", "plan use isn't enabled for Jarvis."],
+  ["ChatGPT didn't finish registering GG Coder.", "ChatGPT didn't finish registering Jarvis."],
+  // And what every request to OpenAI on that plan says it comes from.
+  ['Authorization: `Bearer ${options.apiKey}`,\n    "User-Agent": GG_CODER_USER_AGENT', 'Authorization: `Bearer ${options.apiKey}`,\n    "User-Agent": "Jarvis"'],
   // A connection's (MCP server's) OAuth callback (@kenkaiiii/ggcoder/mcp).
   ['<p>You can close this tab and return to GG Coder.</p>', '<p>You can close this tab and return to Jarvis.</p>'],
 ];

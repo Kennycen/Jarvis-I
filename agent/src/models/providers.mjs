@@ -38,9 +38,10 @@ const SIGN_IN_NAMES = { anthropic: ['Claude', 'Anthropic'], openai: ['ChatGPT', 
 // Short enough for a one-line card; gg-core's labels ("Token Plan") don't say whose.
 const KEY_NAMES = { 'kimi-code': 'Kimi Code', moonshot: 'Moonshot', xiaomi: 'MiMo Plan', 'xiaomi-credits': 'MiMo Credits', 'opencode-go': 'OpenCode Go', opencode: 'OpenCode' };
 
-/** Sign-in cards, in `ids` order; `on(id)`: signed in with that account (not just a key). */
-export const signInCards = (ids, on, labels = {}) =>
-  ids.map((id) => ({ id, name: SIGN_IN_NAMES[id]?.[0] ?? labels[id] ?? id, company: SIGN_IN_NAMES[id]?.[1] ?? '', connected: !!on(id) }));
+/** Sign-in cards, in `ids` order; `on(id)`: signed in with that account (not just a key); `here(id)`: another app on this
+ *  computer is (foundsignin.mjs), so it takes one click. */
+export const signInCards = (ids, on, labels = {}, here = () => false) =>
+  ids.map((id) => ({ id, name: SIGN_IN_NAMES[id]?.[0] ?? labels[id] ?? id, company: SIGN_IN_NAMES[id]?.[1] ?? '', connected: !!on(id), ...(!on(id) && here(id) ? { here: true } : {}) }));
 
 /** The kinds of key a provider takes, as [storage key, label, billing]; one entry for most providers. */
 export const keyKinds = (meta) => (meta.apiKeyVariants?.length > 1

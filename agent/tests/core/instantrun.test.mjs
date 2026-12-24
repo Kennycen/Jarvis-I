@@ -18,6 +18,8 @@ function make({ mode = 'background', app = 'Notes', fail = null, slow = 0, mac =
 assert.deepEqual(stepOf({ kind: 'scroll', amount: -4 }), { do: 'scroll', direction: 'up', amount: 4 });
 assert.deepEqual(stepOf({ kind: 'scroll', pages: -0.5 }), { do: 'scroll', direction: 'up', pages: -0.5 });
 assert.deepEqual(stepOf({ kind: 'click' }), { do: 'click_at', pointer: true });
+assert.deepEqual(stepOf({ kind: 'click', how: 'double' }), { do: 'click_at', pointer: true, how: 'double' });
+assert.deepEqual(stepOf({ kind: 'click', how: 'right' }), { do: 'click_at', pointer: true, how: 'right' });
 
 { // Done here, said in a few words, logged without the words, and the model hears of it once.
   const t = make();
@@ -105,5 +107,5 @@ assert.deepEqual(stepOf({ kind: 'click' }), { do: 'click_at', pointer: true });
   await t.i.settled(); assert.match(t.i.note(), /Scrolled down/); assert.equal(await p, false);
   const f = make({ fail: 'stopped partway through the text' }); assert.equal(await f.i.take('type hello'), false); assert.match(f.i.note(), /may be partly done: check first/);
 }
-{ const t = make({ mac: false }); assert.equal(await t.i.take('click'), false, 'a click at the pointer is for the Mac helper'); }
+{ const t = make({ mac: false }); for (const w of ['click', 'double click', 'right click']) assert.equal(await t.i.take(w), false, 'a click at the pointer is for the Mac helper'); }
 console.log('instantrun tests: passed');

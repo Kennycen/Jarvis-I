@@ -36,16 +36,16 @@ const list = (/** @type {string[]} */ a) => (a.length < 2 ? a.join('') : `${a.sl
 /** @typedef {{ provider: string, id: string }} Pick
  *  @typedef {{ label: string, baseUrl: string }} Server  where a local model runs */
 
-/** @param {{ model: Pick | null, others?: Pick[], serverOf?: (modelId: string) => Server | null | undefined, labels?: Record<string, string>, computer?: string, voice?: { on: boolean, online?: boolean | null, live?: string | null, watching?: boolean } | null, onlyApp?: string | null,
+/** @param {{ model: Pick | null, others?: Pick[], serverOf?: (modelId: string) => Server | null | undefined, labels?: Record<string, string>, computer?: string, voice?: { on: boolean, online?: boolean | null, live?: string | null, watching?: boolean } | null, onlyApp?: string | null, hidden?: string[],
  *    replies?: string | null, phone?: string | null, connections?: string[], outside?: string[] | null }} o
  *  model: the one that answers. others: models that heavier jobs, agents and backups use. serverOf: where a local model runs.
  *  computer: 'Mac' or 'computer'. voice.online: speech goes to Apple (null: not known). voice.live: who a Live call is with.
- *  voice.watching: a call gets pictures of the screen by itself (livewatch.mjs). onlyApp: the name of Private mode's app.
+ *  voice.watching: a call gets pictures of the screen by itself (livewatch.mjs). onlyApp: the name of Private mode's app. hidden: the names of the apps the user hid.
  *  replies: what speaks, when replies are spoken. phone: who turns phone recordings into text, when the phone is on.
  *  connections: the names of the services that are connected (MCP servers).
  *  outside: other AI apps may use Jarvis; the ones allowed so far. null: switched off.
  *  @returns {{ lines: { id: string, title: string, text: string }[], text: string }} */
-export function whoGets({ model, others = [], serverOf = () => null, labels = {}, computer = 'Mac', voice = null, replies = null, phone = null, connections = [], outside = null, onlyApp = null }) {
+export function whoGets({ model, others = [], serverOf = () => null, labels = {}, computer = 'Mac', voice = null, replies = null, phone = null, connections = [], outside = null, onlyApp = null, hidden = [] }) {
   const here = `this ${computer}`;
   /** Who receives what a model is asked; [] when it runs here. @param {Pick} m @returns {string[]} */
   const receivers = (m) => {
@@ -63,7 +63,7 @@ export function whoGets({ model, others = [], serverOf = () => null, labels = {}
 
   const asked = !model && !live ? 'Nowhere yet: no AI is connected.' : all.length ? `Go to ${list(all)}, when you ask something.` : `They stay on ${here}.`;
   const watched = live && voice?.watching;
-  lines.push({ id: 'screen', title: 'Your questions and screen pictures', text: `${asked}${watched ? ` During a call, ${live} gets a new picture of ${onlyApp ?? 'your screen'} about once a second while something changes.` : ''}` });
+  lines.push({ id: 'screen', title: 'Your questions and screen pictures', text: `${asked}${watched ? ` During a call, ${live} gets a new picture of ${onlyApp ?? 'your screen'} about once a second while something changes.` : ''}${hidden.length ? ` I never see ${list(hidden)}.` : ''}` });
 
   if (model || live) lines.push({ id: 'read', title: 'What I read for you', text: all.length ? `Calendar entries, files, pages and the names of running programs, when you ask about them, go to ${list(all)}, with your question.` : `Calendar entries, files, pages and the names of running programs stay on ${here}.` });
 

@@ -1114,6 +1114,7 @@
           el('span', {}, 'Sync memory', el('small', { title: state.sync.dir, textContent: !state.sync.dir ? 'Share reminders and memory with your other computer' : state.sync.error ? `Not syncing: ${state.sync.error}` : `Via ${state.sync.dir.split(/[\\/]/).filter(Boolean).pop()}${state.sync.at ? ` · ${new Date(state.sync.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}` })),
           state.sync.dir ? [state.sync.paused ? link('Sync anyway', () => act('syncallow'), { k: 'syncallow', danger: true, aria: 'Sync anyway, removing those items on every computer' }) : null,
             link('Stop', () => act('syncstop'), { k: 'syncstop', aria: 'Stop syncing memory' })] : link('Set up', () => act('syncsetup'), { k: 'syncsetup', aria: 'Set up memory sync' })) : null),
+      hiddenGroup(),
       // Help (it was on the About page): the setup guide, the logs and a diagnostics file to send.
       group('Help', null, null,
         el('div', { className: 'links' },
@@ -1124,6 +1125,18 @@
           state.problem ? link('Copy last error', copyProblem, { k: 'copy-problem' }) : null)),
       aboutGroup(),
     ];
+  }
+  // Apps I never see, read or click (macOS). Only open apps can be picked, so the list says so.
+  function hiddenGroup() {
+    const h = state.hidden;
+    if (!h) return null;
+    return group('Hidden apps', 'I never read or click in these, and they are blacked out of every picture.', h.apps.length || null,
+      h.apps.map((a) => el('div', { className: 'setting' }, el('span', { dir: 'auto', textContent: a.name }), link('Show again', () => act(`unhide:${a.id}`), { k: `unhide:${a.id}`, aria: `Let me see ${a.name} again` }))),
+      el('div', { className: 'setting' },
+        el('span', {}, 'Hide an app', el('small', { className: 'wrap', textContent: 'It has to be open to be in the list. To hide one website, open it in Safari and choose File, Add to Dock: that makes it an app of its own.' })),
+        el('span', { className: 'px field select' }, el('select', { 'aria-label': 'Hide an app', 'data-k': 'hide', disabled: !h.open.length, on: { change: (e) => e.target.value && act(`hide:${e.target.value}`) } },
+          el('option', { value: '', textContent: h.open.length ? 'Pick an app' : 'No other app open', selected: true }),
+          h.open.map((a) => el('option', { value: a.id, textContent: a.name }))))));
   }
   // The version with its update button, and Quit: here and not beside the window's Close, which only hides the panel.
   function aboutGroup() {
@@ -1574,6 +1587,7 @@
       voice: { on: true, keys: '⌃⌥', ready: true, mac: true, lang: 'auto', langOnline: null, studioSpeak: 'short', mute: true, autoListen: q.has('listen'), listenEvery: false, listenSecs: 8, listenChoices: [3, 5, 8, 10, 15], mics: [{ id: 'BuiltIn', name: 'MacBook Pro Microphone' }, { id: 'airpods', name: 'AirPods Pro' }], mic: '', micAuto: 'MacBook Pro Microphone', wake: !q.has('nowake'), wakeWord: false, wakeName: 'Jarvis', download: null }, askKeys: '⌥⌘', brief: { on: true, todoist: false, canTodoist: true }, focus: { until: null, task: '', list: ['YouTube', 'Reddit', 'X', 'Steam', 'Netflix'], custom: false }, sync: { dir: '', at: null, error: null, paused: false }, secondBrain: { saved: null, using: null, missing: false, found: [], home: '/Users/you' }, shortcuts: { talk: { value: 'control+option', pairs: [['control+option', 'Control+Option'], ['option+command', 'Option+Command'], ['control+command', 'Control+Command'], ['control+shift', 'Control+Shift'], ['option+shift', 'Option+Shift']] }, keys: [{ id: 'summon', words: 'Control+Option+S' }, { id: 'snap', words: 'Control+Option+A' }, { id: 'list', words: 'Control+Option+L' }] }, writeKeys: { value: 'option+command', pairs: [['option+command', 'Option+Command'], ['control+command', 'Control+Command'], ['control+shift', 'Control+Shift'], ['option+shift', 'Option+Shift']] },
       sound: true, notch: q.has('notch') || q.has('capsule') ? 'drop' : null, notchReal: q.has('notch'), actions: false, skipAllow: false, login: { on: true }, mode: q.get('mode') ?? 'background',
       private: q.get('os') === 'win' ? null : { app: q.get('private') === '1' ? { id: 'com.apple.Safari', name: 'Safari' } : null, apps: [['com.google.Chrome', 'Google Chrome'], ['com.apple.mail', 'Mail'], ['com.apple.Safari', 'Safari']].map(([id, name]) => ({ id, name })) },
+      hidden: q.get('os') === 'win' ? null : { apps: [{ id: 'com.example.bank', name: 'My Bank' }], open: [['com.google.Chrome', 'Google Chrome'], ['com.apple.mail', 'Mail']].map(([id, name]) => ({ id, name })) },
       whoGets: { text: 'Your questions and screen pictures go to Anthropic. Your voice stays on this Mac. Fish Audio reads replies out.', lines: [] },
       macros: { offers: true, last: { request: 'open Notes and start a shopping list', name: 'open Notes and start a shopping list', steps: ['open Notes', 'click “New Note”', 'click “Checklist”'] },
         list: [{ id: 'm1', name: 'Morning mail', steps: ['open Mail', 'click “Inbox”', 'choose “Unread” in “Filter”'], more: false, runs: 4 }, { id: 'm2', name: 'New invoice', steps: ['open https://app.example.com', 'click “Invoices”', 'click “New”'], more: true, runs: 1 }] },
@@ -1638,6 +1652,7 @@
       else if (kind) { s.replies = kind === 'text' ? 'text' : 'voice'; if (kind !== 'text') s.tts = kind; if (['gemini', 'openai', 'mac'].includes(kind)) s[`${kind}Voice`] = voiceId; again(); }
       for (const k of ['openaivoice', 'macvoice', 'liveprovider']) if (id.startsWith(`${k}:`)) { s[{ openaivoice: 'openaiVoice', macvoice: 'macVoice', liveprovider: 'liveProvider' }[k]] = id.slice(k.length + 1); again(); }
       if (id.startsWith('mic:') && s.voice) { s.voice.mic = id.slice(4); again(); }
+      for (const [act, from, to] of [['hide:', 'open', 'apps'], ['unhide:', 'apps', 'open']]) if (id.startsWith(act) && s.hidden) { const a = s.hidden[from].find((x) => x.id === id.slice(act.length)); s.hidden[from] = s.hidden[from].filter((x) => x !== a); s.hidden[to].push(a); again(); }
       if (id.startsWith('private:') && s.private) { s.private.app = s.private.apps.find((a) => a.id === id.slice(8)) ?? null; again(); }
       if (id.startsWith('appnote:remove:')) { const [app, text] = id.slice(15).split(':').map(decodeURIComponent); s.appNotes = s.appNotes.map((a) => (a.app === app ? { ...a, notes: a.notes.filter((t) => t !== text) } : a)).filter((a) => a.notes.length); again(); }
       if (args?.msg?.type === 'app_note') { const { app, text } = args.msg, has = s.appNotes.find((a) => a.app === app); if (has) has.notes.push(text); else s.appNotes.push({ app, notes: [text] }); again(); }

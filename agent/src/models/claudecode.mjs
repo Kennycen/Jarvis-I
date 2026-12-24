@@ -110,6 +110,7 @@ export function renderTranscript(messages, maxChars) {
 // Stateful, one per run. `result` messages are left to the loop.
 class SdkMessageMapper {
   turn = 0; totalUsage = { inputTokens: 0, outputTokens: 0 }; lastAssistant; syntheticError;
+  #block = null; #piece; // the tool call being written, and who listens to its letters (o.onReply, a listener for each reply)
   #current; #startedAt; #stopReason = 'end_turn'; #usage = { inputTokens: 0, outputTokens: 0 };
   constructor(o) { this.o = o; }
   unpairedToolCalls() {
@@ -139,12 +140,13 @@ class SdkMessageMapper {
   }
   #stream(e) {
     switch (e.type) {
-      case 'message_start': this.#startedAt ??= Date.now(); this.#stopReason = 'end_turn'; this.#usage = toUsage(e.message?.usage); return [];
+      case 'content_block_start': this.#block = e.content_block?.type === 'tool_use' ? { id: String(e.content_block.id), name: stripToolPrefix(String(e.content_block.name)) } : null; return [];
+      case 'message_start': this.#piece = this.o.onReply?.(); this.#startedAt ??= Date.now(); this.#stopReason = 'end_turn'; this.#usage = toUsage(e.message?.usage); return [];
       case 'content_block_delta': {
         const d = e.delta ?? {};
         if (d.type === 'text_delta') return [{ type: 'text_delta', text: String(d.text) }];
         if (d.type === 'thinking_delta') return [{ type: 'thinking_delta', text: String(d.thinking) }];
-        if (d.type === 'input_json_delta') { const chars = String(d.partial_json ?? '').length; return chars ? [{ type: 'toolcall_delta', chars }] : []; }
+        if (d.type === 'input_json_delta') { const json = String(d.partial_json ?? ''), chars = json.length; if (chars && this.#block) this.#piece?.(this.#block.id, this.#block.name, json); return chars ? [{ type: 'toolcall_delta', chars }] : []; }
         return [];
       }
       case 'message_delta': this.#stopReason = toStopReason(e.delta?.stop_reason); this.#usage = toUsage(e.usage); return [];
@@ -414,7 +416,7 @@ async function* claudeCodeLoop(messages, o) {
       channel.push({ kind: 'error', error });
     }
   };
-  const mapper = new SdkMessageMapper({ messages, takeResult: (id) => run.bridge.takeResult(id), onSessionId: o.onSessionId, onRateLimit: o.onRateLimit });
+  const mapper = new SdkMessageMapper({ messages, takeResult: (id) => run.bridge.takeResult(id), onSessionId: o.onSessionId, onRateLimit: o.onRateLimit, onReply: o.onReply });
   void begin(o.keepWarm ? takeSpare(o, o.resume) : null);
 
   let killTimer;
@@ -480,7 +482,7 @@ export function resumeId(state, messages) {
 /**
  * prompt(content) → AgentStream, getMessages(), setSignal(). Options: model, system, priorMessages, tools, maxTurns,
  * thinking, signal, transformContext, executable, cwd, env, resume ({ sessionId, count, anchor } or null),
- * onResume(state), onRateLimit, query (test seam).
+ * onResume(state), onReply (core/earlystep.mjs watchReply, called as each reply starts), onRateLimit, query (test seam).
  */
 export class ClaudeCodeAgent {
   #running = false;

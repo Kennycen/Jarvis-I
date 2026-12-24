@@ -12,7 +12,8 @@ for (const [text, want] of [
   ['page down', pages(1)], ['Page up.', pages(-1)], ['Another page, please', pages(1)], ['one more page', pages(1)],
   ['next tab', key('ctrl+tab', true)], ['go to the previous tab', key('ctrl+shift+tab', true)], ['zoom in', key('cmd+=', true)], ['zoom out', key('cmd+-', true)],
   ['press cmd+t', key('cmd+t')], ['press\tcmd+t', key('cmd+t')], ['press\u00a0cmd+t', key('cmd+t')], ['press command shift t', key('cmd+shift+t')], ['press return', key('return')], ['press the escape key', key('escape')], ['press the down arrow', key('down')],
-  ['click', click], ['click here', click], ['Click.', click],
+  ['click', click], ['click here', click], ['Click.', click], ['double click', { kind: 'click', how: 'double' }], ['Double-click here.', { kind: 'click', how: 'double' }],
+  ['right click', { kind: 'click', how: 'right' }], ['right-click', { kind: 'click', how: 'right' }],
   ['type hello world', type('hello world')], ['type "see you at 5, ok"', type('see you at 5, ok')], ['type\thello', type('hello')], ['type “hola”', type('hola')],
   ['open Safari', open('Safari')], ['open\u00a0Safari', open('Safari')], ['Open the Notes app.', open('Notes')], ['open System Settings', open('System Settings')], ['open the Downloads folder', open('~/Downloads')], ['open Downloads', open('~/Downloads')],
   ['open music', open('music')], ['open the music folder', open('~/Music')], ['open ~/Projects', open('~/Projects')], ['Open Amazon.com.', open('https://Amazon.com')], ['open https://example.org/a?b=1', open('https://example.org/a?b=1')], ['open bbc.co.uk/news', open('https://bbc.co.uk/news')],
@@ -23,7 +24,7 @@ for (const [text, want] of [
 
 for (const text of [
   'find the cheapest flight to Lisbon', 'open settings and turn on dark mode', 'open the file in Preview', 'type a reply to Anna', 'type thanks, see you then', 'type 2 diabetes', 'press the blue button', 'press on', 'scroll down and click buy', 'scroll down 500',
-  'scroll down 0', 'scroll down 40 pages', 'click the Send button', 'double click', 'right click', 'again', 'a little more', 'another', 'another one', '', '   ', 'type', 'open', 'press', 'open it', 'open a new window', 'open the bank folder', 'open the latest invoice from Bob', 'go to the next page of results', 'another tab',
+  'scroll down 0', 'scroll down 40 pages', 'click the Send button', 'double click it', 'right click the file', 'left click', 'again', 'a little more', 'another', 'another one', '', '   ', 'type', 'open', 'press', 'open it', 'open a new window', 'open the bank folder', 'open the latest invoice from Bob', 'go to the next page of results', 'another tab',
   'type out the email', 'type up a summary', 'type your answer', 'type it again', 'type what I said', 'type his address', 'type something funny', 'type both names', 'Type checking is failing',
   'click it', 'click that', 'click there', 'undo that', 'adelante', 'avanzar',
   'forward', 'what is a scroll', 'back up my files', "undo last night's changes", 'search "undo"', 'open mailto:a@b.c', 'open file:///etc/passwd', 'open javascript:alert(1)', 'scroll\ndown', 'open budget.csv and sum it', 'abre la puerta y luego ciérrala', null, 7, 'x'.repeat(5000),
@@ -59,7 +60,7 @@ for (const bad of ['', 'cmd', 'cmd cmd t', 'a b', 'blue button', 'ctrl alt shift
 
 // Before the keys are let go: only what moves the view.
 for (const t of ['scroll down', 'next tab', 'zoom out', 'page up']) assert.ok(isHarmless(m(t)), t);
-for (const t of ['click', 'type hi', 'press cmd+w', 'press return', 'open Notes', 'undo', 'nothing']) assert.ok(!isHarmless(m(t)), t);
+for (const t of ['click', 'double click', 'right click', 'type hi', 'press cmd+w', 'press return', 'open Notes', 'undo', 'nothing']) assert.ok(!isHarmless(m(t)), t);
 
 assert.equal(saidOf(m('scroll up')), 'Scrolled up.');
 assert.equal(saidOf(m('open www.example.com')), 'Opening example.com.');

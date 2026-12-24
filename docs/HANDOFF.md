@@ -22,7 +22,7 @@ removed the day after.
 | 5 | Password masking, Private mode, "who gets what", app notes | done, tried by the owner |
 | 6 | Macros, MCP server for other agents | done, tried by the owner |
 | 7 | The 10 Python skills rewritten in Node | done, tried by the owner |
-| 7b | What Freefall had and Jarvis didn't (see the log) | built and installed, checks pass, not tried with real calls or by the owner |
+| 7b | What Freefall had and Jarvis didn't (see the log) | built and installed, checks pass, not tried in real apps, with real calls or by the owner |
 | 8 | Licence check and the first Mac download | [planned](superpowers/plans/2026-12-22-phase-8-first-download.md), on hold until the owner has tested everything |
 
 The full plan is in [superpowers/plans/2026-12-22-freefall-merge.md](superpowers/plans/2026-12-22-freefall-merge.md).
@@ -82,6 +82,8 @@ scripts/check.sh
   refuses one, the call starts again without it). Anything else that goes wrong falls back to the ordinary Gemini call.
 - **The password manager black box wasn't seen in the real app.** It goes by the app's id and name (`vaults.swift`), so one that
   isn't on the list is only covered by the ordinary password masking.
+- **Hidden apps, double and right click, and acting early weren't tried in real apps.** Tested with stand-ins and the helper's own
+  tests only. Hiding goes by app: for one website, Safari's File, Add to Dock makes it an app that can be hidden.
 - Settings, messages, the calendar and most of health are Mac only for now; elsewhere they say so.
 - **A real login page has not been tried yet.** The masking rules have self-tests, but a helper built by hand has no
   Accessibility permission, so only the installed app can show the black box. Try Safari and Chrome first.
@@ -110,6 +112,17 @@ scripts/check.sh
   critical one, `cross-spawn`, only affects Windows. Update them in a commit of their own, before phase 8 at the latest.
 
 ## Log
+
+### 2026-12-23: Five more from the Freefall comparison
+
+- **Hidden apps** (General page): black in every picture, never read or clicked, no window titles. Same path as password managers.
+- **"Double click" and "right click"** are instant commands. In Background they first try without the pointer (opening the item,
+  asking the app for its menu); if that doesn't work the user is asked, and the click goes to where they pointed *before* pressing Allow.
+- **Setup notices a ChatGPT sign-in** on this Mac by running `codex login status` (`models/foundsignin.mjs`). It never reads Codex's
+  files and doesn't reuse its sign-in: OpenAI gives each app its own, so it is still one click in the browser.
+- **Acting early** (`core/earlystep.mjs`): see ARCHITECTURE. The log has an `early_step` line, and `early` in the timing line.
+- **Jarvis uses its own name with OpenAI**: in the sign-in, its messages and every request on a ChatGPT plan (`rebrand.mjs`, so in the
+  built app only), with its own registration in `~/Jarvis/Data/openai-client.json`. Kimi and OpenCode still get the library's name.
 
 ### 2026-12-23: What Freefall had and Jarvis didn't
 

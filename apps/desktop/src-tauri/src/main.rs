@@ -1894,7 +1894,10 @@ fn handle_sidecar(app: &AppHandle, msg: Value) {
             if msg.get("enabled").and_then(Value::as_bool) == Some(true) {
                 app.state::<Voice>().1.store(0, Ordering::Relaxed);
                 start_voice(app);
-                // Private mode's one app ("" is every app), first: the helper takes no pictures until it has heard it.
+                // The apps the user hid, before anything that lets the helper take pictures.
+                let hide = msg.get("hide").and_then(Value::as_str).unwrap_or("");
+                to_voice(app, &json!({ "cmd": "hide", "apps": hide }));
+                // Private mode's one app ("" is every app), next: the helper takes no pictures until it has heard it.
                 let only = msg.get("only").and_then(Value::as_str).unwrap_or("");
                 to_voice(app, &json!({ "cmd": "only", "app": only }));
                 let mute = msg.get("mute").and_then(Value::as_bool).unwrap_or(true);

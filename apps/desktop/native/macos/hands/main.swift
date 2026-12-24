@@ -49,6 +49,7 @@ struct Win { let id: Int; let pid: pid_t; let app: String; let title: String; le
 /// others: with the ones Private mode leaves out as well, only to tell what covers a spot (topWindow).
 func windows(others: Bool = false) -> [Win] {
     let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+    let hiding = !Vaults.hidden.isEmpty
     return list.compactMap { w in
         guard (w[kCGWindowLayer as String] as? Int) == 0,
               let id = w[kCGWindowNumber as String] as? Int,
@@ -56,7 +57,8 @@ func windows(others: Bool = false) -> [Win] {
               let b = w[kCGWindowBounds as String] as? [String: Double],
               (b["Width"] ?? 0) > 80, (b["Height"] ?? 0) > 60 else { return nil }
         return Win(id: id, pid: pid, app: (w[kCGWindowOwnerName as String] as? String) ?? "?",
-                   title: (w[kCGWindowName as String] as? String) ?? "", x: b["X"] ?? 0, y: b["Y"] ?? 0, w: b["Width"] ?? 0, h: b["Height"] ?? 0)
+                   // A title can say as much as a picture: none for an app the user hid.
+                   title: hiding && Vaults.isHidden(NSRunningApplication(processIdentifier: pid)?.bundleIdentifier) ? "" : (w[kCGWindowName as String] as? String) ?? "", x: b["X"] ?? 0, y: b["Y"] ?? 0, w: b["Width"] ?? 0, h: b["Height"] ?? 0)
     }
 }
 
@@ -1101,6 +1103,42 @@ func bgClick(_ pid: pid_t, _ p: CGPoint) -> Bool {
     }
     return false
 }
+/// The element at this spot and those round it, inside out, as far as the page or window.
+func chainAt(_ pid: pid_t, _ p: CGPoint) -> [AXUIElement] {
+    var el: AXUIElement?, out: [AXUIElement] = []
+    guard AXUIElementCopyElementAtPosition(AXUIElementCreateApplication(pid), Float(p.x), Float(p.y), &el) == .success, var cur = el else { return [] }
+    for _ in 0..<6 {
+        if ["AXWebArea", "AXWindow", "AXScrollArea", "AXApplication"].contains(str(cur, kAXRoleAttribute) ?? "") { break }
+        guard frame(cur)?.insetBy(dx: -1, dy: -1).contains(p) == true else { break }
+        out.append(cur)
+        guard let up = attr(cur, kAXParentAttribute) else { break }
+        cur = up as! AXUIElement
+    }
+    return out
+}
+func offers(_ e: AXUIElement, _ action: String) -> Bool {
+    var names: CFArray?
+    return AXUIElementCopyActionNames(e, &names) == .success && (names as? [String])?.contains(action) == true
+}
+/// A double click without the pointer: opens what is there, when it says it can be opened (a file in the Finder).
+func bgOpen(_ pid: pid_t, _ p: CGPoint) -> Bool {
+    chainAt(pid, p).first { offers($0, "AXOpen") }.map { AXUIElementPerformAction($0, "AXOpen" as CFString) == .success } ?? false
+}
+/// A right click without the pointer: asks what is there for its menu. An app with its menu open often doesn't answer
+/// any more, so what counts is whether a menu came up. Only the innermost that has one is asked: never two menus.
+func bgMenu(_ pid: pid_t, _ p: CGPoint) -> Bool {
+    let menus = { () -> Set<Int> in
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        return Set(list.compactMap { ($0[kCGWindowOwnerPID as String] as? Int32) == pid && ($0[kCGWindowLayer as String] as? Int) == Int(CGWindowLevelForKey(.popUpMenuWindow)) ? $0[kCGWindowNumber as String] as? Int : nil })
+    }
+    guard let e = chainAt(pid, p).first(where: { offers($0, "AXShowMenu") }) else { return false }
+    let before = menus()
+    AXUIElementSetMessagingTimeout(e, 0.6)
+    let r = AXUIElementPerformAction(e, "AXShowMenu" as CFString)
+    guard r == .success || r == .cannotComplete else { return false }
+    for _ in 0..<8 { if !menus().subtracting(before).isEmpty { return true }; Thread.sleep(forTimeInterval: 0.05) }
+    return false
+}
 /// Live progress for the overlay while acting: one JSON line per event on stderr, prefixed with "@" (stdout keeps
 /// the single result line). The sidecar turns these into the Sidekick's cursor, window peek and heads-up.
 func progress(_ d: [String: Any]) {
@@ -1323,10 +1361,14 @@ func pressKey(_ combo: String) -> Bool {
     Thread.sleep(forTimeInterval: 0.05)
     return true
 }
-func click(_ p: CGPoint) {
+func click(_ p: CGPoint, _ how: ClickHow = .single) {
     if inBackground {
-        if bgClick(bgPid!, p) { return }
-        withRealCursor { click(p) }
+        switch how {
+        case .single: if bgClick(bgPid!, p) { return }
+        case .double: if bgOpen(bgPid!, p) { return }
+        case .right: if bgMenu(bgPid!, p) { return }
+        }
+        withRealCursor { click(p, how) }
         return
     }
     let before = pauses
@@ -1337,12 +1379,14 @@ func click(_ p: CGPoint) {
         return
     }
     if offLimits(p) { wrongFront = OFF_LIMITS; return }
-    for t in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
-        let e = CGEvent(mouseEventSource: src, mouseType: t, mouseCursorPosition: p, mouseButton: .left)!
+    heldButton = how == .right ? .right : .left
+    for (t, count) in clickEvents(how) {
+        let e = CGEvent(mouseEventSource: src, mouseType: t, mouseCursorPosition: p, mouseButton: heldButton)!
         e.flags = []
-        if t == .leftMouseDown { heldMouse = p }
+        if count > 0 { e.setIntegerValueField(.mouseEventClickState, value: count) }
+        if t == .leftMouseDown || t == .rightMouseDown { heldMouse = p }
         e.post(tap: .cghidEventTap)
-        if t == .leftMouseUp { heldMouse = nil }
+        if t == .leftMouseUp || t == .rightMouseUp { heldMouse = nil }
         Thread.sleep(forTimeInterval: 0.04)
     }
 }
@@ -1362,6 +1406,7 @@ let HANDS_OFF: [String: String] = [
 
 func handsOff(_ pid: pid_t) -> String? {
     guard let app = NSRunningApplication(processIdentifier: pid), let id = app.bundleIdentifier else { return nil }
+    if Vaults.isHidden(id) { return "\(HANDS_OFF[id] ?? app.localizedName ?? "that app"), which the user hid," }
     return HANDS_OFF[id] ?? (Vaults.matches(bundle: id, app: app.localizedName, title: nil) ? app.localizedName ?? "that password manager" : nil)
 }
 
@@ -1754,6 +1799,7 @@ case "front":
     guard let pid = frontPid ?? wins.first?.pid, let app = NSRunningApplication(processIdentifier: pid) else { out(o) }
     o["app"] = app.localizedName ?? "?"
     if let b = app.bundleIdentifier { o["bundle"] = b }
+    if Vaults.isHidden(app.bundleIdentifier) { o["hidden"] = true; out(o) }
     let ax = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(ax, 0.25)
     var title = wins.first { $0.pid == pid }?.title ?? ""
@@ -1836,7 +1882,9 @@ case "select":
 case "ui":
     guard AXIsProcessTrusted() else { fail("Jarvis needs Accessibility permission to read other apps.") }
     guard args.count >= 2, let w = resolve(args[1]) else { noWindow(args.count >= 2 ? args[1] : "front") }
-    if Vaults.isVault(w.pid, Vaults.onScreen()) { fail("\(w.app) holds passwords, so I don't read what's in it. Tell the user, and point at what to click if that helps.") }
+    let shut = Vaults.hold(w.pid, Vaults.onScreen())
+    if shut == .hiddenApp { fail("\(w.app) is hidden from you: the user doesn't want you to see or use it, so nothing was read. Tell them; they can change it in the panel, under General, Hidden apps.") }
+    if shut != nil { fail("\(w.app) holds passwords, so I don't read what's in it. Tell the user, and point at what to click if that helps.") }
     let uiApp = axApp(w)
     let items = walk(uiApp, w).map { $0.1 }
     // ui <target> controls: just the controls (to re-find ids before acting), without the page's text.
@@ -1892,7 +1940,7 @@ case "find-text":
     if wins.isEmpty { noWindow(t) }
     let vaults = Vaults.onScreen()
     wins = wins.filter { !Vaults.isVault($0.pid, vaults) }
-    if wins.isEmpty { fail("That app holds passwords, so I don't read what's in it.") }
+    if wins.isEmpty { fail("That app holds passwords or is hidden by the user, so I don't read what's in it.") }
     var all: [[String: Any]] = []
     func search() {
         all = []
@@ -1984,6 +2032,7 @@ case "act":
         userBusy = false
         wrongFront = nil
         needsDrive = false
+        pointedAt = nil
         stepAt = i; stepDone = done; noteDone(done)
         // In Drive, or after taking the pointer: not while the user has the mouse. The minute is up: stop here.
         if what != "wait", !waitForUser() { out(["ok": false, "error": "Step \(i + 1): the user kept using the mouse or keyboard, so I stopped. Nothing after it ran. Tell them, and offer to finish when they're free.", "done": stepDone]) }
@@ -2370,6 +2419,8 @@ case "act":
         case "click_at":
             // Points relative to the window's top-left, or global screen points when "global" is set.
             let mouse = (s["pointer"] as? Bool) == true ? CGEvent(source: nil)?.location : nil // where the user points
+            guard let how = ClickHow(rawValue: s["how"] as? String ?? "single") else { out(["ok": false, "error": "Step \(i + 1): I don't know that kind of click.", "done": done]) }
+            pointedAt = mouse // kept until the next step, for driveNeeded
             guard let x = mouse.map({ Double($0.x) }) ?? (s["x"] as? Double), let y = mouse.map({ Double($0.y) }) ?? (s["y"] as? Double) else { out(["ok": false, "error": "Step \(i + 1): click_at needs x and y", "done": done]) }
             if let mouse, let under = topWindow(at: mouse) {
                 if let name = handsOff(under.pid) { out(["ok": false, "error": "Blocked for safety: that spot is on \(name), and I never click in it.", "done": done]) }
@@ -2383,10 +2434,10 @@ case "act":
             emitStep(i, "click_at", nil, at: p)
             // "real": that exact spot with the real cursor (words read off a canvas, like a Google Doc's page): a click
             // without it presses the element there, which on a canvas isn't the spot.
-            if (s["real"] as? Bool) == true, inBackground { _ = withRealCursor { click(p) } } else { click(p) }
+            if (s["real"] as? Bool) == true, inBackground { _ = withRealCursor { click(p, how) } } else { click(p, how) }
             if pauseAfterClick(next: i + 1 < steps.count ? steps[i + 1]["do"] as? String : nil) { Thread.sleep(forTimeInterval: 0.3) }
-            done.append("clicked at \(Int(x)),\(Int(y))")
-            clickedSpot = true
+            done.append("\(how == .double ? "double-clicked" : how == .right ? "right-clicked" : "clicked") at \(Int(x)),\(Int(y))")
+            clickedSpot = how == .single
         case "wait":
             let secs = min(5, (s["seconds"] as? Double) ?? 0.5)
             if let before = sigBefore, earlyWaits.contains(i) {
@@ -2409,7 +2460,8 @@ case "act":
     }
     // A click or key may have changed the page: hand back what's there now, so no read_window round trip is needed.
     let changing = steps.contains { ["click", "click_text", "press_button", "key", "click_at", "fill", "choose", "scroll", "set"].contains($0["do"] as? String ?? "") }
-    if changing, !quick {
+    // more: the rest of the plan is on its way, so nothing is read yet (core/earlystep.mjs in the agent).
+    if changing, !quick, (plan["more"] as? Bool) != true {
         // After a switch to a window the plan opened, show that one while it is still open.
         let w2 = (switched ? windows().first { $0.id == w.id } : nil) ?? resolve(target) ?? w
         let app2 = w2.pid == w.pid ? app : axApp(w2)

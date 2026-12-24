@@ -16,7 +16,7 @@ const same = (s) => String(s ?? '').toLowerCase().replace(/[\s.,!?]+/g, ' ').tri
 export function stepOf(i) {
   if (i.kind === 'key') return { do: 'key', key: i.key };
   if (i.kind === 'type') return { do: 'type', text: i.text };
-  if (i.kind === 'click') return { do: 'click_at', pointer: true };
+  if (i.kind === 'click') return { do: 'click_at', pointer: true, ...(i.how ? { how: i.how } : {}) };
   const down = (i.pages ?? i.amount ?? 1) > 0;
   return { do: 'scroll', direction: down ? 'down' : 'up', ...(i.pages ? { pages: i.pages } : { amount: Math.abs(i.amount ?? 1) }) };
 }
