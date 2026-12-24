@@ -45,4 +45,11 @@ const now = () => t, at = (ms) => { t = ms; };
   c.turn(); c.words(); c.done(); c.mark('voice'); c.done();
   assert.equal(lines.length, 1);
 }
+{ // Regression: their words often arrive only with her answer, and starting the turn then forgot when they stopped talking, so
+  // most lines said 1 ms. livecall.mjs ends the turn before (done) and starts the new one (turn) at that moment.
+  const lines = [], c = createLiveClock((d) => lines.push(d), now);
+  at(30000); c.loud(); at(30900); c.loud();
+  at(32100); c.done(); c.turn(); c.words(); c.mark('tool'); c.done();
+  assert.deepEqual(lines, [{ kind: 'live', tool: 1200 }]);
+}
 console.log('turnclock tests: passed');

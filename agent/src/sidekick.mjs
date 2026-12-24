@@ -1693,7 +1693,9 @@ const desk = newsDesk({
 const stir = desk.stir;
 // Live mode (livecall.mjs): a tap of the talk chord opens a call with Gemini or OpenAI, with this same prompt and these
 // same tools; Classic never makes one. The key is that service's voice key (or the Model page's).
-const liveSystem = () => { const l = livePrompt('', { live: true }); return `${system()}\n\n${l.turn}\n${l.memory}`; };
+// Classic's rule for talking before a tool. A Live call has its own (LIVE_GUIDANCE): both together made her say everything twice.
+const SPEAK_FIRST = /^Before anything slow \(.*\n/m;
+const liveSystem = () => { const l = livePrompt('', { live: true }); return `${system().replace(SPEAK_FIRST, '')}\n\n${l.turn}\n${l.memory}`; };
 const liveProvider = () => liveProviderOf(config, { gemini: hasVoiceKey('gemini'), openai: hasVoiceKey('openai') });
 const liveModelNow = () => (liveProvider() === 'openai' ? OPENAI_LIVE_MODEL : config.liveDuplex ? DUPLEX_MODEL : liveModelOf(config));
 // Watching the screen while a call lasts (macOS 14 and newer; the helper says when it can't).

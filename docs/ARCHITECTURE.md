@@ -61,6 +61,7 @@ Inside `agent/src`, `sidekick.mjs` is the program itself and `agentrun.mjs` runs
 | `connections/mcpserver.mjs`, `connections/mcpbridge.mjs`, `connections/outside.mjs` | other AI apps using Jarvis: the protocol, `jarvis mcp`, and the running app's end |
 | `voice/realtime.mjs`, `voice/openaivoice.mjs`, `voice/openailive.mjs` | OpenAI's voices and Live calls. `openailive.mjs` makes OpenAI look like Gemini to `live.mjs` |
 | `platform/macapps.mjs` | the Mac app meant by part of its name ("Outlook"), when macOS doesn't know it |
+| `native/macos/hands/press.swift` | presses a thing once and never twice; in Drive with the real pointer, which glides there in view |
 | `voice/livewatch.mjs` | when a Live call gets a new picture of the screen: none while Jarvis talks, unless a tool is running. The pictures come from `jarvis-hands watch`: one question a line, one answer a line |
 | `voice/geminiduplex.mjs`, `voice/stopwords.mjs` | "Listen while I talk": Google's full-duplex voice made to look like an ordinary Gemini call, with that call as the way back. The second knows a spoken "stop" |
 | `core/firstlook.mjs` | the welcome page's demo: reads an instant command and says what it would do |

@@ -77,7 +77,7 @@ const setup = ({ tools = [], key = 'k', answer = null, newTurn, now, log, watch 
   s.server({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: 'AAAA' } }] }, outputTranscription: { text: "It's" } } });
   s.server({ serverContent: { outputTranscription: { text: ' noon.' } } });
   const speech = uis.filter((m) => m.kind === 'speech');
-  assert.deepEqual(speech[0], { kind: 'speech', id: speech[0].id, rate: 24000, pcm: 'AAAA' });
+  assert.deepEqual(speech[0], { kind: 'speech', id: speech[0].id, rate: 24000, pcm: 'AAAA', queue: true });
   assert.ok(uis.findIndex((m) => m.turn) < uis.findIndex((m) => m.kind === 'agent'), 'the listening bubble makes way first');
   s.server({ serverContent: { turnComplete: true } });
   const ev = agentEvents();

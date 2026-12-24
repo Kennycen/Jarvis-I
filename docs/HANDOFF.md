@@ -23,7 +23,7 @@ removed the day after.
 | 6 | Macros, MCP server for other agents | done, tried by the owner |
 | 7 | The 10 Python skills rewritten in Node | done, tried by the owner |
 | 7b | What Freefall had and Jarvis didn't (see the log) | built and installed, checks pass, not tried in real apps, with real calls or by the owner |
-| 7c | Live calls that finish the job: [plan](superpowers/plans/2026-12-23-live-accuracy.md) | parts 1 (voice) and 2 (clicking) built, installed and tested with stand-ins, not tried in a real call; parts 3 to 5 next |
+| 7c | Live calls that finish the job: [plan](superpowers/plans/2026-12-23-live-accuracy.md) | parts 1 to 3 (voice, clicking, Drive's pointer) built, installed and tested with stand-ins; the owner tried 1 and 2, which led to 2b; parts 4 and 5 next |
 | 8 | Licence check and the first Mac download | [planned](superpowers/plans/2026-12-22-phase-8-first-download.md), on hold until the owner has tested everything |
 
 The full plan is in [superpowers/plans/2026-12-22-freefall-merge.md](superpowers/plans/2026-12-22-freefall-merge.md).
@@ -86,9 +86,11 @@ scripts/check.sh
   refuses one, the call starts again without it). Anything else that goes wrong falls back to the ordinary Gemini call.
 - **The Live fixes of 23 December weren't tried in a real call**: the language setting, the "Steadier voice" model and clicks on Gemini's
   0–1000 grid. A changing voice is Google's bug in `gemini-3.8-live`: fewer pictures should make it rarer, not end it.
-- **Live: the mic was already loud within 4 ms of 10 of 13 replies**, cause unknown. `live_end` in the log now has `micQuiet`, `micWhileTalking`,
-  `cuts` and `cutsReal`: read those before changing the cut-in level (`CUT_IN`).
-- **In Drive the pointer only moves for `click_at`.** Buttons and words are pressed through Accessibility. Part 3 of the 7c plan.
+- **Drive's gliding pointer and the single press (`press.swift`) weren't tried in real apps.** The rules have self-tests; a helper built by
+  hand has no Accessibility permission. Try buttons, a menu and a dropdown.
+- **How long a Live call takes to react isn't known yet.** Timing lines before 24 December are wrong (often 1 ms). In `live_end`,
+  `replies` well above `turns` means Jarvis repeats itself; `repeats` counts actions Gemini asked for twice.
+- With the screen tools `BLOCKING`, Gemini 3.8 doesn't always say when talking over it dropped an action (an open bug at Google).
 - **The password manager black box wasn't seen in the real app.** It goes by the app's id and name (`vaults.swift`), so one that
   isn't on the list is only covered by the ordinary password masking.
 - **Hidden apps, double and right click, and acting early weren't tried in real apps.** Tested with stand-ins and the helper's own
@@ -121,6 +123,13 @@ scripts/check.sh
   critical one, `cross-spawn`, only affects Windows. Update them in a commit of their own, before phase 8 at the latest.
 
 ## Log
+
+### 2026-12-23: Said twice, done twice, and Drive's pointer
+
+- From the owner's second try. **Voice:** a reply no longer cuts off the one before it; one short line before a task and one after.
+- **Actions:** a press is done once, also when the app is too busy to answer; an action Gemini asks for twice at once is done once.
+- **Drive:** the real pointer glides to each button, field and menu item and clicks there. Reduce motion makes it jump.
+- **Try first:** Live, "open Outlook and start a new email". Then Drive mode, the same, and watch the pointer.
 
 ### 2026-12-23: Live calls, voice and clicking
 

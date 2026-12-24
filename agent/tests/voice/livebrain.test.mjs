@@ -53,6 +53,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'livebrain-'));
   assert.deepEqual(read.parametersJsonSchema.required, ['path']);
   assert.ok(read.description.startsWith('Read a text file.'));
   assert.equal(decls.find((d) => d.name === 'web_search').behavior, 'NON_BLOCKING');
+  for (const n of ['take_screenshot', 'read_window', 'act_in_app', 'list_windows', 'open']) assert.equal(decls.find((d) => d.name === n).behavior, 'BLOCKING', `${n} is a step of a task: she waits for it, or she talks before, during and after every step`);
   assert.equal(decls.find((d) => d.name === 'read_file').behavior, 'BLOCKING', 'said out loud: on gemini-3.8-live not saying it means NON_BLOCKING');
   JSON.stringify(decls); // plain data, sendable as is
   assert.ok(SLOW_TOOLS.has('take_screenshot'));
@@ -301,7 +302,7 @@ for (const { skipAllow, answer, runs, asks } of [
   const { t, brain } = setup({ tools: ['open', 'act_in_app', 'take_screenshot', 'read_window', 'weather'].map(mk) });
   await brain.start();
   const s = t.calls[0], pause = () => new Promise((r) => { setTimeout(r, 15); });
-  s.server({ toolCall: { functionCalls: [{ id: 'a1', name: 'act_in_app', args: {} }, { id: 'a2', name: 'act_in_app', args: {} }, { id: 'w', name: 'weather', args: {} }] } });
+  s.server({ toolCall: { functionCalls: [{ id: 'a1', name: 'act_in_app', args: {} }, { id: 'a2', name: 'act_in_app', args: { step: 2 } }, { id: 'w', name: 'weather', args: {} }] } });
   callTool(s, 'a3', 'take_screenshot', {}); callTool(s, 'a4', 'open', {}); callTool(s, 'a5', 'read_window', {});
   await pause();
   assert.deepEqual([...began].sort(), ['a1', 'w']);
@@ -314,6 +315,46 @@ for (const { skipAllow, answer, runs, asks } of [
   assert.equal(began.at(-1), 'a5');
   gates.a5('x'); gates.w('sun');
   await until(() => responses(s).length === 5);
+  brain.stop();
+}
+
+{ // One short line before a task and one after it, not one a step.
+  const { t, brain } = setup({ tools: [] });
+  await brain.start();
+  const said = t.calls[0].params.config.systemInstruction;
+  assert.match(said, /one short line first/i); assert.match(said, /then do all the steps without a word/i); assert.match(said, /never repeat/i);
+  assert.doesNotMatch(said, /keep talking with them while it runs/i);
+  brain.stop();
+}
+{ // The same action asked for again while it still runs (Gemini does that now and then) isn't done twice: both get its answer,
+  // and there is one icon. With the keys in another order it is still the same. A cancelled one gets none.
+  const gates = {}, began = [];
+  const mk = (name) => ({ name, description: name, parameters: z.object({ a: z.string().optional(), b: z.string().optional() }), execute: (args, { toolCallId }) => new Promise((res) => { began.push(toolCallId); gates[toolCallId] = res; }) });
+  const { t, out, brain } = setup({ tools: ['open', 'act_in_app', 'web_fetch'].map(mk) });
+  await brain.start();
+  const s = t.calls[0], pause = () => new Promise((r) => { setTimeout(r, 15); });
+  callTool(s, 'c1', 'act_in_app', { a: '1', b: '2' }); callTool(s, 'c2', 'act_in_app', { b: '2', a: '1' }); callTool(s, 'c3', 'act_in_app', { a: '1', b: '2' }); callTool(s, 'c4', 'act_in_app', { a: 'other' });
+  await pause();
+  s.server({ toolCallCancellation: { ids: ['c3'] } });
+  gates.c1('clicked'); await pause();
+  assert.deepEqual(began, ['c1', 'c4']);
+  assert.deepEqual(responses(s).map((r) => [r.id, r.response.output]), [['c1', 'clicked'], ['c2', 'clicked']]);
+  assert.deepEqual(out.filter((e) => e.type === 'tool').map((e) => e.id), ['c1', 'c4']);
+  assert.deepEqual(out.filter((e) => e.type === 'toolEnd').map((e) => e.id), ['c1']);
+  assert.equal(out.filter((e) => e.type === 'repeat').length, 2);
+  // Once it is over, the same click again is a new one ("Next", "Next").
+  gates.c4('x'); await pause();
+  callTool(s, 'c5', 'act_in_app', { a: '1', b: '2' }); await pause();
+  assert.equal(began.at(-1), 'c5'); gates.c5('x'); await pause();
+  // Opening the same thing again right after it opened is never meant.
+  callTool(s, 'o1', 'open', { a: 'Outlook' }); await pause(); gates.o1('Opened Outlook.'); await pause();
+  callTool(s, 'o2', 'open', { a: 'Outlook' }); await until(() => responses(s).some((r) => r.id === 'o2'));
+  assert.equal(responses(s).find((r) => r.id === 'o2').response.output, 'Opened Outlook.');
+  assert.ok(!began.includes('o2'));
+  callTool(s, 'o3', 'open', { a: 'Word' }); await pause(); assert.equal(began.at(-1), 'o3'); gates.o3('x');
+  // Looking things up twice is harmless and stays as it was.
+  callTool(s, 'w1', 'web_fetch', { a: '1' }); callTool(s, 'w2', 'web_fetch', { a: '1' }); await pause();
+  assert.ok(began.includes('w1') && began.includes('w2'));
   brain.stop();
 }
 

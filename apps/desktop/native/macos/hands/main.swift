@@ -411,6 +411,7 @@ func findTextEls(_ app: AXUIElement, _ w: Win, _ query: String, hidden: Bool = f
 /// Activates what a piece of text belongs to: focuses a text field, else presses the element or the nearest
 /// ancestor that can be pressed (a link around its text, a button around its label). Returns false if nothing could.
 func pressText(_ e: AXUIElement) -> Bool {
+    if realPress(e) { return true }
     // Words inside a button or link (a web "Sign in" button holds a text "Sign in"): press the button itself. Safari
     // reports pressing the inner text as done but never submits the form, so the login silently didn't happen.
     if ["AXStaticText", "AXImage", "AXHeading", "AXGroup"].contains(str(e, kAXRoleAttribute) ?? "") {
@@ -418,7 +419,7 @@ func pressText(_ e: AXUIElement) -> Bool {
         for _ in 0..<3 {
             guard let c = up else { break }
             if ["AXButton", "AXLink", "AXMenuItem", "AXMenuButton", "AXPopUpButton", "AXTab", "AXCheckBox", "AXRadioButton"].contains(str(c, kAXRoleAttribute) ?? ""),
-               AXUIElementPerformAction(c, kAXPressAction as CFString) == .success { return true }
+               doOnce(c) { return true }
             up = attr(c, kAXParentAttribute).map { $0 as! AXUIElement }
         }
     }
@@ -433,7 +434,7 @@ func pressText(_ e: AXUIElement) -> Bool {
         }
         var names: CFArray?
         if AXUIElementCopyActionNames(c, &names) == .success, let n = names as? [String], n.contains(kAXPressAction as String),
-           AXUIElementPerformAction(c, kAXPressAction as CFString) == .success { return true }
+           doOnce(c) { return true }
         cur = attr(c, kAXParentAttribute).map { $0 as! AXUIElement }
     }
     return false
@@ -739,10 +740,7 @@ func scrollListFor(_ app: AXUIElement, _ w: Win, _ list: AXUIElement, _ option: 
 /// Presses an element, or clicks its middle if it can't be pressed. Scrolls it into view first.
 func activate(_ e: AXUIElement) {
     AXUIElementPerformAction(e, "AXScrollToVisible" as CFString)
-    if axRole(e) == "AXMenuItem" || AXUIElementPerformAction(e, kAXPressAction as CFString) == .success {
-        if axRole(e) == "AXMenuItem" { AXUIElementPerformAction(e, kAXPressAction as CFString) }
-        return
-    }
+    if pressOnce(e) || axRole(e) == "AXMenuItem" { return }
     if pressText(e) { return }
     if let f = frame(e) { click(CGPoint(x: f.midX, y: f.midY)) }
 }
@@ -1097,7 +1095,7 @@ func bgClick(_ pid: pid_t, _ p: CGPoint) -> Bool {
         if ["AXWebArea", "AXWindow", "AXScrollArea", "AXApplication"].contains(role) { return false }
         var names: CFArray?
         if small(cur), AXUIElementCopyActionNames(cur, &names) == .success, let n = names as? [String], n.contains(kAXPressAction as String),
-           AXUIElementPerformAction(cur, kAXPressAction as CFString) == .success { return true }
+           doOnce(cur) { return true }
         guard let up = attr(cur, kAXParentAttribute) else { return false }
         cur = up as! AXUIElement
     }
@@ -1122,7 +1120,7 @@ func offers(_ e: AXUIElement, _ action: String) -> Bool {
 }
 /// A double click without the pointer: opens what is there, when it says it can be opened (a file in the Finder).
 func bgOpen(_ pid: pid_t, _ p: CGPoint) -> Bool {
-    chainAt(pid, p).first { offers($0, "AXOpen") }.map { AXUIElementPerformAction($0, "AXOpen" as CFString) == .success } ?? false
+    chainAt(pid, p).first { offers($0, "AXOpen") }.map { doOnce($0, "AXOpen") } ?? false
 }
 /// A right click without the pointer: asks what is there for its menu. An app with its menu open often doesn't answer
 /// any more, so what counts is whether a menu came up. Only the innermost that has one is asked: never two menus.
@@ -1284,7 +1282,7 @@ func pressMenuShortcut(_ app: AXUIElement, _ combo: String, press: Bool = true) 
         if let ch = a[0] as? String, ch.lowercased() == key, let mods = (a[1] as? NSNumber)?.intValue, mods & 8 == 0, mods & 7 == want {
             if (a[2] as? Bool) == false { greyed = true }
             // A press that fails counts as not found, so the key is sent to the app as before.
-            else { return !press || AXUIElementPerformAction(el, kAXPressAction as CFString) == .success ? .pressed : .notFound }
+            else { return !press || doOnce(el) ? .pressed : .notFound }
         }
         if d < 4, let kids = a[3] as? [AXUIElement] { for k in kids { stack.append((k, d + 1)) } }
     }
@@ -1371,6 +1369,7 @@ func click(_ p: CGPoint, _ how: ClickHow = .single) {
         withRealCursor { click(p, how) }
         return
     }
+    glide(to: p)
     let before = pauses
     guard mayPost() else { return }
     // They used the mouse meanwhile: the spot may be under another window by now.
@@ -2010,6 +2009,8 @@ case "act":
             if secure { d["secure"] = true }
         }
         progress(d)
+        // Drive: the pointer goes along to every step, also to a field or a list that is typed in or scrolled.
+        if !quick, let p = at ?? e.flatMap(frame).map({ CGPoint(x: $0.midX, y: $0.midY) }), topWindow(at: p)?.pid == w.pid { glide(to: p) }
     }
     func el(_ s: [String: Any]) -> (AXUIElement, [String: Any])? {
         guard let id = s["id"] as? Int, id >= 1, id <= controls.count else { return nil }
@@ -2095,7 +2096,7 @@ case "act":
                 if !(inBackground && (attr(e, kAXFocusedAttribute) as? Bool) == true), let f = frame(e) { click(CGPoint(x: f.midX, y: f.midY)) }
                 done.append("clicked \(info["label"] ?? "field")")
             } else {
-                if AXUIElementPerformAction(e, kAXPressAction as CFString) != .success, let f = frame(e) { click(CGPoint(x: f.midX, y: f.midY)) }
+                if !pressOnce(e), let f = frame(e) { click(CGPoint(x: f.midX, y: f.midY)) }
                 done.append("clicked \(info["label"] ?? "control")")
             }
             Thread.sleep(forTimeInterval: 0.15)

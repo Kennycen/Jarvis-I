@@ -1,5 +1,6 @@
 // Plays spoken replies: 16-bit mono PCM chunks from the brain (Fish Audio), scheduled back to back so a
-// reply plays without gaps or clicks. A new reply's id replaces the old one at once; "stop" fades out fast.
+// reply plays without gaps or clicks. A new reply's id replaces the old one at once, unless it says to queue (a Live call
+// speaks several times in one task): then it plays after it. "stop" fades out fast.
 // level() is the live loudness, for the body to move with the voice.
 (() => {
   const R = window.Jarvis;
@@ -53,7 +54,10 @@
 
   const play = (m) => {
     const a = ctx();
-    if (m.id !== id) { stop(); id = m.id; secs = 0; sched = []; if (!late) lead = Math.max(LEAD, lead * 0.75); late = false; }
+    if (m.id !== id) {
+      if (!m.queue || !live.length) stop(); // queued behind one still playing: endAt stays, so it starts right after
+      id = m.id; secs = 0; sched = []; if (!late) lead = Math.max(LEAD, lead * 0.75); late = false;
+    }
     const b = pcm(m.pcm, m.rate || 44100), s = a.createBufferSource();
     s.buffer = b; s.connect(out);
     const now = a.currentTime;

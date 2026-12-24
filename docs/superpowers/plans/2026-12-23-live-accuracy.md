@@ -48,10 +48,24 @@ replies, so `live_end` now logs how loud it was. Read that before touching the m
   tools are declared `BLOCKING`: on 3.8 the default became `NON_BLOCKING`.
 - [x] **A miss says what is there.** `click_text` that finds nothing names the other window that has the words, or the buttons in this one.
 
-## Part 3: Drive mode (next)
+## Part 2b: Said and done twice (the owner's second try, 24 December 02:44 UTC)
 
-The real pointer glides to every button, field and menu item, then clicks. Accessibility stays the way back when a click does
-nothing. Same questions, same pause when the user moves the mouse.
+| Seen | Cause | Sure? |
+|---|---|---|
+| The voice breaks off and starts again | The player cut off a reply as soon as the next one came, and Gemini makes them faster than they play | Yes |
+| The same thing said 2 or 3 times | Three places told Jarvis to announce itself, before every step; screen tools were `NON_BLOCKING`, so it also talked during and after each | Yes in the code; not heard since |
+| Opened twice | A press answered with an error was pressed again, though it had worked (measured with a test window) | Likely; the log shows `open` only once |
+| Slow to start | Not measured: the timing line forgot when the user stopped talking. Fixed; read `timing` lines from now on | Open |
+
+- [x] Live replies queue; talking over the end of one stops it.
+- [x] One short line before a task and one after. The screen tools wait their turn (`BLOCKING`).
+- [x] The same action asked for again while it runs is done once.
+- [x] `press.swift`: one press, never a second way after an answer that may mean it worked.
+
+## Part 3: Drive mode
+
+- [x] The real pointer glides to every button, field and menu item, then clicks. Whether the click would land on the thing itself is
+  found out before; if not, accessibility presses it. Never both. Same questions, same pause when the user moves the mouse.
 
 ## Part 4: The talker and the worker (next)
 

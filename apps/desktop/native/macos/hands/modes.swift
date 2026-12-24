@@ -448,6 +448,23 @@ func modeChecks(_ check: (String, Bool) -> Void) {
     check("an unknown mode is refused", planMode(["mode": "root"]) == nil && planMode(["mode": 3]) == nil)
     let yes: [String: Any] = ["said": [["kind": "delete", "label": "Delete draft"]]]
     let quick: (([String: Any]) -> Bool) = { isQuick(["quick": true], [$0]) }
+    // A press that got no clear answer isn't done again when it can have worked: windows opened twice.
+    check("a press that worked is done", pressTook(.success) { false })
+    check("an app too busy to answer was still pressed", pressTook(.cannotComplete) { false })
+    check("a press said to have failed counts when something changed", pressTook(.failure) { true } && !pressTook(.failure) { false })
+    check("what can't be pressed wasn't", !pressTook(.actionUnsupported) { true } && !pressTook(.invalidUIElement) { true })
+    // Drive: the pointer goes there in view instead of jumping.
+    let way = glidePath(from: CGPoint(x: 0, y: 0), to: CGPoint(x: 800, y: 400))
+    check("the pointer ends exactly on the spot", way.last == CGPoint(x: 800, y: 400) && glidePath(from: .zero, to: CGPoint(x: 3, y: 0)).last == CGPoint(x: 3, y: 0))
+    check("it goes straight there, never back", zip(way, way.dropFirst()).allSatisfy { $0.x < $1.x && $0.y < $1.y } && way.allSatisfy { abs($0.y * 2 - $0.x) < 0.01 })
+    check("in small steps, and in under half a second", way.count >= 10 && Double(glidePath(from: .zero, to: CGPoint(x: 6000, y: 3000)).count) * GLIDE_STEP <= 0.5)
+    check("already there: no move", glidePath(from: CGPoint(x: 5, y: 5), to: CGPoint(x: 5.5, y: 5)).isEmpty)
+    // A real click only where it lands on the thing itself. up: from what is at the spot to the outside; at: where the thing is.
+    let row = { (id: Int, press: Bool) in SpotEl(id: id, presses: press) }
+    check("on the button, or its picture or words", landsOn(1, up: [row(1, true)], within: []) && landsOn(1, up: [row(7, false), row(1, true)], within: []))
+    check("on the button round these words", landsOn(7, up: [row(1, true), row(0, false)], within: [1]))
+    check("not on another button inside it", !landsOn(1, up: [row(9, true), row(1, true)], within: []))
+    check("not on something else that covers it", !landsOn(1, up: [row(5, false), row(6, false)], within: [2]) && !landsOn(1, up: [], within: [2]))
     check("a click is one press, a double click two that count up", clickEvents(.single).map { $0.count } == [0, 1, 1] && clickEvents(.double).map { $0.count } == [0, 1, 1, 2, 2])
     check("a right click presses the other button", clickEvents(.right).map { $0.type } == [.mouseMoved, .rightMouseDown, .rightMouseUp] && clickEvents(.single).map { $0.type } == [.mouseMoved, .leftMouseDown, .leftMouseUp])
     check("an unknown kind of click is refused", ClickHow(rawValue: "triple") == nil && ClickHow(rawValue: "right") == .right)

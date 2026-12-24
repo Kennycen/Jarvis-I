@@ -24,7 +24,7 @@ const side = readFileSync(fileURLToPath(new URL('../../src/sidekick.mjs', import
 const stable = side.slice(side.indexOf('const stablePrompt = () =>'), side.indexOf('// Made once per request.'));
 assert.match(stable, /Personality: \$\{LOOK_STYLE\[config\.look\] \?\? LOOK_STYLE\.jarvis\}\$\{persona\(\)\}/, 'Classic: in the Personality line');
 assert.match(side, /const litePrompt = \(\) => liteSystem\(\{[^\n]*style: `\$\{LOOK_STYLE\[config\.look\] \?\? ''\}\$\{persona\(\)\}`/, 'Lite: in its style');
-assert.match(side, /const liveSystem = \(\) => \{[^\n]*\$\{system\(\)\}/, 'Live: built from the same system prompt');
+assert.match(side, /const liveSystem = \(\) => \{[^\n]*\$\{system\(\)(\.replace\(SPEAK_FIRST, ''\))?\}/, 'Live: built from the same system prompt');
 assert.match(side, /const persona = \(\) => \{ const p = personaLine\(\{ look: config\.look, address: config\.address \}\); return p \? ` \$\{p\}` : ''; \};/);
 assert.match(side, /address: DEFAULT_ADDRESS/, 'config starts with sir');
 

@@ -100,5 +100,25 @@ const setup = async () => {
   assert.ok(end.micWhileTalking > 0.15 && end.micWhileTalking < 0.25, `while she talked: ${end.micWhileTalking}`);
 }
 
+{ // Her replies queue. She makes them faster than they play, so when he talks after she is done making one, what is still
+  // playing stops then; words of his that only arrive late don't stop her.
+  const second = Buffer.alloc(48000).toString('base64');
+  const { s, call, speech, logs } = await setup();
+  for (const f of frames(0.3, 8)) call.pcm(f);
+  s.server(her(second)); s.server({ serverContent: { turnComplete: true } });
+  assert.equal(speech().find((m) => m.pcm).queue, true);
+  s.server({ serverContent: { inputTranscription: { text: 'open Outlook' } } });
+  assert.ok(!speech().some((m) => m.stop), 'said before she began');
+  s.server(her(second)); s.server({ serverContent: { turnComplete: true } });
+  await new Promise((r) => { setTimeout(r, 5); });
+  for (const f of frames(0.3, 4)) call.pcm(f);
+  s.server({ serverContent: { inputTranscription: { text: 'no, wait' } } });
+  assert.ok(speech().at(-1).stop, 'he talks: she stops');
+  s.server(her('CCCC')); s.server({ serverContent: { interrupted: true } });
+  call.hangUp();
+  const end = logs.find(([k]) => k === 'live_end')[1];
+  assert.equal(end.replies, 3); assert.equal(end.stopped, 1); assert.equal(end.repeats, 0);
+}
+
 console.log('live cut-in tests passed');
 process.exit(0);

@@ -63,6 +63,10 @@ assert.match(sw, /menu\(\)/);
 assert.match(side, /voiceMode: voiceModeOf\(config\)/, 'panelState reports the active mode');
 assert.match(panel, /picks\('Voice mode', \[\['classic', 'Classic'\], \['live', 'Live'\]\], state\.voiceMode/);
 assert.match(side, /id\.startsWith\('livemodel:'\)/);
+{ // A Live call has its own rule for talking before a tool, so Classic's line is taken out of its prompt (and is there to be).
+  const cut = side.match(/const SPEAK_FIRST = \/(.*)\/m;/)[1];
+  assert.match(side, new RegExp(cut, 'm')); assert.match(side, /liveSystem = .*system\(\)\.replace\(SPEAK_FIRST, ''\)/);
+}
 assert.match(panel, /act\(`livemodel:\$\{x\}`\)/);
 assert.match(panel, /act\(`voicemode_\$\{x\}`\)/);
 // Setup's "Give me a brain" step asks Classic or Live first: the pick goes through switchVoiceMode, obState reports it,

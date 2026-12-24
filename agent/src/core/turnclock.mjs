@@ -48,7 +48,7 @@ export function createLiveClock(log, now = Date.now) {
   /** @type {number | null} */ let from = null;
   /** @type {{ voice?: number, tool?: number, acted?: number } | null} */ let got = null; // null: it isn't their turn being answered
   return {
-    loud() { if (from == null) loudAt = now(); },
+    loud() { loudAt = now(); },
     words() { if (from == null) wordsAt = now(); },
     turn() { got = {}; from = null; },
     /** @param {'voice' | 'tool' | 'acted'} what */
@@ -59,7 +59,7 @@ export function createLiveClock(log, now = Date.now) {
     },
     done() {
       if (got && Object.keys(got).length) log({ kind: 'live', ...got });
-      got = null; from = loudAt = wordsAt = null;
+      got = null; from = wordsAt = null; // not loudAt: their words, which start a turn, may come long after they stopped talking
     },
   };
 }
