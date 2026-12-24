@@ -707,34 +707,12 @@ fn intro_at_tray(app: &AppHandle, tray: Option<tauri::Rect>, text: &str) {
 
 // ---------- menu bar icon ----------
 
-/// The orb icon: JARVIS's LED globe as a 12×12 grid of dots (2 px on a 3 px pitch, 36 px = 18 pt at 2x), lit from
-/// the top left with a solid heart, the dim side fainter. Black on transparent, used as a template image so macOS
-/// tints it for light, dark and highlighted menu bars.
+/// The app icon's mark in one colour: an arc reactor ring with a voice wave in it, 36 px = 18 pt at 2x. Black on
+/// transparent, used as a template image so macOS tints it for light, dark and highlighted menu bars. Drawn by
+/// scripts/icons.mjs, like every other icon.
+#[cfg(any(target_os = "macos", test))]
 fn tray_image() -> tauri::image::Image<'static> {
-    const CELLS: usize = 12;
-    const PITCH: usize = 3;
-    const DOT: usize = 2;
-    let n = CELLS * PITCH;
-    let r0 = CELLS as f64 / 2.0;
-    let mut rgba = vec![0u8; n * n * 4];
-    for cy in 0..CELLS {
-        for cx in 0..CELLS {
-            let (u, w) = ((cx as f64 + 0.5 - r0) / r0, (cy as f64 + 0.5 - r0) / r0);
-            let d = u.hypot(w);
-            if d > 1.0 {
-                continue;
-            }
-            let z = (1.0 - d * d).sqrt();
-            let lit = (-u * 0.45 - w * 0.55 + z * 0.7).max(0.0);
-            let a = if d < 0.3 { 1.0 } else { (0.4 + 0.6 * lit).min(1.0) };
-            for dy in 0..DOT {
-                for dx in 0..DOT {
-                    rgba[((cy * PITCH + dy) * n + cx * PITCH + dx) * 4 + 3] = (255.0 * a).round() as u8;
-                }
-            }
-        }
-    }
-    tauri::image::Image::new_owned(rgba, n as u32, n as u32)
+    tauri::include_image!("icons/tray.png")
 }
 
 // ---------- panel ----------
@@ -2149,16 +2127,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_menu_bar_orb_is_an_led_globe() {
+    fn the_menu_bar_icon_is_a_reactor_with_a_voice_wave() {
         let img = tray_image();
         assert_eq!((img.width(), img.height()), (36, 36), "18 pt at 2x");
         let alpha = |x: usize, y: usize| img.rgba()[(y * 36 + x) * 4 + 3];
-        assert_eq!(alpha(15, 15), 255, "the heart is solid");
-        assert!(alpha(9, 9) > alpha(27, 27), "lit from the top left");
-        assert!(alpha(27, 27) > 0, "the dim side still shows");
-        assert_eq!(alpha(17, 15), 0, "a gap between dots, like LEDs");
+        assert_eq!(alpha(18, 18), 255, "the middle bar of the wave is solid");
+        assert_eq!(alpha(18, 11), 255, "and tall");
+        assert_eq!((alpha(12, 18), alpha(23, 18)), (255, 255), "a bar on each side");
+        assert_eq!((alpha(12, 11), alpha(23, 11)), (0, 0), "which are shorter");
+        assert_eq!((alpha(15, 18), alpha(20, 18)), (0, 0), "with clear gaps between them");
+        for (x, y) in [(18, 3), (32, 18), (18, 32), (3, 18)] {
+            assert_eq!(alpha(x, y), 255, "a block of the ring at {x},{y}");
+        }
         assert_eq!(alpha(0, 0), 0, "round: clear in the corner");
-        assert!(img.rgba().chunks(4).all(|p| p[..3] == [0, 0, 0]), "black only, for a template image");
+        assert!(img.rgba().chunks(4).all(|p| p[3] == 0 || p[..3] == [0, 0, 0]), "black only, for a template image");
     }
 
     #[test]

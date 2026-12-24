@@ -79,7 +79,7 @@ Every phone action is checked by `checkPhoneAction` in `safety.mjs`; a tap also 
 
 **Persona (`agent/src/core/persona.mjs`).** The JARVIS look's manner (calm, dry, British) and how it addresses you (Sir, Ma'am or your name, picked in the guide or Settings → Appearance). The voice is Gemini's Charon (`GEMINI_LOOK_VOICES` in `gemini.mjs`) with a British-accent style prompt, not a copy of the film voice.
 
-**Scripts.** `scripts/setup.sh` does the one-time install; `scripts/build.sh` builds the app (`scripts/build.sh dev` for a quick debug build); `scripts/check.sh` runs every check and test; `scripts/check-paths.sh` fails if an old folder path creeps back; `scripts/local-identity.sh` makes the certificate that keeps macOS permissions across rebuilds (`build.sh` runs it).
+**Scripts.** `scripts/setup.sh` does the one-time install; `scripts/build.sh` builds the app (`scripts/build.sh dev` for a quick debug build); `scripts/check.sh` runs every check and test; `scripts/check-paths.sh` fails if an old folder path creeps back; `scripts/icons.mjs` draws every icon (app, menu bar, Windows, Linux, phone): change the drawing there, never the pictures; `scripts/local-identity.sh` makes the certificate that keeps macOS permissions across rebuilds (`build.sh` runs it).
 
 ## Modes, questions and stopping
 

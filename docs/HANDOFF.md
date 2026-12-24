@@ -163,6 +163,15 @@ scripts/check.sh
 
 ## Log
 
+### 2026-12-24: new icons
+
+- The app icon is an arc reactor (light coils, copper windings) with a voice wave as its heart, in the HUD blue. The menu bar icon is the
+  same mark in one colour. The pixel globe is gone from both; the orb on the screen (`overlay/jarvis.js`) didn't change.
+- `scripts/icons.mjs` draws all of them: Mac, Windows, Linux, menu bar (`icons/tray.png`) and phone. Never edit the pictures by hand.
+  48 px and below use a simpler drawing. Windows and Linux tiles fill the square now; the phone's has no see-through corners.
+- The 16 and 32 px pictures in a `.icns` can't be plain PNGs (they show as noise), so Apple's `iconutil` packs it.
+- Built, installed on the owner's Mac, and it starts. Not seen on a real Windows or Linux computer.
+
 ### 2026-12-24: 20 more Freefall pull requests (#2992 to #3014)
 
 - **Taken, rebuilt here:** none of them was merged there.
