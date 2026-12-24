@@ -141,7 +141,7 @@ const crewCfg = { builder: 'codex:gpt-5.5', scout: 'codex:gpt-bogus' };
   delete process.env.FAKE_CODEX_SIGNED_OUT;
   assert.deepEqual(st, { ok: false, reason: 'Codex is signed out. Run codex login in a terminal.' });
   assert.deepEqual(activeCrew(crewCfg, crewRunnable(st)), []);
-  assert.match(side, /if \(!codexState\.ok\) throw new Error\(`\$\{codexState\.reason\} \(Codex is picked for this subagent/);
+  assert.match(side, /if \(!codexState\.ok\) throw new Error\(`\$\{codexState\.reason\} \(Codex is picked for this helper/);
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });

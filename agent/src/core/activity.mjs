@@ -61,6 +61,8 @@ export function createActivity({ max = 12, now = () => Date.now() } = {}) {
     handoff(task) { add('did', `Handed off: ${short(task, 60)}`); },
     // A skill the learning pass kept, so nothing is learned silently.
     learned(name, updated = false) { add('did', `${updated ? 'Improved' : 'Learned'}: ${short(name, 60)}`); },
+    // A Live call's summary was kept (sharedtalk.mjs), so that isn't silent either.
+    summed() { add('did', 'Summed up our call'); },
     // Every tool is tracked, even ones with no line, so stopped() can say which never finished.
     start(id, name, args) { const d = describe(name, args); running.set(id, d); return d?.[0] ?? null; },
     end(id, isError) { const d = running.get(id); running.delete(id); if (d) add(isError ? 'bad' : 'did', isError ? `Couldn't finish: ${d[1].charAt(0).toLowerCase()}${d[1].slice(1)}` : d[1]); },

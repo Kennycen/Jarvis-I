@@ -393,7 +393,7 @@ html, body { height: 100%; background: transparent; }
 .hint { margin: 0; font-size: var(--t-small); color: var(--ink-3); overflow-wrap: anywhere; user-select: text; }
 .bad-line { margin: 0; font-size: var(--t-small); color: var(--danger); }
 
-/* An account that is out of credit or usage: said on top of the Model page until it works again. */
+/* An account that is out of credit or usage: said on top of the AI models page until it works again. */
 .led.bad { background: var(--danger); }
 .now b.late { color: var(--danger); }
 .outages { display: grid; gap: 6px; margin-block-end: 10px; }
@@ -456,3 +456,9 @@ html, body { height: 100%; background: transparent; }
   .navi { min-height: 32px; }
   .nav-h { margin-top: 16px; }
 }
+
+/* The AI models page: whether one AI does it all or several share the work, before the jobs themselves. */
+.who-now { padding: 9px 12px; background: #06192a; border-inline-start: 2px solid var(--accent); }
+.who-now p { margin: 0; font-size: var(--t-body); line-height: 1.4; color: var(--ink-2); }
+.who-now b { font-weight: 600; color: var(--ink); }
+.who-now .link { flex: none; }

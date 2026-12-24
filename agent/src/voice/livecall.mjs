@@ -12,9 +12,10 @@ import { createLiveClock } from '../core/turnclock.mjs';
 import { toolLog } from '../safety/safety.mjs';
 
 const ERRORS = {
-  key: (s) => `Live mode needs a working ${s} key. Add one on the Model page in Settings, or switch to Classic.`,
+  key: (s) => `Live mode needs a working ${s} key. Add one on the AI models page in Settings, or switch to Classic.`,
   quota: (s, other) => `${s === 'OpenAI' ? 'Your OpenAI account is out of credit or over its limit.' : `${s} Live has reached its usage limit for now.`}${other ? ` ${answersInClassic(other)}` : ''} Switch to Classic to keep talking?`,
   network: (s) => `I couldn't reach ${s} Live. Check the internet, or switch to Classic.`,
+  silent: (s, other) => `${s} heard you but didn't answer, twice. That's a fault on ${s === 'Gemini' ? 'Google' : s}'s side.${other ? ` ${other} answers in Classic.` : ''} Switch to Classic to keep talking?`,
   dropped: () => 'The Live call dropped. Switch to Classic to keep talking?',
   mic: () => "I can't use the microphone for the Live call. Switch to Classic?",
   mic_permission: () => "macOS isn't letting me use the microphone for the Live call. Turn on Jarvis in the Privacy settings I just opened, or switch to Classic.",
@@ -22,6 +23,7 @@ const ERRORS = {
 /** What the card says. service: whose Live call it is ('Gemini' or 'OpenAI'). other: the AI that still answers in Classic ('' when unknown). */
 export const liveErrorText = (reason, service = 'Gemini', other = '') => (ERRORS[reason] ?? ERRORS.dropped)(service, other);
 export const SWITCH_TO_CLASSIC = 'Switch to Classic';
+const tryVoice = (reason, service, { name, weak }) => `${reason === 'dropped' ? 'The Live call broke off' : `${service} heard you but didn't answer${weak ? '' : ', twice'}`}. That's a fault on Google's side${weak ? ': this voice model often goes silent when you ask it to do something' : ''}. Call again with ${name}? Or talk in Classic: you pick it on Home.`;
 // ponytail: how long held draw marks wait for her voice before drawing anyway (a walkthrough step waiting for a click
 // gets no voice until after it). A guess: needs a calibration pass on a real call, with a real mic and speakers.
 export const DRAW_HOLD_MS = 5000;
@@ -55,13 +57,14 @@ const frameLevel = (data) => {
  * the tools and what they returned), for the memory pass Classic runs when a conversation ends; only when he said
  * enough (MIN_LEARN_CHARS), and never when the app quits. watch: watches the screen for the call (livewatch.mjs), from
  * when it is up until it is hung up; null: it can't here. answered(): her voice came, once a call. failed(reason, message):
- * a call ended by a problem. model(): the voice model a call uses, for the log. service: whose call it is, for the words of a failure;
+ * a call ended by a problem. otherVoice(): another voice model to offer when this one stays silent ({ name, use, weak }), or null. model(): the voice model a call uses, for the log. service: whose call it is, for the words of a failure;
  * other(): the AI that still answers in Classic, for the same words.
  */
-export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () => null, hangUpHint = '', newTurn = () => {}, log = () => {}, inkStarted = () => {}, onEnd = () => {}, other = () => '', answered = () => {}, failed = () => {}, model = () => '', watch = null, service = () => 'Gemini', holdMs = DRAW_HOLD_MS, cutIn = CUT_IN, now = Date.now }) {
+export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () => null, hangUpHint = '', newTurn = () => {}, log = () => {}, inkStarted = () => {}, onEnd = () => {}, other = () => '', answered = () => {}, failed = () => {}, otherVoice = () => null, model = () => '', watch = null, service = () => 'Gemini', holdMs = DRAW_HOLD_MS, cutIn = CUT_IN, now = Date.now }) {
   let brain = null, call = 0, capturing = false, opening = false;
   let ready = false, pending = []; // ready: the call is up; pending: crops waiting for it
   let watched = false; // the screen is being watched for this call
+  let silences = 0; // in a row
   let used = ''; // the voice model this call uses
   let turn = null; // her reply on screen: { shown, speech }
   let request; // the request their turn started (newTurn's), for the log
@@ -141,6 +144,7 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
         if (e.state !== 'speaking') ui({ kind: 'live', state: e.state, hint: e.state === 'listening' ? hint() : undefined });
         return;
       case 'audio':
+        silences = 0;
         if (!stats.voice++) answered();
         watch?.speaking?.(true);
         if (e.id === cutId) return;
@@ -182,8 +186,18 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
         if (e.done) endTurn();
         return;
       case 'repeat': stats.repeats++; return;
+      case 'silent': { // heard, and nothing came back: asked once more, then they're told
+        stats.silent++;
+        if (e.quiet) { log('live_silent', { why: e.why, reason: e.reason, quiet: true }); return; } // this model may choose to
+        silences++;
+        const weak = !!otherVoice()?.weak; // asking such a model again only makes them wait longer
+        const again = !weak && silences === 1 && brain?.nudge() === true;
+        log('live_silent', { why: e.why, reason: e.reason, again });
+        if (weak || silences > 1) fail('silent', `${e.why} ${e.reason}`.trim());
+        return;
+      }
       case 'tool':
-        clock.mark('tool');
+        clock.mark('tool'); silences = 0;
         watch?.toolStart(e.name);
         log('tool', toolLog({ turn: request, id: e.id, name: e.name, args: e.args }));
         keepAll();
@@ -213,11 +227,11 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
   // coming in shows. cuts: how often a loud moment stopped her here; cutsReal: how often Gemini then heard them too.
   // replies: how often she started to talk (several a turn: she repeats herself). stopped: how often Gemini said they cut
   // in. repeats: actions Gemini asked for twice.
-  const newStats = () => ({ ms: 0, sq: 0, peak: 0, turns: 0, heard: 0, voice: 0, frames: 0, rest: [], herMs: 0, herSq: 0, cuts: 0, cutsReal: 0, replies: 0, stopped: 0, repeats: 0 });
+  const newStats = () => ({ ms: 0, sq: 0, peak: 0, turns: 0, heard: 0, voice: 0, frames: 0, rest: [], herMs: 0, herSq: 0, cuts: 0, cutsReal: 0, replies: 0, stopped: 0, repeats: 0, silent: 0 });
   let stats = newStats();
   const callStats = () => ({ micSecs: +(stats.ms / 1000).toFixed(1), micRms: +(stats.ms ? Math.sqrt(stats.sq / stats.ms) : 0).toFixed(4),
     micPeak: +stats.peak.toFixed(4), turns: stats.turns, heardChars: stats.heard, voiceChunks: stats.voice,
-    micQuiet: +(stats.rest.sort((a, b) => a - b)[Math.floor(stats.rest.length / 5)] ?? 0).toFixed(4), micWhileTalking: +(stats.herMs ? Math.sqrt(stats.herSq / stats.herMs) : 0).toFixed(4), cuts: stats.cuts, cutsReal: stats.cutsReal, replies: stats.replies, stopped: stats.stopped, repeats: stats.repeats, ...(watch ? { frames: stats.frames } : {}) });
+    micQuiet: +(stats.rest.sort((a, b) => a - b)[Math.floor(stats.rest.length / 5)] ?? 0).toFixed(4), micWhileTalking: +(stats.herMs ? Math.sqrt(stats.herSq / stats.herMs) : 0).toFixed(4), cuts: stats.cuts, cutsReal: stats.cutsReal, replies: stats.replies, stopped: stats.stopped, repeats: stats.repeats, silent: stats.silent, ...(watch ? { frames: stats.frames } : {}) });
 
   function hangUp(why = 'tap') {
     if (opening) { dropOpening(); return true; }
@@ -228,7 +242,7 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
     b.stop();
     wakeAfter = Math.max(now(), playEnd) + WAKE_SETTLE_MS;
     closed();
-    log('live_end', { why, model: used, ...callStats() });
+    log('live_end', { why, model: used, ...callStats(), trace: b.trace?.() ?? '' });
     keepAll();
     const said = messages; messages = [];
     // Quitting cuts a pass off at exit (maybe after forgetting a fact, before adding its replacement); a call where he
@@ -243,12 +257,26 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
   async function fail(reason, message) {
     if (brain) { hangUp(reason); log('live_error', { reason, message: String(message ?? '').slice(0, 200) }); }
     failed(reason, message);
+    const voice = reason === 'silent' || reason === 'dropped' ? otherVoice() : null; // another voice model of the same service
+    if (voice) {
+      if (!(await ask({ placeholder: tryVoice(reason, service(), voice), choices: [`Use ${voice.name}`, 'Not now'] }))) return;
+      voice.use();
+      return void (brain || opening || api.toggle());
+    }
     const yes = await ask({ placeholder: liveErrorText(reason, service(), other()), choices: [SWITCH_TO_CLASSIC, 'Not now'] });
     if (yes) toClassic();
   }
 
-  return {
+  const api = {
     get open() { return !!brain || opening; },
+    /** What they said this turn, as far as it was heard; '' between turns. */
+    said: () => words.user.text.trim(),
+    /** The last things said in the call, oldest first, for whoever takes a task over. */
+    recent(n = 12) {
+      const all = messages.flatMap((m) => (m.role === 'user' ? [{ who: 'user', text: m.content }] : m.role === 'assistant' && m.content[0]?.type === 'text' ? [{ who: 'jarvis', text: m.content[0].text }] : []));
+      for (const who of ['user', 'jarvis']) { const t = words[who].text.slice(words[who].kept).trim(); if (t) all.push({ who, text: t }); }
+      return all.slice(-n);
+    },
     /** Whether a wake word may open a call now: none is open, and her last voice has had time to play out. */
     wakeOk() { return !brain && !opening && now() >= wakeAfter; },
     /** Opens the call, or hangs up the open one. */
@@ -267,7 +295,7 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
       if (me !== call) return b.stop(); // hung up (a mode switch, sleep) while it was being made
       opening = false;
       brain = b;
-      stats = newStats();
+      stats = newStats(); silences = 0;
       messages = []; words = { user: { text: '', kept: 0 }, jarvis: { text: '', kept: 0 } };
       used = model();
       log('live_start', { model: used });
@@ -319,6 +347,7 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
     /** A background agent's news for the open call; false when there's no call to take it, or it takes no text. */
     news(text) { return !!brain && brain.news(text) !== false; },
   };
+  return api;
 }
 
 /**

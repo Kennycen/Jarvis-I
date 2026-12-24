@@ -37,15 +37,17 @@ const list = (/** @type {string[]} */ a) => (a.length < 2 ? a.join('') : `${a.sl
  *  @typedef {{ label: string, baseUrl: string }} Server  where a local model runs */
 
 /** @param {{ model: Pick | null, others?: Pick[], serverOf?: (modelId: string) => Server | null | undefined, labels?: Record<string, string>, computer?: string, voice?: { on: boolean, online?: boolean | null, live?: string | null, watching?: boolean } | null, onlyApp?: string | null, hidden?: string[],
- *    replies?: string | null, phone?: string | null, connections?: string[], outside?: string[] | null }} o
+ *    replies?: string | null, phone?: string | null, connections?: string[], outside?: string[] | null, shared?: boolean, worker?: Pick | null }} o
  *  model: the one that answers. others: models that heavier jobs, agents and backups use. serverOf: where a local model runs.
  *  computer: 'Mac' or 'computer'. voice.online: speech goes to Apple (null: not known). voice.live: who a Live call is with.
  *  voice.watching: a call gets pictures of the screen by itself (livewatch.mjs). onlyApp: the name of Private mode's app. hidden: the names of the apps the user hid.
  *  replies: what speaks, when replies are spoken. phone: who turns phone recordings into text, when the phone is on.
  *  connections: the names of the services that are connected (MCP servers).
+ *  worker: the model that does a call's longer tasks (handover.mjs).
+ *  shared: calls and the chat know about each other (sharedtalk.mjs).
  *  outside: other AI apps may use Jarvis; the ones allowed so far. null: switched off.
  *  @returns {{ lines: { id: string, title: string, text: string }[], text: string }} */
-export function whoGets({ model, others = [], serverOf = () => null, labels = {}, computer = 'Mac', voice = null, replies = null, phone = null, connections = [], outside = null, onlyApp = null, hidden = [] }) {
+export function whoGets({ model, others = [], serverOf = () => null, labels = {}, computer = 'Mac', voice = null, replies = null, phone = null, connections = [], outside = null, onlyApp = null, hidden = [], shared = false, worker = null }) {
   const here = `this ${computer}`;
   /** Who receives what a model is asked; [] when it runs here. @param {Pick} m @returns {string[]} */
   const receivers = (m) => {
@@ -72,6 +74,13 @@ export function whoGets({ model, others = [], serverOf = () => null, labels = {}
     spoken = live ? `goes to ${live} during a call` : !voice.on ? 'is off' : voice.online ? 'goes to Apple, to turn it into text' : voice.online === null ? 'may go to Apple, to turn it into text' : `stays on ${here}`;
     lines.push({ id: 'voice', title: 'Your voice', text: `${spoken === 'is off' ? 'The microphone is off' : `It ${spoken}`}.` });
   }
+  // A call's words are read again afterwards by the chat's model, on this computer or not (memoryPass).
+  const passed = live && model;
+  if (passed) {
+    const by = worker ? receivers(worker) : [], does = by.length ? `go to ${list(by)}, with what you said, what I know about you and pictures of ${onlyApp ?? 'the screen'}` : `stay on ${here}`;
+    const to = receivers(model), why = `to ${shared ? 'sum it up and ' : ''}remember lasting facts about you`;
+    lines.push({ id: 'calls', title: 'Calls and typed chats', text: `${worker ? `Longer tasks in a call ${does}. ` : ''}After a call, ${to.length ? `${list(to)} gets what was said, ${why}` : `what was said is read again on ${here}, ${why}`}.${shared ? ` A new call starts with the latest of today's chat and calls, so ${live} gets that.` : ''}` });
+  }
   const said = !replies ? '' : ['mac', 'voicestudio'].includes(replies) ? `are made on ${here}` : `go to ${companyOf(replies, labels)}, to be read out`;
   if (said) lines.push({ id: 'replies', title: 'Spoken replies', text: `They ${said}.` });
   if (phone) lines.push({ id: 'phone', title: 'Recordings from your phone', text: phone === here ? `They stay on ${here}.` : `They go to ${phone}, to turn them into text.` });
@@ -85,6 +94,7 @@ export function whoGets({ model, others = [], serverOf = () => null, labels = {}
     !model && !live ? 'Nothing leaves this computer until you connect an AI.' : all.length ? `Your questions and screen pictures go to ${list(all)}.` : `Your questions and screen pictures stay on ${here}.`,
     ...(watched ? [`During a call, ${live} sees ${onlyApp ?? 'your screen'} the whole time.`] : []),
     ...(spoken && spoken !== 'is off' ? [`Your voice ${spoken}.`] : []),
+    ...(passed && shared ? ['Calls and typed chats share what was said.'] : []),
     ...(replies && !['mac', 'voicestudio'].includes(replies) && !all.includes(companyOf(replies, labels)) ? [`${companyOf(replies, labels)} reads replies out.`] : []),
     ...(phone && phone !== here && !all.includes(phone) ? [`${phone} gets recordings from your phone.`] : []),
     ...(connections.length ? [`Your connections (${connections.length > 3 ? `${connections.slice(0, 2).join(', ')} and ${connections.length - 2} more` : list(connections)}) get what I look up or change there.`] : []),

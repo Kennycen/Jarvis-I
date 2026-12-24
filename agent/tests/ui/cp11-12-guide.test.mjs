@@ -333,7 +333,7 @@ console.log('cp11-12-guide: CP-11 onboarding flow and CP-12 pasted keys ok');
   assert.ok(g.$('providers').hidden && g.$('ai-also').hidden, 'one thing at a time: first the key for the call');
   g.reply(state(keyed)); await tick();
   assert.equal(g.$('ai-also').hidden, false);
-  assert.match(g.$('ai-also').textContent, /^Optional: .*Claude or ChatGPT.*type.*background.*own limit/);
+  assert.match(g.$('ai-also').textContent, /^Optional: .*Claude or ChatGPT.*longer tasks.*type.*own limit/);
   assert.equal(g.$('providers').hidden, false);
   const cards = [...g.$('providers').querySelectorAll('button')];
   assert.deepEqual(cards.map((b) => b.querySelector('span').textContent), ['Claude', 'ChatGPT'], 'Gemini is connected already');

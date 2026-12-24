@@ -62,6 +62,8 @@ Inside `agent/src`, `sidekick.mjs` is the program itself and `agentrun.mjs` runs
 | `voice/realtime.mjs`, `voice/openaivoice.mjs`, `voice/openailive.mjs` | OpenAI's voices and Live calls. `openailive.mjs` makes OpenAI look like Gemini to `live.mjs` |
 | `platform/macapps.mjs` | the Mac app meant by part of its name ("Outlook"), when macOS doesn't know it |
 | `native/macos/hands/press.swift` | presses a thing once and never twice; in Drive with the real pointer, which glides there in view |
+| `agents/handover.mjs` | who does what in a Live call: after two steps in an app `act_in_app` stops and the rest goes to an operator agent; what that agent is told about the call; the line on Home |
+| `voice/sharedtalk.mjs` | what Live calls and the chat know of each other: a call's summary (from the pass that runs after it) and the latest of today's chat. Kept on the session, put into the prompt's memory section |
 | `voice/livewatch.mjs` | when a Live call gets a new picture of the screen: none while Jarvis talks, unless a tool is running. The pictures come from `jarvis-hands watch`: one question a line, one answer a line |
 | `voice/geminiduplex.mjs`, `voice/stopwords.mjs` | "Listen while I talk": Google's full-duplex voice made to look like an ordinary Gemini call, with that call as the way back. The second knows a spoken "stop" |
 | `core/limits.mjs`, `core/outage.mjs` | an AI that can't answer. The first picks the next model (backups); the second only tells the user it is out of credit or usage, until it works again |

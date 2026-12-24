@@ -57,7 +57,7 @@ try {
 
   at = send({ type: 'panel_ask', text: 'Say hello to me please' });
   const bubble = (await next((m) => m.type === 'ui' && m.msg?.e?.type === 'error', 'the bubble', at)).msg.e.message;
-  assert.match(bubble, /^Claude is out of credit\. Add credit to that account, or pick another model on the Model page/);
+  assert.match(bubble, /^Claude is out of credit\. Add credit to that account, or pick another model on the AI models page/);
   const stuck = state(await next((m) => state(m)?.status?.state === 'stuck', 'the panel saying so', at));
   assert.equal(stuck.status.text, 'Claude is out of credit');
   assert.deepEqual(stuck.outages.map((o) => [o.id, o.use, o.kind, o.title]), [['anthropic', 'answers', 'credit', 'Claude is out of credit.']]);

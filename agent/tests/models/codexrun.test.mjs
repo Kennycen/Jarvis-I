@@ -108,7 +108,7 @@ await mgr.start({ type: 'maker', title: 'Another note', brief: 'Write another no
 end = await done;
 assert.equal(end.type, 'fail');
 assert.match(end.agent.reason, /Codex can't use the model gpt-nope on this account/);
-assert.match(end.agent.reason, /Subagents page/);
+assert.match(end.agent.reason, /AI models page, under Helpers/);
 
 // Stop: a long run ends as stopped, and the Codex process goes with it.
 fs.rmSync(process.env.FAKE_CODEX_LOG);

@@ -82,4 +82,22 @@ assert.equal(line({ model: null }, 'read'), undefined, 'nothing reads anything y
   const line = (hidden) => whoGets({ model: { provider: 'gemini', id: 'x' }, hidden }).lines.find((l) => l.id === 'screen').text;
   assert.match(line(['My Bank', 'Mail']), /I never see My Bank and Mail\.$/); assert.doesNotMatch(line([]), /never see/);
 }
+{ // A call's longer tasks go to a worker: who that is, and what it gets.
+  const call = { voice: { on: true, online: false, live: 'gemini' }, model: { provider: 'anthropic', id: 'x' }, shared: true };
+  assert.match(line({ ...call, worker: { provider: 'anthropic', id: 'x' } }, 'calls').text, /^Longer tasks in a call go to Anthropic, with what you said, what I know about you and pictures of the screen\. After a call, /);
+  assert.match(line({ ...call, worker: { provider: 'openai', id: 'y' } }, 'calls').text, /Longer tasks in a call go to OpenAI/); assert.match(text({ ...call, others: [{ provider: 'openai', id: 'y' }] }), /OpenAI/);
+  assert.match(line({ ...call, worker: { provider: 'local', id: 'x' }, serverOf: () => ({ label: 'Ollama', baseUrl: 'http://127.0.0.1:1' }) }, 'calls').text, /Longer tasks in a call stay on this Mac\./);
+  assert.doesNotMatch(line(call, 'calls').text, /Longer tasks/);
+}
 console.log('whogets tests: passed');
+
+// Calls and the chat: who gets a call's words afterwards, and what a new call is told. Only while Live is picked.
+{
+  const o = { model: { provider: 'anthropic', id: 'x' }, voice: { on: true, online: false, live: 'gemini' } };
+  assert.equal(line({ ...o, shared: true }, 'calls').text, 'After a call, Anthropic gets what was said, to sum it up and remember lasting facts about you. A new call starts with the latest of today\'s chat and calls, so Google gets that.');
+  assert.equal(line({ ...o, shared: false }, 'calls').text, 'After a call, Anthropic gets what was said, to remember lasting facts about you.');
+  assert.match(text({ ...o, shared: true }), /Calls and typed chats share what was said\./); assert.doesNotMatch(text(o), /share what was said/);
+  const home = { ...o, model: { provider: 'local', id: 'x' }, serverOf: () => ({ label: 'Ollama', baseUrl: 'http://127.0.0.1:1' }) };
+  assert.match(line({ ...home, shared: true }, 'calls').text, /^After a call, what was said is read again on this Mac, to sum it up/);
+  assert.equal(line({ shared: true }, 'calls'), undefined, 'no calls'); assert.equal(line({ ...o, model: null, shared: true }, 'calls'), undefined, 'no chat AI: nothing is passed on');
+}

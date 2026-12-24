@@ -15,7 +15,7 @@ assert.match(mac, /Show JARVIS, Ask JARVIS…, Ask About an Area…, Stop, Mode,
 assert.match(mac, /Look: JARVIS, a light-blue LED globe of light/);
 assert.ok(!/GlayOS|Ultren|Sarah|Adrian|Rita X/.test(mac), 'only the one look');
 assert.match(mac, /Wake word \(say "Hey Jarvis"/);
-assert.match(mac, /Voice Provider: Gemini, OpenAI, Mac voice \([^)]*\), Fish Audio or VoiceStudio/);
+assert.match(mac, /Read out by: Gemini, OpenAI, Mac voice \([^)]*\), Fish Audio or VoiceStudio/);
 assert.match(win, /bottom right of the taskbar/);
 assert.ok(!/Ask About an Area|Wake word|Voice Control|Cursor, a little arrow/.test(win), 'features this copy lacks are left out');
 assert.match(linux, /AppIndicator extension/);
@@ -25,8 +25,8 @@ assert.match(linux, /Wake word \(say "Hey Jarvis"/, 'the wake word on Windows an
 assert.match(mac, /Speaking \(Replies:.*Listening \(Voice Control.*Shortcuts \(.*General \(Sound Effects/);
 assert.match(linux, /Shortcuts \(the commands to bind/, 'no global keys there: the commands to bind');
 for (const t of [mac, win, linux]) assert.ok(!/Behavior \(|, Voice \(/.test(t), 'no old page names');
-// The Model page's local servers (#63, #66): Ollama, LM Studio and any other server, as the panel names them.
-assert.match(win, /Model \(.*Ollama and LM Studio, each with Connect or Disconnect.*Another server with Add server.*Its models can see images/);
+// The AI models page's local servers (#63, #66): Ollama, LM Studio and any other server, as the panel names them.
+assert.match(win, /AI models \(.*Ollama and LM Studio, each with Connect or Disconnect.*Another server with Add server.*Its models can see images/);
 for (const t of [mac, win, linux]) {
   assert.match(t, /Save Diagnostics/);
   assert.match(t, /github\.com\/EricTechPro\/jarvis/);

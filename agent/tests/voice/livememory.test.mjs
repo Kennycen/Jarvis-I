@@ -122,6 +122,31 @@ const setup = (tools = []) => {
   assert.match(sent.text, /Sign in/, 'the rest of the steps stay');
 }
 
+{ // With a summary asked for, the same one request brings it back. No summary, or one with a password in it, loses only that.
+  const messages = [{ role: 'user', content: 'Book a table at Luigi for tonight.' }];
+  const pass = async (reply, summary = true) => { let sent; const r = await memoryFacts({ messages, name: 'Eric', summary, ask: async (o) => { sent = o; return { text: reply, model: 'fake' }; } }); return { ...r, sent }; };
+  const r = await pass('{"summary":"Eric asked for a table at Luigi.\\nStill open: how many people.","facts":[{"text":"Eric likes Luigi."}]}');
+  assert.equal(r.summary, 'Eric asked for a table at Luigi.\nStill open: how many people.');
+  assert.deepEqual(r.facts.map((f) => f.text), ['Eric likes Luigi.']);
+  assert.match(r.sent.system, /at most 5 short lines/);
+  const none = await pass('{"facts":[{"text":"Eric likes Luigi."}]}');
+  assert.equal(none.summary, ''); assert.equal(none.facts.length, 1);
+  assert.equal((await pass('{"summary":"Eric set up his mail.\\nHis password is hunter2.","facts":[]}')).summary, 'Eric set up his mail.');
+  assert.doesNotMatch((await pass('{"facts":[]}', false)).sent.system, /summary/);
+}
+
+{ // What they said this turn, for a task handed over from the call: never the turn before.
+  const { calls, call } = setup();
+  assert.equal(call.said(), '');
+  await call.toggle(); await until(() => calls.length === 1);
+  calls[0].server({ serverContent: { inputTranscription: { text: 'Fill in the ' } } });
+  calls[0].server({ serverContent: { inputTranscription: { text: 'whole form.' } } });
+  assert.equal(call.said(), 'Fill in the whole form.');
+  calls[0].server({ serverContent: { outputTranscription: { text: 'On it.' }, turnComplete: true } });
+  assert.equal(call.said(), '');
+  call.hangUp('quit');
+}
+
 { // Memory passes run one at a time: a Live call's and a Classic conversation's can't overlap (both forgetting the
   // same fact, or adding it twice).
   const run = oneAtATime(), order = [];

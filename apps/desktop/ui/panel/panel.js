@@ -213,7 +213,7 @@
   function head() {
     const s = state.status;
     $('led').className = `led${s.state === 'ready' ? ' on' : s.state === 'busy' ? ' busy' : s.state === 'stuck' ? ' bad' : ''}`;
-    const now = $('now'), live = state.voiceMode === 'live'; // in Live, Gemini or OpenAI is who they talk with
+    const now = $('now'), live = state.voiceMode === 'live' && !state.liveNeedsKey; // in Live, Gemini or OpenAI is who they talk with
     now.replaceChildren(el('b', { className: s.state === 'stuck' && !state.listening ? 'late' : '', textContent: state.listening === 'call' ? 'In a call' : state.listening ? 'Listening' : s.state === 'busy' ? 'Working' : s.state === 'off' ? 'No AI connected yet' : s.text }), s.state === 'ready' && live && state[`${state.liveProvider ?? 'gemini'}Key`] ? `${state.listening === 'call' ? '' : ' for a call'} with ${state.liveProvider === 'openai' ? 'OpenAI' : 'Gemini'}`
       : state.model && (s.state !== 'stuck' || state.listening) ? ` with ${state.model.name}` : '');
     now.title = now.textContent;
@@ -383,8 +383,20 @@
       el('div', { className: 'links' },
         link('Show my list', () => act('list', true), { k: 'list', aria: 'Show my list of reminders on the screen' }),
         state.os === 'mac' ? null : link(`Show ${state.name}`, () => act('show', true), { k: 'show' })),
+      callNotes(),
       ...recentList(),
     ];
+  }
+  // The summaries of the calls in this conversation: what the chat was told about them, to read or to forget.
+  function callNotes() {
+    const notes = state.callNotes ?? [];
+    if (!notes.length) return null;
+    const when = (at) => { const t = ago(at); return t === 'now' ? 'Just now' : /[mh]$/.test(t) ? `${t} ago` : t; };
+    const box = group('From our calls', 'What I tell the chat about them. New conversation clears it.', null,
+      [...notes].reverse().map((n) => el('p', { className: 'why wrap', dir: 'auto', textContent: `${when(n.at)}: ${n.text}` })),
+      el('div', { className: 'links' }, armed('Forget', 'Confirm', 'forgetcalls', 'forgetcalls', 'Forget the summaries of our calls')));
+    box.classList.add('calls'); // as long as they are: with them the page scrolls
+    return box;
   }
   function recentList() {
     const { box, nav } = paged('recent', state.recent, (r) => el('li', { className: `item ${r.kind}` },
@@ -640,7 +652,7 @@
   const effortHint = () => el('p', { className: 'why wrap effort-hint', textContent: EFFORT_HINT });
   // The Effort slider for a slot ('default', a job kind, 'backup1' or 'backup2') running `value` ('provider:modelId').
   // Nothing when no model is chosen; a note when the model can't think. hint: show the explanation under it.
-  function effortRow(slot, value, hint = false) {
+  function effortRow(slot, value, hint = false, only = false) {
     const m = findModel(value);
     if (!m) return null;
     const stops = effortStops(m);
@@ -648,9 +660,9 @@
     const ticks = el('div', { className: 'effort-ticks', 'aria-hidden': 'true' }, stops.map((s, i) => { const t = el('span', { textContent: EFFORT_NAMES[s] ?? s }); t.style.setProperty('--i', i); return t; }));
     ticks.style.setProperty('--n', stops.length);
     // Moving the thumb (input) highlights its stop; letting go (change) sends it.
-    const hintEl = hint ? effortHint() : null;
+    const hintEl = hint ? effortHint() : null, whose = only ? `Only for ${m.name}. ` : ''; // only: say that it isn't for the others
     const show = (i) => {
-      if (hintEl) hintEl.textContent = effortNote(stops[i]);
+      if (hintEl) hintEl.textContent = `${whose}${effortNote(stops[i])}`;
       range.style.setProperty('--p', i / (stops.length - 1));
       range.setAttribute('aria-valuetext', EFFORT_NAMES[stops[i]] ?? stops[i]);
       [...ticks.children].forEach((t, j) => t.classList.toggle('on', j === i));
@@ -663,7 +675,7 @@
     show(Number(range.value));
     return el('div', { className: 'effort' }, el('p', { className: 'sub', textContent: 'Effort' }), range, ticks, hintEl);
   }
-  // Out of credit or usage: what happened and what to do, on top of the Model page until it works again.
+  // Out of credit or usage: what happened and what to do, on top of the AI models page until it works again.
   function outageNotice() {
     if (!state.outages?.length) return null;
     return el('div', { className: 'outages', role: 'status' }, ...state.outages.map((o) => el('div', { className: 'outage' },
@@ -698,15 +710,28 @@
     // Tabs, so each part fits the window: the model you talk to, hybrid models, subagents, backups and the accounts. The
     // middle three need a signed-in account; with none, the page opens on Accounts.
     const hybrid = hybridGroup(), crew = subagentGroup(), backups = fallbackGroup();
-    const tabs = [['default', 'Default'], hybrid ? ['hybrid', 'Hybrid'] : null, crew ? ['crew', 'Subagents'] : null, backups ? ['backups', 'Backups'] : null, ['accounts', 'Accounts']].filter(Boolean);
+    const tabs = [['default', 'Who does what'], ['accounts', 'Accounts'], hybrid ? ['hybrid', 'Per job'] : null, crew ? ['crew', 'Helpers'] : null, backups ? ['backups', 'Backups'] : null].filter(Boolean);
     const t = pageTab('model', tabs, on.length ? 'default' : 'accounts');
-    const notice = outageNotice(), head = el('div', { className: 'mhead' }, tabRow('Model', 'model-panel', tabs, t, (id) => { ui.tabs.model = id; }));
+    const notice = outageNotice(), head = el('div', { className: 'mhead' }, tabRow('AI models', 'model-panel', tabs, t, (id) => { ui.tabs.model = id; }));
     if (t === 'accounts') return [...(notice ? [notice] : []), head, tabPanel('model-panel', t, el('div', { className: 'group paged' }, el('div', { className: 'ghead' }, el('p', { textContent: 'Use your Claude or ChatGPT plan, or add an API key.' })), box)), foot(null, nav)];
-    return [...(notice ? [notice] : []), head, tabPanel('model-panel', t, ...(t === 'hybrid' ? [hybrid] : t === 'crew' ? [crew] : t === 'backups' ? [backups] : [group(null, 'Which AI answers you.', null,
+    return [...(notice ? [notice] : []), head, tabPanel('model-panel', t, ...(t === 'hybrid' ? [hybrid] : t === 'crew' ? [crew] : t === 'backups' ? [backups] : [...whoDoesWhat(select, model)]))];
+  }
+  // The jobs, by the same names as on Home: the main AI, the Live call AI and the voice, and what each of them does.
+  function whoDoesWhat(select, model) {
+    const C = window.JarvisCommand, words = C.jobWords(state), live = state.voiceMode === 'live' && !state.liveNeedsKey, liveWith = state.liveProvider === 'openai' ? 'openai' : 'gemini';
+    const speaks = live ? (liveWith === 'openai' ? state.openaiVoice : state.liveVoice) : state.replies === 'voice' ? TTS_NAMES[state.tts] : 'Text only';
+    return [
+      el('div', { className: 'spread who-now' }, el('p', {}, state.whoDoes?.line ? el('b', { textContent: state.whoDoes.line }) : null, ` We talk in ${live ? 'a Live call' : 'Classic'} now.`), link('Change how we talk', () => show('home', true), { k: 'who-talk' })),
+      group('Main AI', words.main, null,
       select ?? el('p', { className: 'empty', textContent: 'Sign in on the Accounts tab first.' }),
       window.JarvisCommand.onChatgptPlan(state) ? el('div', { className: 'spread' }, el('p', { className: 'why', textContent: 'Using ChatGPT plan' }), manageUsage('usage:model')) : null,
-      effortRow('default', model, true),
-      toggle('Lite mode', 'For small or local models. Fewer features.', state.lite, () => act('lite'), 'lite'))]))];
+      effortRow('default', model, true, true),
+      toggle('Lite mode', 'For small or local models. Fewer features.', state.lite, () => act('lite'), 'lite')),
+      group('Live call AI', live ? words.call : 'Talks with you in a Live call, and does quick things like opening an app. Not in use now.', null,
+        picks('Live call AI', [['gemini', 'Gemini'], ['openai', 'OpenAI']], liveWith, (x) => act(`liveprovider:${x}`), 'liveprovider'),
+        el('p', { className: 'why wrap' }, 'Only these two can make calls, whatever your main AI is. ', state[`${liveWith}Key`] ? null : link(`Add ${liveWith === 'openai' ? 'an OpenAI' : 'a Gemini'} key`, () => openKey(liveWith), { k: 'live-key' }))),
+      group('Voice', words.voice, null, el('div', { className: 'setting' }, el('span', { textContent: speaks ?? 'Text only' }), link('Change on the Speaking page', () => show('speaking', true), { k: 'who-voice' }))),
+    ];
   }
   // Hybrid models: a fast default for chatting, and the jobs that switch to a model picked here, then back. Shown once
   // an account is signed in. Each job's value is '' (the default model) or 'provider:modelId'.
@@ -716,16 +741,16 @@
     // The master switch: off leaves only the title, description and switch; on shows the job rows as well.
     const on = !!h.on;
     return el('div', { className: 'group' },
-      el('div', { className: 'ghead' }, el('p', { className: 'wrap', textContent: 'A different model for each kind of job.' }),
+      el('div', { className: 'ghead' }, el('p', { className: 'wrap', textContent: 'Your main AI does every kind of job. Here you can give some of them to another AI.' }),
         on && h.active ? el('p', { className: 'why', role: 'status', textContent: `Using ${modelName(h.active)} for this job` }) : null),
-      toggle('Use hybrid models', 'Or name one: "use Opus for this".', on, () => act('hybrid'), 'hybrid'),
+      toggle('Use another AI for some jobs', 'Or name one when you ask: "use Opus for this".', on, () => act('hybrid'), 'hybrid'),
       on ? el('div', { className: 'setting' },
         el('span', { id: 'lbl-heavyall' }, 'Set all jobs to'),
         modelSelect('Set all jobs to', 'heavyall', '', 'Choose…', (sel) => { if (sel.value) { act(`heavyall:${sel.value}`); sel.value = ''; } })) : null,
       on ? h.jobs.map((j) => el('div', { className: 'slot' },
         el('div', { className: 'setting' },
           el('span', { id: `lbl-heavy-${j.kind}` }, j.label),
-          modelSelect(`${j.label} model`, `heavy_${j.kind}`, j.value, 'Default model', (sel) => act(`heavy_${j.kind}:${sel.value}`))),
+          modelSelect(`${j.label} model`, `heavy_${j.kind}`, j.value, 'Main AI', (sel) => act(`heavy_${j.kind}:${sel.value}`))),
         j.value ? effortRow(j.kind, j.value) : null)) : null);
   }
   // If a limit is reached: up to two backup models, tried in order when a model hits its limit. Shown once an account
@@ -746,7 +771,7 @@
         modelSelect(label, `fallback_${i}`, slots[i - 1] ?? '', 'None', (sel) => act(`fallback_${i}:${sel.value}`))),
       slots[i - 1] ? effortRow(`backup${i}`, slots[i - 1]) : null);
     return el('div', { className: 'group' },
-      el('div', { className: 'ghead' }, el('p', { className: 'wrap', textContent: 'Up to two, tried in order.' }),
+      el('div', { className: 'ghead' }, el('p', { className: 'wrap', textContent: 'Take over when an AI reaches its limit. Up to two, tried in order.' }),
         on ? limits : null,
         on && f.using ? el('p', { className: 'why', role: 'status', textContent: `Using ${modelName(f.using)} for now` }) : null),
       toggle('Use backup models', 'Switch when a model hits its limit.', on, () => act('backups'), 'backups'),
@@ -771,16 +796,16 @@
     if (!sa || (!state.providers.some((p) => p.on) && !sa.codex?.ok)) return null;
     const on = !!sa.on, hybridOn = !!(state.hybrid && state.hybrid.on);
     return el('div', { className: 'group' },
-      el('div', { className: 'ghead' }, el('p', { className: 'wrap', textContent: 'Specialists I hand background work to.' })),
-      toggle('Use subagents', 'Up to three at once. They report back.', on, () => act('subagents'), 'subagents'),
+      el('div', { className: 'ghead' }, el('p', { className: 'wrap', textContent: 'Extra AIs that work in the background, while your main AI stays free for you.' })),
+      toggle('Use helpers', 'Up to three at once. They report back.', on, () => act('subagents'), 'subagents'),
       on ? el('div', { className: 'setting' },
         el('span', { id: 'lbl-delegate' }, 'Hand off'),
         picks('Hand off', [['ask', 'When I ask'], ['auto', 'On its own too']], sa.delegate ?? 'ask', (x) => act(`delegate_${x}`), 'delegate')) : null,
-      on ? el('p', { className: 'why wrap', textContent: sa.delegate === 'auto' ? 'I also hand off long jobs myself.' : 'Only when you ask for an agent.' }) : null,
+      on ? el('p', { className: 'why wrap', textContent: sa.delegate === 'auto' ? 'I also hand off long jobs myself.' : 'Only when you ask for a helper.' }) : null,
       on ? sa.crew.map((c) => el('div', { className: 'slot' },
         el('div', { className: 'setting' },
           el('span', { id: `lbl-crew-${c.id}` }, c.label, el('small', { className: 'wrap', textContent: c.via === 'hybrid' ? `${c.hint} Uses ${modelName(c.uses)}.` : c.hint })),
-          crewSelect(c, hybridOn ? 'Follow hybrid' : 'Off', sa.codex)),
+          crewSelect(c, hybridOn ? 'Same as Per job' : 'Off', sa.codex)),
         c.value ? effortRow(`sub_${c.id}`, c.value) : null)) : null);
   }
   // A local server: connected (a lit dot) or not, its address if it was added, and why its models aren't in the
@@ -863,28 +888,28 @@
         el('select', { 'aria-label': label, 'data-k': id, on: { change: (e) => act(`${id}:${e.target.value}`) } },
           list.map((v) => el('option', { value: v.id, textContent: v.name, selected: v.id === now })))));
     return [
-      group('How we talk', live ? 'A Live call needs a Gemini or OpenAI key. Claude and ChatGPT plans can’t make calls.' : 'Classic works with any AI: Claude, ChatGPT, Gemini and others.', null,
+      group('How we talk', live ? 'In a Live call, the Live call AI talks with you. Your main AI does the longer tasks.' : 'In Classic, your main AI answers. It can be any AI: Claude, ChatGPT, Gemini and others.', null,
         picks('How we talk', [['classic', 'Classic'], ['live', 'Live call']], state.voiceMode ?? 'classic', (x) => act(`voicemode_${x}`), 'voicemode',
           { classic: 'Hold your talk keys or type. I listen, think, then answer. Works with any AI.', live: `A hands-free call: talk over me any time.${state.liveWatch ? ' I see your screen while it lasts, about once a second. Passwords stay hidden.' : ''}` }),
         live ? el('div', { className: 'reveal', 'data-anim': 'live-with' },
-          el('p', { className: 'sub', textContent: 'Call with' }),
-          picks('Call with', [['gemini', 'Gemini'], ['openai', 'OpenAI']], liveWith, (x) => act(`liveprovider:${x}`), 'liveprovider', { gemini: 'Recommended: it has a free tier, with limits.', openai: 'Billed to your OpenAI account. Needs an API key; a ChatGPT plan does not cover it.' }),
-          // The key goes on the Model page: one saved here would also change the voice of spoken replies.
+          el('p', { className: 'sub', textContent: 'Live call AI' }),
+          picks('Live call AI', [['gemini', 'Gemini'], ['openai', 'OpenAI']], liveWith, (x) => act(`liveprovider:${x}`), 'liveprovider', { gemini: 'Recommended: it has a free tier, with limits.', openai: 'Billed to your OpenAI account. Needs an API key; a ChatGPT plan does not cover it.' }),
+          // The key goes on the AI models page: one saved here would also change the voice of spoken replies.
           state[`${liveWith}Key`] ? null : el('p', { className: 'why wrap late', role: 'alert' }, `Live calls need ${liveWith === 'openai' ? 'an OpenAI' : 'a Gemini'} API key. `,
-            link('Add it on the Model page', () => openKey(liveWith), { k: 'live-key' })),
+            link('Add it on the AI models page', () => openKey(liveWith), { k: 'live-key' })),
           callVoices?.length ? voices('Voice in a call', callVoices, liveWith === 'openai' ? state.openaiVoice : state.liveVoice, liveWith === 'openai' ? 'output:live-openai' : 'output:live') : null,
           liveWith === 'gemini' && !state.liveDuplex && state.liveModels?.length ? el('div', { className: 'reveal', 'data-anim': 'live-model' },
             el('p', { className: 'sub', textContent: 'Live voice model' }),
             picks('Live voice model', state.liveModels.map((m) => [m.id, m.name]), state.liveModel, (x) => act(`livemodel:${x}`), 'livemodel',
-              Object.fromEntries(state.liveModels.map((m) => [m.id, m.until ? `An older Google model whose voice changes less. Google switches it off on ${new Date(`${m.until}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}.` : 'Google’s newest. Now and then a reply comes in a different voice: a fault on Google’s side.'])))) : null,
+              Object.fromEntries(state.liveModels.map((m) => [m.id, m.until ? `Only for talking: an older Google model whose voice changes less, but it often goes silent when you ask it to do something. Google switches it off on ${new Date(`${m.until}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}.` : 'Google’s newest, and the one that does things on your Mac. Now and then a reply comes in a different voice: a fault on Google’s side.'])))) : null,
           liveWith === 'gemini' ? toggle('Listen while I talk', 'Google’s newest voice (Gemini only). It hears you while it speaks. Best in English, about 5 free calls a day, and actions can start a little later.', !!state.liveDuplex, () => act('liveduplex'), 'liveduplex') : null) : null),
-      group('Spoken replies', live ? 'For answers outside a call, when you type.' : 'Hear me as well as read me.', null,
+      group('Spoken replies', live ? 'For what you type, outside a call. This voice only reads out what your main AI wrote.' : 'This voice only reads out what your main AI wrote.', null,
         picks('Replies', [['text', 'Text only'], ['voice', 'Voice and text']], state.replies, (x) => {
           if (x === 'voice' && !hasKey) { ui.key = tts; render(`key-${tts}`); note(needs(tts)); return; }
           act(`replies:${x}`);
         }, 'replies', { text: 'I answer in writing only.', voice: `I say my answers out loud too, in the voice below${hasKey ? '' : `. Needs ${tts === 'openai' ? 'an' : 'a'} ${T} key`}.` }),
-        el('p', { className: 'sub', textContent: 'Voice provider' }),
-        picks('Voice provider', Object.entries(TTS_NAMES).filter(([id]) => id !== 'mac' || state.macKey), tts, (x) => {
+        el('p', { className: 'sub', textContent: 'Read out by' }),
+        picks('Read out by', Object.entries(TTS_NAMES).filter(([id]) => id !== 'mac' || state.macKey), tts, (x) => {
           if (x !== 'voicestudio' && !state[`${x}Key`]) { ui.key = x; note(needs(x)); } // its key field opens with it
           act(`tts:${x}`);
         }, 'tts', { gemini: "Recommended. Google's voices: pick one of 30. Free tier with limits, then billed to your Google AI Studio account.", openai: 'Ten natural voices. Billed to your OpenAI account; needs an API key, not a ChatGPT plan.', mac: "Your Mac's own voice. Free, no key, works without internet. It sounds plainer.", fish: 'A voice for each look, acted out with feeling. Billed to your Fish Audio account.', voicestudio: 'The free VoiceStudio app on this computer, in the engine and voices you set up there. Nothing leaves your computer.' }),
@@ -918,12 +943,12 @@
     ];
   }
   // A voice service's key: where it is, and Add, Change or Remove with its field. Gemini and OpenAI can speak with the
-  // key the AI already has (the Model page), until the voice gets one of its own.
+  // key the AI already has (the AI models page), until the voice gets one of its own.
   function keyRows(tts) {
     const T = TTS_NAMES[tts], hasKey = !!state[`${tts}Key`], shared = hasKey && !!state[`${tts}Shared`], a = tts === 'openai' ? 'an' : 'a';
     return [
       el('div', { className: 'setting' },
-        el('span', {}, `${T} key`, el('small', { textContent: shared ? 'Shared with the Model page' : hasKey ? `Saved in ${where()}` : 'Needed for this voice' })),
+        el('span', {}, `${T} key`, el('small', { textContent: shared ? 'Shared with the AI models page' : hasKey ? `Saved in ${where()}` : 'Needed for this voice' })),
         el('span', { className: 'row-btns' },
           link(ui.key === tts ? 'Cancel' : shared ? 'Use another' : hasKey ? 'Change' : 'Add', () => toggleKey(tts), { k: `addkey:${tts}`, aria: hasKey ? `Change the ${T} key` : `Add ${a} ${T} key` }),
           hasKey && !shared && ui.key !== tts ? armed('Remove', 'Confirm', `${tts}key-remove`, `${tts}key_remove`, `Remove the ${T} key`) : null)),
@@ -1130,6 +1155,7 @@
         state.actions ? toggle('Skip Allow prompts', 'Go ahead without most questions. I still ask before I send, delete, pay, quit, close or type a password.', state.skipAllow, () => act('skipallow'), 'skipallow') : null,
         state.steadyPointer != null ? toggle('Steady pointer', 'For a head pointer, eye tracker or joystick. In Drive mode, small drift no longer pauses me. A real move still does.', state.steadyPointer, () => act('steadypointer'), 'steadypointer') : null,
         state.learnSkills != null ? toggle('Learn skills', 'After a long task that worked, I keep the how-to for next time.', state.learnSkills, () => act('learnskills'), 'learnskills') : null,
+        state.shareTalk != null ? toggle('Calls and chats share what we said', 'After a call I keep a short summary for the chat, and a new call knows the latest of today’s chat.', state.shareTalk, () => act('sharetalk'), 'sharetalk') : null,
         state.login ? toggle('Open at login', null, state.login.on, () => act('login'), 'login') : null,
         state.sync ? el('div', { className: 'setting' },
           el('span', {}, 'Sync memory', el('small', { title: state.sync.dir, textContent: !state.sync.dir ? 'Share reminders and memory with your other computer' : state.sync.error ? `Not syncing: ${state.sync.error}` : `Via ${state.sync.dir.split(/[\\/]/).filter(Boolean).pop()}${state.sync.at ? ` · ${new Date(state.sync.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}` })),
@@ -1334,7 +1360,7 @@
     speaking: ['Speaking', 'How I answer you, and the voice I use.'],
     listening: ['Listening', 'How I hear you, and when the microphone opens.'],
     shortcuts: ['Shortcuts', 'Keys that reach me from any app.'],
-    model: ['Model', 'Pick an AI, and sign in to the ones you use.'],
+    model: ['AI models', 'Which AI does what, and the accounts they use.'],
     memory: ['Memory', 'What I know about you and what you planned. Remove anything you like.'],
     abilities: ['Abilities', 'What I learned, tasks I can repeat, and the apps I can use.'],
   };
@@ -1373,7 +1399,7 @@
     const before = new Set([...pane.querySelectorAll('[data-anim]')].filter(shown).map((n) => n.dataset.anim));
     // A page with a list fits it to the room left and pages it; any other page scrolls.
     const draw = () => { pane.replaceChildren(...titled(PANES[tab]().flat().filter(Boolean)));
-    pane.classList.toggle('paged', !!pane.querySelector('.pagebox')); keepGone(); };
+    pane.classList.toggle('paged', !!pane.querySelector('.pagebox') && !pane.querySelector('.calls')); keepGone(); };
     draw();
     // Lists show as many rows as fit: drawn once to measure, again if a different number fits.
     if (fit()) draw();
@@ -1414,7 +1440,7 @@
     ask: (text) => invoke('panel_ask', { text }).then(() => true, () => { note("That didn't send. Try again.", true); return false; }),
     openSettings: (page, key) => (page === 'model' && ['gemini', 'openai'].includes(key) ? openKey(key) : openPage(page, key)),
   });
-  // The Model page with a provider's key field open.
+  // The AI models page with a provider's key field open.
   function openKey(id) { ui.tabs.model = 'accounts'; show('model', true); ui.key = id; render(`key-${id}`); }
   // A page, on one of its tabs when named.
   function openPage(page, on) { if (on && page === 'memory') ui.mtab = on; else if (on) ui.tabs[page] = on; show(page, true); }
@@ -1553,7 +1579,7 @@
       const first = !state; state = m.state;
       if (ui.arm && !document.querySelector(`[data-k="${CSS.escape(ui.arm)}"]`)) ui.arm = null;
       render(null, first);
-      if (m.state.tab) show(m.state.tab, true); // opened for a reason (asked with nothing signed in: the Model page)
+      if (m.state.tab) show(m.state.tab, true); // opened for a reason (asked with nothing signed in: the AI models page)
       if (tour.open) tour.move(); else firstTour();
     }
     else if (m.kind === 'voice') { if (m.type === 'final' && tab === 'home') hide(true); else command.voice(m); } // heard: out of the way of the answer
@@ -1609,6 +1635,7 @@
         { at: at - 9.2 * 60e3, kind: 'did', text: 'Looked at your screen' },
         { at: at - 9.4 * 60e3, kind: 'ask', text: 'what does this error mean' },
       ],
+      shareTalk: true, callNotes: q.has('calls') ? [{ at: at - 3 * 3600e3, text: 'You asked for flights to Rome on Friday morning. I found two before 10:00. Still open: which one to take.' }, { at: at - 6 * 60e3, text: 'You asked me to book a table at Luigi for tonight. The form is filled in but not sent. Still open: how many people are coming.' }].map((c) => (q.get('calls') === 'long' ? { ...c, text: c.text.repeat(7).slice(0, 800) } : c)) : [], // &calls=long: as long as they get
       usage: { requests: 14, tokens: 31240 },
       facts: [{ id: 'f1', text: 'Prefers short answers in the morning' }, { id: 'f2', text: 'Working on the Jarvis 1.0 launch, due end of month' }, { id: 'f3', text: 'Has a cat called Miso' }],
       commitments: [{ id: 'c1', text: 'Send the launch email', when: 'Fri 7 Nov, 10:00', overdue: false }, { id: 'c2', text: 'Book the dentist', when: 'Mon 3 Nov, 09:00', overdue: true }],
@@ -1650,6 +1677,7 @@
       sound: true, notch: q.has('notch') || q.has('capsule') ? 'drop' : null, notchReal: q.has('notch'), actions: false, skipAllow: false, login: { on: true }, mode: q.get('mode') ?? 'background',
       private: q.get('os') === 'win' ? null : { app: q.get('private') === '1' ? { id: 'com.apple.Safari', name: 'Safari' } : null, apps: [['com.google.Chrome', 'Google Chrome'], ['com.apple.mail', 'Mail'], ['com.apple.Safari', 'Safari']].map(([id, name]) => ({ id, name })) },
       hidden: q.get('os') === 'win' ? null : { apps: [{ id: 'com.example.bank', name: 'My Bank' }], open: [['com.google.Chrome', 'Google Chrome'], ['com.apple.mail', 'Mail']].map(([id, name]) => ({ id, name })) },
+      whoDoes: { line: 'Claude does it all.', tasks: true, worker: '' },
       whoGets: { text: 'Your questions and screen pictures go to Anthropic. Your voice stays on this Mac. Fish Audio reads replies out.', lines: [] },
       macros: { offers: true, last: { request: 'open Notes and start a shopping list', name: 'open Notes and start a shopping list', steps: ['open Notes', 'click “New Note”', 'click “Checklist”'] },
         list: [{ id: 'm1', name: 'Morning mail', steps: ['open Mail', 'click “Inbox”', 'choose “Unread” in “Filter”'], more: false, runs: 4 }, { id: 'm2', name: 'New invoice', steps: ['open https://app.example.com', 'click “Invoices”', 'click “New”'], more: true, runs: 1 }] },
@@ -1672,7 +1700,8 @@
         { id: 'gemini', use: 'live', kind: 'limit', title: 'Gemini Live has reached its usage limit.', help: "It didn't say when it works again. Try later, or talk in Classic.", pay: false }];
     }
     if (q.has('nobody')) { s.model = null; s.status = { state: 'off', text: 'Not signed in' }; s.recent = []; s.canNew = false; s.geminiKey = false; for (const p of s.providers) Object.assign(p, { on: false, models: [] }); }
-    if (q.has('live')) Object.assign(s, { voiceMode: 'live', liveVoice: 'Kore', geminiKey: true });
+    if (q.has('live')) Object.assign(s, { voiceMode: 'live', liveVoice: 'Kore', geminiKey: true, whoDoes: { line: 'Gemini and Claude share the work.', tasks: true, worker: '' } });
+    if (q.has('nokey')) Object.assign(s, { voiceMode: 'live', geminiKey: false, openaiKey: false, liveNeedsKey: true });
     // ?tts=openai or ?tts=mac: that service speaks. ?openai: only an OpenAI key, so Live is with OpenAI.
     if (['openai', 'mac'].includes(q.get('tts'))) Object.assign(s, { tts: q.get('tts'), openaiKey: true });
     if (q.has('openai')) Object.assign(s, { openaiKey: true, openaiShared: true, geminiKey: false, fishKey: false, tts: 'openai', liveProvider: 'openai' });

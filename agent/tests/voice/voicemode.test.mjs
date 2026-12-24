@@ -36,7 +36,11 @@ assert.equal(lv.liveVoice, 'Puck');
 
 // The Gemini Live model: 3.8, or the older one whose voice stays the same, until Google switches that off.
 {
-  const { LIVE_MODELS, setLiveModel, liveModelOf, takesLanguage } = await import('../../src/voice/voicemode.mjs');
+  const { LIVE_MODELS, setLiveModel, liveModelOf, takesLanguage, talkModeOf } = await import('../../src/voice/voicemode.mjs');
+  // Live without a key for calls: Classic, as long as Classic can listen. The pick stays Live, for when there is a key.
+  const mode = (voiceMode, key, classic) => talkModeOf({ voiceMode }, { key, classic });
+  assert.equal(mode('live', true, true), 'live'); assert.equal(mode('live', false, true), 'classic');
+  assert.equal(mode('live', false, false), 'live', 'the call then says what it needs'); assert.equal(mode('classic', true, true), 'classic'); assert.equal(mode(undefined, true, false), 'classic');
   const OLD = 'gemini-2.5-flash-native-audio-preview-12-2025', now = Date.parse('2027-03-31T12:00:00Z'), after = Date.parse('2027-04-02T00:00:00Z');
   assert.deepEqual(LIVE_MODELS.map((m) => m.id), [DEFAULT_LIVE_MODEL, OLD]);
   const m = {};

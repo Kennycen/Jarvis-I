@@ -351,7 +351,7 @@ const setup = ({ tools = [], key = 'k', answer = null, newTurn, now, log, watch 
   call.hangUp('tap');
   // sidekick.mjs routes the helper's live_look there, only in Live.
   const src = fs.readFileSync(new URL('../../src/sidekick.mjs', import.meta.url), 'utf8');
-  assert.match(src, /m\.type === 'live_look'\) \{ if \(voiceModeOf\(config\) === 'live'\) lookAtArea\(liveCall, m\.area,/);
+  assert.match(src, /m\.type === 'live_look'\) \{ if \(talkMode\(\) === 'live'\) lookAtArea\(liveCall, m\.area,/);
   // A Classic reply still streaming or speaking is stopped before the circle opens a call, like a plain tap does.
   assert.match(src, /m\.type === 'live_look'\)[^\n]*quiet: \(\) => \{ interruptQuietly\('live'\); speech\.stop\(\); \}/);
 }
@@ -372,8 +372,8 @@ const setup = ({ tools = [], key = 'k', answer = null, newTurn, now, log, watch 
 { // sidekick.mjs: in Live the crop goes through liveCall.look and skips the Classic listen/ask; Escape returns before it.
   const src = fs.readFileSync(new URL('../../src/sidekick.mjs', import.meta.url), 'utf8');
   const fn = src.slice(src.indexOf('async function areaSnap()'), src.indexOf('let snapping = false'));
-  assert.match(fn, /if \(res\.cancelled\) return;[^]*voiceModeOf\(config\) === 'live'[^]*liveCall\.look\(/);
-  assert.match(fn, /voiceModeOf\(config\) === 'live'\) \{[^]*if \(!liveCall\.open\) \{ interruptQuietly\('live'\); speech\.stop\(\); \}[^]*liveCall\.look\(/,
+  assert.match(fn, /if \(res\.cancelled\) return;[^]*talkMode\(\) === 'live'[^]*liveCall\.look\(/);
+  assert.match(fn, /talkMode\(\) === 'live'\) \{[^]*if \(!liveCall\.open\) \{ interruptQuietly\('live'\); speech\.stop\(\); \}[^]*liveCall\.look\(/,
     'a crop that opens a call stops a Classic reply first');
 }
 
@@ -391,11 +391,11 @@ const setup = ({ tools = [], key = 'k', answer = null, newTurn, now, log, watch 
   assert.match(menuBranch, /voiceConfig\(\)/);
   assert.match(src, /m\.type === 'system_sleep'\) liveCall\.hangUp\('sleep'\)/);
   assert.match(src, /\.on\('close', \(\) => \{[^]{0,200}liveCall\.hangUp\('quit'\)/);
-  assert.match(src, /type: 'voice_config',[^\n]*live: voiceModeOf\(config\) === 'live'/);
-  assert.match(src, /m\.type === 'live_toggle'\) \{ if \(voiceModeOf\(config\) === 'live'\)/, 'a tap only calls in Live mode');
+  assert.match(src, /type: 'voice_config',[^\n]*live: talkMode\(\) === 'live'/);
+  assert.match(src, /m\.type === 'live_toggle'\) \{ if \(talkMode\(\) === 'live'\)/, 'a tap only calls in Live mode');
   // "Hey Jarvis" in Live (wake word on): the helper reports live_wake, which opens a call like a tap when none is
   // open (and her last words have played out: wakeOk), and is ignored during one (never a hang-up).
-  assert.match(src, /m\.type === 'live_wake'\) \{ if \(voiceModeOf\(config\) === 'live' && liveCall\.wakeOk\(\)\) \{ interruptQuietly\('live'\); speech\.stop\(\); liveCall\.toggle\(\)/, 'the wake word opens a Live call, never hangs one up');
+  assert.match(src, /m\.type === 'live_wake'\) \{ if \(talkMode\(\) === 'live' && liveCall\.wakeOk\(\)\) \{ interruptQuietly\('live'\); speech\.stop\(\); liveCall\.toggle\(\)/, 'the wake word opens a Live call, never hangs one up');
   const swift = fs.readFileSync(new URL('../../../apps/desktop/native/macos/voice/main.swift', import.meta.url), 'utf8');
   assert.match(swift, /private func wakeAllowed[^]{0,300}!\(liveMode && liveWanted\)/, 'the helper listens for the wake word in Live while no call has the mic');
   assert.doesNotMatch(swift.slice(swift.indexOf('private func wakeAllowed'), swift.indexOf('private func startWake')), /&& !liveMode &&/, 'not only in Classic');
@@ -406,7 +406,7 @@ const setup = ({ tools = [], key = 'k', answer = null, newTurn, now, log, watch 
   assert.match(src, /m\.type === 'live_hangup'\) \{ if \(!liveCall\.hangUp\(m\.via === 'esc' \? 'esc' : 'tap'\)\) ui\(\{ kind: 'live', state: 'closed' \}\); \}/,
     "the overlay's Esc hangs up through the same path, and with no call left (a respawned sidecar) it still tells the overlay the call is closed so Esc is let go");
   // Live mode starts the helper even with Classic talking off (macOS: the only helper with a Live mic).
-  assert.match(src, /const liveTalk = \(\) => MAC && voiceModeOf\(config\) === 'live';/);
+  assert.match(src, /const liveTalk = \(\) => MAC && talkMode\(\) === 'live';/);
   assert.match(src, /type: 'voice_config', enabled: VOICE_OK && \(liveTalk\(\) \|\| \(config\.voice && voiceReady\(\)\)\),/);
   // One source for the helper's live mode: voice_config. A restarted helper is sent the whole config again.
   assert.match(src, /m\.type === 'voice_ready'\) \{[^\n]*voiceConfig\(\);/);
@@ -467,7 +467,7 @@ const setup = ({ tools = [], key = 'k', answer = null, newTurn, now, log, watch 
   // sidekick.mjs: the helper's live_open (a highlight hold) opens the call only in Live, with the same quiet; the
   // talk chord is a plain tap again, and the highlight release still arrives as live_look.
   const src = fs.readFileSync(new URL('../../src/sidekick.mjs', import.meta.url), 'utf8');
-  assert.match(src, /m\.type === 'live_open'\) \{ if \(voiceModeOf\(config\) === 'live'\) openForHighlight\(liveCall, \{ quiet: \(\) => \{ interruptQuietly\('live'\); speech\.stop\(\); \} \}\)/);
+  assert.match(src, /m\.type === 'live_open'\) \{ if \(talkMode\(\) === 'live'\) openForHighlight\(liveCall, \{ quiet: \(\) => \{ interruptQuietly\('live'\); speech\.stop\(\); \} \}\)/);
   const rust = fs.readFileSync(new URL('../../../apps/desktop/src-tauri/src/voice.rs', import.meta.url), 'utf8');
   assert.match(rust, /Some\("live_open"\) => Some\(json!\(\{ "type": "live_open" \}\)\)/, 'the shell passes live_open straight to the sidecar');
 }

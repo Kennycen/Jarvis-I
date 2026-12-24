@@ -47,7 +47,7 @@ assert.equal(show('about'), 'home');
 assert.equal(show('settings'), 'model');
 assert.equal(show('secondbrain'), 'secondbrain');
 
-// Out of credit or usage: shown on top of every tab of the Model page, in the header and in the list of pages.
+// Out of credit or usage: shown on top of every tab of the AI models page, in the header and in the list of pages.
 assert.equal((js.match(/return \[\.\.\.\(notice \? \[notice\] : \[\]\), head, tabPanel\(/g) ?? []).length, 2);
 assert.match(js, /mark\('model', s\.state === 'off' \? 'not signed in' : state\.outages\?\.length \?/);
 assert.match(js, /role: 'status' \}, \.\.\.state\.outages\.map/, 'read out by a screen reader');
@@ -62,3 +62,12 @@ assert.match(agent, /if \(provider === 'openai' && !config\.chatgptWelcome\)/, '
 assert.match(agent, /id === 'plan_ok'/); assert.match(agent, /id === 'usage:openai'\) openUrl\(CHATGPT_USAGE\)/);
 assert.match(agent, /if \(!onboarding && panelOpen\) openPanel\(/, 'back in front once the browser is done');
 console.log('panel pages tests: passed');
+
+// Calls and the chat share what was said: a switch that says what crosses over, and the summaries where they can be read and forgotten.
+assert.match(js, /toggle\('Calls and chats share what we said', '[^']+', state\.shareTalk, \(\) => act\('sharetalk'\), 'sharetalk'\)/);
+assert.match(js, /group\('From our calls',/); assert.match(js, /armed\('Forget', 'Confirm', 'forgetcalls', 'forgetcalls'/);
+// Long summaries in a small window: the page scrolls then, since a page with a list alone never does.
+assert.match(js, /classList\.toggle\('paged', !!pane\.querySelector\('\.pagebox'\) && !pane\.querySelector\('\.calls'\)\)/); assert.match(js, /classList\.add\('calls'\)/);
+// A task handed over from a call quotes the call, not the last typed request, and follows no model named there.
+assert.match(agent, /userWords: \(\) => \(!liveCall\.open \? turnWords : busy \? '' : liveCall\.said\(\)\)/);
+assert.match(agent, /const named4turn = liveCall\.open && !busy \? null : turnNamed;/);

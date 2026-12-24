@@ -15,7 +15,7 @@ const DISK_FULL = /ENOSPC|no space left|os error 28|disk full|not enough (?:disk
 const NO_ACCESS = /EACCES|EPERM|EROFS|permission denied|operation not permitted|read-only|os error (?:13|30)\b/i;
 
 // Each cause: [code, how to spot it (in the error's summary, or from the error itself), the line, offer Copy details].
-// The first match wins. `where: 'model'` on a line means the fix is on the panel's Model page.
+// The first match wins. `where: 'model'` on a line means the fix is on the panel's AI models page.
 const AREAS = {
   'sign-in': {
     guide: true,

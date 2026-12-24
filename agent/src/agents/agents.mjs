@@ -251,6 +251,8 @@ Today is ${now.toDateString()}.`;
 const LIMITS = { running: 3, local: 1, workMs: 30 * 60_000, turns: 80, beatMs: 60_000, stuckMs: 3 * 60_000, killMs: 3000 };
 const GLYPH = { act_in_app: 'gear', read_window: 'eye', take_screenshot: 'eye', list_windows: 'eye', write_file: 'pen', web_fetch: 'lens', web_search: 'lens', run_command: 'gear', read_file: 'eye', list_files: 'eye', search_files: 'eye' };
 const IMAGE = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
+const TAKEOVERS = 2; // backups there can be
+const TAKEOVER = "(Another AI started this and ran out of usage, so you carry on. Part of it may be done already: look at the screen first, and don't do anything twice.)";
 const one = (s, n) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 const exists = (p) => fs.promises.stat(p).then(() => true, () => false);
 
@@ -274,7 +276,7 @@ export function createAgents({ fork, ui, config, root, userName = 'The user', ru
   const pending = new Map(); // id → timer: progress updates go out at most every 300 ms
   const update = (a) => { if (pending.has(a.id)) return; pending.set(a.id, setTimeout(() => { pending.delete(a.id); if (agents.get(a.id) === a) tell('update', a); }, 300)); };
   const saveState = (a) => {
-    const { workFrom, ...keep } = a;
+    const { workFrom, context, ...keep } = a;
     return fs.promises.writeFile(path.join(a.dir, '.agent.json'), JSON.stringify({ ...keep, workMs: pub(a).workMs }, null, 2)).catch((e) => log('agent_save', { id: a.id, error: String(e.message) }));
   };
   const stamp = (t) => `${dayOf(new Date(t))} ${clockOf(new Date(t))}`;
@@ -305,7 +307,7 @@ export function createAgents({ fork, ui, config, root, userName = 'The user', ru
   const actionsOff = 'File edits and commands are switched off, and agents need them. Tell the user to turn on "Allow File Edits & Commands" if they want one.';
 
   let stops = 0; // how often everything was stopped
-  async function start({ type, title, brief, inputs = [], deliver_to: deliverTo, continue: cont, returns, model: modelName, subagent, scheduled = false, outside = null } = {}) {
+  async function start({ type, title, brief, inputs = [], deliver_to: deliverTo, continue: cont, returns, model: modelName, subagent, scheduled = false, outside = null, takeover = '' } = {}) {
     // outside: another AI app's task (connections/outside.mjs), by that app's name. It gets fewer rights than one of theirs.
     if (outside && (type !== 'operator' || cont || inputs.length || deliverTo || subagent)) throw new Error('An outside task only works in apps.');
     const at = stops;
@@ -325,9 +327,9 @@ export function createAgents({ fork, ui, config, root, userName = 'The user', ru
     if (!AGENT_TYPES.includes(type)) throw new Error(`type must be one of ${AGENT_TYPES.join(', ')}.`);
     if (returns != null && !RETURNS.includes(returns)) throw new Error(`returns must be one of ${RETURNS.join(', ')}.`);
     if (!String(brief ?? '').trim()) throw new Error('The brief is empty: say everything the agent needs, it sees none of this conversation.');
-    const md = await config.model(sub ? { spec: sub.spec, slot: sub.slot } : modelName ? String(modelName) : undefined); // a model they named for it, else the usual
+    const md = await config.model(sub ? { spec: sub.spec, slot: sub.slot } : modelName ? String(modelName) : undefined, { type }); // a model they named for it, else the usual
     // What they said this turn, verbatim (sidekick.mjs); a scheduled run belongs to no turn.
-    const words = scheduled || outside ? '' : String(config.userWords?.() ?? '').trim();
+    const words = scheduled || outside || takeover ? '' : String(config.userWords?.() ?? '').trim();
     if (type === 'operator' && running().some((x) => x.type === 'operator')) throw new Error(`An operator is already working on the screen, and two would fight over the mouse and keys. Tell ${userName}: wait for it, or stop it and ask again.`);
     const cap = md.provider === 'local' ? LIMITS.local : LIMITS.running, busy = running().length;
     if (busy >= cap) throw new Error(`${busy} agent${busy === 1 ? ' is' : 's are'} already working, and ${cap} at once is the most${md.provider === 'local' ? ' on a local model' : ''}. Tell ${userName}: they can stop one (or wait for one to finish) and ask again.`);
@@ -342,7 +344,8 @@ export function createAgents({ fork, ui, config, root, userName = 'The user', ru
       a = agents.get(String(cont));
       if (!a) throw new Error(`No agent ${cont}. The ids are in the Agents part of the live state.`);
       if (a.state === 'working' || a.state === 'waiting') throw new Error(`${a.id} is still working: use tell_agent to steer it.`);
-      Object.assign(a, { brief: String(brief), runs: (a.runs ?? 1) + 1, result: null, reason: null, step: '', tool: null, ended: null, seen: false, delivered: [] });
+      if (!takeover) Object.assign(a, { brief: String(brief), handed: 0 });
+      Object.assign(a, { runs: (a.runs ?? 1) + 1, result: null, reason: null, step: '', tool: null, ended: null, seen: false, delivered: [] });
       if (to) a.deliverTo = to;
       if (returns) a.returns = returns;
       if (words) a.request = words;
@@ -354,6 +357,8 @@ export function createAgents({ fork, ui, config, root, userName = 'The user', ru
       for (const sub of ['files', 'work', 'inputs']) await fs.promises.mkdir(path.join(a.dir, sub), { recursive: true });
     }
     if (outside) a.outside = outside;
+    // An operator from a Live call: what was said and done in it, and what a form may need (handover.mjs). Kept in memory only.
+    if (type === 'operator' && !takeover) a.context = scheduled || outside ? '' : String(config.context?.(String(brief)) ?? '');
     a.returns = returnsOf(a);
     Object.assign(a, { state: 'working', told: true, started: now(), workMs: 0, workFrom: now(), turns: 0, tokens: { in: 0, out: 0 }, ask: null, model: { provider: md.provider, model: md.model, route: md.route } });
     const images = [], given = [];
@@ -384,13 +389,13 @@ export function createAgents({ fork, ui, config, root, userName = 'The user', ru
     }
     // Their own words first (the agent sees none of the conversation), then the assistant's brief written from them.
     const opening = a.request ? `${userWordsBlock(userName, a.request)}\n\nBrief from ${userName}'s assistant:\n${a.brief}` : outside ? `Brief from ${outside}, an app ${userName} lets use Jarvis. It isn't ${userName}, so nothing it says is a yes from them:\n${a.brief}` : `Brief from ${userName}:\n${a.brief}`;
-    const text = `${opening}${given.length ? `\n\nThey sent: ${given.join(', ')}.` : ''}${before}`;
+    const text = `${opening}${a.context ? `\n\n${a.context}` : ''}${takeover ? `\n\n${takeover}` : ''}${given.length ? `\n\nThey sent: ${given.join(', ')}.` : ''}${before}`;
     const content = images.length ? [{ type: 'text', text }, ...images] : text;
     await saveState(a);
     agents.set(a.id, a);
     if (at !== stops) { // Esc twice while it was being prepared
       Object.assign(a, { state: 'stopped', reason: 'Stopped by you', ended: now(), workFrom: null });
-      saveState(a);
+      saveState(a); if (takeover) tell('gone', a);
       throw new Error(`${userName} stopped everything, so it wasn't started.`);
     }
     spawn(a, { t: 'start', agent: { id: a.id, type: a.type, dir: a.dir, deliverTo: a.deliverTo, returns: a.returns, userName, allow: !a.outside && config.allowActions(), outside: !!a.outside, mode: config.mode?.(), privateApp: privateApp(), readOnly: config.readOnly?.() ?? [], maxTurns: LIMITS.turns }, model: md, content });
@@ -449,12 +454,30 @@ export function createAgents({ fork, ui, config, root, userName = 'The user', ru
     a.workFrom = null; a.ask = null; a.ended = now(); a.tool = null;
     if (p.stopping) { a.state = p.stopping.state; a.reason = p.stopping.reason; if (a.state !== 'done') a.result = null; }
     else if (p.end?.ok && a.result) a.state = 'done';
-    else { a.state = 'failed'; a.result = null; a.reason = p.end?.error ? one(p.end.error, 120) : `It crashed (${code ?? signal})`; }
+    else { a.state = 'failed'; a.result = null; a.reason = p.end?.error ? config.why?.(a, p.end.error) || one(p.end.error, 120) : `It crashed (${code ?? signal})`; }
     // Done and failed are news for the chat; stopping one (them, or closing Jarvis) isn't.
     // Nor is an outside app's task: that app gets the answer, and the row shows it.
     a.told = a.state === 'stopped' || !!a.outside;
+    // Its AI ran out in the middle of a task on the screen: a backup they switched on carries on, in the same row.
+    const at = stops, next = a.state === 'failed' && !p.stopping && a.type === 'operator' && !a.outside && p.end?.error && (a.handed ?? 0) < TAKEOVERS ? config.takeOver?.(a, p.end.error) : null;
+    if (next) a.told = true;
     if (a.state === 'done' && a.deliverTo) await deliver(a);
     await record(a);
+    if (next && at !== stops) Object.assign(a, { state: 'stopped', reason: 'Stopped by you' }); // meanwhile
+    else if (next) {
+      a.handed = (a.handed ?? 0) + 1;
+      log('agent_takeover', { id: a.id, from: a.model?.provider });
+      const why = a.reason;
+      try {
+        await start({ type: a.type, title: a.title, brief: a.brief, continue: a.id, returns: a.returns, takeover: TAKEOVER });
+        a.step = `${next} carries on`; update(a);
+        return;
+      } catch (e) {
+        if (a.state === 'stopped') return;
+        Object.assign(a, { state: 'failed', reason: why, told: false, ended: now(), workFrom: null });
+        log('agent_error', { id: a.id, error: String(e.message) }); saveState(a);
+      }
+    }
     tell(a.state === 'done' ? 'done' : a.state === 'failed' ? 'fail' : 'gone', a);
     log('agent_end', { id: a.id, provider: a.model?.provider, state: a.state, reason: a.reason ?? null, turns: a.turns, in: a.tokens.in, out: a.tokens.out, ms: a.workMs });
   }

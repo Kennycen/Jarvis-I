@@ -36,7 +36,7 @@ const INSTEAD = { answers: 'pick another model', live: 'talk in Classic', voice:
 export const answersInClassic = (name, there = 'in Classic') => `${name} answers ${there} and has its own limit.`;
 
 /**
- * What to tell them: { title: what happened, help: what to do }. where: added after "pick another model" (" on the Model page").
+ * What to tell them: { title: what happened, help: what to do }. where: added after "pick another model" (" on the AI models page").
  * other: for a Live call, the AI that answers in Classic, when it's another service that isn't out itself.
  * @param {{ name: string, use: OutageUse, kind: OutageKind, resets: number | null, other?: string }} o @param {number} [now] @param {string} [where]
  */

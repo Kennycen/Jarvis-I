@@ -12,14 +12,22 @@
 //   {type:'interrupted'}           you cut in: stop playback now
 //   {type:'toolCall', calls}       [{id, name, args}]; answer with respond()
 //   {type:'toolCancel', ids}       Gemini dropped those calls (you cut in), or the call that asked is gone: abort them
+//   {type:'silent', why, reason}  they were heard and nothing came back. why: empty (the turn ended without a word or an
+//                                  action) | none (nothing at all) | tool (nothing after a tool's answer) | stall (her voice broke off) |
+//                                  more (Google waits for more words); reason: Gemini's own. quiet: this model may do that on purpose
 //   {type:'error', reason, message}  reason: key | quota | network | dropped; the call is over
-import { DEFAULT_LIVE_MODEL } from './voicemode.mjs';
+import { DEFAULT_LIVE_MODEL, mayStayQuiet } from './voicemode.mjs';
 
 export const LIVE_IN_RATE = 16000;
 export const LIVE_OUT_RATE = 24000;
 const RETRIES = 3; // reconnects in a row with nothing heard back before giving up
 // The service broke or the line did ("Internal error occurred."), as opposed to a refusal or a normal goodbye.
 const FAULTS = [1006, 1011, 1012, 1013, 1014];
+// How long nothing may come back before it's called silence (ms). empty: after a turn that ended with nothing in it (their
+// words can come in just before the end of her last turn, so the answer gets a moment). The first voice took 1.7 to 2.9 s in
+// real calls. late: words this soon after an answered turn still belong to it.
+const SILENCE = { empty: 6000, none: 12_000, tool: 20_000, late: 1500, stall: 12_000 };
+const WORDS_MIN = 6; // characters heard: "uh" needs no answer
 
 // The real socket, loaded only when a call is made.
 export const geminiConnect = (key, load = () => import('@google/genai')) => async (params) => {
@@ -44,18 +52,35 @@ export const val = (x) => (typeof x === 'function' ? x() : x);
  * fresh context). language: the one she speaks in, a code like 'en-US' (a value or a function, '' for none); when the
  * service refuses it, the call opens without. connect defaults to the real Gemini socket for the key.
  */
-export function createLive({ emit, key, model = DEFAULT_LIVE_MODEL, voice, language = '', systemInstruction = '', tools, connect }) {
+export function createLive({ emit, key, model = DEFAULT_LIVE_MODEL, voice, language = '', systemInstruction = '', tools, connect, silence = SILENCE }) {
   let session = null, gen = 0, handle = null, stopped = true, tries = 0;
   let turn = 0, audioOut = false, heard = '', said = '';
   let userTurn = true; // the next words heard start a new turn of theirs
   let refreshed = false; // opened again after a fault: once a call
   const owed = new Set(); // tool calls not answered yet, by id
   let noLanguage = false, heardBack = false; // the service refused the language; it has said something on this connection
+  // They are waiting for her: `due` runs until she says or does something. out: she has, this turn.
+  let due = null, dueFor = '', out = false;
+  let told = false, answeredAt = 0, marksTurns = false, toolTurn = false; // told: this silence is reported; toolTurn: the turn that asked for an action is still open
+  const settle = () => { clearTimeout(due); due = null; };
+  const expect = (why, ms, reason = '') => {
+    settle(); dueFor = why;
+    // A model that answers only when it's spoken to: nothing at all can be its choice, stopping half way can't.
+    const quiet = () => !reason && mayStayQuiet(model) && live.state === 'listening' && dueFor !== 'tool' && !nudged;
+    const report = () => { due = null; told = true; if (!stopped) emit({ type: 'silent', why, reason, ...(quiet() ? { quiet: true } : {}) }); };
+    if (ms) { due = setTimeout(report, ms); due.unref?.(); } else report(); // waiting for her never keeps the program running
+  };
+  const answers = () => { out = true; settle(); };
+  const talks = () => { answers(); if (!owed.size) expect('stall', silence.stall); }; // more has to come, or the end of the turn
+  let nudged = false; // asked again for an answer: then nothing isn't a choice
+  // What came back in this call, for the log: kinds and counts, never words ("words×3 thought voice×31 end").
+  const seen = [];
+  const note = (kind) => { const last = seen.at(-1); if (last?.kind === kind) last.n++; else { seen.push({ kind, n: 1 }); if (seen.length > 60) seen.shift(); } };
   const live = { state: 'closed' };
   const setState = (s) => { if (live.state !== s) { live.state = s; emit({ type: 'state', state: s }); } };
   // Hangs up: the session is closed and anything still arriving from it is ignored.
   const hangUp = () => {
-    stopped = true; gen++;
+    stopped = true; gen++; settle();
     try { session?.close(); } catch {}
     session = null;
   };
@@ -68,7 +93,9 @@ export function createLive({ emit, key, model = DEFAULT_LIVE_MODEL, voice, langu
     if (heard) emit({ type: 'caption', who: 'user', text: heard, done: true });
     if (said) emit({ type: 'caption', who: 'jarvis', text: said, done: true });
     if (audioOut) emit({ type: 'audioEnd', id: `live-${turn}` });
-    heard = said = ''; audioOut = false; turn++; userTurn = true;
+    if (out) answeredAt = Date.now();
+    heard = said = ''; audioOut = told = toolTurn = false; turn++; userTurn = true;
+    out = marksTurns && out; // OpenAI marks a new turn itself, and may send the words of this one much later
   };
 
   const languageNow = () => (noLanguage ? '' : val(language) || '');
@@ -92,8 +119,10 @@ export function createLive({ emit, key, model = DEFAULT_LIVE_MODEL, voice, langu
     if (m.sessionResumptionUpdate?.resumable && m.sessionResumptionUpdate.newHandle) handle = m.sessionResumptionUpdate.newHandle;
     if (m.goAway) { if (handle) open(true); return; }
     // turnStart: an OpenAI call knows a new turn has begun before it has the words.
-    if (userTurn && (m.turnStart || m.serverContent?.inputTranscription?.text)) { userTurn = false; emit({ type: 'turn' }); }
+    if (m.turnStart) { marksTurns = true; out = told = false; }
+    if (userTurn && (m.turnStart || m.serverContent?.inputTranscription?.text)) { userTurn = told = nudged = false; emit({ type: 'turn' }); }
     if (m.toolCall) {
+      note('action'); answers(); toolTurn = true;
       setState('thinking');
       for (const f of m.toolCall.functionCalls ?? []) owed.add(f.id);
       emit({ type: 'toolCall', calls: (m.toolCall.functionCalls ?? []).map(({ id, name, args }) => ({ id, name, args: args ?? {} })) });
@@ -102,28 +131,40 @@ export function createLive({ emit, key, model = DEFAULT_LIVE_MODEL, voice, langu
     const c = m.serverContent;
     if (!c) return;
     if (c.interrupted) {
+      note('cut');
       emit({ type: 'interrupted' });
-      audioOut = false; said = ''; turn++;
+      audioOut = out = false; said = ''; turn++; settle();
       setState('listening');
     }
     if (c.inputTranscription?.text) {
-      heard += c.inputTranscription.text;
+      note('words'); heard += c.inputTranscription.text;
       emit({ type: 'caption', who: 'user', text: heard, done: false });
+      if (!out && !told && !owed.size && Date.now() - answeredAt > silence.late && heard.trim().length >= WORDS_MIN) expect('none', silence.none);
     }
     for (const p of c.modelTurn?.parts ?? []) {
       const d = p.inlineData;
-      if (!d?.data || !/^audio\//.test(d.mimeType ?? '')) continue;
-      audioOut = true;
+      if (!d?.data || !/^audio\//.test(d.mimeType ?? '')) { note(p.thought ? 'thought' : p.text ? 'text' : 'other'); continue; }
+      note('voice'); audioOut = true; talks();
       setState('speaking');
       emit({ type: 'audio', id: `live-${turn}`, rate: Number(d.mimeType.match(/rate=(\d+)/)?.[1]) || LIVE_OUT_RATE, pcm: d.data });
     }
     // Thinking starts with her first output that isn't already her voice (or a tool call), never while they still talk.
     if (live.state === 'listening' && (c.modelTurn?.parts?.length || c.outputTranscription?.text)) setState('thinking');
     if (c.outputTranscription?.text) {
-      said += c.outputTranscription.text;
+      said += c.outputTranscription.text; talks();
       emit({ type: 'caption', who: 'jarvis', text: said, done: false });
     }
-    if (c.turnComplete) { endTurn(); setState('listening'); }
+    if (c.turnComplete) {
+      // After a tool's answer a quiet end is fine: the thing is done. One that failed isn't.
+      const why = /UNSPECIFIED/.test(c.turnCompleteReason ?? '') ? '' : c.turnCompleteReason ?? '';
+      const waiting = !out && !told && (due ? dueFor !== 'tool' || !!why : heard.trim().length >= WORDS_MIN);
+      note(`end${why ? `:${why}` : ''}${c.waitingForInput ? ':waiting' : ''}`);
+      endTurn(); setState('listening');
+      // Gemini says why only sometimes. It wants to hear more: they get longer, and then it's silence too.
+      if (!waiting) settle();
+      else if (why === 'NEED_MORE_INPUT' || c.waitingForInput) expect('more', silence.none);
+      else expect('empty', why ? 0 : silence.empty, why);
+    }
   }
 
   function onClose(e) {
@@ -192,7 +233,10 @@ export function createLive({ emit, key, model = DEFAULT_LIVE_MODEL, voice, langu
     },
     /** A line of text for her to take in and answer (e.g. a background agent's news). */
     pushNote(text) { send('sendRealtimeInput', { text: String(text) }); },
+    /** Asks for the answer that didn't come. False: it couldn't go in. */
+    nudge(text) { if (send('sendRealtimeInput', { text: String(text) }) === false) return false; note('asked again'); out = told = false; nudged = true; expect('none', silence.none); return true; },
     /** Tool results: [{id, name, response}] with the ids from toolCall. */
-    respond(functionResponses) { for (const r of functionResponses) owed.delete(r.id); send('sendToolResponse', { functionResponses }); },
+    trace: () => seen.map(({ kind, n }) => (n > 1 ? `${kind}×${n}` : kind)).join(' '),
+    respond(functionResponses) { note('done'); for (const r of functionResponses) owed.delete(r.id); send('sendToolResponse', { functionResponses }); if (toolTurn && !owed.size && session && !stopped) { out = false; expect('tool', silence.tool); } },
   });
 }

@@ -128,7 +128,7 @@ for (const [area, err, who, text, store] of CASES) {
   assert.equal(p.known, true);
   assert.ok(!p.text.includes(`(${p.code})`), 'a known cause needs no code in its line');
 }
-// Where to fix it, for the lines whose fix is on the Model page.
+// Where to fix it, for the lines whose fix is on the AI models page.
 assert.equal(explain('reply', new Error('Not logged in')).where, 'model');
 assert.equal(explain('reply', fetchFailed).where, null);
 // Words in a stack's file paths don't pick a cause.

@@ -23,7 +23,7 @@ const text = liteSystem(o), voice = liteSystem({ ...o, voice: true });
 assert.ok(text.length < 3000, `${text.length} chars`);
 assert.match(text, /Lite mode is on/);
 assert.match(text, /can't see or read the screen, click or type in apps, draw/);
-assert.match(text, /don't try it and don't pretend: say .*Lite mode is on.*switching Lite mode off on the Model page in the panel \(click my icon\)/s);
+assert.match(text, /don't try it and don't pretend: say .*Lite mode is on.*switching Lite mode off on the AI models page in the panel \(click my icon\)/s);
 assert.match(text, /"- " lines: they show on a card/);
 assert.match(voice, /talk out loud.*no markdown/s); assert.doesNotMatch(voice, /\*\*bold\*\*/);
 // The look's own way of talking, else the default.

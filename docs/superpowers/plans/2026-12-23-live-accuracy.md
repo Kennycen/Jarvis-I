@@ -73,7 +73,7 @@ replies, so `live_end` now logs how loud it was. Read that before touching the m
 - [x] The real pointer glides to every button, field and menu item, then clicks. Whether the click would land on the thing itself is
   found out before; if not, accessibility presses it. Never both. Same questions, same pause when the user moves the mouse.
 
-## Part 4: The talker and the worker (next)
+## Part 4: The talker and the worker (built)
 
 | They have | Talks | Does tasks |
 |---|---|---|
@@ -85,6 +85,40 @@ replies, so `live_end` now logs how loud it was. Read that before touching the m
 The worker is the "Computer use" model if picked, else the chat model, else whatever can run. It looks, acts, checks and goes
 on. When it runs out, only backups the user turned on take over; otherwise it stops and says why. One icon per task. Live
 without a key opens in Classic and says a free Gemini key adds it. Settings says who talks and who works.
+
+### How (24 December; built, the owner tries it next)
+
+What is there: in a call the Live model does every step itself. It may hand a long task to an "operator" agent on the chat model
+(`send_agent`, `agents.mjs`), which has the screen tools, the same safety, questions, Stop and news back into the call. That is only
+advice in the prompt (`LIVE_VOICE_LINE`), and the log on the owner's Mac shows no agent ever started. So the worker is the operator,
+made reliable; no second system.
+
+**Bug to fix first:** a handed-over task quotes "their exact words", which win over the brief. Those come from `turnWords`, set only by typed
+and Classic requests. From a call it would quote the last request before the call.
+
+**4a. Calls and chats know about each other**
+- Call to chat: the pass that runs after a call (`memoryPass`, which already sends the call's words to the chat AI) also writes a summary of
+  at most 5 lines: what was asked, what was done, what is open. It goes into the chat's prompt and shows on Recent, "From our calls" (the app has no page with the chat itself). If no
+  chat AI can run or it fails, nothing is added and the call's facts are handled as today.
+- Chat to call: a new call starts with the last few typed messages and the last summary, at most about 1,500 characters, from today
+  only, text and no pictures. New conversation clears both.
+- One switch under General, "Calls and chats share what we said", on by default. "Who gets what" says that the chat AI gets the words
+  of a call afterwards (true today, not said clearly), and that the call's AI gets the latest typed messages (new).
+
+**4b. The worker does the longer tasks**
+- One click, scroll, link or question stays with the Live model. After two changing steps for one request, `act_in_app` stops and tells it to
+  hand the rest over: enforced in code, since the advice wasn't followed. Without a worker, it carries on as today.
+- The worker's model: the "Computer use" pick, else the chat model. Today it uses the "Background agents" pick.
+- It gets their real words from the call, the last things said, and the facts a form needs.
+- Out of credit or usage: backups only if switched on, else it stops, and the call says why.
+- No safety rule changes. Mode, questions, Stop, hidden apps and one operator at a time stay as they are.
+
+**4c. Say who does what**
+- Home during Live: "Gemini talks. Claude does longer tasks and answers what you type." Setup's optional line says the same.
+- Live without a key opens in Classic and says a free Gemini key adds it.
+
+Order: the owner asked for 4a, 4b and 4c together, then to try them; then part 5. Tests first for each rule. Calls are tested with
+stand-ins; whether the Live model really hands over well only shows in a real call.
 
 ## Part 5: Proof (next)
 

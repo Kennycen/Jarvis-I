@@ -79,7 +79,7 @@ export async function loadLatestSession() {
   return null;
 }
 
-export const saveSession = (s) => (s?.messages.length ? writeJson(path.join(SESSIONS, `${s.id}.json`), s) : Promise.resolve());
+export const saveSession = (s) => (s?.messages.length || s?.calls?.length ? writeJson(path.join(SESSIONS, `${s.id}.json`), s) : Promise.resolve());
 
 /** Keeps the newest sessions. Only touches files this module names, in this folder. */
 export async function pruneSessions() {

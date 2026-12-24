@@ -4,6 +4,10 @@
       "version": null,
       "date": "2026-12-24",
       "items": [
+        { "kind": "improved", "title": "Who does what", "text": "Every AI has one job name: Live call AI, Main AI, Voice. Home shows all of them." },
+        { "kind": "fixed", "title": "No more endless loading", "text": "If a call goes silent I say so, and offer a voice that can do the task." },
+        { "kind": "new", "title": "Long tasks in a call", "text": "I keep talking while your main AI does the clicking." },
+        { "kind": "new", "title": "Calls and chats share", "text": "After a call I remember it in the chat, and the other way round. Read it under Recent." },
         { "kind": "improved", "title": "Adding a second AI", "text": "I ask which one should answer. In setup you can add one to a Live call too." },
         { "kind": "new", "title": "Show me around", "text": "A short tour of this window. Take it again any time from the button at the top." },
         { "kind": "new", "title": "Make this window any size", "text": "Drag an edge, or double click the top to fill the screen. I keep the size you pick." },
@@ -227,7 +231,7 @@
       "date": "2026-11-17",
       "items": [
         { "kind": "new", "title": "Out of the notch", "text": "On a Mac with a notch, I can come out of it. See Where I appear. Thanks ihabfawaqa-hue!" },
-        { "kind": "new", "title": "Lite mode", "text": "A lighter me for small or local models, on the Model page. Thanks Hasnainbro!" },
+        { "kind": "new", "title": "Lite mode", "text": "A lighter me for small or local models, on the AI models page. Thanks Hasnainbro!" },
         { "kind": "new", "title": "Keep listening", "text": "The mic can open after every reply, for as long as you like. Thanks linuxlesslearner!" },
         { "kind": "new", "title": "Skip Allow prompts", "text": "I can go ahead without asking. Safety rules still apply. Thanks ihabfawaqa-hue!" },
         { "kind": "improved", "title": "Replies start sooner", "text": "I get my voice ready while you're still talking. Thanks ihabfawaqa-hue!" },
@@ -298,7 +302,7 @@
         { "kind": "new", "title": "Send an agent", "text": "Say \"send an agent to…\" and a helper does the job in the background while you work." },
         { "kind": "new", "title": "See what agents made", "text": "When an agent's done, its files pop up in the corner. Click one to open it." },
         { "kind": "new", "title": "What's new", "text": "This page! After each update I'll show you what changed, right here." },
-        { "kind": "new", "title": "OpenCode keys", "text": "Got OpenCode Go or OpenCode credits? Add your key on the Model page and use it." },
+        { "kind": "new", "title": "OpenCode keys", "text": "Got OpenCode Go or OpenCode credits? Add your key on the AI models page and use it." },
         { "kind": "improved", "title": "Better web reading", "text": "I upgraded how Roamies searches the web and reads pages, so answers are cleaner." },
         { "kind": "new", "title": "Pin a card", "text": "Click the pin on a card and it stays put until you close it, even when you switch apps." },
         { "kind": "new", "title": "Resize cards", "text": "Drag a card's corner to make it bigger or smaller, or blow it up to full screen." },

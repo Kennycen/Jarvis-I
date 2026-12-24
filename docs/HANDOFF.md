@@ -23,7 +23,7 @@ removed the day after.
 | 6 | Macros, MCP server for other agents | done, tried by the owner |
 | 7 | The 10 Python skills rewritten in Node | done, tried by the owner |
 | 7b | What Freefall had and Jarvis didn't (see the log) | built and installed, checks pass, not tried in real apps, with real calls or by the owner |
-| 7c | Live calls that finish the job: [plan](superpowers/plans/2026-12-23-live-accuracy.md) | parts 1 to 3 (voice, clicking, Drive's pointer) built, installed and tested with stand-ins; the owner tried them, which led to 2b and 2c; parts 4 and 5 next |
+| 7c | Live calls that finish the job: [plan](superpowers/plans/2026-12-23-live-accuracy.md) | parts 1 to 3 (voice, clicking, Drive's pointer) built, installed and tested with stand-ins; the owner tried them, which led to 2b and 2c; part 4 (calls and chats share; a worker does the longer tasks) built; part 5 (proof) next |
 | 8 | Licence check and the first Mac download | [planned](superpowers/plans/2026-12-22-phase-8-first-download.md), on hold until the owner has tested everything |
 
 The full plan is in [superpowers/plans/2026-12-22-freefall-merge.md](superpowers/plans/2026-12-22-freefall-merge.md).
@@ -53,6 +53,7 @@ The full plan is in [superpowers/plans/2026-12-22-freefall-merge.md](superpowers
 
 Technical decisions and their reasons are in [decisions/](decisions/).
 
+- Calls and chats share what was said, on by default, with a switch (24 December 2026). The owner knows a call's AI gets the latest of the chat.
 - One AI talks, another does tasks with more than one step (23 December 2026), by role and never by brand: Jarvis must work
   fully with only a Gemini key, only Claude, or any other single account.
 
@@ -81,8 +82,11 @@ scripts/check.sh
 
 - **A second AI wasn't tried with real accounts (24 December; it's installed and starts).** The question after connecting one was tested with stand-ins
   and made-up keys, and the setup page in Chrome with sample data. A real Claude or ChatGPT sign-in while Gemini answers is still to do.
-- **Calls and typed chats don't know about each other.** Only lasting facts are kept from a call. Planned with part 4 of the Live plan: a
-  short summary each way. It sends call content to the chat AI, so "Who gets what" (`whogets.mjs`) must say so.
+- **The hand-over in a call wasn't tried with a real Live model (24 December).** `handover-sidecar` runs it with the real agent, a pretend call and
+  a pretend worker. Whether Gemini writes a good brief, and doesn't grumble at being stopped, only a real call shows. If two steps is too few,
+  it's `IN_CALL_STEPS` in `handover.mjs`.
+- **Shared calls and chats weren't tried in a real call (24 December).** The whole path runs in a test with the real agent, a pretend call and a
+  pretend chat AI. How good a real summary is, and how well a real call picks up the chat, only a real call shows.
 - **Resizing is only partly tried by hand (24 December).** In the installed app the window was resized, its size was saved and the tour
   opened. Still to try: the size after a restart, a double click on the header, and a second screen. The size rules have tests.
 - **Not tried by hand in the app or with a real ChatGPT account (24 December; it's installed and starts):** the window that stays open, how it goes behind the
@@ -108,6 +112,14 @@ scripts/check.sh
   hand has no Accessibility permission. Try buttons, a menu and a dropdown.
 - **How long a Live call takes to react is measured once: 2.9 s to the first voice.** Timing lines before 24 December are wrong (often 1 ms). In `live_end`,
   `replies` well above `turns` means Jarvis repeats itself; `repeats` counts actions Gemini asked for twice.
+- **"Steadier voice" (`gemini-2.5-flash-native-audio-preview-12-2025`) doesn't do things in a call.** 24 December: 0 actions in its 4 logged calls
+  (silence, or "Internal error occurred."), 27 in the 5 calls earlier that day, before it was picked. Small talk works. Why Google's model does this isn't known: we send
+  34 tools, about 49,000 characters, `draw` alone 19,000. To find out, make test calls with the owner's key (ask first) with fewer tools and a smaller `draw`.
+  It is marked `weak` in `voicemode.mjs`. `live_end` now has a `trace` of what came back (kinds, never words): read that first.
+- **Real calls on "Newest" work** (24 December, 17:23 and 17:27 UTC): it opened Chrome, YouTube and Gmail, and after its own steps handed a mail draft to a
+  worker (Claude Haiku), which finished in 9 s. Two calls, one task handed over: more kinds of tasks still need trying.
+- **`gemini-3.8-live` may stay quiet on purpose** when it thinks nobody talks to it (Google's guide). Such a turn is logged with `quiet`, nothing more. None of
+  the silence handling was seen in a real call with that model.
 - **Three Live calls in a row broke or stayed silent on 24 December** ("Internal error occurred."), probably with the "Steadier voice" model.
   `live_start` and `live_end` now say which `model` a call used: check that before blaming anything else.
 - **Boxes without a name weren't tried in Outlook** since they are told apart by place (`whichControl`, `rematch`). Tested with made-up lists.
@@ -145,6 +157,53 @@ scripts/check.sh
   critical one, `cross-spawn`, only affects Windows. Update them in a commit of their own, before phase 8 at the latest.
 
 ## Log
+
+### 2026-12-24: One name per AI, and Home shows who does what
+
+- **Why:** the owner couldn't tell which AI does what. In Live, Home hid the main AI, and the Model page didn't say it leaves the call alone.
+- **Three names, the same everywhere:** Live call AI (talks in a call), Main AI (thinks, does the longer tasks), Voice (only reads out). The words come from
+  `jobWords` in `command.js`; the line "Gemini and Claude share the work" from `whoDoes` (`agents/handover.mjs`).
+- **Home:** a "Who does what" list. The main AI stays in it during Live. The tour has a stop for it.
+- **The Model page is now "AI models"**, tabs: Who does what, Accounts, Per job (was Hybrid), Helpers (was Subagents), Backups. In code the old names stay
+  (`hybrid`, `subagents`, `crew`), and so does the page id `model`.
+- **Not done:** tried only in the browser preview with sample data, not by a new user.
+
+### 2026-12-24: A call that hears and stays silent no longer loads for ever
+
+- **What happened:** the owner spoke, Gemini (their "Steadier voice" pick) ended the turn with nothing in it, and Jarvis went back to waiting without a word or a log line.
+- **Silence is noticed** (`voice/live.mjs`, event `silent`): 6 s after an empty end (at once when Google gives a reason), 12 s after their last words, when her voice
+  breaks off or while Google waits for more words, 20 s after an action's answer.
+  Late words of an answered turn, short sounds and an action she already told about don't count.
+- **Then** (`voice/livecall.mjs`): she is asked once more (`NUDGE`). Silent again: the call ends and a card offers the newest voice, or Classic when that is the one in use.
+  With a `weak` model the card comes at once, and also when the call breaks off: a first version asked again first, and the owner had hung up by then.
+  The voice model changes only on their yes. The Speaking page says that "Steadier voice" is only for talking. Tests: `voice/livesilence.test.mjs`.
+
+### 2026-12-24: A worker does the longer tasks of a call (Live plan, parts 4b and 4c)
+
+- **Two steps, then the worker:** in a call, after two steps that change something for one request, `act_in_app` does nothing and tells the Live model
+  to start an operator agent (`agents/handover.mjs`). Looking and scrolling don't count. It only refuses steps: no safety rule changed. While the
+  worker is on the screen the call keeps its hands off. With nobody to hand over to, or when the start fails, the call carries on as before.
+- **The worker's AI:** the "Computer use" pick, else the chat's (it was the "Background agents" pick). This holds for every operator agent.
+- **It is told** their words from the call, the last things said (while sharing is on), what the call did already, and what is known about them.
+  None of that is written to its folder except their words and the brief, as before. "Who gets what" names who gets it.
+- **Out of credit or usage:** a backup, if switched on, carries on in the same row, at most twice; otherwise it stops and the reason is in plain words.
+- **Home** says who talks, who does longer tasks and who answers what's typed.
+- **Live without a key** now works as Classic until there is one, and says so at the start and on Home; the pick stays Live. If Classic can't listen
+  either, the call's own message says what is missing.
+- **Try first:** in a call, "write a mail to Anna that Friday works and leave it as a draft". It should do a step or two, say its operator is on it, and tell you
+  when it's done.
+
+### 2026-12-24: Calls and chats know about each other (Live plan, part 4a)
+
+- **From a call to the chat:** the pass after a call, which already learned facts, also writes at most 5 lines about it, in the same request. They
+  are kept on the session (`voice/sharedtalk.mjs`), go into the prompt's memory section and show on Recent as "From our calls", with
+  Forget. A question asked right after hanging up waits for them, 3 seconds at most.
+- **From the chat to a call:** a new call starts with the latest of today's chat (about 1,500 characters) and today's summaries. Text only;
+  a message that seems to hold a password or card number is left out. New conversation clears both.
+- **The switch** is under General, on by default. Off also deletes what was kept. "Who gets what" says who gets a call's words afterwards
+  (true before, never said) and what a new call is told.
+- **Fixed:** a task handed over from a call quoted the last request before the call as "their exact words", and followed an AI named there.
+- **Try first:** ask something in Classic, start a call and refer to it; say something in the call, hang up, open Recent, then ask about it in writing.
 
 ### 2026-12-24: Adding a second AI
 

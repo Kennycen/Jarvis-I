@@ -32,7 +32,8 @@
 .cmd-try .link { margin-inline-start: auto; font-size: var(--t-small); }
 
 /* How we talk: two cards side by side, the one in use lit. */
-.cmd-h { grid-column: 1 / -1; margin: 0 0 -8px; font: 600 var(--t-small)/1.3 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
+/* A heading sits 7px above its part, whatever the air between the parts is. */
+.cmd-h { grid-column: 1 / -1; margin: 0 0 calc(7px - var(--row-air, 14px)); font: 600 var(--t-small)/1.3 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
 .cmd-ways { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .way {
   appearance: none; border: 0; cursor: pointer; text-align: start; min-width: 0; --k: 10px; --bc: var(--line-hi);
@@ -45,8 +46,19 @@
 .way[aria-checked="true"] { --bc: var(--accent); --fill: #082a44; }
 .way[aria-checked="true"] b { color: var(--accent); }
 .way[aria-checked="true"] small { color: var(--ink-2); }
-.cmd-typed { grid-column: 1 / -1; margin: -8px 0 0; font-size: var(--t-small); line-height: 1.35; color: var(--ink-3); }
+.cmd-typed { grid-column: 1 / -1; margin: calc(6px - var(--row-air, 14px)) 0 0; font-size: var(--t-small); line-height: 1.35; color: var(--ink-3); }
 .cmd-typed[hidden] { display: none; }
+/* Who does what: one line per AI at work. The job and what it means on the left, who does it on the right. */
+.cmd-who { grid-column: 1 / -1; display: grid; }
+.cmd-who-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; padding-bottom: 7px; }
+.cmd-who .cmd-h { margin: 0; }
+.cmd-line { margin: 0; font-size: var(--t-body); font-weight: 600; line-height: 1.3; color: var(--accent); }
+.cmd-line:empty { display: none; }
+.cmd-who .cmd-row { grid-template: "job who" auto "does who" 1fr / minmax(0, 1fr) minmax(0, 42%); gap: 1px 18px; padding-block: calc(var(--row-air, 14px) / 2 + 1px); border-top: 1px solid var(--line); }
+.cmd-who .cmd-row > .cmd-name { grid-area: job; align-self: end; justify-content: start; gap: 12px; font-weight: 600; }
+.cmd-who .cmd-row > .field { grid-area: who; align-self: center; }
+.cmd-who .cmd-row > small { grid-area: does; color: var(--ink-2); }
+.cmd-who .cmd-row:last-child { padding-bottom: 0; }
 .cmd-three { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
 .cmd-name .link { font-size: var(--t-small); font-weight: 500; line-height: 1.3; padding-block: 0; white-space: nowrap; }
 .cmd-name .link[hidden] { display: none; }
@@ -90,11 +102,10 @@
   .body .cmd-ask input { font-size: 18px; }
   .cmd-try { margin-top: 14px; gap: 8px; }
   .say { padding: 8px 12px; }
-  .cmd-h { margin-bottom: -14px; }
   .way { padding: 16px 18px 17px; gap: 5px; }
   .way b { font-size: 17px; }
-  .cmd-typed { margin-top: -14px; }
   .body .cmd-row select { padding-block: 11px; }
   .cmd-now { min-height: 56px; }
 }
+@media (min-width: 900px) and (min-height: 840px) { .cmd-scroll.snug { --row-air: 17px; --goes-air: 16px; } }
 @media (max-height: 630px) { #pane-home { padding-top: 8px; } .body .cmd-ask { min-height: 48px; } }

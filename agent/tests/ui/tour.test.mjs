@@ -12,17 +12,17 @@ vm.runInNewContext(read('apps/desktop/ui/panel/tour.js'), { window });
 const T = window.JarvisTour;
 const state = { model: { name: 'Claude' }, voice: { on: true, keys: '⌃⌥' }, geminiKey: true };
 
-// What it says: five things, short, and true for this person.
+// What it says: six things, short, and true for this person.
 {
   const all = T.stops(state);
-  assert.deepEqual(Array.from(all, (s) => s.id), ['ask', 'talk', 'mode', 'pages', 'stop']);
+  assert.deepEqual(Array.from(all, (s) => s.id), ['ask', 'talk', 'who', 'mode', 'pages', 'stop']);
   for (const s of all) { assert.ok(s.title.length <= 40, s.title); assert.ok(s.text.length <= 230, `${s.id}: ${s.text.length}`); }
   assert.match(all[0].text, /hold ⌃⌥/);
   assert.match(T.stops({ ...state, model: null })[0].text, /free/, 'no AI yet: how to get one comes first');
   assert.match(T.stops({ ...state, model: null })[0].text, /after this tour/i, "the button it names can't be pressed while the tour is open");
-  assert.equal(all[2].at, '.cmd-three .cmd-row:first-child', 'only the setting it talks about is lit');
+  assert.match(all[2].text, /main AI[^]*Live call AI[^]*voice/i); assert.equal(all[3].at, '.cmd-three .cmd-row:first-child', 'only the setting it talks about is lit');
   assert.doesNotMatch(T.stops({ ...state, voice: null })[0].text, /hold/, 'no microphone here: nothing about holding keys');
-  assert.match(all[2].text, /Guide[^]*Background[^]*Drive/); assert.match(all[4].text, /Esc twice/); assert.match(all[4].text, /Show me around/);
+  assert.match(all[3].text, /Guide[^]*Background[^]*Drive/); assert.match(all[5].text, /Esc twice/); assert.match(all[5].text, /Show me around/);
 }
 
 // Where the card goes: beside the lit part, never over it when there is room, and never outside the window.
@@ -49,19 +49,19 @@ const state = { model: { name: 'Claude' }, voice: { on: true, keys: '⌃⌥' }, 
   const tour = T.create({ root, find: (q) => { shown.push(q); return { scrollIntoView() {}, getBoundingClientRect: () => ({ left: 200, top: 100, right: 700, bottom: 150, width: 500, height: 50 }) }; }, view: () => ({ w: 760, h: 700 }), done: () => ended++ });
   const press = (key) => { const e = new w.Event('keydown', { bubbles: true, cancelable: true }); e.key = key; let up = 0; doc.addEventListener('keydown', () => up++, { once: true }); root.dispatchEvent(e); return { e, up }; };
   tour.start(state);
-  assert.equal(modal, 1); assert.equal(tour.open, true); assert.match($('tour-n').textContent, /1 of 5/); assert.equal($('tour-back').hidden, true);
+  assert.equal(modal, 1); assert.equal(tour.open, true); assert.match($('tour-n').textContent, /1 of 6/); assert.equal($('tour-back').hidden, true);
   tour.start(state); assert.equal(modal, 1, 'already open: not opened twice');
-  $('tour-next').dispatchEvent(new w.Event('click')); assert.match($('tour-n').textContent, /2 of 5/); assert.equal($('tour-back').hidden, false);
-  $('tour-back').dispatchEvent(new w.Event('click')); assert.match($('tour-n').textContent, /1 of 5/);
-  for (let i = 0; i < 4; i++) press('ArrowRight');
-  assert.match($('tour-n').textContent, /5 of 5/); assert.equal($('tour-next').textContent, 'Done'); assert.equal($('tour-skip').hidden, true, 'nothing left to skip');
+  $('tour-next').dispatchEvent(new w.Event('click')); assert.match($('tour-n').textContent, /2 of 6/); assert.equal($('tour-back').hidden, false);
+  $('tour-back').dispatchEvent(new w.Event('click')); assert.match($('tour-n').textContent, /1 of 6/);
+  for (let i = 0; i < 5; i++) press('ArrowRight');
+  assert.match($('tour-n').textContent, /6 of 6/); assert.equal($('tour-next').textContent, 'Done'); assert.equal($('tour-skip').hidden, true, 'nothing left to skip');
   press('ArrowRight'); assert.equal(tour.open, true, 'an arrow never ends it');
   $('tour-next').dispatchEvent(new w.Event('click')); assert.equal(tour.open, false); assert.equal(ended, 1);
   tour.start(state); const { e, up } = press('Escape');
   assert.equal(tour.open, false); assert.equal(e.defaultPrevented, true); assert.equal(up, 0, 'Esc leaves the tour, and the window stays open');
   // A part that isn't on this computer is left out, not pointed at.
   const some = T.create({ root, find: (q) => (q === '#cmd-talk' ? null : { scrollIntoView() {}, getBoundingClientRect: () => ({ left: 0, top: 0, right: 9, bottom: 9, width: 9, height: 9 }) }), view: () => ({ w: 760, h: 700 }), done() {} });
-  some.start(state); assert.match($('tour-n').textContent, /1 of 4/); some.stop();
+  some.start(state); assert.match($('tour-n').textContent, /1 of 5/); some.stop();
 }
 
 // Everything it points at is really there.

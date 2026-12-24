@@ -54,7 +54,7 @@ assert.equal(LISTEN_MS, 12_000, 'the mic waits 12 s for the question, as after â
   const snapFn = src.slice(src.indexOf('async function areaSnap()'), src.indexOf('let snapping = false'));
   assert.match(snapFn, /await askAboutSnap\(\);/);
   assert.match(src, /const askAboutSnap = \(\) => listenThenAsk\(\{[^]{0,200}listen: \(\) => send\(\{ type: 'listen' \}\), ask, enqueue,/);
-  assert.match(src, /else if \(m\.type === 'highlight'\) \{ if \(voiceModeOf\(config\) !== 'live'\) onHighlight\(m\.area\);/);
+  assert.match(src, /else if \(m\.type === 'highlight'\) \{ if \(talkMode\(\) !== 'live'\) onHighlight\(m\.area\);/);
   const hl = src.slice(src.indexOf('async function onHighlight('));
   assert.match(hl, /^[^]{0,600}await askAboutSnap\(\);/, 'a circle with no words listens, then asks');
 }

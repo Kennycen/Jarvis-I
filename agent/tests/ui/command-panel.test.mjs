@@ -91,6 +91,17 @@ assert.deepEqual(values(o.groups), ['output:live:Kore', 'output:live:Puck'], 'a 
   [classic] = w({ voice: null }); assert.match(classic.text, /Type/, 'no microphone here');
 }
 
+// What each AI does, in the same words on Home and on the AI models page.
+{
+  const j = (s) => plain(C.jobWords({ model: { id: 'x' }, voiceMode: 'classic', replies: 'voice', tts: 'gemini', geminiKey: true, ...s }));
+  assert.match(j().main, /all you say or type.*tasks/); assert.match(j().voice, /Only reads my answers out.*Gemini key/);
+  const live = { voiceMode: 'live', liveProvider: 'gemini' };
+  assert.match(j(live).main, /longer tasks.*what you type/); assert.match(j(live).call, /Talks with you.*quick things/); assert.match(j(live).voice, /Gemini sounds/);
+  assert.match(j({ ...live, whoDoes: { tasks: true, worker: 'Claude Sonnet 5' } }).main, /Answers what you type\. Longer tasks go to Claude Sonnet 5/);
+  assert.equal(j({ ...live, whoDoes: { tasks: false, worker: '' } }).main, 'Answers what you type.');
+  assert.match(j({ ...live, geminiKey: false }).call, /can't start without a key/); assert.match(j({ model: null }).main, /free tier/);
+}
+
 // On a ChatGPT plan or not: signed in, and an OpenAI model answers.
 {
   const oa = (signedIn, provider = 'openai') => C.onChatgptPlan({ model: { provider, id: 'x' }, providers: [{ id: 'openai', on: true, signedIn }] });
@@ -189,9 +200,18 @@ assert.equal($('#cmd-output').value, 'output:gemini:Kore', 'opening Settings cha
 view.update({ ...full, voiceMode: 'live', listening: 'call' });
 assert.equal($('.cmd-mic').getAttribute('aria-label'), 'End the call'); assert.match($('.cmd-doing').textContent, /call/i, 'a Live call shows as one');
 assert.equal($('#talk-live').getAttribute('aria-checked'), 'true');
-assert.equal($('#cmd-model').closest('.cmd-row').hidden, true, 'the chat model does not talk in a call, so it is not shown as if it did');
-assert.equal($('#cmd-call').closest('.cmd-row').hidden, false); assert.match($('#cmd-typed').textContent, /type.*Claude Haiku/i);
+// The main AI stays in sight in a call: hiding it made the owner ask which AI does what.
+assert.equal($('#cmd-model').closest('.cmd-row').hidden, false); assert.match($('#cmd-model-hint').textContent, /longer tasks.*what you type/); assert.match($('#cmd-call-hint').textContent, /Talks with you.*quick things/);
+assert.equal($('#cmd-call').closest('.cmd-row').hidden, false); assert.equal($('#cmd-typed').hidden, true); assert.equal($('#cmd-line').textContent, '', 'nothing to say from an agent that sends none');
+view.update({ ...full, voiceMode: 'live', whoDoes: { line: 'Gemini and Claude share the work.', tasks: true, worker: '' } });
+assert.equal($('#cmd-line').textContent, 'Gemini and Claude share the work.'); assert.equal($('#cmd-typed').hidden, true);
+assert.deepEqual([...doc.querySelectorAll('#cmd-who .cmd-row:not([hidden]) .cmd-name > span:first-child')].map((n) => n.textContent), ['Live call AI', 'Main AI', 'Voice'], 'every job has one name');
 pick('#cmd-call', 'add:openai'); assert.deepEqual(last(), ['settings model openai']);
+// Live picked, but no key for calls: Classic is what works, so that is what shows, with what would add Live.
+view.update({ ...full, voiceMode: 'live', liveNeedsKey: true, geminiKey: false });
+assert.equal($('#talk-classic').getAttribute('aria-checked'), 'true'); assert.equal($('#cmd-model').closest('.cmd-row').hidden, false); assert.equal($('.cmd-mic').getAttribute('aria-label'), 'Talk');
+assert.match($('#cmd-typed').textContent, /Classic for now.*free Gemini key adds/); assert.equal($('#cmd-typed').hidden, false);
+last(); click('#talk-live'); assert.deepEqual(last(), ['settings model gemini']);
 view.update({ ...full, model: null, geminiKey: false });
 submit(); click('#talk-live');
 assert.deepEqual(last(), ['settings model gemini', 'settings model gemini'], 'no AI yet: both lead to the Gemini key');

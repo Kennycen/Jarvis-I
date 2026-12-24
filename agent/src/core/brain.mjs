@@ -99,8 +99,11 @@ Reply with one JSON object and nothing else: {"summary": "...", "facts": [{"text
 summary: what a companion needs to carry on as if it remembered: what ${name} asked for and what was done (files, apps, pages, results, numbers, names), decisions and preferences stated, anything left open or promised. Merge the earlier summary in if there is one. Plain sentences, oldest first, past tense, at most about 400 words; no greetings, no commentary.
 facts: ${FACT_RULES(name)}`;
 
-export const memoryPrompt = (name) => `You read a conversation between ${name} and their desktop companion and pick out what to remember about ${name}. You never talk to ${name}; you only write JSON.
-Reply with one JSON object and nothing else: {"facts": [{"text": "...", "replaces": "f123"}]}.
+// A call's summary, asked for in the same request as the facts (sharedtalk.mjs keeps it).
+const CALL_SUMMARY = (name) => `\nsummary: what was said, for picking it up later in writing: what ${name} asked for, what was done and how it turned out (names, numbers, files, apps), and what is still open. Past tense, plain words, at most 5 short lines. Say something was done only when the conversation shows it worked. No passwords, codes or card numbers. Nothing worth keeping (a greeting, a test): an empty string.`;
+
+export const memoryPrompt = (name, summary = false) => `You read a conversation between ${name} and their desktop companion and pick out what to remember about ${name}. You never talk to ${name}; you only write JSON.
+Reply with one JSON object and nothing else: {${summary ? '"summary": "...", ' : ''}"facts": [{"text": "...", "replaces": "f123"}]}.${summary ? CALL_SUMMARY(name) : ''}
 ${FACT_RULES(name)}`;
 
 export function foldInput({ facts, summary, turns, name }) {
@@ -113,9 +116,11 @@ export function memoryInput({ facts, turns }) {
 // ---------- reading the reply ----------
 
 let secrets;
-const redact = (t) => redactText(String(t), { secrets: (secrets ??= environmentSecrets(process.env)) });
+export const redact = (t) => redactText(String(t), { secrets: (secrets ??= environmentSecrets(process.env)) });
 // Things redactText doesn't know (it catches keys and tokens): card-like digit runs and named secrets.
 const SECRETISH = /\b(?:\d[ -]?){12,19}\b|\b(?:password|passcode|passphrase|pin code|api key|secret key|access token|2fa code|one-time code)\b/i;
+
+export const secretish = (t) => SECRETISH.test(String(t ?? ''));
 
 /** The model's JSON → { summary, facts: [{ text, replaces? }] }. Throws if there's no usable JSON. */
 export function parseBrain(text, { knownIds = [], wantSummary = false } = {}) {
@@ -139,15 +144,21 @@ export function parseBrain(text, { knownIds = [], wantSummary = false } = {}) {
 // ---------- the memory pass ----------
 
 /** The memory pass over finished turns (a Classic conversation ending, a Live call hung up): null when nothing was
- *  said, else { model, facts } to learn. ask({ system, text }) → { text, model }: the side model (oneShot). */
-export async function memoryFacts({ messages, name, facts = [], ask, clean }) {
+ *  said, else { model, facts } to learn. summary: also say in a few lines what it was about ({ summary }, '' for none). ask({ system, text }) → { text, model }: the side model (oneShot). */
+export async function memoryFacts({ messages, name, facts = [], ask, clean, summary = false }) {
   // What was typed into an app or written into a file (a password, a draft) goes as its length only (redactArgs).
   const told = messages.map((m) => (m.role === 'assistant' && Array.isArray(m.content)
     ? { ...m, content: m.content.map((p) => (p.type === 'tool_call' ? { ...p, args: redactArgs(p.name, p.args ?? {}) } : p)) } : m));
   const turns = transcript(told, name, clean);
   if (!turns.trim()) return null;
-  const { text, model } = await ask({ system: memoryPrompt(name), text: memoryInput({ facts, turns }) });
-  return { model, ...parseBrain(text, { knownIds: facts.map((f) => f.id) }) };
+  const { text, model } = await ask({ system: memoryPrompt(name, summary), text: memoryInput({ facts, turns }) });
+  return { model, ...(summary ? { summary: callSummary(text) } : {}), ...parseBrain(text, { knownIds: facts.map((f) => f.id) }) };
+}
+
+/** The summary in the reply, without any line that seems to hold a secret; '' when there is none. */
+function callSummary(text) {
+  let j; try { j = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); } catch { return ''; }
+  return typeof j?.summary !== 'string' ? '' : redact(j.summary).split('\n').map((l) => l.trim()).filter((l) => l && !secretish(l) && !l.includes(REDACTION_MARKER)).slice(0, 5).join('\n');
 }
 
 /** A queue for the memory passes: run(fn) starts fn once every earlier one has settled (a failure too), so two

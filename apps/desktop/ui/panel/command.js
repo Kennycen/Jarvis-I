@@ -42,7 +42,7 @@
   function outputPicker(state) {
     const gemini = (kind) => (state.geminiVoices ?? []).map((v) => ({ value: `output:${kind}:${v.id}`, label: `${v.id}, ${v.style.toLowerCase()}` }));
     const openai = (kind) => (state.openaiVoices ?? []).map((v) => ({ value: `output:${kind}:${v.id}`, label: v.name }));
-    if (state.voiceMode === 'live') {
+    if (inLive(state)) {
       // The voices of the service the call is with (callPicker).
       const withOpenai = state.liveProvider === 'openai';
       return { value: withOpenai ? `output:live-openai:${state.openaiVoice}` : `output:live:${state.liveVoice}`,
@@ -66,6 +66,8 @@
 
   // Who a Live call is with: a service with a key, the way to a key for one without, and always the one in use.
   const LIVE = [['gemini', 'Gemini', 'Gemini: add a free key…'], ['openai', 'OpenAI', 'OpenAI: add a key…']];
+  // Live picked without a key for it: Classic is what works, so that is what Home shows (the agent decides).
+  const inLive = (state) => state.voiceMode === 'live' && !state.liveNeedsKey;
   const liveWith = (state) => (state.liveProvider === 'openai' ? 'openai' : 'gemini');
   function callPicker(state) {
     const now = liveWith(state);
@@ -79,9 +81,23 @@
     const v = state.voice, id = state[`${liveWith(state)}Key`] ? liveWith(state) : LIVE.map(([x]) => x).find((x) => state[`${x}Key`]);
     const key = LIVE.find(([x]) => x === id)?.[1];
     return [
-      { id: 'classic', name: 'Classic', ready: true, text: !v ? 'Type to me, and I answer.' : v.keys ? `Hold ${v.keys} and talk, or type.` : 'Press your talk shortcut, or type.', with: 'Claude, ChatGPT, Gemini and others.' },
+      { id: 'classic', name: 'Classic', ready: true, text: !v ? 'Type to me, and I answer.' : v.keys ? `Hold ${v.keys} and talk, or type.` : 'Press your talk shortcut, or type.', with: 'Any AI: Claude, ChatGPT, Gemini…' },
       { id: 'live', name: 'Live call', ready: !!id, provider: id, text: 'Hands-free, like a phone call.', with: key ? `Uses your ${key} key.` : "Needs a Gemini key (free) or an OpenAI key. A Claude or ChatGPT plan can't make calls." },
     ];
+  }
+
+  // What each AI does, in the same words on Home and on the AI models page. Every job has one name: the Live call AI talks,
+  // the main AI thinks and works, the voice only reads out.
+  function jobWords(state) {
+    const live = inLive(state), who = liveWith(state), service = LIVE.find(([x]) => x === who)[1], d = state.whoDoes ?? {};
+    const main = !state.model ? 'Nothing is connected yet. Gemini has a free tier.'
+      : live ? (d.tasks === false ? 'Answers what you type.' : d.worker ? `Answers what you type. Longer tasks go to ${d.worker}.` : 'Does the longer tasks, and answers what you type.')
+        : d.tasks === false ? 'Answers all you say or type.' : d.worker ? `Answers all you say or type. Tasks in apps go to ${d.worker}.` : 'Answers all you say or type, and does the tasks.';
+    return {
+      call: `Talks with you, and does quick things like opening an app.${!state[`${who}Key`] ? " It can't start without a key." : who === 'openai' ? ' Billed to your OpenAI account.' : ''}`,
+      main: `${main}${state.model && onChatgptPlan(state) ? ' Using ChatGPT plan.' : ''}`,
+      voice: live ? `How ${service} sounds in the call.` : state.replies === 'voice' ? `Only reads my answers out. ${SPEAKS[state.tts] ?? ''}`.trim() : 'I answer in writing.',
+    };
   }
 
   // Whether what answers is used from a ChatGPT plan: OpenAI asks apps to say so where the model is picked.
@@ -92,7 +108,7 @@
   function micPicker(state) {
     const v = state.voice;
     if (!v) return null;
-    const mics = v.mics ?? [], live = state.voiceMode === 'live';
+    const mics = v.mics ?? [], live = inLive(state);
     const items = [{ value: 'mic:', label: v.micAuto ? `Automatic (${v.micAuto})` : 'Automatic' }, ...mics.map((m) => ({ value: `mic:${m.id}`, label: m.name }))];
     if (v.mic && !mics.some((m) => m.id === v.mic)) items.push({ value: `mic:${v.mic}`, label: 'Your pick is unplugged, using automatic' });
     const groups = [{ label: 'Listen with', items }];
@@ -155,12 +171,12 @@
     };
     const mode = picker('mode', 'Mode', act);
     const only = picker('private', 'What I can see', act);
-    const model = picker('model', 'Thinks with', (v) => (v === 'add:gemini' ? openSettings('model', 'gemini') : v === 'add:ai' ? openSettings('model', 'accounts') : act(v)));
-    const output = picker('output', 'Speaks with', (v) => (v === 'add:voice' ? openSettings('speaking') : act(v)));
-    const call = picker('call', 'Call with', (v) => (v.startsWith('add:') ? openSettings('model', v.slice(4)) : act(v)));
+    const model = picker('model', 'Main AI', (v) => (v === 'add:gemini' ? openSettings('model', 'gemini') : v === 'add:ai' ? openSettings('model', 'accounts') : act(v)));
+    const output = picker('output', 'Voice', (v) => (v === 'add:voice' ? openSettings('speaking') : act(v)));
+    const call = picker('call', 'Live call AI', (v) => (v.startsWith('add:') ? openSettings('model', v.slice(4)) : act(v)));
     const usage = el('button', { className: 'link', type: 'button', id: 'cmd-usage', textContent: 'Manage usage', 'aria-label': 'Manage usage of your ChatGPT plan (opens your browser)', hidden: true, on: { click: () => act('usage:openai') } });
     model.top.append(usage);
-    const input = picker('mic', 'Microphone', (v) => micActs(v, !!state.voice?.on || state.voiceMode === 'live').forEach((id) => act(id)));
+    const input = picker('mic', 'Microphone', (v) => micActs(v, !!state.voice?.on || inLive(state)).forEach((id) => act(id)));
     const meter = el('span', { className: 'cmd-meter', 'aria-hidden': 'true' }, Array.from({ length: BARS }, () => el('i')));
     input.top.append(meter);
     // How we talk: two cards, one of them in use. Arrow keys move between them (panel.js, as for every radio group).
@@ -170,15 +186,19 @@
       return { id, b, draw(w, on) { name.textContent = w.name; text.textContent = w.text; needs.textContent = w.with; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; } };
     });
     const talkRow = el('div', { className: 'cmd-ways', role: 'radiogroup', id: 'cmd-talk', 'aria-labelledby': 'cmd-talk-name' }, ways.map((w) => w.b));
-    // In a call the chat's model isn't the one talking; it still answers what's typed.
+    // Live is picked but has no key yet.
     const typedBy = el('p', { className: 'cmd-typed', id: 'cmd-typed' });
+    // Who does what: every AI at work, by its job. All of them stay in sight, and the line says if it's one or several.
+    const line = el('p', { className: 'cmd-line', id: 'cmd-line' });
+    const who = el('div', { className: 'cmd-who', id: 'cmd-who', role: 'group', 'aria-labelledby': 'cmd-who-name', 'aria-describedby': 'cmd-line' },
+      el('div', { className: 'cmd-who-top' }, el('h2', { className: 'cmd-h', id: 'cmd-who-name', textContent: 'Who does what' }), line), call.node, model.node, output.node);
 
     const nowText = el('span', { className: 'cmd-doing', dir: 'auto' }), nowTime = el('span', { className: 'cmd-time', 'aria-hidden': 'true' });
     const nowBtn = el('button', { className: 'px btn ghost mini', type: 'button' });
     // Who gets the questions, the screen and the voice, with the settings above.
     const goes = el('p', { className: 'cmd-goes' });
     root.replaceChildren(form, heard, el('div', { className: 'cmd-scroll', id: 'cmd-scroll' }, ideas, el('div', { className: 'cmd-rows' },
-      el('h2', { className: 'cmd-h', id: 'cmd-talk-name', textContent: 'How we talk' }), talkRow, call.node, model.node, output.node, typedBy,
+      el('h2', { className: 'cmd-h', id: 'cmd-talk-name', textContent: 'How we talk' }), talkRow, typedBy, who,
       el('h2', { className: 'cmd-h', textContent: 'How I work' }), el('div', { className: 'cmd-three' }, mode.node, only.node, input.node)), goes), el('div', { className: 'cmd-now' }, nowText, nowTime, nowBtn));
 
     form.addEventListener('submit', (e) => { e.preventDefault(); if (state && !state.model) return openSettings('model', 'gemini'); const text = field.value.trim(); if (!text || !state) return; Promise.resolve(ask(text)).then((sent) => { if (sent) { field.value = ''; typed(); } }); }); // not sent: the words stay
@@ -187,7 +207,7 @@
     mic.addEventListener('click', () => act('talk'));
     // Live without a key leads to a free one instead of switching to calls that can't start.
     function talk(id) {
-      if (id === (state.voiceMode === 'live' ? 'live' : 'classic')) return;
+      if (id === (inLive(state) ? 'live' : 'classic')) return;
       if (id === 'classic') return act('voicemode_classic');
       const w = talkWays(state)[1];
       if (!w.ready) return openSettings('model', 'gemini');
@@ -227,20 +247,20 @@
         only.hint.textContent = onlyOne ? 'Private mode: the rest stays hidden from me.' : 'Pick one app for Private mode.';
         goes.textContent = s.whoGets?.text ?? '';
         model.draw(modelPicker(s), 'Not connected');
-        const plan = onChatgptPlan(s), isLive = s.voiceMode === 'live';
-        model.hint.textContent = plan ? 'Using ChatGPT plan' : s.model ? 'The AI that answers you.' : 'Gemini has a free tier.';
+        const plan = onChatgptPlan(s), isLive = inLive(s);
+        const does = jobWords(s);
+        model.hint.textContent = does.main; line.textContent = s.whoDoes?.line ?? '';
         usage.hidden = !plan;
         talkWays(s).forEach((w, i) => ways[i].draw(w, (w.id === 'live') === isLive));
-        model.node.hidden = isLive; call.node.hidden = !isLive;
+        call.node.hidden = !isLive;
         call.draw(callPicker(s));
-        const who = liveWith(s);
-        call.hint.textContent = !s[`${who}Key`] ? "It can't start without a key." : who === 'openai' ? 'Billed to your OpenAI account.' : 'Free tier, with limits.';
-        typedBy.hidden = !isLive || !s.model;
-        typedBy.textContent = s.model ? `When you type instead, ${(s.chosen ?? s.model).name} answers.` : '';
+        call.hint.textContent = does.call;
+        typedBy.textContent = s.liveNeedsKey ? 'Live needs a key, so we talk in Classic for now. A free Gemini key adds it.' : '';
+        typedBy.hidden = !typedBy.textContent;
         output.draw(outputPicker(s));
-        output.hint.textContent = isLive ? 'The voice you talk with.' : s.replies === 'voice' ? SPEAKS[s.tts] ?? 'How my answers sound.' : 'I answer in writing.';
+        output.hint.textContent = does.voice;
         input.draw(micPicker(s), 'Not available here');
-        input.hint.textContent = !s.voice ? 'Type to me instead.' : s.voice.on || s.voiceMode === 'live' ? 'How I hear you.' : 'Off, so I only read what you type.';
+        input.hint.textContent = !s.voice ? 'Type to me instead.' : s.voice.on || isLive ? 'How I hear you.' : 'Off, so I only read what you type.';
         mic.hidden = !s.voice; if (!listening || !words) field.placeholder = placeholder();
         if (!listening) words = false;
         const micName = isLive ? (s.listening === 'call' ? 'End the call' : 'Start a Live call') : listening ? 'Stop listening' : 'Talk';
@@ -257,5 +277,5 @@
     };
   }
 
-  window.JarvisCommand = { modePicker, privatePicker, modelPicker, outputPicker, callPicker, talkWays, onChatgptPlan, micPicker, micActs, nowLine, create };
+  window.JarvisCommand = { modePicker, privatePicker, modelPicker, outputPicker, callPicker, talkWays, jobWords, onChatgptPlan, micPicker, micActs, nowLine, create };
 })();
