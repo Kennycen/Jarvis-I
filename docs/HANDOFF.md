@@ -113,6 +113,11 @@ scripts/check.sh
 
 ## Log
 
+### 2026-12-23: New installer picture
+
+- The Mac installer window showed the old green Sidekick. `src-tauri/dmg/background.tiff` is now plain, in the HUD's blue: "Drag Jarvis
+  into Applications" and an arrow. The bars under the icons are a middle blue because Finder writes names in black or white.
+
 ### 2026-12-23: Five more from the Freefall comparison
 
 - **Hidden apps** (General page): black in every picture, never read or clicked, no window titles. Same path as password managers.
