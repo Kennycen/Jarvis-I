@@ -1,7 +1,7 @@
 // The parts of the hands helper that don't touch Windows: which window to use, how text matches, what's risky to
 // click, key names, fitting a guessed box to the pixels. Ported from hands/main.swift; checked by `cargo test` on
 // any system and by `jarvis-hands --self-test`.
-use crate::riskwords::{INSIDE, LOOKALIKES, WHOLE, WORDS};
+use crate::riskwords::{INSIDE, LOOKALIKES, SECRET_FIELDS, SECRET_INSIDE, WHOLE, WORDS};
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Rect {
@@ -366,16 +366,27 @@ fn seen(label: &str) -> String {
         .collect();
     s.split(|c: char| c.is_whitespace() || c == '_').filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
 }
-/// The risky word in a label ("Delete post" gives "delete"), or None. The words come from riskwords.mjs.
-pub fn risky_word(label: &str) -> Option<String> {
+/// Whether a word stands in a text with no letter right before or after it.
+fn whole_word(t: &str, w: &str) -> bool {
+    t.match_indices(w).any(|(i, _)| !t[..i].chars().next_back().is_some_and(char::is_alphabetic) && !t[i + w.len()..].chars().next().is_some_and(char::is_alphabetic))
+}
+/// A label the ways a person could read it. The same as `readings` in riskwords.mjs.
+fn readings(label: &str) -> [String; 4] {
     let plain = seen(label);
     let latin = |s: &str| s.chars().map(|c| LOOKALIKES.iter().find(|l| l.0 == c).map_or(c, |l| l.1)).collect::<String>();
     let strip = |s: &str| s.chars().map(bare).collect::<String>();
-    let whole = |t: &str, w: &str| {
-        t.match_indices(w).any(|(i, _)| !t[..i].chars().next_back().is_some_and(char::is_alphabetic) && !t[i + w.len()..].chars().next().is_some_and(char::is_alphabetic))
-    };
-    for t in [plain.clone(), strip(&plain), latin(&plain), latin(&strip(&plain))] {
-        if let Some(w) = WORDS.iter().find(|w| whole(&t, w) || whole(&t, &strip(w))) {
+    [plain.clone(), strip(&plain), latin(&plain), latin(&strip(&plain))]
+}
+/// Whether a field's name says it takes a card, a bank account or a code that proves who they are.
+pub fn is_secret_field(label: &str) -> bool {
+    let strip = |s: &str| s.chars().map(bare).collect::<String>();
+    readings(label).iter().any(|t| SECRET_FIELDS.iter().any(|w| whole_word(t, w) || whole_word(t, &strip(w))) || SECRET_INSIDE.iter().any(|w| t.contains(w)))
+}
+/// The risky word in a label ("Delete post" gives "delete"), or None. The words come from riskwords.mjs.
+pub fn risky_word(label: &str) -> Option<String> {
+    let strip = |s: &str| s.chars().map(bare).collect::<String>();
+    for t in readings(label) {
+        if let Some(w) = WORDS.iter().find(|w| whole_word(&t, w) || whole_word(&t, &strip(w))) {
             return Some(w.to_string());
         }
         if let Some(w) = INSIDE.iter().find(|w| t.contains(**w)) {
@@ -422,7 +433,12 @@ pub fn is_message_box(f: Focus, exe: &str) -> bool {
 /// What pressing these keys would do that needs a yes, or None. exe: the program in front.
 pub fn risky_key(combo: &str, f: Focus, exe: &str) -> Option<String> {
     let (mods, key) = parse_combo(combo)?;
+    let (ctrl, alt) = (mods & MOD_CTRL != 0, mods & MOD_ALT != 0);
     match key {
+        // Quitting an app or closing a window or tab can lose work: Ctrl+Q, Alt+F4, Ctrl+W, Ctrl+F4.
+        0x51 if ctrl => Some("quit".to_string()),
+        0x73 if alt => Some("quit".to_string()),
+        0x57 | 0x73 if ctrl => Some("close".to_string()),
         // Return or space on a button presses it.
         0x0D | 0x20 if f.button => risky_word(f.label),
         0x0D if f.editable => (mods & MOD_CTRL != 0 || (mods == 0 && is_message_box(f, exe))).then(|| "send".to_string()),
@@ -904,6 +920,8 @@ pub fn self_test() -> Vec<(&'static str, bool)> {
         ("Ctrl+Return in a text box sends", risky_key("ctrl+return", field(""), "outlook").as_deref() == Some("send")),
         ("Return on a risky button presses it", risky_key("return", Focus { label: "Delete", button: true, ..Default::default() }, "explorer").as_deref() == Some("delete") && risky_key("space", Focus { label: "Save", button: true, ..Default::default() }, "explorer").is_none()),
         ("Delete in a list deletes, in text it doesn't", risky_key("delete", Focus { list: true, ..Default::default() }, "explorer").is_some() && risky_key("delete", field("Name"), "explorer").is_none()),
+        ("quitting and closing need a yes", ["ctrl+q", "cmd+q", "alt+f4"].iter().all(|k| risky_key(k, field(""), "notepad").as_deref() == Some("quit")) && ["ctrl+w", "ctrl+shift+w", "ctrl+f4"].iter().all(|k| risky_key(k, field(""), "chrome").as_deref() == Some("close")) && risky_key("w", field(""), "chrome").is_none() && risky_key("ctrl+t", field(""), "chrome").is_none()),
+        ("card and code fields", ["Card number", "CVV", "Kartennummer", "Verification code", "Numéro de carte", "卡号", "card_number"].iter().all(|l| is_secret_field(l)) && !["Zip code", "Promo code", "Card title", "Discard", "Name", ""].iter().any(|l| is_secret_field(l))),
         ("everyday labels don't", !risky("Save") && !risky("Undelete") && !risky("Sender name") && !risky("Cancel") && !risky("Payment details")),
         ("cmd is Ctrl on Windows", parse_combo("cmd+a") == Some((MOD_CTRL, 0x41)) && parse_combo("Cmd + S") == Some((MOD_CTRL, 0x53))),
         ("named and symbol keys", parse_combo("return") == Some((0, 0x0D)) && parse_combo("shift+tab") == Some((MOD_SHIFT, 0x09)) && parse_combo("*") == Some((MOD_SHIFT, 0x38)) && parse_combo("+") == Some((MOD_SHIFT, 0xBB))),

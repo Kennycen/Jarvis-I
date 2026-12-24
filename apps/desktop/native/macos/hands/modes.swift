@@ -41,7 +41,7 @@ func driveNeeded() -> [String: Any] {
     ["ok": false, "needs": "drive", "at": stepAt, "done": stepDone,
      "error": "Step \(stepAt + 1) needs the real mouse and keyboard, and Background mode leaves those to the user."]
 }
-/// Stops before a step that needs the user's yes. kind: the risky word, "send", "delete" or "password".
+/// Stops before a step that needs the user's yes. kind: the risky word, "send", "delete", "quit", "close", "password" or "card".
 func askFirst(kind: String, label: String, _ error: String) -> Never {
     needsDrive = false
     out(["ok": false, "needs": "yes", "kind": kind, "label": String(label.prefix(80)), "at": stepAt, "done": stepDone, "error": error])
@@ -77,13 +77,17 @@ private let RISKY: NSRegularExpression = {
 }()
 private let ALONE = RISK_WHOLE.union(RISK_WHOLE.map(bare))
 
-/// The risky word in a label ("Delete post" gives "delete"), or nil. The same reading as riskyWord in riskwords.mjs.
-func riskyWord(_ label: String) -> String? {
+/// A label the ways a person could read it. The same as `readings` in riskwords.mjs.
+private func readings(_ label: String) -> [String] {
     var plain = label.precomposedStringWithCompatibilityMapping
     plain = INVISIBLE.stringByReplacingMatches(in: plain, range: NSRange(plain.startIndex..., in: plain), withTemplate: "").lowercased()
     plain = plain.components(separatedBy: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "_"))).filter { !$0.isEmpty }.joined(separator: " ")
     let latin = { (s: String) in String(s.map { LOOKALIKES[$0] ?? $0 }) }
-    for t in [plain, bare(plain), latin(plain), latin(bare(plain))] {
+    return [plain, bare(plain), latin(plain), latin(bare(plain))]
+}
+/// The risky word in a label ("Delete post" gives "delete"), or nil. The same reading as riskyWord in riskwords.mjs.
+func riskyWord(_ label: String) -> String? {
+    for t in readings(label) {
         if let m = RISKY.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)), let r = Range(m.range, in: t) { return String(t[r]) }
         let alone = t.trimmingCharacters(in: CharacterSet.letters.inverted)
         if ALONE.contains(alone) { return alone }
@@ -91,6 +95,13 @@ func riskyWord(_ label: String) -> String? {
     return nil
 }
 func risky(_ s: String) -> Bool { riskyWord(s) != nil }
+
+private let SECRET: NSRegularExpression = {
+    let words = Set(SECRET_FIELDS + SECRET_FIELDS.map(bare)).sorted().map(NSRegularExpression.escapedPattern).joined(separator: "|")
+    return try! NSRegularExpression(pattern: "(?<!\\p{L})(\(words))(?!\\p{L})|\(SECRET_INSIDE.map(NSRegularExpression.escapedPattern).joined(separator: "|"))")
+}()
+/// Whether a field's name says it takes a card, a bank account or a code that proves who they are.
+func isSecretField(_ label: String) -> Bool { readings(label).contains { has(SECRET, $0) } }
 
 // ---------- keys that send or delete ----------
 
@@ -122,6 +133,9 @@ func riskyKey(_ combo: String, _ f: Focus, app: String?, defaultButton: String?)
         if f.editable, !f.search, !mods.isDisjoint(with: ["cmd", "ctrl"]) { return ("send", f.label) }
         return mods.isDisjoint(with: ["shift", "opt"]) && isMessageBox(f, app: app) ? ("send", f.label) : nil
     }
+    // Quitting an app or closing a window or tab can lose work (Freefall's rule). Cmd+Shift+Q logs out.
+    if key == "q", mods.contains("cmd") { return ("quit", "") }
+    if key == "w", mods.contains("cmd") { return ("close", "") }
     if key == "d", mods == ["cmd", "shift"], app == "com.apple.mail" { return ("send", "the email") }
     if key == "delete" || key == "forwarddelete" {
         // Emptying the Trash, or a browser's "clear browsing data".
@@ -182,7 +196,7 @@ func buttonAt(_ pid: pid_t, _ p: CGPoint) -> String? {
     }
     return nil
 }
-/// Before typing: a password field needs a yes, and so does a line break in a message box (it sends what's before it).
+/// Before typing: a password, card or security code field needs a yes, and so does a line break in a message box (it sends what's before it).
 func checkTyping(_ text: String, into e: AXUIElement?, label: String, _ s: [String: Any], _ pid: pid_t) {
     guard !text.isEmpty else { return }
     var f = focusOf(e)
@@ -191,6 +205,9 @@ func checkTyping(_ text: String, into e: AXUIElement?, label: String, _ s: [Stri
         askFirst(kind: "password", label: label, "Stopped before typing in a password field: the user hasn't said yes to that.")
     }
     f.label += " " + label
+    if !f.search, isSecretField(f.label), !saidYes(s, kind: "card", label: label) {
+        askFirst(kind: "card", label: label, "Stopped before typing in a field for a card, a bank account or a security code: the user hasn't said yes to that.")
+    }
     if text.contains(where: \.isNewline), isMessageBox(f, app: NSRunningApplication(processIdentifier: pid)?.bundleIdentifier), !saidYes(s, kind: "send", label: label) {
         askFirst(kind: "send", label: label, "Stopped before typing a line break in a message box: that sends it, and the user hasn't said yes to that.")
     }
@@ -209,13 +226,17 @@ enum UserWatch {
     /// macOS didn't let us watch, so we can't tell when they use the mouse.
     private(set) static var blind = false
     fileprivate static var tap: CFMachPort?
+    fileprivate static var moves: UserMoves? // only used on the thread that listens
     static func touched(_ at: Date = Date()) { lock.lock(); last = at; lock.unlock() }
     static func idle(_ now: Date = Date()) -> TimeInterval { lock.lock(); defer { lock.unlock() }; return now.timeIntervalSince(last) }
     /// Whether an event is the user's: not tagged as ours, and more than a nudge of the desk.
     static func isUsers(tag: Int64, moved: Bool, dx: Int64, dy: Int64) -> Bool { tag != OUR_EVENTS && (!moved || abs(dx) + abs(dy) > 2) }
-    static func start() {
+    /// The pointer drifts by itself (a head pointer, a joystick): only a deliberate move is the user's. Clicks, keys and
+    /// the wheel always are.
+    static func start(steady: Bool = false) {
         guard !started else { return }
         started = true
+        moves = steady ? UserMoves() : nil
         let ready = DispatchSemaphore(value: 0)
         Thread.detachNewThread {
             let kinds: [CGEventType] = [.keyDown, .mouseMoved, .leftMouseDown, .rightMouseDown, .otherMouseDown, .leftMouseDragged, .scrollWheel]
@@ -223,6 +244,8 @@ enum UserWatch {
             let seen: CGEventTapCallBack = { _, type, e, _ in
                 if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
                     if let t = UserWatch.tap { CGEvent.tapEnable(tap: t, enable: true) }
+                } else if type == .mouseMoved, UserWatch.moves != nil {
+                    if e.getIntegerValueField(.eventSourceUserData) != OUR_EVENTS, UserWatch.moves!.counts(at: ProcessInfo.processInfo.systemUptime, e.location) { UserWatch.touched() }
                 } else if UserWatch.isUsers(tag: e.getIntegerValueField(.eventSourceUserData), moved: type == .mouseMoved || type == .leftMouseDragged,
                                             dx: e.getIntegerValueField(.mouseEventDeltaX), dy: e.getIntegerValueField(.mouseEventDeltaY)) { UserWatch.touched() }
                 return Unmanaged.passUnretained(e)
@@ -234,6 +257,21 @@ enum UserWatch {
             CFRunLoopRun()
         }
         _ = ready.wait(timeout: .now() + 1)
+    }
+}
+
+/// Whether the steady rule holds for this plan. The agent sets JARVIS_STEADY_POINTER for the whole process, as it does
+/// Private mode's app; only Drive mode uses it, where the pointer is shared the whole time.
+func isSteady(_ plan: [String: Any], _ env: String? = ProcessInfo.processInfo.environment["JARVIS_STEADY_POINTER"]) -> Bool { planMode(plan) == .drive && env == "1" }
+
+/// Tells a deliberate move of the pointer from drift and shaking: three moves within half a second that end at least 48
+/// points from where they began. The numbers are Freefall's "Assistive" pointer tolerance (Safety.swift, MIT, its licence
+/// is in mask.swift).
+struct UserMoves {
+    private var seen: [(at: Double, p: CGPoint)] = []
+    mutating func counts(at t: Double, _ p: CGPoint) -> Bool {
+        seen = seen.filter { t - $0.at <= 0.5 } + [(t, p)]
+        return seen.count >= 3 && hypot(p.x - seen[0].p.x, p.y - seen[0].p.y) >= 48
     }
 }
 
@@ -379,7 +417,7 @@ func dryPlan(_ app: AXUIElement, _ w: Win, _ steps: [[String: Any]]) -> [[String
         o["label"] = String(label.prefix(80))
         let option = what == "choose" ? (s["option"] as? String ?? s["text"] as? String ?? "") : label
         if ["click", "press_button", "click_text", "choose"].contains(what), risky(option) || (what == "choose" && risky(label) && !(found.map { FIELD_ROLES.contains(axRole($0)) } ?? false)) { o["asks"] = true }
-        if let e = found, isSecure(e), ["fill", "set", "type"].contains(what) { o["asks"] = true }
+        if let e = found, ["fill", "set", "type"].contains(what), isSecure(e) || (axRole(e) != "AXSearchField" && isSecretField(focusOf(e).label + " " + label)) { o["asks"] = true }
         if o["bounds"] == nil, !["key", "scroll", "wait"].contains(what) { o[changed ? "later" : "missing"] = true }
         if ["click", "press_button", "click_text", "key", "click_at", "choose"].contains(what) { changed = true }
         return o
@@ -421,6 +459,17 @@ func modeChecks(_ check: (String, Bool) -> Void) {
     check("Delete in text only deletes text", riskyKey("backspace", plain, app: nil, defaultButton: nil) == nil && riskyKey("cmd+delete", plain, app: nil, defaultButton: nil) == nil && riskyKey("delete", Focus(), app: nil, defaultButton: nil) == nil)
     check("emptying the Trash", riskyKey("cmd+shift+delete", Focus(role: "AXOutline"), app: "com.apple.finder", defaultButton: nil)?.kind == "delete")
     check("other keys are just keys", ["cmd+s", "tab", "a", "down", "escape", "+", ""].allSatisfy { riskyKey($0, box, app: "com.apple.MobileSMS", defaultButton: "Delete") == nil })
+    check("quitting and closing need a yes", riskyKey("cmd+q", box, app: nil, defaultButton: nil)?.kind == "quit" && ["cmd+w", "Command+Shift+W", "w+opt+cmd"].allSatisfy { riskyKey($0, plain, app: nil, defaultButton: nil)?.kind == "close" })
+    check("typing those letters doesn't", ["q", "w", "shift+w", "ctrl+w", "cmd+e"].allSatisfy { riskyKey($0, plain, app: nil, defaultButton: nil) == nil })
+    check("card and code fields", ["Card number", "CVV", "Security code", "Kartennummer", "Numéro de carte", "IBAN", "Verification code", "One-time code", "卡号", "card_number", "ＣＶＣ"].allSatisfy(isSecretField))
+    check("fields that only sound like them", !["Card title", "Zip code", "Promo code", "Country code", "Name", "Email", "Business card design", "Discard", "Card", ""].contains(where: isSecretField))
+    var hand = UserMoves()
+    let drift = (0..<60).map { i in hand.counts(at: Double(i) * 0.05, CGPoint(x: 100 + (i % 2) * 9, y: 100)) }
+    check("steady: a pointer that shakes in place isn't the user", !drift.contains(true))
+    check("steady: nor one that creeps", !(0..<60).contains { i in hand.counts(at: 10 + Double(i) * 0.05, CGPoint(x: 200 + i * 2, y: 100)) })
+    check("steady: a real move is", (0..<10).contains { i in hand.counts(at: 20 + Double(i) * 0.05, CGPoint(x: 100 + i * 12, y: 100)) })
+    check("steady: one jump isn't enough to tell", !hand.counts(at: 40, CGPoint(x: 900, y: 900)))
+    check("steady only in Drive mode, and only when asked for", isSteady(["mode": "drive"], "1") && !isSteady(["mode": "background"], "1") && !isSteady(["mode": "drive"], nil) && !isSteady(["mode": "drive"], "0"))
     check("an email's body isn't a message box", !isMessageBox(Focus(role: "AXTextArea", label: "Message Body", editable: true), app: "com.google.Chrome"))
     check("our own events aren't the user's", !UserWatch.isUsers(tag: OUR_EVENTS, moved: false, dx: 0, dy: 0) && UserWatch.isUsers(tag: 0, moved: false, dx: 0, dy: 0))
     check("a nudge of the desk isn't either", !UserWatch.isUsers(tag: 0, moved: true, dx: 1, dy: 1) && UserWatch.isUsers(tag: 0, moved: true, dx: 5, dy: 0))

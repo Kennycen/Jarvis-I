@@ -1361,8 +1361,8 @@ let HANDS_OFF: [String: String] = [
 ]
 
 func handsOff(_ pid: pid_t) -> String? {
-    guard let id = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier else { return nil }
-    return HANDS_OFF[id]
+    guard let app = NSRunningApplication(processIdentifier: pid), let id = app.bundleIdentifier else { return nil }
+    return HANDS_OFF[id] ?? (Vaults.matches(bundle: id, app: app.localizedName, title: nil) ? app.localizedName ?? "that password manager" : nil)
 }
 
 // ---------- permission guide ----------
@@ -1836,6 +1836,7 @@ case "select":
 case "ui":
     guard AXIsProcessTrusted() else { fail("Jarvis needs Accessibility permission to read other apps.") }
     guard args.count >= 2, let w = resolve(args[1]) else { noWindow(args.count >= 2 ? args[1] : "front") }
+    if Vaults.isVault(w.pid, Vaults.onScreen()) { fail("\(w.app) holds passwords, so I don't read what's in it. Tell the user, and point at what to click if that helps.") }
     let uiApp = axApp(w)
     let items = walk(uiApp, w).map { $0.1 }
     // ui <target> controls: just the controls (to re-find ids before acting), without the page's text.
@@ -1849,6 +1850,9 @@ case "locate-control":
     let items = walk(axApp(w), w)
     guard id >= 1, id <= items.count else { fail("No control \(id) in \(w.app). Read the window again.") }
     out(["ok": true, "window": winInfo(w), "control": items[id - 1].1])
+
+case "watch":
+    Watch.run()
 
 case "refine":
     // refine '[[x,y,w,h],…]' [window:<id>]: boxes guessed from a screenshot (global points) fitted to what's really
@@ -1886,6 +1890,9 @@ case "find-text":
     else if t.hasPrefix("app:") { let name = String(t.dropFirst(4)); wins = windows().filter { appMatches($0.app, name) } }
     else if let w = resolve(t) { wins = [w] } else { wins = [] }
     if wins.isEmpty { noWindow(t) }
+    let vaults = Vaults.onScreen()
+    wins = wins.filter { !Vaults.isVault($0.pid, vaults) }
+    if wins.isEmpty { fail("That app holds passwords, so I don't read what's in it.") }
     var all: [[String: Any]] = []
     func search() {
         all = []
@@ -1926,7 +1933,7 @@ case "act":
     leaveWhenStopped()
     bgWin = w; bgApp = app; bgPid = w.pid
     if !BG {
-        UserWatch.start()
+        UserWatch.start(steady: isSteady(plan))
         if UserWatch.blind { fail("Drive mode has to notice when the user takes the mouse, and macOS doesn't allow that right now. Nothing was done. Tell the user to switch Jarvis off and on again under System Settings, Privacy & Security, Accessibility, or to use Background mode.") }
     }
     // Keys and clicks go to whichever app is in front, so the target must really be there first.

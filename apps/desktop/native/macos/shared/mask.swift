@@ -27,7 +27,7 @@ import Carbon.HIToolbox
 enum Mask {
     /// Why there is no picture.
     enum Hold: String, Error {
-        case noAccess = "access", unknown, noBounds = "bounds", page, pageTooLarge = "large", pageHidden = "hidden", unplaced
+        case noAccess = "access", unknown, noBounds = "bounds", page, pageTooLarge = "large", pageHidden = "hidden", unplaced, vault
         case privateGone = "gone", privateOld = "old", privateUnset = "unset", privatePlace = "place"
 
         /// What the user is told: what happened and what to do.
@@ -40,6 +40,7 @@ enum Mask {
             case .pageTooLarge: return "No picture was taken: this web page is too large to check for password fields. Click into a field on it, then ask again."
             case .pageHidden: return "No picture was taken: this browser doesn't tell me what is on the page, so I can't check it for password fields. Try again in a moment, or use Safari or Chrome."
             case .unplaced: return "The picture wasn't used: there is a password field on screen and I couldn't tell where it is in the picture. Move away from that page, then try again."
+            case .vault: return "No picture was taken: that app holds passwords, so I don't look at it. Ask about another app."
             case .privateGone: return "Private mode is on and that app has no window open, so I didn't look at anything. Open its window, or turn Private mode off in the panel."
             case .privateOld: return "Private mode needs macOS 14 or newer to take this picture. Ask about the app's own window instead."
             case .privatePlace: return "Private mode is on and I couldn't tell which part of the screen that was, so I didn't use the picture. Drag across the area again."

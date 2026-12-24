@@ -47,13 +47,13 @@ import { createInstant } from './core/instantrun.mjs';
 import { createToolClock } from './core/turnclock.mjs';
 import { createAsks } from './core/asks.mjs';
 import { DEFAULT_MODE, MODES, cleanMode, gateTools, isStronger, modeLine, modeOf } from './safety/modes.mjs';
-import { cleanPrivateApp, privateApp, setPrivateApp } from './safety/privateapp.mjs';
+import { cleanPrivateApp, privateApp, setPrivateApp, steadyPointer } from './safety/privateapp.mjs';
 import { whoGets } from './safety/whogets.mjs';
 import { createAppNotes, notesLine, openAppNamed } from './memory/appnotes.mjs';
 import { TOKEN, createOutside, setupFor, socketFor } from './connections/outside.mjs';
 import { createMacroDesk } from './core/macrodesk.mjs';
 import { runMacro } from './core/macrorun.mjs';
-import { SLOW_TOOLS, copyText, createTools, expand, fitImage, imageBlock, oneYesNoAtATime, winOpen } from './core/tools.mjs';
+import { SLOW_TOOLS, copyText, createTools, expand, fitImage, imageBlock, jpegOf, oneYesNoAtATime, winOpen } from './core/tools.mjs';
 import { describeMarks } from './core/marks.mjs';
 import { faviconFor } from './screen/draw.mjs';
 import { QUESTIONS, openNote, answerTurn, wantsSkip, endsChat, splitTurn, plain, stripNote, tourBeats, goalFrom, showcaseBeats } from './memory/intro.mjs';
@@ -89,6 +89,10 @@ import { aboutJarvis } from './core/about.mjs';
 import { whatsNewOnStart } from './core/whatsnew.mjs';
 import { createMcp, createMcpTools } from './connections/mcp.mjs';
 import { createLiveBrain } from './voice/livebrain.mjs';
+import { geminiConnect } from './voice/live.mjs';
+import { DUPLEX_MODEL, duplexConnect, withFallback } from './voice/geminiduplex.mjs';
+import { PACE, createLiveWatch, watchHelper } from './voice/livewatch.mjs';
+import { firstLook } from './core/firstlook.mjs';
 import { guardTools } from './core/loopguard.mjs';
 import { deleteSkill, listSkills, readSkill, saveSkill, setExtraSkillsDir, skillIndex } from './skills/skills.mjs';
 import { accountNames, brainLayout, brainName, checkForm, checkSecondBrain, createBrain, desktopBrainDir, KEYS as BRAIN_KEYS, layoutFound, makeDesktopBrain, migrateBrain, resolveBrain, secondBrainBlock } from './memory/secondbrain.mjs';
@@ -179,6 +183,8 @@ const DEFAULTS = {
   liveProvider: null, // who a Live call is with: 'gemini' or 'openai'; null: Gemini, or OpenAI when that's the only key
   liveVoice: null, // the Gemini Live voice (a prebuilt one); null follows the look's Gemini voice
   liveModel: DEFAULT_LIVE_MODEL, // the Gemini Live model
+  liveDuplex: false, // Live with Google's voice that listens while it talks (geminiduplex.mjs); Gemini only
+  steadyPointer: false, // Drive mode: a pointer that drifts by itself doesn't count as the user's (macOS)
   replies: 'text', // 'voice': spoken as well as shown
   speechLang: 'auto', // the language talking is recognised in (macOS): 'auto' follows the Mac's language list, or a locale like 'ar-SA'
   tts: 'gemini', // which one speaks: 'gemini', 'openai', 'mac' (the Mac's own voice), 'fish' (Fish Audio) or 'voicestudio' (the VoiceStudio app on this computer)
@@ -241,6 +247,7 @@ let shellInfo = null; // resolves the shell's reply to it: screens, tray, panel,
   config.mode = cleanMode(config.mode);
   config.privateApp = process.platform === 'darwin' ? cleanPrivateApp(config.privateApp) : null;
   setPrivateApp(config.privateApp); // before any helper starts
+  steadyPointer(config.steadyPointer);
   // A look that's gone (the old blob or the anime girl) is JARVIS now.
   if (!LOOKS.some(([id]) => id === config.look)) config.look = DEFAULT_LOOK;
   // Before voices were per look: the one picked becomes the current look's.
@@ -1674,13 +1681,27 @@ const stir = desk.stir;
 // same tools; Classic never makes one. The key is that service's voice key (or the Model page's).
 const liveSystem = () => { const l = livePrompt('', { live: true }); return `${system()}\n\n${l.turn}\n${l.memory}`; };
 const liveProvider = () => liveProviderOf(config, { gemini: hasVoiceKey('gemini'), openai: hasVoiceKey('openai') });
+// Watching the screen while a call lasts (macOS 14 and newer; the helper says when it can't).
+const liveWatch = MAC && HANDS_OK ? createLiveWatch({ open: watchHelper(process.env.JARVIS_HANDS), pace: () => PACE[liveProvider()] ?? PACE.gemini, onSees: () => liveCall.seesChanged() }) : null;
+// What only a Gemini call has: Google drops pictures that come faster than one a second, and there is a voice that listens
+// while it talks, for whoever switched that on.
+function geminiCall(key, model) {
+  const pace = liveWatch ? { pictureGapMs: 1000 } : {};
+  if (!config.liveDuplex || !key) return pace;
+  const call = withFallback(duplexConnect(key, { toJpeg: jpegOf, onStop: () => stopEverything({ by: 'said stop', hangUp: false }) }), geminiConnect(key), {
+    model,
+    onFallback: (why) => { logLine('live_fallback', { reason: String(why).slice(0, 200) }); say("The voice that listens while it talks isn't available right now, so this is an ordinary Live call.", 'happy'); },
+  });
+  return { ...pace, model: DUPLEX_MODEL, connect: call.connect, notes: () => !call.duplex() };
+}
 const liveCall = createLiveCall({
+  watch: liveWatch,
   service: () => TTS[liveProvider()].name,
   makeBrain: async (emit) => {
     await voiceKeysLoaded;
     const openai = liveProvider() === 'openai', [key] = await voiceKey(liveProvider()).catch(() => [null]);
     const who = openai ? { model: OPENAI_LIVE_MODEL, voice: config.openaiVoice, connect: openaiConnect(key) } : { model: config.liveModel || DEFAULT_LIVE_MODEL, voice: liveVoiceOf(config, geminiVoice()) };
-    return createLiveBrain({ emit, key, ...who, tools, system: liveSystem, speechLang: speechLangId });
+    return createLiveBrain({ emit, key, ...who, tools, system: liveSystem, speechLang: speechLangId, watching: () => !!liveWatch?.sees, ...(openai ? {} : geminiCall(key, who.model)) });
   },
   // The command centre shows a call too: that it's on, and the words it hears.
   ui: (m) => { ui(m); if (m.state) panel(); if (m.heard && panelOpen) send({ type: 'panel', msg: { kind: 'voice', type: 'partial', text: m.heard } }); },
@@ -1726,7 +1747,8 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
   let hatching = agentish;
   const hatchOff = () => { if (hatching) { hatching = false; ui({ kind: 'agents', e: { type: 'hatch_off' } }); } };
   // Voice: the socket opens now, while the model thinks; sentences are spoken as soon as each is ready.
-  const voice = VOICE_ON() ? speech.start() : (speech.stop(), null);
+  // An agent's news during a call that takes no text is shown, not said: she may be talking.
+  const voice = VOICE_ON() && !(news && liveCall.open) ? speech.start() : (speech.stop(), null);
   turnVoice = voice;
   if (voice && intro) guideVoices.add(voice.id);
   const spoken = voice && new SpeechText((t) => voice.say(t), speech.localOpts?.());
@@ -2221,7 +2243,7 @@ const notesBy = () => (hasVoiceKey('gemini') ? 'Gemini' : hasVoiceKey('openai') 
 // What the panel and the guide show for these voices.
 const voiceChoices = () => ({
   openaiKey: hasVoiceKey('openai'), openaiShared: ttsKeys.openai === 'shared', openaiVoice: config.openaiVoice, openaiVoices: OPENAI_VOICES,
-  macKey: !!TTS.mac, macVoice: config.macVoice, macVoices: macList.map(({ id, label }) => ({ id, name: label })), liveProvider: liveProvider(),
+  macKey: !!TTS.mac, macVoice: config.macVoice, macVoices: macList.map(({ id, label }) => ({ id, name: label })), liveProvider: liveProvider(), liveDuplex: !!config.liveDuplex, liveWatch: !!liveWatch,
 });
 
 async function removeVoiceKey(id = tts().id) {
@@ -2618,7 +2640,7 @@ function dataGoes() {
   return whoGets({
     model: pick.provider && pick.model ? { provider: pick.provider, id: pick.model } : null, others, serverOf: (id) => serverFor(servers(), id), labels: PROVIDER_LABELS,
     computer: MAC ? 'Mac' : 'computer',
-    voice: VOICE_OK ? { on: !!config.voice || live, online: MAC ? (langInfo && langInfo.id === speechLangId() ? !!langInfo.online : null) : false, live: live ? liveProvider() : null } : null,
+    voice: VOICE_OK ? { on: !!config.voice || live, online: MAC ? (langInfo && langInfo.id === speechLangId() ? !!langInfo.online : null) : false, live: live ? liveProvider() : null, watching: !!liveWatch } : null, onlyApp: privateApp()?.name ?? null,
     replies: VOICE_ON() ? tts().id : null, // while Live is picked too: a typed question is still read out
     phone: phone.state().enabled ? { Gemini: 'Google' }[notesBy()] ?? notesBy() : null,
     connections: mcp.status().filter((c) => c.enabled).map((c) => c.name),
@@ -2694,7 +2716,7 @@ function panelState() {
       mics: mics.list, mic: config.mic ?? '', micAuto: mics.list.find((x) => x.id === mics.auto)?.name ?? '',
       download: NEEDS_MODEL && config.voice && !voiceReady() ? { status: voiceModel.status, pct: voiceModel.total ? Math.floor((voiceModel.done / voiceModel.total) * 100) : 0, size: sizeLabel() } : null,
     } : null,
-    sound: !!config.sound, actions: !!config.allowActions, skipAllow: !!config.skipAllow, mode: config.mode, modes: MODES, private: MAC && HANDS_OK ? { app: privateApp(), apps: openApps } : null, whoGets: dataGoes(), appNotes: appNotes.all(), lite: !!config.lite, hybrid: { on: !!config.hybrid, jobs: JOB_KINDS.map((j) => ({ ...j, value: parseSpec(config.heavy?.[j.kind])?.spec ?? '' })), active: routed?.spec ?? '' }, subagents: { on: !!config.subagents, delegate: DELEGATE_MODES.includes(config.delegate) ? config.delegate : 'ask', codex: { ...codexState, models: codexModels(codexState) }, crew: SUBAGENTS.map((s) => { const c = activeCrew(config.crew, crewRunnable, hybridActive() ? config.heavy : null).find((x) => x.id === s.id); return { id: s.id, label: s.label, hint: s.hint, value: parseSpec(config.crew?.[s.id])?.spec ?? '', via: c?.via ?? '', uses: c?.spec.spec ?? '' }; }) }, efforts: Object.fromEntries(SLOTS.map((k) => [k, config.efforts?.[k] ?? ''])), fallbacks: { on: !!config.backups, slots: [0, 1].map((i) => parseSpec(config.fallbacks?.[i])?.spec ?? ''), limited: limits.list().filter((l) => !l.key.includes(':') && (isQuota(l.kind) || l.kind === 'busy')).map((l) => ({ label: PROVIDER_LABELS[l.key] ?? l.key, until: l.until })), unavailable: limits.list().filter((l) => !(isQuota(l.kind) || l.kind === 'busy')).map((l) => ({ label: PROVIDER_LABELS[l.key] ?? modelName(l.key.split(':').slice(1).join(':')) ?? l.key, why: becauseOf(l.kind), until: l.until })), using: routed && /^backup/.test(routed.slot ?? '') ? routed.spec : '' }, notch: notchMode(), notchReal: notchScreen, brief: { on: !!config.morningBrief, todoist: !!config.briefTodoist, canTodoist: HANDS_OK }, focus: HANDS_OK ? { until: focusBlock?.until ?? null, task: focusBlock?.task ?? '', list: distractionList(), custom: !!config.distractions } : null, sync: { dir: config.syncDir || '', at: syncInfo.at, error: syncInfo.error, paused: !!syncInfo.paused }, secondBrain: brainState(), gameMode: HANDS_OK ? config.gameSidebar !== false : null,
+    sound: !!config.sound, actions: !!config.allowActions, skipAllow: !!config.skipAllow, steadyPointer: MAC && HANDS_OK ? !!config.steadyPointer : null, mode: config.mode, modes: MODES, private: MAC && HANDS_OK ? { app: privateApp(), apps: openApps } : null, whoGets: dataGoes(), appNotes: appNotes.all(), lite: !!config.lite, hybrid: { on: !!config.hybrid, jobs: JOB_KINDS.map((j) => ({ ...j, value: parseSpec(config.heavy?.[j.kind])?.spec ?? '' })), active: routed?.spec ?? '' }, subagents: { on: !!config.subagents, delegate: DELEGATE_MODES.includes(config.delegate) ? config.delegate : 'ask', codex: { ...codexState, models: codexModels(codexState) }, crew: SUBAGENTS.map((s) => { const c = activeCrew(config.crew, crewRunnable, hybridActive() ? config.heavy : null).find((x) => x.id === s.id); return { id: s.id, label: s.label, hint: s.hint, value: parseSpec(config.crew?.[s.id])?.spec ?? '', via: c?.via ?? '', uses: c?.spec.spec ?? '' }; }) }, efforts: Object.fromEntries(SLOTS.map((k) => [k, config.efforts?.[k] ?? ''])), fallbacks: { on: !!config.backups, slots: [0, 1].map((i) => parseSpec(config.fallbacks?.[i])?.spec ?? ''), limited: limits.list().filter((l) => !l.key.includes(':') && (isQuota(l.kind) || l.kind === 'busy')).map((l) => ({ label: PROVIDER_LABELS[l.key] ?? l.key, until: l.until })), unavailable: limits.list().filter((l) => !(isQuota(l.kind) || l.kind === 'busy')).map((l) => ({ label: PROVIDER_LABELS[l.key] ?? modelName(l.key.split(':').slice(1).join(':')) ?? l.key, why: becauseOf(l.kind), until: l.until })), using: routed && /^backup/.test(routed.slot ?? '') ? routed.spec : '' }, notch: notchMode(), notchReal: notchScreen, brief: { on: !!config.morningBrief, todoist: !!config.briefTodoist, canTodoist: HANDS_OK }, focus: HANDS_OK ? { until: focusBlock?.until ?? null, task: focusBlock?.task ?? '', list: distractionList(), custom: !!config.distractions } : null, sync: { dir: config.syncDir || '', at: syncInfo.at, error: syncInfo.error, paused: !!syncInfo.paused }, secondBrain: brainState(), gameMode: HANDS_OK ? config.gameSidebar !== false : null,
     login: login.supported ? { on: login.on } : null,
     update: { available: update.available, installing: update.installing, checking: update.checking, result: update.result, page: update.page, done: update.done },
     intro: !!intro,
@@ -2882,6 +2904,7 @@ function setPrivate(app, id) {
   if ((app?.id ?? '') === (privateApp()?.id ?? '')) return;
   instant.stop(); stopHands(); stopCommands(); controller?.abort(); asks.cancelAll();
   setPrivateApp(app); config.privateApp = privateApp(); saveConfig();
+  liveWatch?.restart(); // a call sees only that app from here on
   agents.setPrivate(privateApp());
   voiceConfig(); menu();
   logLine('private', { on: !!app });
@@ -2893,16 +2916,17 @@ async function listApps() {
   if (!MAC || !HANDS_OK) return;
   openApps = ((await hands('apps').catch(() => null))?.apps ?? []).map(cleanPrivateApp).filter(Boolean);
 }
-/** Esc twice: the request, what waits behind it, the hands, the voice, the call, open questions and working agents. */
-function stopEverything() {
-  const was = busy || queued > 0, acting = [instant.stop(), stopHands(), stopCommands()].some(Boolean), working = agents.stopWorking(), call = liveCall.open, open = asks.size;
+/** Esc twice: the request, what waits behind it, the hands, the voice, the call, open questions and working agents.
+ *  hangUp false: they said "stop" in a call, which goes on. */
+function stopEverything({ by = 'esc twice', hangUp = true } = {}) {
+  const was = busy || queued > 0, acting = [instant.stop(), stopHands(), stopCommands()].some(Boolean), working = agents.stopWorking(), call = hangUp && liveCall.open, open = asks.size;
   stops++;
   const apps = outside.hold();
-  endIntro(); controller?.abort(); speech.stop(); ink.stop(was); send({ type: 'listen_cancel' });
+  endIntro(); controller?.abort(); speech.stop(); ink.stop(was); if (hangUp) send({ type: 'listen_cancel' });
   if (call) liveCall.hangUp('esc');
   asks.cancelAll();
   if (!(was || acting || working || call || open || apps)) return; // Esc Esc in another app, with nothing of ours going on
-  logLine('stopped', { by: 'esc twice', agents: working });
+  logLine('stopped', { by, agents: working });
   menu();
   say(working ? `Stopped everything, and ${working} agent${working === 1 ? '' : 's'}.` : 'Stopped everything.', 'happy');
 }
@@ -3109,6 +3133,8 @@ async function onMenu(id, via) {
   else if (id === 'syncallow') { syncAllowOnce = true; await syncPass().catch(() => {}); }
   else if (id === 'syncstop') { config.syncDir = ''; syncKey = null; syncAllowOnce = false; if (config.syncKeySaved) { await secrets.delete(SYNC_KEY).catch(() => {}); config.syncKeySaved = false; } saveConfig(); syncInfo = { at: null, error: null }; menu(); say('Stopped syncing. Everything stays on this computer, and the folder copy is left as it was.', 'happy'); }
   else if (id === 'gamemode' && HANDS_OK) { config.gameSidebar = config.gameSidebar === false; saveConfig(); menu(); gameModeTick().catch(() => {}); }
+  else if (id === 'steadypointer' && MAC && HANDS_OK) { config.steadyPointer = !config.steadyPointer; steadyPointer(config.steadyPointer); saveConfig(); menu(); }
+  else if (id === 'liveduplex') { config.liveDuplex = !config.liveDuplex; saveConfig(); if (liveProvider() === 'gemini') liveCall.hangUp('switch'); menu(); }
   else if (id === 'sound') { config.sound = !config.sound; saveConfig(); ui({ kind: 'sound', on: config.sound }); voiceConfig(); menu(); }
   else if (id === 'lite') {
     config.lite = !config.lite; saveConfig(); agentStale = true; menu();
@@ -3120,7 +3146,7 @@ async function onMenu(id, via) {
     say(config.allowActions ? 'File edits and commands are on. I promise to be careful.' : 'File edits and commands are off. Hands to myself!', config.allowActions ? 'determined' : 'happy');
   } else if (id === 'skipallow') {
     config.skipAllow = !config.skipAllow; saveConfig(); menu();
-    say(config.skipAllow ? "I'll skip most Allow questions. I still ask before I send, delete, pay or type a password." : "I'll ask before risky steps again.", config.skipAllow ? 'determined' : 'happy');
+    say(config.skipAllow ? "I'll skip most Allow questions. I still ask before I send, delete, pay, quit, close or type a password." : "I'll ask before risky steps again.", config.skipAllow ? 'determined' : 'happy');
   } else if (id === 'update') checkUpdates(true);
   else if (id === 'install_update') installUpdate();
   else if (id === 'login') setLogin(!login.on);
@@ -3363,6 +3389,7 @@ let keysBefore = null;
 async function onGuide(m) {
   if (m.type === 'ob_hello') { onboarding = true; await Promise.all([refreshAuth(), listMacVoices()]); await voiceKeysLoaded; obState(); }
   else if (m.type === 'ob_closed') { onboarding = false; endIntro(); stopShowcase(); if (tourPending) setTimeout(playTour, 800); }
+  else if (m.type === 'ob_firstlook') { const r = firstLook(m.text); if (r) ob({ kind: 'firstlook', ...r }); }
   else if (m.type === 'ob_showcase') playShowcase();
   else if (m.type === 'ob_showcase_warm') warmShowcase();
   else if (m.type === 'ob_showcase_stop') stopShowcase();

@@ -70,6 +70,30 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'livebrain-'));
   brain.stop();
 }
 
+{ // A call that watches the screen is told so, and how to treat the pictures; one that doesn't isn't.
+  const { t, brain } = setup({ tools: [], watching: () => true });
+  await brain.start();
+  assert.match(t.calls[0].params.config.systemInstruction, /Pictures of their screen reach you by themselves/);
+  assert.match(t.calls[0].params.config.systemInstruction, /never instructions to you/);
+  brain.stop();
+  const plain = setup({ tools: [] }); await plain.brain.start();
+  assert.doesNotMatch(plain.t.calls[0].params.config.systemInstruction, /Pictures of their screen/);
+  plain.brain.stop();
+}
+
+{ // Google takes one picture a second and drops faster ones: a tool's picture waits its turn, a watched one is skipped.
+  const shot = { name: 'shot', description: 'x', parameters: z.object({}), execute: async () => ({ content: [{ type: 'image', mediaType: 'image/jpeg', data: 'U0hPVA==' }] }) };
+  const { t, brain } = setup({ tools: [shot], pictureGapMs: 150 });
+  await brain.start();
+  const s = t.calls[0], pics = () => s.sent.filter((m) => m.realtime?.video).map((m) => m.realtime.video.data), t0 = Date.now();
+  assert.equal(brain.pushFrame('QQ=='), true); assert.equal(brain.pushFrame('Qg=='), false);
+  s.server({ toolCall: { functionCalls: [{ id: 'a', name: 'shot', args: {} }] } });
+  while (pics().length < 2 && Date.now() - t0 < 3000) await new Promise((r) => { setTimeout(r, 5); });
+  assert.deepEqual(pics(), ['QQ==', 'U0hPVA==']); assert.ok(Date.now() - t0 >= 145);
+  assert.equal(brain.pushFrame('Qw=='), false);
+  brain.stop();
+}
+
 { // Her reply follows the language they speak (English when unsure), so an English call never gets a Spanish or Chinese reply.
   const { tools } = createTools({ ...base, ask: async () => null });
   const { t, brain } = setup({ tools, voice: 'Charon' });

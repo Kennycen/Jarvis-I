@@ -178,6 +178,8 @@ console.log('safety tests: passed');
   for (const l of ['Settings', 'Save comment', 'Billing', 'Notifications', 'Projects', 'Help', 'Next', 'Open', 'Cancel', 'OK', 'Reload',
     'Address and search bar', 'Weekly digest', 'Sending tips', 'Payment history', 'Buyer guide'])
     assert.ok(!isRiskyClick(l), `"${l}" is a normal click`);
+  // The same buttons in Hindi typed with Latin letters.
+  for (const l of ['Message bhej do', 'File hatao', 'Mita dijiye', 'Bhugtan karein']) assert.ok(isRiskyClick(l), `"${l}" needs a yes`);
   console.log('risky click tests: passed');
 }
 

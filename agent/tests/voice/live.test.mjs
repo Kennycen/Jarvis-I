@@ -84,6 +84,19 @@ const audio = (data) => ({ serverContent: { modelTurn: { parts: [{ inlineData: {
   ]);
 }
 
+{ // Pictures from watching the screen: it says whether one went in, so one that didn't can be taken again.
+  const { t, live } = setup();
+  assert.equal(live.pushFrame('SlBH'), false, 'no call yet');
+  await live.start();
+  assert.equal(live.pushFrame('SlBH'), true);
+  assert.deepEqual(t.calls[0].sent, [{ realtime: { video: { data: 'SlBH', mimeType: 'image/jpeg' } } }]);
+  t.calls[0].sendFrame = (v) => t.calls[0].sent.push({ frame: v }); // a service with its own way for them
+  assert.equal(live.pushFrame('Qg=='), true);
+  assert.deepEqual(t.calls[0].sent.at(-1), { frame: { data: 'Qg==', mimeType: 'image/jpeg' } });
+  live.stop();
+  assert.equal(live.pushFrame('SlBH'), false);
+}
+
 { // Nothing is sent before start or after stop; stop hangs up and says so.
   const { t, out, live } = setup();
   live.pushAudio('AQID');

@@ -131,6 +131,26 @@ func maskChecks(_ check: (String, Bool) -> Void) {
     check("shrunk: the longest side fits and the shape stays", Shot.shrunk(wide, 1568).map { $0.width == 1568 && $0.height == 889 } == true)
     check("shrunk: a small picture is left alone", Shot.shrunk(wide, 4000)?.width == 2940 && Shot.shrunk(wide, nil)?.width == 2940)
 
+    // Password managers: their windows, and the parts of them that show.
+    let vault = { (id: String?, app: String?, title: String?) in Vaults.matches(bundle: id, app: app, title: title) }
+    check("vault: known by its id or its name", vault("com.1password.1password", nil, nil) && vault("com.apple.Passwords", "Passwords", nil) && vault(nil, "1Password 8", nil) && vault("org.x", "KeePassXC", nil) && vault(nil, "SecurityAgent", nil))
+    check("vault: the Passwords pane of System Settings, not the others", vault("com.apple.systempreferences", "System Settings", "Passwords") && !vault("com.apple.systempreferences", "System Settings", "Wi-Fi"))
+    check("vault: other apps aren't", !vault("com.apple.Safari", "Safari", "Passwords") && !vault(nil, nil, nil) && !vault("com.apple.TextEdit", "TextEdit", "1Password.txt"))
+    let win = { (vault: Bool, covers: Bool, r: CGRect) in Vaults.Seen(pid: 1, vault: vault, covers: covers, bounds: r) }
+    let v = CGRect(x: 100, y: 100, width: 200, height: 100)
+    check("vault: all of it when nothing is over it", Vaults.rects([win(true, true, v)]) == [v])
+    check("vault: nothing when a window hides it", Vaults.rects([win(false, true, v.insetBy(dx: -5, dy: -5)), win(true, true, v)]).isEmpty)
+    check("vault: a see-through window doesn't hide it, nor one behind it", Vaults.rects([win(false, false, v), win(true, true, v), win(false, true, v)]) == [v])
+    let part = Vaults.rects([win(false, true, CGRect(x: 0, y: 0, width: 200, height: 500)), win(true, true, v)])
+    check("vault: only the part that shows", part == [CGRect(x: 200, y: 100, width: 100, height: 100)])
+    let hole = Vaults.visible(v, [CGRect(x: 150, y: 120, width: 50, height: 20)])
+    check("vault: round a window in its middle, nothing twice", hole.count == 4 && hole.reduce(0) { $0 + $1.width * $1.height } == 200 * 100 - 50 * 20)
+
+    // Watching the screen in a Live call.
+    check("watch: the first look is a change, the same screen isn't", Watch.changed(nil, [1, 2]) && !Watch.changed([1, 2], [1, 2]))
+    check("watch: noise isn't a change, one clear spot is", !Watch.changed([100, 100], [110, 90]) && Watch.changed([100, 100], [100, 130]))
+    check("watch: another screen size is", Watch.changed([1, 2], [1, 2, 3]))
+
     // Apple's screenshot tool can hang once its picture is saved (Spotlight stuck: 54 s for each picture). sh stands in for it.
     let dir = NSTemporaryDirectory() + "jarvis-toolcheck-\(getpid())"
     try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)

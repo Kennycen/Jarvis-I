@@ -33,6 +33,12 @@ assert.match(line({ voice: { on: true, online: false, live: 'gemini' } }, 'voice
 assert.match(line({ voice: { on: true, online: false, live: 'openai' } }, 'voice').text, /OpenAI.*call/);
 assert.match(line({ model: { provider: 'local', id: 'x' }, serverOf: () => ({ label: 'Ollama', baseUrl: 'http://127.0.0.1:1' }), voice: { on: true, online: false, live: 'gemini' } }, 'screen').text, /Google/, 'a call gets the questions and the screen, whatever the model');
 assert.match(line({ voice: { on: true, online: false, live: 'openai' } }, 'screen').text, /OpenAI and Google/);
+// A call that watches the screen: said, in both versions. One that doesn't, or no call, isn't.
+const watched = { voice: { on: true, online: false, live: 'openai', watching: true } };
+assert.match(line(watched, 'screen').text, /During a call, OpenAI gets a new picture of your screen about once a second while something changes/);
+assert.match(text(watched), /During a call, OpenAI sees your screen the whole time\./);
+assert.doesNotMatch(text({ voice: { on: true, online: false, live: 'openai' } }), /whole time/); assert.doesNotMatch(line({ voice: { on: true, online: false, watching: true } }, 'screen').text, /During a call/);
+assert.match(line({ ...watched, onlyApp: 'Safari' }, 'screen').text, /of Safari about once a second/, "Private mode's app only"); assert.match(text({ ...watched, onlyApp: 'Safari' }), /sees Safari the whole time/);
 assert.match(line({}, 'web').text, /search engine/);
 assert.match(line({ voice: { on: true, online: false }, computer: 'computer' }, 'voice').text, /this computer/);
 // Spoken replies and the phone, only when they are used.

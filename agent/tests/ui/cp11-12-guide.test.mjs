@@ -93,6 +93,19 @@ const FAKE_KEY = 'sk-cp12-GUIDE-0123456789abcdef';
   assert.ok(g.calls.indexOf('onboarding_finish') > -1, 'CP-11: and hands over to the app');
 }
 
+// "See it work first": three commands to try before any AI, key or permission. The answer is said in place.
+{
+  const g = openGuide();
+  await tick(); g.reply(state({ step: 0 })); await tick();
+  const tries = [...g.$('tries').querySelectorAll('button')];
+  assert.deepEqual(tries.map((b) => b.textContent), ['“scroll down”', '“next tab”', '“open Notes”']);
+  tries[0].onclick();
+  assert.deepEqual(g.sent.at(-1), { type: 'ob_firstlook', text: 'scroll down' });
+  g.reply({ kind: 'firstlook', text: 'scroll down', would: 'scroll the page down', ms: 0 });
+  assert.match(g.$('try-said').textContent, /^I would scroll the page down\..*no AI\. Nothing moved\.$/);
+  assert.equal(g.$('try-said').getAttribute('role'), 'status', 'screen readers hear it');
+}
+
 // CP-11 resume + Classic/Live: a saved step reopens there; picking Live saves it (ob_voicemode) and shows only
 // the Gemini key box; Classic shows the sign-in cards again.
 {

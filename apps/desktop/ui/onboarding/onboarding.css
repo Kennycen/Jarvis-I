@@ -319,6 +319,7 @@ input:focus-visible { outline: none; }
 .heard { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 .kline { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; }
 .kline + .kline { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.kline.tall { grid-template-columns: minmax(0, 1fr); gap: 8px; } /* its buttons go under its words */
 .kline p { margin: 1px 0 0; font-size: 11px; line-height: 1.4; color: var(--ink-3); }
 .summon { display: flex; align-items: center; gap: 12px; }
 .summon.recording .caps { color: var(--accent); font: 600 12px/1.25 var(--sans); letter-spacing: 0.12em; text-transform: uppercase; animation: blink 1s ease-in-out infinite; }

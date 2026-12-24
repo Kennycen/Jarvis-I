@@ -35,7 +35,7 @@ export async function runPlan(plan, { send, mode, askDrive, askRisk, userName = 
       const yes = err.needs === 'drive' ? await askDrive(step) : await askRisk({ kind: String(err.kind ?? 'send'), label, step });
       if (signal?.aborted) throw new Error('Stopped.');
       if (!yes) {
-        const what = err.needs === 'drive' ? "so I didn't use the mouse" : `so I didn't ${err.kind === 'password' ? 'type the password' : label ? `do "${label}"` : 'do it'}`;
+        const what = err.needs === 'drive' ? "so I didn't use the mouse" : `so I didn't ${err.kind === 'password' ? 'type the password' : err.kind === 'card' ? `type in ${label ? `"${label}"` : 'that field'}` : label ? `do "${label}"` : 'do it'}`;
         throw Object.assign(new Error(`${userName} said no (or didn't answer), ${what}. Nothing after it ran.${done.length ? ` Done before it: ${done.join(', ')}.` : ''} Don't try it another way; ask what they'd like instead.`), { done: [...done], partial: done.length > 0, declined: true });
       }
       if (err.needs === 'drive') borrow = true;
@@ -51,6 +51,9 @@ export async function runPlan(plan, { send, mode, askDrive, askRisk, userName = 
 export function riskQuestion({ kind, label, app = '', step }) {
   const where = app && !/^(front|browser)$/i.test(app) ? ` in ${app}` : '';
   if (kind === 'password') return `Type a password${where}?${label ? ` It goes in "${label}".` : ''}`;
+  if (kind === 'card') return `Type card, bank or security code details${where}?${label ? ` It goes in "${label}".` : ''}`;
+  if (kind === 'quit') return `Quit ${where ? app : 'the app in front'}? Anything you haven't saved there could be lost.`;
+  if (kind === 'close') return `Close the window or tab${where || ' in front'}? Anything you haven't saved there could be lost.`;
   if (step.do === 'key' || ['type', 'fill', 'set'].includes(step.do)) {
     if (kind === 'send') return `Send this message${where}?`;
     if (kind === 'delete' && !/^delete\b/i.test(label)) return `Delete ${label || 'this'}${where}?`;

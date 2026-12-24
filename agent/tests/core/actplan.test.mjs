@@ -82,6 +82,15 @@ assert.match(riskQuestion({ kind: 'pay', label: 'Pay now', app: 'Safari', step: 
 assert.match(riskQuestion({ kind: 'password', label: 'Password', app: 'Safari', step: { do: 'fill', text: 'hunter2' } }), /^Type a password in Safari\?/);
 assert.ok(!riskQuestion({ kind: 'password', label: '', app: 'front', step: { do: 'fill', text: 'hunter2' } }).includes('hunter2'));
 assert.match(riskQuestion({ kind: 'send', label: 'Reply', app: '', step: { do: 'type' } }), /^Send this message\?/);
+for (const step of [{ do: 'key', key: 'cmd+q' }, { do: 'key', key: 'alt+f4' }]) assert.match(riskQuestion({ kind: 'quit', label: 'Message', app: 'Notes', step }), /^Quit Notes\? Anything you haven't saved there could be lost\.$/);
+assert.match(riskQuestion({ kind: 'quit', label: '', app: 'front', step: { do: 'key', key: 'cmd+q' } }), /^Quit the app in front\?/);
+assert.match(riskQuestion({ kind: 'close', label: '', app: 'Safari', step: { do: 'key', key: 'cmd+w' } }), /^Close the window or tab in Safari\? Anything/);
+const card = riskQuestion({ kind: 'card', label: 'CVV', app: 'Safari', step: { do: 'fill', field: 'CVV', text: '123' } });
+assert.match(card, /^Type card, bank or security code details in Safari\? It goes in "CVV"\.$/); assert.ok(!card.includes('123'));
+{ // A no to a card number says what wasn't typed.
+  const h = helper(stop({ needs: 'yes', kind: 'card', label: 'CVV', at: 0, done: [] }));
+  await assert.rejects(runPlan({ steps }, { send: h.send, mode: () => 'background', askDrive: no, askRisk: async () => false }), (e) => /didn't type in "CVV"/.test(e.message) && e.declined === true);
+}
 
 // A dry run in words: every step, what it would ask first, and what it couldn't place yet.
 const text = dryRunText({ window: { app: 'Mail' }, plan: [

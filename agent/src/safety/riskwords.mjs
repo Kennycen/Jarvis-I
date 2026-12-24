@@ -41,7 +41,11 @@ export const WORDS = list(`
   cancella|rimuovi|acquista|invia|pubblica|esci|
   verwijderen|betalen|kopen|verzenden|versturen|uitloggen|afmelden|
   padam|hapus|bayar|beli|hantar|kirim|log keluar|nyahlanggan|
-  отправить|отправь|отправьте|удалить|удали|удалите|стереть|купить|купите|оплатить|оплатите|заказать|оформить заказ|опубликовать|перевести|отписаться|отпишитесь|выйти`);
+  отправить|отправь|отправьте|удалить|удали|удалите|стереть|купить|купите|оплатить|оплатите|заказать|оформить заказ|опубликовать|перевести|отписаться|отпишитесь|выйти|
+  {bhejo,bhejiye,bhejein,bhejen,bhejna,bhejdo,bhejde}|bhej {do,de,dena,dijiye,dein,den}|{mitao,mitaiye,mitayein,mitana}|{mita,mitaa} {do,de,dena,dijiye,dein,den}|
+  {hatao,hataiye,hatayein,hatana}|{hata,hataa} {do,de,dena,dijiye,dein,den}|{kharido,kharidiye,kharidein,khariden,kharidna,khareedo,khareediye,khareedein,khareeden,khareedna}|
+  {kharid,khareed} {lo,lijiye,len,lein,do,dijiye,dein}|{bhugtan,bhugtaan}|order {,place }{karo,kardo,karein,karen,kijiye,karna,kar do,kar dena,kar dijiye,kar dein,kar den}|
+  jama {karo,kardo,karein,karen,kijiye,kar do,kar dijiye,kar dein,kar den}`);
 
 /** Risky only when they are the whole label: "Post" posts, "Blog post" is a thing. */
 export const WHOLE = list('post|reply|tweet|order|répondre|antworten|responder');
@@ -53,6 +57,15 @@ export const INSIDE = list(`
   删除|刪除|移除|清空|支付|付款|购买|購買|下单|发送|發送|发布|發佈|提交|转账|轉帳|退订|取消订阅|取消訂閱|退出登录|登出|注销|
   削除|消去|支払|購入|注文する|注文を確定|注文確定|送信|送金|投稿|提出|配信停止|購読解除|登録解除|ログアウト|退会|
   삭제|제거|결제|구매|구입|주문하|주문 확정|전송|보내기|게시|송금|제출|구독 취소|구독취소|수신 거부|탈퇴|로그아웃`);
+
+/** Fields for a card, a bank account or a code that proves who you are: typing there always asks. Whole words, as WORDS. */
+export const SECRET_FIELDS = list(`
+  {card,credit card,debit card} number|cardnumber|{credit,debit,bank} card|cvv|cvv2|cvc|cvc2|csc|{security,card} code|iban|routing number|account number|sort code|
+  verification code|{one-time,one time} {code,password,passcode}|otp|2fa|two-factor|{authentication,authorization} code|pin {code,number}|{seed,recovery} phrase|{api,secret,private} key|
+  kartennummer|prüfziffer|bestätigungscode|{numéro de,numéro de la} carte|cryptogramme|code de vérification|{número de,número de la} tarjeta|código de {seguridad,verificación}|número do cartão|
+  código de {segurança,verificação}|numero {,della }carta|codice di {sicurezza,verifica}|kaartnummer|numer karty|номер карты|код подтверждения`);
+/** The same for languages that don't put spaces round words. */
+export const SECRET_INSIDE = list('رقم البطاقة|رمز التحقق|कार्ड नंबर|सत्यापन कोड|卡号|卡號|安全码|安全碼|验证码|驗證碼|カード番号|セキュリティコード|認証コード|確認コード|카드번호|카드 번호|보안 코드|인증번호|인증 코드');
 
 // Characters nobody sees that an app or page can put inside a word.
 const INVISIBLE = /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0]/g;

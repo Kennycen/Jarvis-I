@@ -185,6 +185,16 @@ export async function fitImage(file) {
   await run('sips', ['-Z', '1568', file]);
   return size();
 }
+/** A picture as a JPEG, base64 both ways (macOS; elsewhere it stays as it is). */
+export async function jpegOf(data, mime) {
+  if (/jpe?g/i.test(mime) || process.platform !== 'darwin') return data;
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'jarvis-jpeg-')), from = path.join(dir, 'in'), to = path.join(dir, 'out.jpg');
+  try {
+    await fs.writeFile(from, Buffer.from(data, 'base64'));
+    await run('sips', ['-s', 'format', 'jpeg', from, '--out', to]);
+    return (await fs.readFile(to)).toString('base64');
+  } finally { fs.rm(dir, { recursive: true, force: true }).catch(() => {}); }
+}
 export const imageBlock = async (file, mediaType) => {
   const data = (await fs.readFile(file)).toString('base64');
   fs.unlink(file).catch(() => {});
@@ -387,7 +397,7 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
   }
   // A yes/no in an input bubble. Stop (or the turn ending) counts as no.
   // Only the yes/no is skipped (skipAllow: the user turned "Skip Allow prompts" on), and never for what sends, deletes,
-  // pays or types a password (always; the owner's rule). BLOCK verdicts never reach here.
+  // pays, quits, closes or types a password or card number (always; the owner's rule). BLOCK verdicts never reach here.
   async function confirm(question, ctx, always = false) {
     if (!always && skipAllow()) return true;
     const at = privateTurn();
@@ -417,7 +427,7 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
     if (ctx && preapproved.get(ctx) === kind) return true;
     const key = !rememberAllow || !app || /^(front|browser)$/i.test(app) ? null : `${app.toLowerCase()}|${kind}`;
     if (key && allowedClicks.keys.has(key)) return true;
-    const covers = !key ? '' : kind === 'password' ? ' Allow covers the passwords it types there for the rest of this request.' : ` Allow covers every "${kind}" there for the rest of this request.`;
+    const covers = !key ? '' : kind === 'password' ? ' Allow covers the passwords it types there for the rest of this request.' : kind === 'card' ? ' Allow covers those details there for the rest of this request.' : kind === 'quit' ? '' : kind === 'close' ? ' Allow covers every window and tab closed there for the rest of this request.' : ` Allow covers every "${kind}" there for the rest of this request.`;
     if (!(await confirm(riskQuestion({ kind, label, app, step }) + covers, ctx, true))) return false;
     if (key) allowedClicks.keys.add(key);
     return true;
@@ -613,7 +623,7 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
       send: (part) => { if (ctx?.signal?.aborted) throw new Error('Stopped.'); return hands('act', JSON.stringify(part), ...(ctx?.signal ? [ctx.signal] : [])); },
       mode, userName, signal: ctx?.signal,
       askDrive: () => askPointer(app, ctx, once),
-      askRisk: (risk) => { if (risk.kind === 'password') onDid({ do: 'secret' }); return allowRisk({ ...risk, app }, ctx); },
+      askRisk: (risk) => { if (risk.kind === 'password' || risk.kind === 'card') onDid({ do: 'secret' }); return allowRisk({ ...risk, app }, ctx); },
     });
     try { return await send(plan); } catch (err) {
       const i = +(/^Step (\d+): no visible text "/.exec(String(err?.message ?? err))?.[1] ?? 0) - 1;

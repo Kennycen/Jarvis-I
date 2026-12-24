@@ -6,6 +6,7 @@
 import { OPENAI_DEFAULT_VOICE, OPENAI_LIVE_MODEL, OPENAI_RATE, openRealtime, openaiAccount } from './realtime.mjs';
 
 const AUTO_MS = 3000; // OpenAI answers what they said by itself: how long that may take to begin
+const KEEP_FRAMES = 2; // pictures from watching the screen that stay in the call: each is billed with every answer
 const OPEN_MS = 12_000, HEARD_MS = 2500; // how long opening may take; how long a turn's end waits for the words you said
 
 /** 16 kHz to 24 kHz 16-bit mono, straight lines between samples; keeps its place from one piece to the next. */
@@ -164,7 +165,16 @@ export const openaiConnect = (key, { WebSocketImpl = globalThis.WebSocket, accou
     stop(new Error(!a.ok && a.reason === 'key' ? 'invalid_api_key: unauthorized' : e?.reason || "I couldn't reach OpenAI"));
   };
 
+  /** @type {string[]} */ const frames = [];
+  let frameNo = 0;
   const session = {
+    /** A picture from watching the screen: only the newest few stay. @param {{ data: string, mimeType: string }} v */
+    sendFrame(v) {
+      const id = `watch_${String(++frameNo).padStart(6, '0')}`;
+      send({ type: 'conversation.item.create', item: { id, type: 'message', role: 'user', content: [{ type: 'input_image', image_url: `data:${v.mimeType};base64,${v.data}` }] } });
+      frames.push(id);
+      while (frames.length > KEEP_FRAMES) send({ type: 'conversation.item.delete', item_id: frames.shift() });
+    },
     /** @param {any} m */
     sendRealtimeInput(m) {
       if (m.audio) return send({ type: 'input_audio_buffer.append', audio: up(Buffer.from(m.audio.data, 'base64')).toString('base64') });

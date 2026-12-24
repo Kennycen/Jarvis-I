@@ -77,6 +77,19 @@ async function call({ fake = fakeRealtime(), account = async () => ({ ok: true, 
   assert.equal(items.find((i) => i.content)?.content[0].image_url, 'data:image/png;base64,QUJD');
   assert.equal(c.of('response.create').length, 1);
 }
+// Watching the screen: only the two newest pictures stay in the call (each is billed with every answer). What a tool
+// took a picture of stays.
+{
+  const c = await call();
+  c.brain.pushImage('VE9PTA==', 'image/png');
+  for (const d of ['QQ==', 'Qg==', 'Qw==']) assert.equal(c.brain.pushFrame(d), true);
+  const made = c.of('conversation.item.create').map((m) => m.item), frames = made.filter((i) => i.id);
+  assert.deepEqual(frames.map((i) => i.content[0].image_url), ['data:image/jpeg;base64,QQ==', 'data:image/jpeg;base64,Qg==', 'data:image/jpeg;base64,Qw==']);
+  assert.equal(new Set(frames.map((i) => i.id)).size, 3);
+  assert.deepEqual(c.of('conversation.item.delete').map((m) => m.item_id), [frames[0].id]);
+  assert.equal(made.length, 4);
+  assert.equal(c.of('response.create').length, 0, 'a picture is no reason to talk');
+}
 // Talking over a tool drops it, and it isn't answered twice.
 {
   const c = await call(); c.said('u1', 'Wait'); c.ws.say({ type: 'response.created', response: { id: 'r1' } }); c.done('r1', [{ type: 'function_call', call_id: 'c1', name: 'wait', arguments: '{}' }]);

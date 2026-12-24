@@ -1,5 +1,5 @@
 // Every picture of the screen is taken here, and nowhere else: that way none goes out with a password field in it
-// (mask.swift), with another app in it while Private mode is on, or with Jarvis in it (macOS 14+, ScreenCaptureKit).
+// (mask.swift) or a password manager in it (vaults.swift), with another app in it while Private mode is on, or with Jarvis in it (macOS 14+, ScreenCaptureKit).
 // Windows in `keep` still show (the pen strokes being asked about). Older macOS: the screencapture tool, Jarvis and all.
 // A picture that may not be taken throws a Mask.Hold, which says why in plain words.
 import AppKit
@@ -78,12 +78,40 @@ enum Shot {
         return try masked(one.map { .app($0) } ?? .screen(oursToo: false), near: rect, stays: stays) { grab(rect, maxPx, keep, only: one) }
     }
 
-    /// Takes a picture between two searches for password fields, and blacks out what was found.
+    /// The main display as a tiny grey picture, to see whether anything changed (watch.swift). Nothing is blacked out in
+    /// it, so it never leaves this program. nil when it can't be taken.
+    @available(macOS 14.0, *)
+    static func glance() throws -> [UInt8]? {
+        guard let (img, _) = grab(nil, 160, [], only: try onlyApp()) else { return nil }
+        var px = [UInt8](repeating: 0, count: img.width * img.height)
+        let ok = px.withUnsafeMutableBytes { b -> Bool in
+            guard let ctx = CGContext(data: b.baseAddress, width: img.width, height: img.height, bitsPerComponent: 8, bytesPerRow: img.width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+            ctx.draw(img, in: CGRect(x: 0, y: 0, width: img.width, height: img.height))
+            return true
+        }
+        return ok ? px : nil
+    }
+    static func jpeg(_ img: CGImage, quality: Double = 0.8) -> Data? {
+        let d = NSMutableData()
+        guard let dst = CGImageDestinationCreateWithData(d, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(dst, img, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        return CGImageDestinationFinalize(dst) ? d as Data : nil
+    }
+
+    /// Takes a picture between two searches for password fields and password managers, and blacks out what was found.
     private static func masked(_ scope: Mask.Scope, near: CGRect?, stays: Bool, _ take: () throws -> (CGImage, CGRect)?) throws -> CGImage? {
         let ask = { () throws -> [CGRect] in stays ? ((try? Mask.focused(scope)) ?? []) : try Mask.focused(scope) }
-        var fields = try ask()
+        let vaults = { () throws -> [CGRect] in
+            let list = Vaults.onScreen()
+            switch scope {
+            case .screen: return Vaults.rects(list)
+            case .app(let pid): if Vaults.isVault(pid, list) { throw Mask.Hold.vault }; return []
+            }
+        }
+        var fields = try vaults() + ask()
         fields += Mask.others(scope, area: near)
         guard let (img, area) = try take() else { return nil }
+        fields += try vaults()
         if !stays { fields += try ask() + Mask.others(scope, area: near) } // one may have come up, or moved, while the picture was taken
         guard let out = Mask.paint(img, area: area, fields) else { throw Mask.Hold.unplaced }
         return out
@@ -280,7 +308,7 @@ enum Shot {
         guard let img = load(raw) else { throw Mask.Hold.unplaced }
         if let area = drag.area(px: [img.width, img.height], scale: scale(at: drag.to)), try capture(area, to: file, png: true) != nil { return true }
         if only != .everything { throw Mask.Hold.privatePlace }
-        guard try Mask.focused(.screen(oursToo: true)).isEmpty, Mask.others(.screen(oursToo: true), area: nil).isEmpty else { throw Mask.Hold.unplaced }
+        guard try Mask.focused(.screen(oursToo: true)).isEmpty, Mask.others(.screen(oursToo: true), area: nil).isEmpty, Vaults.rects(Vaults.onScreen()).isEmpty else { throw Mask.Hold.unplaced }
         return save(img, to: file, png: true)
     }
     private static func scale(at p: CGPoint) -> Double {

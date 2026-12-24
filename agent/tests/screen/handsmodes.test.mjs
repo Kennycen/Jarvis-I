@@ -26,6 +26,8 @@ for (const [at, s] of p.steps.entries()) {
   if (s.key === 'cmd+s' && p.mode === 'background' && !p.borrow) say({ ok: false, needs: 'drive', at, done, error: 'Step needs the mouse' });
   if (s.key === 'return' && !yes(s, 'send', 'Message')) say({ ok: false, needs: 'yes', kind: 'send', label: 'Message', at, done, error: 'Stopped before pressing return' });
   if (s.field === 'Password' && !yes(s, 'password', 'Password')) say({ ok: false, needs: 'yes', kind: 'password', label: 'Password', at, done, error: 'Stopped before a password' });
+  if (s.field === 'CVV' && !yes(s, 'card', 'CVV')) say({ ok: false, needs: 'yes', kind: 'card', label: 'CVV', at, done, error: 'Stopped before a card' });
+  if (s.key === 'cmd+q' && !yes(s, 'quit', '')) say({ ok: false, needs: 'yes', kind: 'quit', label: '', at, done, error: 'Stopped before quitting' });
   if (s.key === 'slow') { console.error('@' + JSON.stringify({ ev: 'pause' })); await new Promise((r) => setTimeout(r, 20000)); }
   done.push(s.do + ' ' + (s.key ?? s.text ?? s.field));
 }
@@ -125,6 +127,14 @@ const plans = () => fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boole
   await t.act([{ do: 'fill', field: 'Password', text: 'hunter2' }, { do: 'fill', field: 'Password', text: 'hunter2' }, { do: 'key', key: 'return' }]);
   assert.equal(t.asked.length, 2, 'one for the passwords, one for sending');
   assert.ok(!t.asked.join().includes('hunter2'));
+}
+{ // Card details and quitting ask too, also with "Skip Allow prompts" on. A macro never keeps what went into a card field.
+  const did = [], t = make({ allowActions: () => true, skipAllow: () => true, onDid: (d) => did.push(d) });
+  await t.act([{ do: 'fill', field: 'CVV', text: '123' }, { do: 'key', key: 'cmd+q' }]);
+  assert.equal(t.asked.length, 2);
+  assert.match(t.asked[0], /^Type card, bank or security code details in Mail\?/); assert.ok(!t.asked[0].includes('123'));
+  assert.match(t.asked[1], /^Quit Mail\? Anything you haven't saved there could be lost\.$/);
+  assert.deepEqual(did[0], { do: 'secret' });
 }
 { // What only Jarvis may say (this was allowed, this is that control) can't come from the model.
   const t = make({ answer: null });

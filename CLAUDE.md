@@ -60,6 +60,8 @@ Live calls (Gemini or OpenAI) skip steps 1 and 3: `live.mjs`, `livebrain.mjs` an
 - **Tests stay green** after every change. Write the failing test first.
 - **Gemini is the recommended model** because it has a free tier. Never make a feature Gemini-only without saying so in
   the UI, and never change a model the user picked.
+- **Private use for now:** signing in with Claude, ChatGPT or any other account is fine. Legal questions wait until the
+  owner wants to share the app; they don't block features.
 - **No releases or installers** until the licence check in HANDOFF is done. The repo is public by the owner's choice,
   and `LICENSES/` is left out on purpose until then.
 - **Don't push.** Commit only when the owner has agreed to it. Don't commit experiments.

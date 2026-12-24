@@ -59,6 +59,9 @@ Inside `agent/src`, `sidekick.mjs` is the program itself and `agentrun.mjs` runs
 | `core/macros.mjs`, `core/macrorun.mjs`, `core/macrodesk.mjs` | macros: what is kept of a task, replaying it, and the offer plus the `macro` tool |
 | `connections/mcpserver.mjs`, `connections/mcpbridge.mjs`, `connections/outside.mjs` | other AI apps using Jarvis: the protocol, `jarvis mcp`, and the running app's end |
 | `voice/realtime.mjs`, `voice/openaivoice.mjs`, `voice/openailive.mjs` | OpenAI's voices and Live calls. `openailive.mjs` makes OpenAI look like Gemini to `live.mjs` |
+| `voice/livewatch.mjs` | when a Live call gets a new picture of the screen. The pictures come from `jarvis-hands watch`: one question a line, one answer a line |
+| `voice/geminiduplex.mjs`, `voice/stopwords.mjs` | "Listen while I talk": Google's full-duplex voice made to look like an ordinary Gemini call, with that call as the way back. The second knows a spoken "stop" |
+| `core/firstlook.mjs` | the welcome page's demo: reads an instant command and says what it would do |
 | `voice/macvoice.mjs` | the Mac's own voice (`say`) |
 | `core/turnclock.mjs` | where a request's time went (pictures, tools, the AI), for the `timing` lines |
 | `bench/speed.mjs` | how fast Jarvis was, from the `timing` lines in its log |
@@ -82,7 +85,7 @@ Every phone action is checked by `checkPhoneAction` in `safety.mjs`; a tap also 
 | Drive | real pointer; pauses while the user moves the mouse or types | same as Background | same |
 
 A plan (`act_in_app`) can stop halfway. The helper answers `{ok:false, needs, at, done}`: `needs:'yes'` before something
-that sends, deletes, pays or types a password, `needs:'drive'` before a step that needs the pointer. `actplan.mjs` asks
+that sends, deletes, pays, quits, closes or types a password or card number, `needs:'drive'` before a step that needs the pointer. `actplan.mjs` asks
 the user and sends the remaining steps with `borrow`, or with `said`: exactly which buttons and fields the user said yes
 to. If the helper finds another one, it stops again. The model can't set either itself.
 
@@ -101,6 +104,12 @@ closed: if it can't be checked (no Accessibility permission, a page that is stil
 picture. The others are searched for within a time limit, so on a very large page one can be missed. When there is no
 picture, the answer carries `held` with the reason in plain words, and the agent passes that on instead of trying another way.
 Pictures come from ScreenCaptureKit; Apple's `screencapture` tool is the way back, with a time limit, because it hangs when Spotlight does.
+
+**Password managers.** `shared/vaults.swift` knows them by id and name. The parts of their windows that show are painted black, a picture
+of such a window itself is refused, and `handsOff` keeps clicks and keys out of them.
+
+**Live calls** send pictures for as long as they last, through the same `shot.swift`. To tell whether anything changed, the helper compares
+tiny grey copies that never leave its memory. `whogets.mjs` says who gets the pictures.
 
 **Private mode** (Mac only). `config.privateApp` is the one app Jarvis may see and use. Only the panel can change it. The
 agent keeps it in its own environment (`JARVIS_ONLY_APP`), so every hands helper and background agent it starts has it; the

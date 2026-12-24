@@ -30,7 +30,7 @@ const until = async (fn, ms = 2000) => {
   while (!fn()) { if (Date.now() - t0 > ms) throw new Error('timed out'); await new Promise((r) => setTimeout(r, 5)); }
 };
 
-const setup = ({ tools = [], key = 'k', answer = null, newTurn, now, log } = {}) => {
+const setup = ({ tools = [], key = 'k', answer = null, newTurn, now, log, watch } = {}) => {
   const t = fakeTransport();
   const uis = [], sends = [], asks = [], switched = [];
   const call = createLiveCall({
@@ -41,7 +41,7 @@ const setup = ({ tools = [], key = 'k', answer = null, newTurn, now, log } = {})
     toClassic: () => switched.push('classic'),
     anim: (name) => ({ tool: 'read', label: name }),
     hangUpHint: 'tap ⌃⌥ to hang up',
-    newTurn, now, log,
+    newTurn, now, log, watch,
   });
   return { t, call, uis, sends, asks, switched, agentEvents: () => uis.filter((m) => m.kind === 'agent').map((m) => m.e) };
 };
@@ -471,6 +471,38 @@ const setup = ({ tools = [], key = 'k', answer = null, newTurn, now, log } = {})
   assert.match(src, /m\.type === 'live_cancel'\) cancelHighlightOpen\(liveCall\)/);
   const rust = fs.readFileSync(new URL('../../../apps/desktop/src-tauri/src/voice.rs', import.meta.url), 'utf8');
   assert.match(rust, /Some\("live_cancel"\) => Some\(json!\(\{ "type": "live_cancel" \}\)\)/, 'the shell passes live_cancel straight to the sidecar');
+}
+
+{ // The call watches the screen from when it is up until it is hung up, and hears about talking and tools for its pace.
+  const did = [], watch = { sees: true, start: (give) => { did.push('start'); watch.give = give; }, stop: () => did.push('stop'), talking: () => did.push('talking'), toolStart: (n) => did.push(`+${n}`), toolEnd: (n) => did.push(`-${n}`) };
+  const lines = [], { t, call, uis } = setup({ watch, log: (k, d) => lines.push([k, d]) });
+  await call.toggle();
+  await until(() => t.calls.length === 1);
+  assert.deepEqual(did, ['start']);
+  assert.match(uis.find((m) => m.state === 'listening').hint, /I can see your screen/);
+  assert.equal(watch.give('SlBH'), true);
+  assert.deepEqual(t.calls[0].sent, [{ realtime: { video: { data: 'SlBH', mimeType: 'image/jpeg' } } }]);
+  t.calls[0].server({ serverContent: { turnComplete: true } });
+  assert.deepEqual(did, ['start'], 'listening again is the same call');
+  t.calls[0].server({ serverContent: { inputTranscription: { text: 'Hi' } } });
+  assert.deepEqual(did, ['start', 'talking'], 'words count as talking, however quiet the microphone is');
+  t.calls[0].server({ toolCall: { functionCalls: [{ id: 'a', name: 'nope', args: {} }] } });
+  await until(() => did.includes('-nope'));
+  assert.deepEqual(did.slice(2), ['+nope', '-nope']);
+  call.hangUp('tap');
+  assert.equal(did.at(-1), 'stop');
+  assert.equal(watch.give('SlBH'), false, 'nothing goes out after hanging up');
+  assert.equal(lines.find(([k]) => k === 'live_end')[1].frames, 1, 'the log says how many pictures went out');
+}
+{ // It says so on screen when it can't see it, also when that turns out later.
+  const watch = { sees: true, start() {}, stop() {}, talking() {}, toolStart() {}, toolEnd() {} }, { t, call, uis } = setup({ watch });
+  await call.toggle(); await until(() => t.calls.length === 1);
+  watch.sees = false; call.seesChanged();
+  assert.match(uis.at(-1).hint, /Listening/); assert.doesNotMatch(uis.at(-1).hint, /see your screen/);
+  t.calls[0].server({ serverContent: { inputTranscription: { text: 'Hi' } } });
+  const n = uis.length; call.seesChanged();
+  assert.equal(uis.length, n, 'never over the words they are saying');
+  call.hangUp('tap'); const m = uis.length; call.seesChanged(); assert.equal(uis.length, m);
 }
 
 { // How long her answer took goes in the log: numbers only, never a word that was said.

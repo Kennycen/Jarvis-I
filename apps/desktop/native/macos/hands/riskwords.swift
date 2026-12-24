@@ -25,7 +25,20 @@ let RISK_WORDS: [String] = [
     "kopen", "verzenden", "versturen", "uitloggen", "afmelden", "padam", "hapus", "bayar",
     "beli", "hantar", "kirim", "log keluar", "nyahlanggan", "отправить", "отправь", "отправьте",
     "удалить", "удали", "удалите", "стереть", "купить", "купите", "оплатить", "оплатите",
-    "заказать", "оформить заказ", "опубликовать", "перевести", "отписаться", "отпишитесь", "выйти",
+    "заказать", "оформить заказ", "опубликовать", "перевести", "отписаться", "отпишитесь", "выйти", "bhejo",
+    "bhejiye", "bhejein", "bhejen", "bhejna", "bhejdo", "bhejde", "bhej do", "bhej de",
+    "bhej dena", "bhej dijiye", "bhej dein", "bhej den", "mitao", "mitaiye", "mitayein", "mitana",
+    "mita do", "mita de", "mita dena", "mita dijiye", "mita dein", "mita den", "mitaa do", "mitaa de",
+    "mitaa dena", "mitaa dijiye", "mitaa dein", "mitaa den", "hatao", "hataiye", "hatayein", "hatana",
+    "hata do", "hata de", "hata dena", "hata dijiye", "hata dein", "hata den", "hataa do", "hataa de",
+    "hataa dena", "hataa dijiye", "hataa dein", "hataa den", "kharido", "kharidiye", "kharidein", "khariden",
+    "kharidna", "khareedo", "khareediye", "khareedein", "khareeden", "khareedna", "kharid lo", "kharid lijiye",
+    "kharid len", "kharid lein", "kharid do", "kharid dijiye", "kharid dein", "khareed lo", "khareed lijiye", "khareed len",
+    "khareed lein", "khareed do", "khareed dijiye", "khareed dein", "bhugtan", "bhugtaan", "order karo", "order kardo",
+    "order karein", "order karen", "order kijiye", "order karna", "order kar do", "order kar dena", "order kar dijiye", "order kar dein",
+    "order kar den", "order place karo", "order place kardo", "order place karein", "order place karen", "order place kijiye", "order place karna", "order place kar do",
+    "order place kar dena", "order place kar dijiye", "order place kar dein", "order place kar den", "jama karo", "jama kardo", "jama karein", "jama karen",
+    "jama kijiye", "jama kar do", "jama kar dijiye", "jama kar dein", "jama kar den",
 ]
 let RISK_WHOLE: Set<String> = [
     "post", "reply", "tweet", "order", "répondre", "antworten", "responder",
@@ -43,6 +56,21 @@ let RISK_INSIDE: [String] = [
     "삭제", "제거", "결제", "구매", "구입", "주문하", "주문 확정", "전송",
     "보내기", "게시", "송금", "제출", "구독 취소", "구독취소", "수신 거부", "탈퇴",
     "로그아웃",
+]
+let SECRET_FIELDS: [String] = [
+    "card number", "credit card number", "debit card number", "cardnumber", "credit card", "debit card", "bank card", "cvv",
+    "cvv2", "cvc", "cvc2", "csc", "security code", "card code", "iban", "routing number",
+    "account number", "sort code", "verification code", "one-time code", "one-time password", "one-time passcode", "one time code", "one time password",
+    "one time passcode", "otp", "2fa", "two-factor", "authentication code", "authorization code", "pin code", "pin number",
+    "seed phrase", "recovery phrase", "api key", "secret key", "private key", "kartennummer", "prüfziffer", "bestätigungscode",
+    "numéro de carte", "numéro de la carte", "cryptogramme", "code de vérification", "número de tarjeta", "número de la tarjeta", "código de seguridad", "código de verificación",
+    "número do cartão", "código de segurança", "código de verificação", "numero carta", "numero della carta", "codice di sicurezza", "codice di verifica", "kaartnummer",
+    "numer karty", "номер карты", "код подтверждения",
+]
+let SECRET_INSIDE: [String] = [
+    "رقم البطاقة", "رمز التحقق", "कार्ड नंबर", "सत्यापन कोड", "卡号", "卡號", "安全码", "安全碼",
+    "验证码", "驗證碼", "カード番号", "セキュリティコード", "認証コード", "確認コード", "카드번호", "카드 번호",
+    "보안 코드", "인증번호", "인증 코드",
 ]
 let LOOKALIKES: [Character: Character] = [
     "а": "a", "в": "b", "е": "e", "і": "i", "ї": "i", "ј": "j", "к": "k", "м": "m",

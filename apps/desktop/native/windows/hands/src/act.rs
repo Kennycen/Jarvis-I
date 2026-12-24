@@ -243,10 +243,13 @@ impl Ctx {
             self.ask_first(&kind, label, &format!("Stopped before {verb} \"{label}\": it could delete, pay, send or sign out, and the user hasn't said yes to that."));
         }
     }
-    /// Before typing: a password needs a yes, and so does a line break in a message box (it sends what's before it).
+    /// Before typing: a password, a card or a security code needs a yes, and so does a line break in a message box (it sends what's before it).
     fn ask_typing(&self, s: &Value, text: &str, label: &str, password: bool) {
         if password && !text.is_empty() && !self.said(s, "password", label) {
             self.ask_first("password", label, "Stopped before typing a password: the user hasn't said yes to that.");
+        }
+        if !text.is_empty() && is_secret_field(label) && !self.said(s, "card", label) {
+            self.ask_first("card", label, "Stopped before typing in a field for a card, a bank account or a security code: the user hasn't said yes to that.");
         }
         let on = Focus { label, editable: true, ..Default::default() };
         if text.contains(['\n', '\r']) && is_message_box(on, &self.w.exe) && !self.said(s, "send", label) {

@@ -2,6 +2,18 @@
   "updates": [
     {
       "version": null,
+      "date": "2026-12-23",
+      "items": [
+        { "kind": "new", "title": "Live calls see your screen", "text": "While we talk, I keep an eye on your screen, so you can ask about what's on it." },
+        { "kind": "new", "title": "Listen while I talk", "text": "I can hear you while I speak. Gemini only: switch it on under Speaking." },
+        { "kind": "new", "title": "See it work first", "text": "The welcome page shows what I'd do with three commands, before you set anything up." },
+        { "kind": "new", "title": "Steady pointer", "text": "Small drift from a head pointer or joystick no longer pauses me. It's under General." },
+        { "kind": "improved", "title": "Password managers stay private", "text": "I black them out of pictures, and I don't read, click or type in them." },
+        { "kind": "improved", "title": "I ask before more things", "text": "Quitting an app, closing a window or typing a card number now needs your yes." }
+      ]
+    },
+    {
+      "version": null,
       "date": "2026-12-22",
       "items": [
         { "kind": "new", "title": "See what I can do", "text": "A page with everything I can help with, a search, and words to try for each one." },

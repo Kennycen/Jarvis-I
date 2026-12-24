@@ -31,6 +31,10 @@ export function setPrivateApp(a) {
   else delete process.env.JARVIS_ONLY_APP;
 }
 
+/** Told to the hands helper the same way: the pointer drifts by itself, so in Drive mode only a real move is the user's.
+ *  @param {unknown} on */
+export function steadyPointer(on) { if (on) process.env.JARVIS_STEADY_POINTER = '1'; else delete process.env.JARVIS_STEADY_POINTER; }
+
 // Opens other apps, or runs things that can: a command can take a picture or steer an app, and so can a connection.
 const REACH = new Set(['open', 'draw_open', 'run_command', 'use_connection', 'add_connection', ...reachingSkills()]);
 /** @param {unknown} s */

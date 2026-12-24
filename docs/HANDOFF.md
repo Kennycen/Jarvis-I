@@ -22,6 +22,7 @@ removed the day after.
 | 5 | Password masking, Private mode, "who gets what", app notes | done, tried by the owner |
 | 6 | Macros, MCP server for other agents | done, tried by the owner |
 | 7 | The 10 Python skills rewritten in Node | done, tried by the owner |
+| 7b | What Freefall had and Jarvis didn't (see the log) | built and installed, checks pass, not tried with real calls or by the owner |
 | 8 | Licence check and the first Mac download | [planned](superpowers/plans/2026-12-22-phase-8-first-download.md), on hold until the owner has tested everything |
 
 The full plan is in [superpowers/plans/2026-12-22-freefall-merge.md](superpowers/plans/2026-12-22-freefall-merge.md).
@@ -32,9 +33,13 @@ The full plan is in [superpowers/plans/2026-12-22-freefall-merge.md](superpowers
 - The GitHub repo stays public. `LICENSES/` comes back when the app is ready for other people to try.
 - Clicking the icon opens one window in the middle of the screen, always the same size: a list of pages on the left, the
   command centre as Home. One button closes it; Quit is on the General page (22 December 2026; before, settings sat behind a gear).
-- The Claude Agent SDK stays for now: the app isn't shared with anyone yet, and testing comes first.
+- **Private use only for now (23 December 2026).** The owner isn't sharing Jarvis with anyone, so signing in with Claude, ChatGPT or
+  any other account and using that plan's normal usage is fine, and so is the Claude Agent SDK. Don't hold back or remove a
+  feature for legal reasons, and don't raise them again: the owner looks at them before sharing, with the list below.
 - Default mode is Background: work inside apps, ask only before sending, deleting, paying or entering passwords.
-  Those four are asked even with "Skip Allow prompts" on (22 December 2026).
+  Those four are asked even with "Skip Allow prompts" on (22 December 2026). Since 23 December also: quitting an app, closing a
+  window or tab, and typing a card number or security code.
+- Take over what Freefall does today, as it does it (23 December 2026). So a Live call watches the screen the whole time.
 - Gemini is recommended (free tier). Every other provider stays a real choice.
 - Keep the blue HUD look.
 - For the first download (22 December 2026): the name stays "Jarvis" for now, this repo keeps its history, "Sign in with
@@ -43,6 +48,8 @@ The full plan is in [superpowers/plans/2026-12-22-freefall-merge.md](superpowers
 Technical decisions and their reasons are in [decisions/](decisions/).
 
 ## Must be settled before anyone else installs it
+
+None of this blocks work while only the owner uses it.
 
 1. **Licences.** The app is AGPL. Phase 7 removed `skills/`, which came from Mark LV and was non-commercial. Still to do:
    restore `LICENSES/` (`git checkout 7f74b39 -- LICENSES`), add Freefall's MIT notice, and say in the notices which old
@@ -70,6 +77,11 @@ scripts/check.sh
   Real .rar, .webp and camera files weren't tried. On Windows and Linux it only does text, Office, table and zip/tar files.
 - **The calendar's Swift side (`calendar.swift`) has no tests of its own** and was never run: it needs the installed app's
   permission. Try adding, moving and deleting an event, and one day of a repeating event, in a calendar that doesn't matter.
+- **No real Live call was made with the screen watching or with "Listen while I talk"**, on Gemini or OpenAI. Both are tested with a
+  stand-in. Google's full-duplex voice allows about 5 free calls a day, and which voice names it takes isn't confirmed (if it
+  refuses one, the call starts again without it). Anything else that goes wrong falls back to the ordinary Gemini call.
+- **The password manager black box wasn't seen in the real app.** It goes by the app's id and name (`vaults.swift`), so one that
+  isn't on the list is only covered by the ordinary password masking.
 - Settings, messages, the calendar and most of health are Mac only for now; elsewhere they say so.
 - **A real login page has not been tried yet.** The masking rules have self-tests, but a helper built by hand has no
   Accessibility permission, so only the installed app can show the black box. Try Safari and Chrome first.
@@ -98,6 +110,23 @@ scripts/check.sh
   critical one, `cross-spawn`, only affects Windows. Update them in a commit of their own, before phase 8 at the latest.
 
 ## Log
+
+### 2026-12-23: What Freefall had and Jarvis didn't
+
+- Compared with Freefall 0.3.1 (MIT). Built, in this order:
+  1. **Live calls see the screen** while they last (`voice/livewatch.mjs`, `jarvis-hands watch`). At most a picture a second for Gemini;
+     for OpenAI every two seconds, more often just after Jarvis acts. Every three seconds when it's quiet. Only when something changed. Same masking and Private mode as every picture.
+  2. **"Listen while I talk"**: Google's `gemini-live-duplex-1` (`voice/geminiduplex.mjs`). Off by default, Gemini only, and says so.
+     Saying "stop" ends what Jarvis is doing but not the call.
+  3. **Password managers** are blacked out of pictures, and Jarvis doesn't read, click or type in them.
+  4. **More questions first**: quit, close, card numbers, and risky buttons in Hindi written with Latin letters.
+  5. **"See it work first"** on the welcome page: three instant commands read for real, nothing done, no key needed.
+  6. **"Steady pointer"** (General page, off by default): in Drive, small drift from a head pointer or joystick doesn't pause Jarvis.
+- **Differs from Freefall:** whole pictures, not only the part that changed; no extra "sensitive" pointer level; username fields and
+  "Sign in" buttons don't ask, because the owner's list doesn't have them.
+- **Left out:** its Windows and Linux apps, installers, command line, the separate model that judges safety, and picking a model by itself.
+- **Try first:** a Gemini Live call ("what am I looking at?", then switch windows and ask again), then the same with "Listen while I
+  talk", then 1Password or Passwords open beside another app and "what's on my screen?".
 
 ### 2026-12-23: Why Jarvis was slow
 

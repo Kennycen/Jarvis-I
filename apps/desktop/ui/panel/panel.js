@@ -849,13 +849,14 @@
     return [
       group('Voice mode', 'How I talk with you.', null,
         picks('Voice mode', [['classic', 'Classic'], ['live', 'Live']], state.voiceMode ?? 'classic', (x) => act(`voicemode_${x}`), 'voicemode',
-          { classic: 'I listen, think, then speak, one sentence at a time.', live: 'A hands-free call: talk over me any time.' }),
+          { classic: 'I listen, think, then speak, one sentence at a time.', live: `A hands-free call: talk over me any time.${state.liveWatch ? ' I see your screen while it lasts, about once a second. Passwords stay hidden.' : ''}` }),
         live ? el('div', { className: 'reveal', 'data-anim': 'live-with' },
           el('p', { className: 'sub', textContent: 'Live call with' }),
           picks('Live call with', [['gemini', 'Gemini'], ['openai', 'OpenAI']], liveWith, (x) => act(`liveprovider:${x}`), 'liveprovider', { gemini: 'Recommended: it has a free tier, with limits.', openai: 'Billed to your OpenAI account. Needs an API key; a ChatGPT plan does not cover it.' }),
           // The key goes on the Model page: one saved here would also change the voice of spoken replies.
           state[`${liveWith}Key`] ? null : el('p', { className: 'why wrap late', role: 'alert' }, `Live calls need ${liveWith === 'openai' ? 'an OpenAI' : 'a Gemini'} API key. `,
-            link('Add it on the Model page', () => openKey(liveWith), { k: 'live-key' }))) : null),
+            link('Add it on the Model page', () => openKey(liveWith), { k: 'live-key' })),
+          liveWith === 'gemini' ? toggle('Listen while I talk', 'Google’s newest voice (Gemini only). It hears you while it speaks. Best in English, about 5 free calls a day, and actions can start a little later.', !!state.liveDuplex, () => act('liveduplex'), 'liveduplex') : null) : null),
       group('Spoken replies', 'Hear me as well as read me.', null,
         picks('Replies', [['text', 'Text only'], ['voice', 'Voice and text']], state.replies, (x) => {
           if (x === 'voice' && !hasKey) { ui.key = tts; render(`key-${tts}`); note(needs(tts)); return; }
@@ -1105,7 +1106,8 @@
             { off: 'Everything beside your cursor, as usual.', spread: 'Everything in the notch, widening sideways.', drop: state.notchReal ? 'Everything in a capsule that drops from the notch.' : 'Everything in a capsule at the top of the screen.' })) : null,
         state.gameMode != null ? toggle('Game mode', 'In a fullscreen game, I move to a panel at the edge of the screen.', state.gameMode, () => act('gamemode'), 'gamemode') : null,
         toggle('Allow file edits and commands', 'Clicking and typing in apps goes by the mode, not by this.', state.actions, () => act('actions'), 'actions'),
-        state.actions ? toggle('Skip Allow prompts', 'Go ahead without most questions. I still ask before I send, delete, pay or type a password.', state.skipAllow, () => act('skipallow'), 'skipallow') : null,
+        state.actions ? toggle('Skip Allow prompts', 'Go ahead without most questions. I still ask before I send, delete, pay, quit, close or type a password.', state.skipAllow, () => act('skipallow'), 'skipallow') : null,
+        state.steadyPointer != null ? toggle('Steady pointer', 'For a head pointer, eye tracker or joystick. In Drive mode, small drift no longer pauses me. A real move still does.', state.steadyPointer, () => act('steadypointer'), 'steadypointer') : null,
         state.learnSkills != null ? toggle('Learn skills', 'After a long task that worked, I keep the how-to for next time.', state.learnSkills, () => act('learnskills'), 'learnskills') : null,
         state.login ? toggle('Open at login', null, state.login.on, () => act('login'), 'login') : null,
         state.sync ? el('div', { className: 'setting' },
@@ -1498,7 +1500,7 @@
     // The browser preview's voices.
     const VOICES_SAMPLE = {
       openaiKey: false, openaiShared: false, openaiVoice: 'cedar', openaiVoices: [{ id: 'cedar', name: 'Cedar' }, { id: 'marin', name: 'Marin' }],
-      macKey: true, macVoice: 'Daniel', macVoices: [{ id: 'Daniel', name: 'Daniel · British English' }, { id: 'Samantha', name: 'Samantha · American English' }], liveProvider: 'gemini', phoneNotesBy: 'Gemini',
+      macKey: true, macVoice: 'Daniel', macVoices: [{ id: 'Daniel', name: 'Daniel · British English' }, { id: 'Samantha', name: 'Samantha · American English' }], liveProvider: 'gemini', liveDuplex: false, liveWatch: true, steadyPointer: false, phoneNotesBy: 'Gemini',
     };
     document.title = 'Jarvis panel (preview with sample data)';
     const at = Date.now(), q = new URLSearchParams(location.search);
@@ -1644,6 +1646,7 @@
       if (id === 'macrooffers') { s.macros.offers = !s.macros.offers; again(); }
       if (args?.msg?.type === 'macro_rename') { const m = s.macros.list.find((x) => x.id === args.msg.id); if (m) m.name = args.msg.name; again(); }
       if (id === 'outside:on' || id === 'outside:off') { s.outside.on = s.outside.running = id === 'outside:on'; s.outside.clients = []; again(); }
+      for (const [k, v] of [['liveduplex', 'liveDuplex'], ['steadypointer', 'steadyPointer']]) if (id === k) { s[v] = !s[v]; again(); }
       if (id === 'voice' && s.voice) { s.voice.on = !s.voice.on; again(); }
       if (id.startsWith('voicemode_')) { s.voiceMode = id.slice(10); again(); }
       if (id === 'stop') { Object.assign(s, { busy: false, status: { state: 'ready', text: 'Ready' } }); again(); }

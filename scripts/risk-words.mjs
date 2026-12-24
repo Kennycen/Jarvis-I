@@ -2,7 +2,7 @@
 // Run after changing that list: node scripts/risk-words.mjs   (tests/safety/riskwords.test.mjs checks they match)
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { INSIDE, LOOKALIKES, WHOLE, WORDS } from '../agent/src/safety/riskwords.mjs';
+import { INSIDE, LOOKALIKES, SECRET_FIELDS, SECRET_INSIDE, WHOLE, WORDS } from '../agent/src/safety/riskwords.mjs';
 
 const native = (p) => fileURLToPath(new URL(`../apps/desktop/native/${p}`, import.meta.url));
 export const FILES = { swift: native('macos/hands/riskwords.swift'), rust: native('windows/hands/src/riskwords.rs') };
@@ -26,6 +26,12 @@ ${rows(WHOLE, q)}
 let RISK_INSIDE: [String] = [
 ${rows(INSIDE, q)}
 ]
+let SECRET_FIELDS: [String] = [
+${rows(SECRET_FIELDS, q)}
+]
+let SECRET_INSIDE: [String] = [
+${rows(SECRET_INSIDE, q)}
+]
 let LOOKALIKES: [Character: Character] = [
 ${rows(PAIRS, ([a, b]) => `${q(a)}: ${q(b)}`)}
 ]
@@ -44,6 +50,14 @@ pub const INSIDE: &[&str] = &[
 ${rows(INSIDE, q)}
 ];
 #[rustfmt::skip]
+pub const SECRET_FIELDS: &[&str] = &[
+${rows(SECRET_FIELDS, q)}
+];
+#[rustfmt::skip]
+pub const SECRET_INSIDE: &[&str] = &[
+${rows(SECRET_INSIDE, q)}
+];
+#[rustfmt::skip]
 pub const LOOKALIKES: &[(char, char)] = &[
 ${rows(PAIRS, ([a, b]) => `('${a}', '${b}')`)}
 ];
@@ -52,5 +66,5 @@ ${rows(PAIRS, ([a, b]) => `('${a}', '${b}')`)}
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   fs.writeFileSync(FILES.swift, swiftFile());
   fs.writeFileSync(FILES.rust, rustFile());
-  console.log(`Wrote ${WORDS.length + WHOLE.length + INSIDE.length} words to both helpers.`);
+  console.log(`Wrote ${WORDS.length + WHOLE.length + INSIDE.length + SECRET_FIELDS.length + SECRET_INSIDE.length} words to both helpers.`);
 }

@@ -1342,6 +1342,19 @@
     },
   };
 
+  // "See it work first": the agent reads one of these as it would a real command, and only says what it would do
+  // (core/firstlook.mjs). Needs no AI, key or permission.
+  const FIRST_LOOKS = ['scroll down', 'next tab', 'open Notes'];
+  $('tries').replaceChildren(...FIRST_LOOKS.map((text) => {
+    const b = el('button', { className: 'px chord', type: 'button' }, el('span', { className: 'px cap', textContent: `“${text}”` }));
+    b.onclick = () => send({ type: 'ob_firstlook', text });
+    return b;
+  }));
+  const onFirstLook = (m) => {
+    $('try-said').textContent = `I would ${m.would}. Understood ${m.ms < 1 ? 'in under 1 ms' : `in ${m.ms} ms`}, with no AI. Nothing moved.`;
+    act('hype');
+  };
+
   // ---------------------------------------------------------------- the phone step
   // The phone remote is off until switched on here or on the panel's Phone page; on, it shows the QR code to link a phone.
   // Who gets the questions, the screen and the voice, and what is hidden from pictures.
@@ -1349,7 +1362,7 @@
     render() {
       $('goes-rows').replaceChildren(...(state?.whoGets?.lines ?? []).map((l) => el('li', { className: 'px row' }, el('div', {}, el('h2', { textContent: l.title }), el('p', { textContent: l.text })))));
       $('goes-note').textContent = isMac()
-        ? "I black out password fields before a picture is used. If I can't tell whether you're typing one, I take no picture and say so. A password shown as plain text is not hidden."
+        ? "I black out password fields and password managers before a picture is used. If I can't tell whether you're typing one, I take no picture and say so. A password shown as plain text is not hidden."
         : "On this computer I can't hide password fields yet. Close them before you ask me about the screen.";
     },
   };
@@ -1497,6 +1510,7 @@
         break;
       case 'say': quip(msg.text, 3); break;
       case 'showcase': demo.on(msg); break;
+      case 'firstlook': onFirstLook(msg); break;
       case 'voice': if (at('chat')) chat.voice(msg); else voice.on(msg); break;
       case 'speech': Jarvis.voiceOut?.handle(msg); break;
       case 'chat': case 'chat_state': case 'chat_turn': case 'chat_done': case 'chat_facts': chat.on(msg); break;
@@ -1648,6 +1662,7 @@
           for (let i = 0; i < words.length; i += 3) { t += 70 + ((i * 37) % 90); reply({ kind: 'chat', e: { type: 'text', text: (i ? ' ' : '') + words.slice(i, i + 3).join(' ') } }, t); }
           reply({ kind: 'chat_turn', n, total: 4, lead: lead.replace('[wave] ', ''), question, hint }, t + 250);
         }
+      } else if (m.type === 'ob_firstlook') { reply({ kind: 'firstlook', text: m.text, would: m.text === 'scroll down' ? 'scroll the page down' : m.text === 'next tab' ? 'press the keys for the next tab' : 'open Notes', ms: 0 });
       } else if (m.type === 'ob_showcase') {
         // A card a beat, then done (&showcase=fail: it can't draw).
         clearTimeout(showcase.at); showcase.n = 0;

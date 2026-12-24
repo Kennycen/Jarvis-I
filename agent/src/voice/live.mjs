@@ -151,7 +151,7 @@ export function createLive({ emit, key, model = DEFAULT_LIVE_MODEL, voice, syste
     }
   }
 
-  const send = (fn, m) => { if (session && !stopped) session[fn](m); };
+  const send = (fn, m) => { if (!session || stopped) return false; return session[fn](m) !== false; };
   return Object.assign(live, {
     async start() {
       if (!stopped) return;
@@ -167,6 +167,11 @@ export function createLive({ emit, key, model = DEFAULT_LIVE_MODEL, voice, syste
     pushAudio(pcm) { send('sendRealtimeInput', { audio: { data: b64(pcm), mimeType: `audio/pcm;rate=${LIVE_IN_RATE}` } }); },
     /** One picture (a screenshot or a crop) into the call. */
     pushImage(data, mimeType = 'image/png') { send('sendRealtimeInput', { video: { data: b64(data), mimeType } }); },
+    /** One picture from watching the screen (base64 JPEG). False: it didn't go in, there is no connection right now. */
+    pushFrame(data) {
+      const video = { data, mimeType: 'image/jpeg' };
+      return session?.sendFrame ? send('sendFrame', video) : send('sendRealtimeInput', { video });
+    },
     /** A line of text for her to take in and answer (e.g. a background agent's news). */
     pushNote(text) { send('sendRealtimeInput', { text: String(text) }); },
     /** Tool results: [{id, name, response}] with the ids from toolCall. */

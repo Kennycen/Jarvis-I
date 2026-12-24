@@ -52,6 +52,10 @@ assert.doesNotMatch(JSON.stringify(rows(win)), /\bMac\b/);
 // Sending always asks: said where people would worry about it.
 assert.match(by(mac, 'message').text, /ask/i);
 
+// A Live call that watches the screen says so, before anybody starts one.
+assert.match(by({ ...mac, liveWatch: true }, 'live').text, /see your screen/); assert.doesNotMatch(by(mac, 'live').text, /see your screen/);
+assert.equal(by({ ...mac, steadyPointer: false }, 'steady').page, 'general'); assert.match(by({ ...mac, steadyPointer: true }, 'steady').text, /^On/); assert.ok(!by(win, 'steady'));
+
 // Finding: by its name, its words or what people call it; every word has to match; nothing found is an empty list.
 const find = (q, s = mac) => plain(F.find(F.features(s), q)).map((x) => x.id);
 assert.ok(find('pdf').includes('files')); assert.ok(find('email').includes('message') || find('email').includes('connections'));
