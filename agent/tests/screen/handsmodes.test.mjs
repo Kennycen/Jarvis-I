@@ -24,7 +24,7 @@ for (const [at, s] of p.steps.entries()) {
   const label = s.text === 'Delete' ? 'Delete account' : s.text;
   if (s.do === 'click_text' && /^(Delete|Send)/.test(label) && !yes(s, label.split(' ')[0].toLowerCase(), label)) say({ ok: false, needs: 'yes', kind: label.split(' ')[0].toLowerCase(), label, at, done, error: 'Stopped before clicking' });
   if (s.key === 'cmd+s' && p.mode === 'background' && !p.borrow) say({ ok: false, needs: 'drive', at, done, error: 'Step needs the mouse' });
-  if (s.key === 'return' && !yes(s, 'send', 'Message')) say({ ok: false, needs: 'yes', kind: 'send', label: 'Message', at, done, error: 'Stopped before pressing return' });
+  if (s.key === 'return' && !yes(s, 'send', 'Message')) say({ ok: false, needs: 'yes', kind: 'send', label: 'Message', at, done, ...(process.env.FAKE_WHERE ? { where: JSON.parse(process.env.FAKE_WHERE) } : {}), error: 'Stopped before pressing return' });
   if (s.field === 'Password' && !yes(s, 'password', 'Password')) say({ ok: false, needs: 'yes', kind: 'password', label: 'Password', at, done, error: 'Stopped before a password' });
   if (s.field === 'CVV' && !yes(s, 'card', 'CVV')) say({ ok: false, needs: 'yes', kind: 'card', label: 'CVV', at, done, error: 'Stopped before a card' });
   if (s.key === 'cmd+q' && !yes(s, 'quit', '')) say({ ok: false, needs: 'yes', kind: 'quit', label: '', at, done, error: 'Stopped before quitting' });
@@ -57,6 +57,26 @@ const plans = () => fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boole
   t.nextTurn();
   await t.act([{ do: 'key', key: 'cmd+s' }]);
   assert.equal(t.asked.length, 2, 'the next request asks again');
+}
+{ // With the rules for what needs no question in front (standingyes.mjs), as the app has it: the pointer isn't asked for, and
+  // "Always allow here" lasts into the next request, for that site only.
+  const { askUnlessStanding } = await import('../../src/safety/standingyes.mjs');
+  const shown = [], kept = [];
+  const t = make({ ask: askUnlessStanding({ ask: async (o) => { shown.push(o); return 'always'; }, skip: () => true, standing: () => kept, add: (s) => kept.push(s) }) });
+  await t.act([{ do: 'key', key: 'cmd+s' }]);
+  assert.equal(shown.length, 0, 'the pointer: not asked');
+  process.env.FAKE_WHERE = JSON.stringify({ app: 'Google Chrome', bundle: 'com.google.Chrome', browser: true, site: 'chrome-extension://abc', title: 'Claude' });
+  await t.act([{ do: 'key', key: 'return' }]);
+  assert.equal(shown.length, 1); assert.match(shown[0].placeholder, /“Claude” extension in Google Chrome/);
+  assert.deepEqual(plans().at(-1).steps[0].said, [{ kind: 'send', label: 'Message' }], 'the helper still hears exactly what was allowed');
+  t.nextTurn();
+  await t.act([{ do: 'key', key: 'return' }]);
+  assert.equal(shown.length, 1, 'the next request: not asked again');
+  process.env.FAKE_WHERE = JSON.stringify({ app: 'Google Chrome', bundle: 'com.google.Chrome', browser: true, site: 'https://mail.google.com' });
+  await t.act([{ do: 'key', key: 'return' }]);
+  assert.equal(shown.length, 2, 'another site: asked');
+  delete process.env.FAKE_WHERE;
+  await t.act([{ do: 'key', key: 'cmd+q' }]).then(() => assert.fail('quit: "always" is no yes where it was not offered'), (e) => assert.equal(e.declined, true));
 }
 { // What macros are made of (macros.mjs): each call that worked, with the app it was in; one that stopped halfway; and a no is marked as one.
   const did = [], t = make({ onDid: (d) => did.push(d) });

@@ -130,13 +130,15 @@
     field.type = m.mask ? 'password' : 'text';
     // The question goes in the placeholder, so the bubble reads "Paste your API key…" until you type.
     const question = m.prompt || m.placeholder || '';
-    // A yes/no: Allow answers yes, any other button no. The field only takes keys then (Y, N, Tab, arrows, Enter).
-    const choices = Array.isArray(m.choices) && m.choices.length ? m.choices.map(String) : null;
+    // A yes/no: Allow answers yes, any other button no. The field only takes keys then (Y, N, A, Tab, arrows, Enter).
+    // more: a yes for good ("Always allow here"), between the two, so the last one is still the no that counts down.
+    const plain = Array.isArray(m.choices) && m.choices.length ? m.choices.map(String) : null, more = plain && m.more ? String(m.more) : null;
+    const choices = more ? [plain[0], more, ...plain.slice(1)] : plain, pick = (i) => finishAsk(i === 0 ? 'yes' : more && i === 1 ? 'always' : null);
     const h = capR() && choices && !m.mask
-      ? N().prompt(question, choices, (i) => finishAsk(i === 0 ? 'yes' : null))
-      : a.prompt({ placeholder: question, mask: m.mask, onPress: focusField, choices, onChoose: (i) => finishAsk(i === 0 ? 'yes' : null) });
-    ask = { id: m.id, h, choices, sel: -1, label: null };
-    if (choices) { ask.label = field.getAttribute('aria-label'); field.setAttribute('aria-label', `${question} Press Y to allow or N to decline.${m.seconds ? ` No answer in ${m.seconds} seconds means no.` : ''}`); }
+      ? N().prompt(question, choices, pick, more ? 'Y, A or N' : 'Y or N')
+      : a.prompt({ placeholder: question, mask: m.mask, onPress: focusField, choices, onChoose: pick });
+    ask = { id: m.id, h, choices, pick, more, sel: -1, label: null };
+    if (choices) { ask.label = field.getAttribute('aria-label'); field.setAttribute('aria-label', `${question} Press Y to allow${more ? ', A to always allow here,' : ''} or N to decline.${m.seconds ? ` No answer in ${m.seconds} seconds means no.` : ''}`); }
     // The seconds left, on the button that gets picked when they run out. The agent keeps the time; this only shows it.
     if (choices && m.seconds) {
       const end = performance.now() + m.seconds * 1000, tick = () => h.count?.(Math.max(0, Math.ceil((end - performance.now()) / 1000)));
@@ -156,12 +158,13 @@
       e.preventDefault();
       const n = ask.choices.length, key = e.key.toLowerCase();
       if (key === 'y') finishAsk('yes');
+      else if (key === 'a' && ask.more) finishAsk('always');
       else if (key === 'n' || key === 'escape') finishAsk(null);
       else if (key === 'tab' || key === 'arrowright' || key === 'arrowleft') {
         const back = key === 'arrowleft' || (key === 'tab' && e.shiftKey);
         ask.sel = ask.sel < 0 ? (back ? n - 1 : 0) : (ask.sel + (back ? n - 1 : 1)) % n;
         ask.h.select(ask.sel);
-      } else if ((key === 'enter' || key === ' ') && ask.sel >= 0) finishAsk(ask.sel === 0 ? 'yes' : null);
+      } else if ((key === 'enter' || key === ' ') && ask.sel >= 0) ask.pick(ask.sel);
       return;
     }
     setTimeout(syncField, 0); // arrows, Home and End move the caret without an input event
@@ -266,11 +269,13 @@
   let deferred = null;
   const PASS = new Set(['draw', 'ink_clear', 'ink_stale', 'start', 'error', 'tool_target', 'tool_image', 'list_items']);
   function onAgent(e) {
+    // The steps of a longer task: in the corner (steps.js), so they never wait for a drawing or for Jarvis.
+    if (e.type === 'trail') { Jarvis.steps?.set(e); return; }
     if (e.type === 'start' || e.type === 'error') flushDeferred();
     // Notch mode: the words and the end of the turn go to the capsule, never held behind a drawing.
     if (capR() && (e.type === 'text' || e.type === 'done') && !deferred) { agentEvent(e); return; }
     if (deferred && !PASS.has(e.type)) { deferred.push(e); return; }
-    if (!PASS.has(e.type) && ['text', 'done', 'emote', 'trail'].includes(e.type) && Jarvis.ink?.playing) {
+    if (!PASS.has(e.type) && ['text', 'done', 'emote'].includes(e.type) && Jarvis.ink?.playing) {
       deferred = [e];
       // Never held for good, even if a drawing gets stuck.
       Promise.race([Jarvis.ink.whenIdle(), new Promise((r) => setTimeout(r, 150_000))]).then(flushDeferred);
@@ -401,8 +406,6 @@
         img.src = e.src;
         break;
       }
-      // The parts of a "do this, then that" request, ticking off.
-      case 'trail': a.cards?.trail(e); break;
       case 'emote':
         nextMood = MOODS[e.action] ?? null;
         if (!capR()) a.act(e.action);

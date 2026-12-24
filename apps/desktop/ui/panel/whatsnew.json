@@ -4,6 +4,10 @@
       "version": null,
       "date": "2026-12-24",
       "items": [
+        { "kind": "improved", "title": "I ask less often", "text": "For sending, press Always allow here once. Outlook deletes need no question." },
+        { "kind": "improved", "title": "Steps stay in the corner", "text": "The steps of a long task sit at the top right. Click to fold them." },
+        { "kind": "new", "title": "A real weather card", "text": "Sun, rain and snow as pictures, with the next hours and the week." },
+        { "kind": "improved", "title": "Clearer graphs", "text": "Round numbers and units. Point at a line to read its value." },
         { "kind": "improved", "title": "Who does what", "text": "Every AI has one job name: Live call AI, Main AI, Voice. Home shows all of them." },
         { "kind": "fixed", "title": "No more endless loading", "text": "If a call goes silent I say so, and offer a voice that can do the task." },
         { "kind": "new", "title": "Long tasks in a call", "text": "I keep talking while your main AI does the clicking." },

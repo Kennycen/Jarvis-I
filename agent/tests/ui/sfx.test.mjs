@@ -15,7 +15,7 @@ const PLAYED = [
 ];
 for (const n of PLAYED) assert.ok(names.has(n), `sound "${n}" is still defined`);
 // Every sound any overlay file asks for by name exists.
-for (const f of ['agent.js', 'agent-tools.js', 'agent-home.js', 'agent-cards.js', 'host.js', 'pen.js', '10-dither.js']) {
+for (const f of ['agent.js', 'agent-tools.js', 'agent-home.js', 'steps.js', 'host.js', 'pen.js', '10-dither.js']) {
   for (const m of src(`../../../apps/desktop/ui/overlay/${f}`).matchAll(/\bS\('(\w+)'|sfx\??\.play\('(\w+)'/g)) {
     const n = m[1] ?? m[2];
     assert.ok(names.has(n), `${f} plays "${n}", which sfx.js defines`);

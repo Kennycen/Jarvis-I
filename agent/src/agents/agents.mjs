@@ -4,6 +4,7 @@
 // Pure helpers first (tested in test/agents.test.mjs), then the manager and the chat's tools.
 import { checkMode } from '../safety/modes.mjs';
 import { privateApp } from '../safety/privateapp.mjs';
+import { ALWAYS, alwaysNote } from '../safety/standingyes.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -268,7 +269,7 @@ export function createAgents({ fork, ui, config, root, userName = 'The user', ru
   const pub = (a) => ({
     id: a.id, title: a.title, type: a.type, sub: a.subLabel ?? null, state: a.state, step: a.step ?? '', tool: a.tool ?? null, started: a.started, ended: a.ended ?? null,
     workMs: a.workMs + (a.state === 'working' && a.workFrom ? now() - a.workFrom : 0), live: a.state === 'working',
-    ask: a.ask ? { question: a.ask.question } : null, reason: a.reason ?? null,
+    ask: a.ask ? { question: a.ask.question, ...(a.ask.offer ? { more: ALWAYS } : {}) } : null, reason: a.reason ?? null,
     result: a.result ? { outcome: a.result.outcome, needs_you: a.result.needs_you, files: a.result.files.map((f) => ({ name: f.name, rel: f.rel, what: f.what, dir: !!f.dir })),
       place: a.result.place ? { kind: a.result.place.kind, name: a.result.place.name } : null } : null,
   });
@@ -430,8 +431,12 @@ export function createAgents({ fork, ui, config, root, userName = 'The user', ru
       // "Skip Allow prompts": the agent's yes/no is answered yes here, and nothing else changes (BLOCK verdicts never ask).
       if (p.child.connected) p.child.send({ t: 'reply', id: m.id, value: true });
     } else if (m.t === 'ask') {
+      // What needs no question for the chat needs none here either (safety/standingyes.mjs). Another app's task always asks.
+      const v = a.outside ? null : config.standing?.(m);
+      if (v?.yes) { if (p.child.connected) p.child.send({ t: 'reply', id: m.id, value: true }); return; }
+      const offer = v?.offer ?? null;
       if (a.state === 'working') { a.workMs += now() - a.workFrom; a.workFrom = null; }
-      a.state = 'waiting'; a.told = false; a.ask = { id: m.id, question: one(m.question, 300) };
+      a.state = 'waiting'; a.told = false; a.ask = { id: m.id, question: one(m.question, 300) + (offer ? alwaysNote(offer) : ''), ...(offer ? { offer } : {}) };
       tell('ask', a); saveState(a);
     } else if (m.t === 'ask_cancel') { if (a.ask?.id === m.id) resume(a); }
     else if (m.t === 'creds') {
@@ -519,9 +524,11 @@ export function createAgents({ fork, ui, config, root, userName = 'The user', ru
   const watch = setInterval(check, 5000);
   watch.unref?.();
 
-  function answer(id, allow) {
+  // always: "Always allow here" on its row. Only the user's own press sends it, never a model's answer.
+  function answer(id, allow, { always = false } = {}) {
     const a = agents.get(String(id)), p = procs.get(String(id));
     if (!a?.ask || !p) return false;
+    if (allow && always && a.ask.offer) config.keepStanding?.(a.ask.offer);
     p.child.send({ t: 'reply', id: a.ask.id, value: !!allow });
     resume(a);
     return true;

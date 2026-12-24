@@ -532,6 +532,30 @@ assert.match(agentSystem('maker', { dir: '/x', returns: 'answer' }), /report is 
   assert.equal(op.sub, undefined, 'not a crew specialist');
 }
 
+// Fewer questions (safety/standingyes.mjs): an agent's step is asked about as the chat's is, "Always allow here" is only
+// ever the user's own press, and a task from another app always asks.
+{
+  const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-standing-'))), children = [], kept = [], given = [];
+  const fork = () => { const c = new EventEmitter(); Object.assign(c, { sent: [], connected: true, send(m) { c.sent.push(m); }, kill() {} }); children.push(c); return c; };
+  const offer = { kind: 'send', name: 'Outlook' };
+  const config = { model: async () => ({ provider: 'gemini', model: 'g1', route: 'api' }), creds: async () => ({}), allowActions: () => true, skipAllow: () => true, mode: () => 'background', userWords: () => '', image: () => null, open: async () => {}, reveal: async () => {},
+    standing: (m) => { given.push(m); return m.pointer ? { yes: 'pointer', offer: null } : { yes: '', offer: m.risk ? offer : null }; }, keepStanding: (o) => kept.push(o) };
+  const mgr = createAgents({ fork, ui: () => {}, config, root: path.join(home, 'Jarvis'), userName: 'Ken', runner: '/x/agentrun.mjs', safety: { checkRead, checkWrite, checkOpen, checkLink }, home, now: () => 1 });
+  const a = await mgr.start({ type: 'operator', title: 'Mail', brief: 'Send it.', returns: 'answer' }), c = children[0], ask = (id, m) => c.emit('message', { t: 'ask', id, question: 'Send?', always: true, ...m });
+  ask(1, { pointer: true }); assert.deepEqual(c.sent.at(-1), { t: 'reply', id: 1, value: true }); assert.equal(mgr.get(a.id).state, 'working', 'the mouse is not asked about');
+  ask(2, { risk: { kind: 'send', label: 'Send' } }); assert.equal(mgr.get(a.id).state, 'waiting'); assert.deepEqual(mgr.get(a.id).ask.offer, offer);
+  // The model passing on a yes, even with "always" in it, allows this once.
+  await mgr.tools.find((t) => t.name === 'answer_agent').execute({ id: a.id, allow: true, always: true }); assert.deepEqual(kept, []);
+  ask(3, { risk: { kind: 'send', label: 'Send' } }); mgr.answer(a.id, false, { always: true }); assert.deepEqual(kept, [], 'a no is never kept'); assert.equal(c.sent.at(-1).value, false);
+  ask(4, { risk: { kind: 'send', label: 'Send' } }); mgr.answer(a.id, true, { always: true }); assert.deepEqual(kept, [offer]);
+  ask(5, {}); mgr.answer(a.id, true, { always: true }); assert.deepEqual(kept, [offer], 'nothing on offer, nothing kept');
+  c.emit('message', { t: 'finish', result: { outcome: 'Sent.', files: [], report: 'r' } }); c.emit('message', { t: 'end', ok: true }); c.emit('close', 0, null); await new Promise((r) => setTimeout(r, 400));
+  const n = given.length, o = await mgr.start({ type: 'operator', title: 'Codex', brief: 'Send it.', returns: 'answer', outside: 'Codex' });
+  children[1].emit('message', { t: 'ask', id: 6, question: 'Send?', always: true, pointer: true, risk: { kind: 'send' } });
+  assert.equal(mgr.get(o.id).state, 'waiting', 'another app always asks'); assert.equal(mgr.get(o.id).ask.offer, undefined); assert.equal(given.length, n);
+  mgr.answer(o.id, false); children[1].emit('message', { t: 'end', ok: true }); children[1].emit('close', 0, null); await new Promise((r) => setTimeout(r, 400));
+}
+
 // A task from another AI app (connections/outside.mjs): fewer rights than the user's own, even with everything allowed.
 {
   const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-outside-'))), children = [];

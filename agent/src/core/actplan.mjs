@@ -3,7 +3,8 @@
 // real pointer and says which; this asks, then sends the rest of the plan. The asking itself comes from tools.mjs.
 
 /** @typedef {{ do: string, id?: number, key?: string, text?: string, label?: string, said?: { kind: string, label: string }[], [k: string]: any }} Step */
-/** @typedef {{ kind: string, label: string, app?: string, step: Step }} Risk */
+/** where: the app and site the button is in, as the helper read it (safety/standingyes.mjs).
+ *  @typedef {{ kind: string, label: string, app?: string, step: Step, where?: any }} Risk */
 
 /** @param {{ steps: Step[], [k: string]: any }} plan
  *  @param {{ send: (plan: any) => Promise<any>, mode: () => string, askDrive: (step: Step) => Promise<boolean>, askRisk: (risk: Risk) => Promise<boolean>, userName?: string, signal?: AbortSignal, start?: { from: number, done: string[] } }} o
@@ -33,7 +34,7 @@ export async function runPlan(plan, { send, mode, askDrive, askRisk, userName = 
       asked.add(key);
       done.push(...(err.done ?? []));
       const label = String(err.label ?? '');
-      const yes = err.needs === 'drive' ? await askDrive(step) : await askRisk({ kind: String(err.kind ?? 'send'), label, step });
+      const yes = err.needs === 'drive' ? await askDrive(step) : await askRisk({ kind: String(err.kind ?? 'send'), label, step, ...(err.where ? { where: err.where } : {}) });
       if (signal?.aborted) throw new Error('Stopped.');
       if (!yes) {
         const what = err.needs === 'drive' ? "so I didn't use the mouse" : `so I didn't ${err.kind === 'password' ? 'type the password' : err.kind === 'card' ? `type in ${label ? `"${label}"` : 'that field'}` : label ? `do "${label}"` : 'do it'}`;

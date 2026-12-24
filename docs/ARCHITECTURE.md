@@ -36,7 +36,7 @@ Inside `agent/src`, `sidekick.mjs` is the program itself and `agentrun.mjs` runs
 
 **Agent (`agent/`).** A Node program started by the shell. It runs the conversation (`sidekick.mjs`), Live calls (`live.mjs`), the voices (`speaker.mjs`), the tools (`tools.mjs`), the safety checks that every risky action must pass (`safety.mjs`), memory, jobs and MCP connections (`mcp.mjs`). Its tests run with `npm test`.
 
-**Overlay (`apps/desktop/ui/overlay`).** Plain browser JavaScript drawn full-screen over the desktop: the orb, the pointing, the drawings and the cards (mind map, flow, timeline, map and so on). It talks only to the shell.
+**Overlay (`apps/desktop/ui/overlay`).** Plain browser JavaScript drawn full-screen over the desktop: the orb, the pointing, the drawings and the cards (mind map, flow, timeline, map and so on). The steps of a longer task (`steps.js`) and the background agents (`agent-home.js`) share the top-right corner. The forecast card (`weather-card.js`) is sent by the weather ability, not drawn by the model. It talks only to the shell.
 
 **Setup (`apps/desktop/ui/onboarding`).** The first-run guide: asks your name, takes the Gemini key in a window, and demos what JARVIS can do.
 
@@ -94,6 +94,11 @@ A plan (`act_in_app`) can stop halfway. The helper answers `{ok:false, needs, at
 that sends, deletes, pays, quits, closes or types a password or card number, `needs:'drive'` before a step that needs the pointer. `actplan.mjs` asks
 the user and sends the remaining steps with `borrow`, or with `said`: exactly which buttons and fields the user said yes
 to. If the helper finds another one, it stops again. The model can't set either itself.
+
+The helper also says `where` it stopped: the app, the website, the words of a dialog. `safety/standingyes.mjs` decides from that
+whether a question is needed at all: with "Skip Allow prompts" on, not for the pointer, closing, or a delete that can be undone;
+and not where the user pressed "Always allow here" (`alwaysAllow` in the settings, per kind, app and website). Paying,
+passwords, cards, quitting and permanent deletes are always asked.
 
 Questions wait 45 seconds (`asks.mjs`), and no answer means no. A background agent's question waits in the corner without
 a time limit, because the user may be away.

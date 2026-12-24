@@ -1000,37 +1000,69 @@
       return c;
     },
     async graph(m) {
-      const w = 360, gx0 = 46, gy0 = 22, gw = w - gx0 - 22, gh = 168;
-      const all = [...(m.plots ?? []).flatMap((p) => p.points), ...(m.dots ?? []).map((d) => [d.x, d.y])];
-      const xr = m.x_range ?? [Math.min(...all.map((p) => p[0])), Math.max(...all.map((p) => p[0]))], yr = m.y_range ?? [Math.min(0, ...all.map((p) => p[1])), Math.max(...all.map((p) => p[1]))];
+      const C = R.charts, gy0 = 22, gh = 176, raw = m.plots ?? [], marksAt = m.dots ?? [], names = m.x_names ?? null;
+      const all = [...raw.flatMap((p) => p.points), ...marksAt.map((d) => [d.x, d.y])], xs = all.map((p) => p[0]);
+      const xr = m.x_range ?? (names ? [0, Math.max(names.length - 1, ...xs)] : [Math.min(...xs), Math.max(...xs)]), yr = m.y_range ?? C.range(all.map((p) => p[1]));
+      // A short sign goes with every number on the axis; a longer unit is said once, above it.
+      const short = /^[%°$€£¥₹]/.test(m.unit ?? ''), big = Math.max(...yr.map(Math.abs)) >= 10000, yTicks = C.ticks(yr[0], yr[1]), yWords = yTicks.map((v) => C.withUnit(C.fmt(v, { compact: big }), short ? m.unit : ''));
+      const value = (v) => C.withUnit(C.fmt(v), m.unit), xWords = (v) => (names ? names[v] ?? '' : C.fmt(v, { plain: true }));
+      const tn = C.tones(raw), plots = raw.map((p, i) => ({ ...p, tone: tn[i], points: [...p.points].sort((q, r) => q[0] - r[0]), p: 0 }));
+      const ends = plots.map((p) => value(p.points.at(-1)[1]));
+      const w = 400, gx0 = 18 + Math.ceil(Math.max(...yWords.map((t) => textW(t, SMALL)))) + 8, gw = w - gx0 - 18 - Math.ceil(Math.max(6, ...ends.map((t) => textW(t, SMALL) + 8)));
       const sx = (v) => gx0 + ((v - xr[0]) / ((xr[1] - xr[0]) || 1)) * gw, sy = (v) => gy0 + gh - ((v - yr[0]) / ((yr[1] - yr[0]) || 1)) * gh;
-      const axes = handLine([gx0, gy0], [gx0, gy0 + gh], { jitter: 0.4, bow: 0.005 }).concat(handLine([gx0, gy0 + gh], [gx0 + gw, gy0 + gh], { jitter: 0.4, bow: 0.005 }));
-      const plots = (m.plots ?? []).map((p) => ({ ...p, pts: handPath([...p.points].sort((a, b) => a[0] - b[0]).map(([a, v]) => [sx(a), sy(v)]), 0.5), p: 0 }));
-      const dots = (m.dots ?? []).map((d) => ({ ...d, pts: loop(sx(d.x) - 5, sy(d.y) - 5, 10, 10, { pad: 0, r: 5 }), p: 0 }));
-      const fmt = (v) => (Math.abs(v) >= 1000 ? `${Math.round(v / 100) / 10}k` : String(Math.round(v * 10) / 10));
-      const keys = plots.filter((p) => p.label).map((p) => [p.tone, p.label]);
+      // Names along the bottom: every one, or every second or third when they'd run into each other.
+      let xTicks = C.ticks(xr[0], xr[1], 5);
+      if (names) { const widest = Math.max(...names.map((t) => textW(t, SMALL))) + 10, skip = Math.max(1, Math.ceil(widest / (gw / Math.max(1, names.length - 1)))); xTicks = names.map((_, i) => i).filter((i) => i % skip === 0); }
+      plots.forEach((p) => { p.pts = handPath(p.points.map(([q, v]) => [sx(q), sy(v)]), 0.25); });
+      // The value at the end of each line, unless two would sit on top of each other: then the pointer reads them.
+      const endY = plots.map((p) => sy(p.points.at(-1)[1])), showEnds = C.apart(endY, 14);
+      const keys = plots.filter((p) => p.label && (plots.length > 1 || p.label !== m.title)).map((p) => [p.tone, p.label]);
       // Keys flow onto more rows rather than being left out.
-      const kAt = []; { let kx = gx0, kr = 0; for (const [, words] of keys) { const kw = textW(words, SMALL) + 30; if (kx > gx0 && kx + kw - 16 > w - 10) { kr++; kx = gx0; } kAt.push([kx, kr]); kx += kw; } }
-      const h = 26 + 250 + Math.max(0, (kAt.at(-1)?.[1] ?? 0) * 18);
-      let ax = 0;
+      const kAt = []; { let kx = gx0, kr = 0; for (const [, words] of keys) { const kw = textW(words, SMALL) + 36; if (kx > gx0 && kx + kw - 16 > w - 10) { kr++; kx = gx0; } kAt.push([kx, kr]); kx += kw; } }
+      const h = 26 + gy0 + gh + 26 + (keys.length ? 24 + kAt.at(-1)[1] * 18 : 6);
+      let ax = 0, dp = 0;
       const c = await card(m, w, h, function (b, l, t, x, y) {
-        const off = (pts) => pts.map(([px, py]) => [px + x, py + y]);
-        this.__off ??= { axes: off(axes), plots: plots.map((p) => off(p.pts)), dots: dots.map((d) => off(d.pts)) };
-        const O = this.__off;
-        pen(b, l, this, O.axes, ax, MID, { key: 'ax', w: 2.4 });
-        if (ax >= 1) {
-          b.font = `400 10px ${MONO}`; b.fillStyle = DIM;
-          for (let k = 0; k <= 4; k++) { const v = xr[0] + ((xr[1] - xr[0]) * k) / 4, v2 = yr[0] + ((yr[1] - yr[0]) * k) / 4; b.textAlign = 'center'; b.fillText(fmt(v), x + sx(v), y + gy0 + gh + 16); b.textAlign = 'right'; b.fillText(fmt(v2), x + gx0 - 8, y + sy(v2) + 3); }
-          b.textAlign = 'left';
-        }
-        plots.forEach((p, i) => pen(b, l, this, O.plots[i], p.p, tone(p.tone), { key: 'p' + i }));
-        dots.forEach((d, i) => { pen(b, l, this, O.dots[i], d.p, HOT, { key: 'd' + i, w: 2.6 }); if (d.p >= 1 && d.label) { const lab = ellipsize(d.label, w - 40, SMALL), lx = Math.min(x + sx(d.x) + 9, x + w - 12 - textW(lab, SMALL)); typed(b, lab, lx, y + sy(d.y) - 8, SMALL, TEXT, 1); } });
-        keys.forEach(([tn, words], i) => { const [kx, kr] = kAt[i], ky = y + gy0 + gh + 38 + kr * 18; b.fillStyle = tone(tn); b.beginPath(); b.arc(x + kx + 4, ky, 4, 0, Math.PI * 2); b.fill(); typed(b, words, x + kx + 14, ky + 4, SMALL, DIM, 1); });
+        const u = reduced() ? 1 : ax, ring = (cx, cy, r, col) => { b.beginPath(); b.arc(cx, cy, r + 2, 0, Math.PI * 2); b.fillStyle = VOID; b.fill(); b.beginPath(); b.arc(cx, cy, r, 0, Math.PI * 2); b.fillStyle = col; b.fill(); };
+        b.save(); b.globalAlpha *= u;
+        yTicks.forEach((v, i) => {
+          const yy = Math.round(y + sy(v));
+          b.fillStyle = rgba(ACC, v === 0 || (i === 0 && yr[0] >= 0) ? 0.42 : 0.13); b.fillRect(x + gx0, yy, gw, 1);
+          typed(b, yWords[i], x + gx0 - 8, yy + 4, SMALL, DIM, 1, { anchor: 'end' });
+        });
+        xTicks.forEach((v) => typed(b, xWords(v), x + sx(v), y + gy0 + gh + 17, SMALL, DIM, 1, { anchor: 'middle' }));
+        if (m.unit && !short) typed(b, m.unit, x + gx0, y + 14, SMALL, DIM, 1);
+        b.restore();
+        this.__off ??= plots.map((p) => p.pts.map(([px, py]) => [px + x, py + y]));
+        plots.forEach((p, i) => {
+          pen(b, l, this, this.__off[i], p.p, tone(p.tone), { key: 'p' + i, w: 2.6 });
+          if (p.p < 1) return;
+          const [ex, ey] = [x + sx(p.points.at(-1)[0]), y + endY[i]];
+          ring(ex, ey, 4, tone(p.tone));
+          if (showEnds) typed(b, ends[i], ex + 9, ey + 4, SMALL, TEXT, 1);
+        });
+        if (dp > 0) marksAt.forEach((d) => { b.save(); b.globalAlpha *= dp; ring(x + sx(d.x), y + sy(d.y), 4.5, HOT); if (d.label) { const lab = ellipsize(d.label, w - 40, SMALL), lx = clamp(x + sx(d.x) + 9, x + gx0, x + w - 12 - textW(lab, SMALL)); typed(b, lab, lx, Math.max(y + 13, y + sy(d.y) - 9), SMALL, TEXT, 1, { rim: 3 }); } b.restore(); });
+        keys.forEach(([tk, words], i) => { const [kx, kr] = kAt[i], ky = y + gy0 + gh + 38 + kr * 18; b.fillStyle = tone(tk); b.fillRect(x + kx, ky - 1, 14, 2.5); typed(b, words, x + kx + 20, ky + 4, SMALL, TEXT, 1); });
+        // The pointer on the graph: a line at the nearest point, and what each line is worth there.
+        const at = this.hoverAt, rx = at ? at[0] - x : -1, ry = at ? at[1] - y : -1;
+        if (!at || ax < 1 || rx < gx0 - 8 || rx > gx0 + gw + 8 || ry < 4 || ry > gy0 + gh + 8) return;
+        const got = C.near(plots, xr[0] + ((rx - gx0) / gw) * (xr[1] - xr[0]));
+        if (!got || got.x < xr[0] || got.x > xr[1]) return;
+        const rows = plots.map((p, i) => [p, got.values[i]]).filter(([, v]) => v !== null), hx = Math.round(x + sx(got.x));
+        b.fillStyle = rgba(ACC, 0.5); b.fillRect(hx, y + gy0, 1, gh);
+        for (const [p, v] of rows) ring(hx + 0.5, y + sy(v), 4, tone(p.tone));
+        const lines = rows.map(([p, v]) => [tone(p.tone), value(v), plots.length > 1 ? ellipsize(p.label ?? '', 130, SMALL) : '']), head = xWords(got.x);
+        const vw = Math.max(...lines.map((q) => textW(q[1], TD1))), tw = Math.ceil(Math.max(textW(head, SMALL) + 20, ...lines.map((q) => 24 + vw + (q[2] ? 8 + textW(q[2], SMALL) : 0) + 10))), th = 24 + lines.length * 17;
+        const tx = clamp(hx + 12 + tw > x + w - 8 ? hx - 12 - tw : hx + 12, x + 8, x + w - 8 - tw), ty = y + gy0 + 4;
+        // The lines glow on a layer above this one: out of the box's way.
+        l.clearRect(tx, ty, tw, th);
+        b.fillStyle = VOID; b.fillRect(tx, ty, tw, th); b.strokeStyle = rgba(ACC, 0.45); b.lineWidth = 1; b.strokeRect(tx + 0.5, ty + 0.5, tw - 1, th - 1);
+        typed(b, head, tx + 10, ty + 15, SMALL, TEXT, 1);
+        lines.forEach(([col, v, name], i) => { const ly = ty + 32 + i * 17; b.fillStyle = col; b.fillRect(tx + 10, ly - 5, 9, 2.5); typed(b, v, tx + 24, ly, TD1, HOT, 1); if (name) typed(b, name, tx + 24 + vw + 8, ly, SMALL, TEXT, 1); });
       }, { title: m.title || 'graph' });
       const [x, y] = [markBox(c)[0] + 4, markBox(c)[1] + 4 + 26];
-      await trace(axes.map(([px, py]) => [px + x, py + y]), 0.7, (e) => (ax = e));
-      for (const p of plots) await trace(p.pts.map(([px, py]) => [px + x, py + y]), 1.2, (e) => (p.p = e));
-      for (const d of dots) await trace(d.pts.map(([px, py]) => [px + x, py + y]), 0.3, (e) => (d.p = e));
+      await tween(0.35, (e) => { ax = e; touch(0.1); });
+      for (const p of plots) await trace(p.pts.map(([px, py]) => [px + x, py + y]), 1, (e) => (p.p = e));
+      if (marksAt.length) await tween(0.3, (e) => { dp = e; touch(0.1); });
     },
     async legend(m) {
       // Keys flow onto more lines rather than past the edge.
@@ -1094,6 +1126,11 @@
     quiz: (m) => drawQuiz(m),
     ticket: (m) => drawTicket(m),
     medal: (m) => drawMedal(m),
+    // The forecast: its insides are weather-card.js.
+    async weather(m) {
+      const { w, h } = R.weatherCard.layout(m);
+      await card(m, w, h, function (b, l, t, x, y, age) { if (age < 1.2) touch(0.1); R.weatherCard.draw(b, m, x, y, age, { typed, textW, wrapRows, still: reduced(), TEXT, DIM, HOT, LINE: rgba(ACC, 0.16) }); }, { title: m.title });
+    },
   };
 
   // ---------------------------------------------------------------- molecules: a 2D layout from the parsed SMILES
@@ -1296,9 +1333,9 @@
   // Whole numbers with thousands separators, a couple of decimals for small ones, M and B for the very big.
   const fmtValue = (v) => (Math.abs(v) >= 1e9 ? `${+(v / 1e9).toFixed(2)}B` : Math.abs(v) >= 1e6 ? `${+(v / 1e6).toFixed(2)}M` : v.toLocaleString('en-US', { maximumFractionDigits: Math.abs(v) < 100 ? 2 : 1 }));
   async function drawBars(m) {
-    const bars = m.bars, unit = m.unit ? ` ${m.unit}` : '', top = Math.max(...bars.map((q) => q.value)) || 1, LH = 15, BH = 12;
+    const bars = m.bars, top = Math.max(...bars.map((q) => q.value)) || 1, LH = 15, BH = 12;
     // Names on the left (wrapped, never cut), the bar, then its value: the words sit on the card, not on the colour.
-    const vals = bars.map((q) => `${fmtValue(q.value)}${unit}`), valW = Math.ceil(Math.max(...vals.map((v) => textW(v, TD1))));
+    const vals = bars.map((q) => R.charts.withUnit(fmtValue(q.value), m.unit)), valW = Math.ceil(Math.max(...vals.map((v) => textW(v, TD1))));
     const labW = Math.min(150, Math.ceil(Math.max(...bars.map((q) => textW(q.label, TD))))), names = bars.map((q) => wrapRows(q.label, labW, TD));
     const w = clamp(16 + labW + 12 + 150 + 8 + valW + 16, 300, 460), x0 = 16 + labW + 12, track = w - x0 - 8 - valW - 16;
     const rowH = names.map((r) => Math.max(26, r.length * LH + 10)), tops = []; let yy = 12; for (const rh of rowH) { tops.push(yy); yy += rh; }
@@ -1312,8 +1349,8 @@
         if (a <= 0) return;
         const u = reduced() ? 1 : ease(clamp(a / 0.5, 0, 1)), full = Math.max(2, (q.value / top) * track), bw = Math.max(2, full * u), col = tone(q.tone);
         if (u < 1) touch(0.1);
-        b.fillStyle = col; b.fillRect(x + x0, mid - BH / 2, bw, BH);
-        b.fillStyle = 'rgba(228,248,255,0.4)'; b.fillRect(x + x0, mid - BH / 2, bw, 1);
+        // Square where it starts, rounded where it ends.
+        b.fillStyle = col; b.beginPath(); b.roundRect(x + x0, mid - BH / 2, bw, BH, [0, Math.min(4, bw / 2), Math.min(4, bw / 2), 0]); b.fill();
         if (u >= 1) typed(b, vals[i], x + x0 + full + 8, mid + 4, TD1, TEXT, (a - 0.5) / 0.25);
       });
     }, { title: m.title || 'bars' });
@@ -2332,8 +2369,13 @@
       m.k = clamp(Math.max((e.clientX - left) / m.w, (e.clientY - top) / m.h), 0.6, maxK(m));
       touch(0.2); return;
     }
-    setHover(hitAt(e.clientX, e.clientY));
+    const h = hitAt(e.clientX, e.clientY);
+    setHover(h);
+    // Where the pointer is in the card's own measures (a zoomed card too): a graph reads out its nearest point.
+    for (const m of marks) if (m.hoverAt && m !== h?.m) { m.hoverAt = null; touch(0.2); }
+    if (h?.m.kind === 'graph') { const m = h.m, k = m.k ?? 1; m.hoverAt = [(e.clientX - m.dx - (m.ox ?? 0)) / k + (m.ox ?? 0), (e.clientY - m.dy - (m.oy ?? 0)) / k + (m.oy ?? 0)]; touch(0.2); }
   }, true);
+  document.documentElement.addEventListener('pointerleave', () => { for (const m of marks) if (m.hoverAt) { m.hoverAt = null; touch(0.2); } });
   addEventListener('pointerup', (e) => { if (drag || sizing) { drag = null; sizing = null; e.stopPropagation(); touch(0.2); } }, true);
   addEventListener('wheel', (e) => {
     if (!ours(e)) return;

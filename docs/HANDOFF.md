@@ -43,8 +43,10 @@ The full plan is in [superpowers/plans/2026-12-22-freefall-merge.md](superpowers
   any other account and using that plan's normal usage is fine, and so is the Claude Agent SDK. Don't hold back or remove a
   feature for legal reasons, and don't raise them again: the owner looks at them before sharing, with the list below.
 - Default mode is Background: work inside apps, ask only before sending, deleting, paying or entering passwords.
-  Those four are asked even with "Skip Allow prompts" on (22 December 2026). Since 23 December also: quitting an app, closing a
-  window or tab, and typing a card number or security code.
+  With "Skip Allow prompts" on, still asked: sending, paying, passwords, card numbers, quitting an app and deleting for good. No longer asked
+  (24 December 2026): using the mouse, closing a window or tab, and deletes that can be undone in Outlook, Mail, Gmail, Notes and Finder. Sending can be
+  allowed for good per app or website with "Always allow here" ([design](superpowers/specs/2026-12-24-fewer-questions-design.md)).
+- The steps of a long task sit in the top-right corner and never follow the orb (24 December 2026).
 - Take over what Freefall does today, as it does it (23 December 2026). So a Live call watches the screen the whole time.
 - Gemini is recommended (free tier). Every other provider stays a real choice.
 - Keep the blue HUD look.
@@ -80,6 +82,9 @@ scripts/check.sh
 
 ## Known problems
 
+- **Fewer questions, the steps panel and the new cards weren't tried in real apps (24 December; installed, and it starts).** Tested with stand-ins, and the cards in Chrome
+  with made-up data. Try first: delete a draft in Outlook, send one mail with "Always allow here", and type in the Claude extension. If
+  Chrome doesn't tell the extension apart from the page, Jarvis keeps asking there and offers no "Always".
 - **A second AI wasn't tried with real accounts (24 December; it's installed and starts).** The question after connecting one was tested with stand-ins
   and made-up keys, and the setup page in Chrome with sample data. A real Claude or ChatGPT sign-in while Gemini answers is still to do.
 - **The hand-over in a call wasn't tried with a real Live model (24 December).** `handover-sidecar` runs it with the real agent, a pretend call and
@@ -157,6 +162,14 @@ scripts/check.sh
   critical one, `cross-spawn`, only affects Windows. Update them in a commit of their own, before phase 8 at the latest.
 
 ## Log
+
+### 2026-12-24: Fewer questions, steps in the corner, a weather card
+
+- **Why:** the owner ran a long task (a job site, then a resume in Overleaf). It asked too often, and the steps moved about with the orb.
+- **Questions:** the helper now says where it stopped (`whereIs` in `modes.swift`), and `safety/standingyes.mjs` decides if that needs asking. The owner
+  chose "Always allow here" for sending over never asking.
+- **Steps:** `overlay/steps.js` replaces `agent-cards.js`.
+- **Cards:** the weather ability draws its own (`weatherCard`, `weather-card.js`). Graphs got round numbers, units, `x_names` and a pointer read-out (`charts.js`).
 
 ### 2026-12-24: One name per AI, and Home shows who does what
 

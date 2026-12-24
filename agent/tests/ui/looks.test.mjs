@@ -43,10 +43,10 @@ assert.match(src('../../../apps/desktop/ui/desktop.html'), /canvas \{[^}]*-webki
   assert.match(rel, /if \(pen\.follow && presence\.ptr\) station\.byCursor = presence\.ptr\.slice\(\)/, 'release() goes back to following');
 }
 
-// The bubbles, tags and step list draw with glass.js, so the overlay loads it before them.
+// The bubbles and tags draw with glass.js, so the overlay loads it before them.
 {
   const page = src('../../../apps/desktop/ui/desktop.html'), at = (f) => page.indexOf(`overlay/${f}`);
-  assert.ok(at('glass.js') > 0 && at('glass.js') < at('agent.js') && at('glass.js') < at('agent-cards.js'), 'desktop.html loads glass.js before agent.js and agent-cards.js');
+  assert.ok(at('glass.js') > 0 && at('glass.js') < at('agent.js'), 'desktop.html loads glass.js before agent.js');
 }
 
 // The speech panel sits beside the HUD orb with no leader line connecting them.

@@ -1,7 +1,8 @@
 // The weather ability: which place was meant, which day, units, and plain errors. The weather service is a fake.
 // Run: npm test -- builtin/weather
 import assert from 'node:assert/strict';
-import { otherPlaces, pickDay, skill, unitsFor } from '../../../src/skills/builtin/weather.mjs';
+import { checkDraw } from '../../../src/screen/draw.mjs';
+import { iconOf, otherPlaces, pickDay, skill, unitsFor } from '../../../src/skills/builtin/weather.mjs';
 
 const place = (name, admin1, country, country_code, population) => ({ name, admin1, country, country_code, population, latitude: 10.5, longitude: 20.25 });
 const LONDON = [place('London', 'England', 'United Kingdom', 'GB', 8961989), place('London', 'Ontario', 'Canada', 'CA', 422324), place('Londonderry', 'Northern Ireland', 'United Kingdom', 'GB', 83652)];
@@ -89,4 +90,44 @@ assert.deepEqual(otherPlaces(LONDON), []); assert.equal(otherPlaces(SPRINGFIELD)
 
 assert.equal(skill.risk, 'read'); assert.deepEqual(skill.activity({}), ['Checking the weather', 'Checked the weather']);
 assert.ok(skill.parameters.safeParse({ place: 'Rome' }).success); assert.ok(!skill.parameters.safeParse({}).success);
+// The card: every figure comes from the service, not the model, and the words stay as they were.
+{
+  const w = forecast(), at = days.flatMap((d) => [...Array(24)].map((_, h) => `${d}T${String(h).padStart(2, '0')}:00`));
+  w.hourly = { time: at, temperature_2m: at.map((_, i) => i / 10), weather_code: at.map(() => 61), precipitation_probability: at.map(() => 40), is_day: at.map((_, i) => (i % 24 > 7 && i % 24 < 17 ? 1 : 0)) };
+  const ask = async (args, shown = true) => { const cards = [], f = fake({ weather: w }); f.env.show = async (c) => { cards.push(c); return shown; }; return { out: await skill.execute(args, f.env), card: cards[0], n: cards.length }; };
+  const week = await ask({ place: 'London', day: 'week' });
+  assert.equal(week.n, 1); assert.equal(week.card.kind, 'weather'); assert.match(week.card.title, /London, England/); assert.equal(week.card.source, 'Open-Meteo');
+  assert.deepEqual(week.card.days.map((d) => d.name), ['Today', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Mon', 'Tue']);
+  assert.deepEqual(week.card.days.map((d) => d.icon), ['drizzle', 'cloud', 'rain', 'clear', 'storm', 'snow', 'fog', 'cloud']);
+  assert.deepEqual([week.card.days[0].lo, week.card.days[0].hi, week.card.days[1].rain], [6, 12, 11]);
+  assert.equal(week.card.now.temp, 7); assert.deepEqual(week.card.hours.slice(0, 2).map((h) => h.at), ['Now', '16:00']); assert.equal(week.card.hours[0].temp, 7, 'the first hour says what the big figure says');
+  assert.match(week.out, /on their screen now/); assert.match(week.out, /Tuesday 2026-12-22/, 'the words are still there to answer from');
+  // One day: its own hours, no week, and nothing about now.
+  const fri = await ask({ place: 'London', day: 'Friday' });
+  assert.equal(fri.card.when, 'Friday'); assert.equal(fri.card.now.temp, null); assert.equal(fri.card.days.length, 0); assert.equal(fri.card.hours[0].at, '06:00'); assert.equal(fri.card.hours[0].temp, 8);
+  // It didn't come up, or there's no screen: the model isn't told it did.
+  assert.doesNotMatch((await ask({ place: 'London' }, false)).out, /on their screen/); assert.doesNotMatch(await skill.execute({ place: 'London' }, fake({ weather: w }).env), /on their screen/);
+  // No hours from the service: still a card. A code nobody knows: a plain cloud.
+  delete w.hourly; assert.deepEqual((await ask({ place: 'London' })).card.hours, []); assert.equal(iconOf(undefined), 'cloud'); assert.equal(iconOf(66), 'sleet');
+  // The model can't draw one with figures of its own.
+  const beats = (m) => [{ say: 'x', marks: [m] }];
+  assert.match(checkDraw({ beats: beats({ kind: 'weather', title: 'Paris' }) }).join(' '), /only drawn by the weather tool/);
+  assert.deepEqual(checkDraw({ beats: beats(week.card) }), []);
+}
+// Through the real tools to the overlay: one card, with the service's figures. Not for a background agent or the phone.
+{
+  const { createTools } = await import('../../../src/core/tools.mjs'), noop = () => {}, real = globalThis.fetch;
+  globalThis.fetch = fake().env.fetch;
+  try {
+    for (const cards of [true, false]) {
+      const drawn = [], made = createTools({
+        allowActions: () => true, ask: async () => false, openUrl: noop, onCommitments: noop, showList: noop, fmtWhen: String, commitmentsText: () => '', userName: 'Test', cards: () => cards,
+        ui: (m) => { if (m.e?.type === 'draw') { drawn.push(m.e); setImmediate(() => made.ink.started(m.e.id, m.e.seg)); } },
+      });
+      const r = await made.tools.find((t) => t.name === skill.name).execute({ place: 'London', day: 'week' }, { toolCallId: 'w1' }), said = typeof r === 'string' ? r : JSON.stringify(r);
+      assert.equal(drawn.length, cards ? 1 : 0); assert.equal(/on their screen now/.test(said), cards); assert.match(said, /Open-Meteo/);
+      if (cards) { const m = drawn[0].beats[0].marks[0]; assert.equal(m.kind, 'weather'); assert.equal(m.days.length, 8); assert.equal(m.now.temp, 7); assert.ok(m.part, 'it can be closed like any card'); }
+    }
+  } finally { globalThis.fetch = real; }
+}
 console.log('weather skill ok');

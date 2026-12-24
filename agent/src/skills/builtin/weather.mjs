@@ -98,10 +98,45 @@ export function dayText(d, i, u) {
   ].filter(Boolean).join(', ')}.`;
 }
 
+// ---------- the card ----------
+/** Which picture a weather code gets. @param {unknown} code */
+export function iconOf(code) {
+  const c = Number(code);
+  if (!num(code)) return 'cloud';
+  return c === 0 ? 'clear' : c <= 2 ? 'partly' : c === 3 ? 'cloud' : c <= 48 ? 'fog' : c <= 57 ? 'drizzle' : c === 66 || c === 67 ? 'sleet' : c <= 67 ? 'rain' : c <= 77 ? 'snow' : c <= 82 ? 'rain' : c <= 86 ? 'snow' : c <= 99 ? 'storm' : 'cloud';
+}
+const cap = (/** @type {string} */ s) => s.charAt(0).toUpperCase() + s.slice(1);
+/** What the forecast card draws (overlay/weather-card.js): the same figures as the words, never the model's.
+ *  @param {any} a  the service's answer @param {number[]} picked  the days asked for @param {Units} u @param {string} where @returns {Record<string, any>} */
+export function weatherCard(a, picked, u, where) {
+  const d = a.daily, c = a.current, h = a.hourly, first = picked[0], week = picked.length > 1, [deg, speed] = u.labels;
+  const val = (/** @type {any} */ list, /** @type {number} */ i) => (num(list?.[i]) ? list[i] : null), whole = (/** @type {number | null} */ v) => (v === null ? null : Math.round(v));
+  const day = (/** @type {number} */ i) => ({
+    name: i === 0 ? 'Today' : cap(DAYS[new Date(`${d.time[i]}T00:00:00Z`).getUTCDay()].slice(0, 3)), icon: iconOf(d.weather_code?.[i]), words: CODES[d.weather_code?.[i]] ?? '',
+    lo: whole(val(d.temperature_2m_min, i)), hi: whole(val(d.temperature_2m_max, i)), rain: whole(val(d.precipitation_probability_max, i)),
+  });
+  // Now, when it's about today; otherwise that day as a whole.
+  const live = first === 0 && num(c?.temperature_2m), top = day(first);
+  const now = live ? { temp: whole(c.temperature_2m), icon: iconOf(c.weather_code), night: c.is_day === 0, words: cap(CODES[c.weather_code] ?? '') } : { temp: null, icon: top.icon, night: false, words: cap(top.words) };
+  // The next hours, or that day from six in the morning, every other hour so a whole stretch fits.
+  const times = Array.isArray(h?.time) ? h.time.map(String) : [], from = times.findIndex((/** @type {string} */ t) => t >= (live ? String(c.time ?? '').slice(0, 13) : `${d.time[first]}T06`)), hours = [];
+  for (let k = 0, i = from; from >= 0 && k < 8 && i < times.length; k++, i += 2) {
+    const t = val(h.temperature_2m, i), at = Number(/T(\d\d)/.exec(times[i])?.[1]);
+    if (t === null || !Number.isInteger(at)) break;
+    // The first hour is this moment: the same figure and picture as the big one above it.
+    const isNow = live && k === 0;
+    hours.push({ at: isNow ? 'Now' : u.temp === 'fahrenheit' ? `${at % 12 || 12} ${at < 12 ? 'AM' : 'PM'}` : `${String(at).padStart(2, '0')}:00`, temp: isNow ? now.temp : Math.round(t), icon: isNow ? now.icon : iconOf(h.weather_code?.[i]), night: isNow ? now.night : h.is_day?.[i] === 0, rain: whole(val(h.precipitation_probability, i)) });
+  }
+  const facts = [live && num(c.apparent_temperature) && ['Feels like', `${Math.round(c.apparent_temperature)}°`], top.rain !== null && ['Rain or snow', `${top.rain}%`],
+    live && num(c.relative_humidity_2m) && ['Humidity', `${c.relative_humidity_2m}%`], num(live ? c.wind_speed_10m : d.wind_speed_10m_max?.[first]) && ['Wind', `${Math.round(live ? c.wind_speed_10m : d.wind_speed_10m_max[first])} ${speed}`]].filter(Boolean);
+  // Every day of the forecast for a week, or none: one day is told by its hours.
+  return { kind: 'weather', title: where, when: live ? 'Now' : first === 1 ? 'Tomorrow' : cap(DAYS[new Date(`${d.time[first]}T00:00:00Z`).getUTCDay()]), unit: deg, now, hi: top.hi, lo: top.lo, facts, hours, days: week ? picked.map(day).filter((x) => x.lo !== null && x.hi !== null) : [], source: 'Open-Meteo' };
+}
+
 /** @type {import('../builtin.mjs').Skill} */
 export const skill = {
   name: 'weather',
-  description: 'The weather for a place: now and today, or a day up to a week ahead. Use this instead of a web search. If the user names no place and you don\'t know where they are, ask them. When the answer says other places have the same name, tell the user which one this is.',
+  description: 'The weather for a place: now and today, or a day up to a week ahead. Use this instead of a web search. It shows the forecast on a card with pictures by itself, so never draw it too. If the user names no place and you don\'t know where they are, ask them. When the answer says other places have the same name, tell the user which one this is.',
   parameters: z.object({
     place: z.string().describe('A town or city, in English if you can. Add the region or country after a comma, written in full, when you know it: "Springfield, Illinois", "Paris, France".'),
     day: z.string().optional().describe('"today" (default, with the weather now), "tomorrow", a weekday ("friday": the next one, today included), a date as YYYY-MM-DD, or "week" for every day.'),
@@ -121,7 +156,7 @@ export const skill = {
     const [p] = places, u = unitsFor(p.country_code, units);
     const q = new URLSearchParams({
       latitude: String(p.latitude), longitude: String(p.longitude), timezone: 'auto', forecast_days: '8', temperature_unit: u.temp, wind_speed_unit: u.wind, precipitation_unit: u.rain,
-      current: 'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m',
+      current: 'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day', hourly: 'temperature_2m,weather_code,precipitation_probability,is_day',
       daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,sunrise,sunset',
     });
     const a = await ask(`https://api.open-meteo.com/v1/forecast?${q}`, env), d = a?.daily, c = a?.current;
@@ -129,7 +164,9 @@ export const skill = {
     const picked = pickDay(day, d.time);
     if (picked.length === 1 && !(num(d.temperature_2m_min?.[picked[0]]) && num(d.temperature_2m_max?.[picked[0]]))) throw new Error(`The weather service has no forecast for ${d.time[picked[0]]} there. Try another day.`);
     const others = otherPlaces(places), [deg, speed] = u.labels;
+    const shown = await env.show?.(weatherCard(a, picked, u, placeName({ ...p, country: line(p.admin1) ? '' : p.country })));
     return [
+      shown ? 'A card with this forecast (pictures, hours, highs and lows) is on their screen now: say only the short answer in a sentence or two, and never read out or draw the rest.' : '',
       `Weather for ${placeName(p)}.${others.length ? ` Other places have this name too: ${others.join('; ')}. Tell the user which one this is.` : ''}`,
       picked[0] === 0 && num(c?.temperature_2m) && `Now: ${[
         CODES[c.weather_code], `${Math.round(c.temperature_2m)}${deg}`, num(c.apparent_temperature) && `feels like ${Math.round(c.apparent_temperature)}${deg}`,

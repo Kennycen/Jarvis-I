@@ -302,9 +302,10 @@ export function oneYesNoAtATime(ask) {
   };
 }
 
-export function createTools({ builtins = null, allowActions, leaving = () => false, notesFor = () => '', ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, rememberAllow = true, jobs = null, skills = null, mode = () => DEFAULT_MODE, onDid = () => {}, outside = false }) {
+export function createTools({ builtins = null, allowActions, leaving = () => false, notesFor = () => '', ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, rememberAllow = true, cards = () => true, jobs = null, skills = null, mode = () => DEFAULT_MODE, onDid = () => {}, outside = false }) {
   // builtins: the built-in abilities, when not the usual ones (tests).
   // outside: these tools are for another AI app's task (connections/outside.mjs): open takes apps and web pages only.
+  // cards: whether an ability may put a card of its own on the screen (the weather); a background agent may not, nor a request from the phone, whose user isn't at this screen.
   // mode: how much Jarvis may do by itself (modes.mjs), read again for every step it takes.
   // Relative paths (and run_command) start in workdir: ~/Jarvis for the chat, its own folder for an agent.
   // fileDir: where the file tools' relative paths and run_command start instead, when set (the chat's second brain,
@@ -405,7 +406,7 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
           : 'Accessibility is off for Jarvis, so I can\'t read or control other apps yet. I just opened System Settings → Privacy & Security → Accessibility: switch on Jarvis there, then ask again. Tell the user exactly that, briefly.'), res.held ? { held: 'access' } : {});
       }
       // What an act plan did before it stopped, in the helper's words, and what it needs to go on (actplan.mjs).
-      throw Object.assign(new Error(res.error || 'That did not work.'), Array.isArray(res.done) ? { done: res.done } : {}, res.held ? { held: res.held } : {}, res.needs ? { needs: res.needs, at: res.at, spot: res.spot, kind: res.kind, label: res.label } : {});
+      throw Object.assign(new Error(res.error || 'That did not work.'), Array.isArray(res.done) ? { done: res.done } : {}, res.held ? { held: res.held } : {}, res.needs ? { needs: res.needs, at: res.at, spot: res.spot, kind: res.kind, label: res.label, where: res.where } : {});
     }
     return res;
   }
@@ -444,10 +445,11 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
   // A yes/no in an input bubble. Stop (or the turn ending) counts as no.
   // Only the yes/no is skipped (skipAllow: the user turned "Skip Allow prompts" on), and never for what sends, deletes,
   // pays, quits, closes or types a password or card number (always; the owner's rule). BLOCK verdicts never reach here.
-  async function confirm(question, ctx, always = false) {
+  // risk: what the step does and where, for whoever asks: some need no question (safety/standingyes.mjs).
+  async function confirm(question, ctx, always = false, risk = null) {
     if (!always && skipAllow()) return true;
     const at = privateTurn();
-    const answer = await ask({ placeholder: question, choices: ['Allow', "Don't allow"], ...(always ? { always } : {}) }, ctx?.signal);
+    const answer = await ask({ placeholder: question, choices: ['Allow', "Don't allow"], ...(always ? { always } : {}), ...(risk ? { risk } : {}) }, ctx?.signal);
     if (privateTurn() !== at) throw new Error('Private mode was just switched, so that question no longer counts and this was not done.');
     return isYes(answer);
   }
@@ -468,24 +470,26 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
   // A yes for something that can't be undone. With a known app it covers the same kind there for the rest of the
   // request, and the question says so. Otherwise ("front" or "browser" could be another app by the next call, and an
   // agent's whole run is one request) it covers that one step.
-  async function allowRisk({ kind, label, app, step }, ctx) {
+  async function allowRisk({ kind, label, app, step, where = null }, ctx) {
     if (allowedClicks.turn !== turn) allowedClicks = { turn, keys: new Set() };
     if (ctx && preapproved.get(ctx) === kind) return true;
-    const key = !rememberAllow || !app || /^(front|browser)$/i.test(app) ? null : `${app.toLowerCase()}|${kind}`;
+    // In a browser a yes is for the site it was given on, where the helper could tell which.
+    const place = where?.site ? `${app}|${where.site}` : app;
+    const key = !rememberAllow || !app || /^(front|browser)$/i.test(app) ? null : `${place.toLowerCase()}|${kind}`;
     if (key && allowedClicks.keys.has(key)) return true;
     const covers = !key ? '' : kind === 'password' ? ' Allow covers the passwords it types there for the rest of this request.' : kind === 'card' ? ' Allow covers those details there for the rest of this request.' : kind === 'quit' ? '' : kind === 'close' ? ' Allow covers every window and tab closed there for the rest of this request.' : ` Allow covers every "${kind}" there for the rest of this request.`;
-    if (!(await confirm(riskQuestion({ kind, label, app, step }) + covers, ctx, true))) return false;
+    if (!(await confirm(riskQuestion({ kind, label, app, step }) + covers, ctx, true, { kind, label, ...(step?.do === 'key' ? { key: String(step.key ?? '') } : {}), where }))) return false;
     if (key) allowedClicks.keys.add(key);
     return true;
   }
-  // Background mode never takes the pointer by itself, so this is asked even with "Skip Allow prompts" on. A yes is for
-  // the task: the rest of this request, in any app.
+  // Background mode takes the pointer only with a yes: for the task (the rest of this request, in any app), or for good
+  // with "Skip Allow prompts" on (safety/standingyes.mjs, in front of ask).
   let pointerTurn = -1;
   // once: an instant command, which is a request of its own: an earlier yes doesn't cover it, nor its yes a later one.
   async function askPointer(app, ctx, once = false) {
     if (!once && rememberAllow && pointerTurn === turn) return true;
     const where = app && !/^(front|browser)$/i.test(app) ? ` in ${app}` : '';
-    const yes = isYes(await ask({ placeholder: `This step${where} needs your mouse. Use it for this task? Your pointer goes back where it was.`, choices: ['Allow', "Don't allow"], always: true }, ctx?.signal));
+    const yes = isYes(await ask({ placeholder: `This step${where} needs your mouse. Use it for this task? Your pointer goes back where it was.`, choices: ['Allow', "Don't allow"], always: true, pointer: true }, ctx?.signal));
     if (yes && !once) pointerTurn = turn;
     return yes;
   }
@@ -1154,7 +1158,7 @@ Which mark: one control they should click: target (with wait 'click' in a walkth
 Walkthroughs ("how do I…"): one beat per step, each a target on that step's control with label and wait 'click'; the next step is found after they click, on the screen as it is then.
 Explanations that a picture makes clearer go on cards beside the window (tie connects a card to what it explains; every card can take a title, and card_size: small for an aside, large for something to read closely (a dense table, a detailed graph or diagram), full to fill the screen for something to study; normal by default. They can still resize it or make it full screen themselves): card (heading, text, items, sources), note (text, tone), list (title, items): a checklist; the user can tick items off, add items and edit them on the card, and what they changed reaches you with their next message (to-dos they want kept and reminded of go in remember_commitment instead), mindmap (title: the topic; branches [{text, items: up to 6 short points, tone}], 2 to 8) for a topic and its parts at a glance (the user clicks a branch to open its points), clip (title, text), sources ([{name, url}]), legend (keys [{tone, text}]).
 photo (query: a thing with a Wikipedia page, or url; text = caption). To name its parts add labels [{text, x, y}], x and y as fractions of the picture from its top left (0 to 1): only after see_photo has shown you that same picture, never from memory.
-Numbers: bars (bars [{label, value, tone}], unit) compares amounts; graph (x_range, y_range, plots [{points, tone, label}], dots [{x, y, label}]) is for curves and change over time; timeline (events [{when, text}]) for dates. table (columns [headings], rows [[one cell per column]], up to ${LIMITS.columns} by ${LIMITS.rows}) compares things side by side: the first column names each row, cells stay short, and a cell of exactly "yes" or "no" is drawn as a tick or a cross.
+Numbers: bars (bars [{label, value, tone}], unit) compares amounts; graph (plots [{points, tone, label}], dots [{x, y, label}], unit, x_names) is for curves and change over time: give the unit, label each line when there are two or more, and for days or months put their names in x_names (Mon, Tue…) with x 0, 1, 2…; leave x_range and y_range out unless a part of the curve matters. One idea per card, its title saying what it shows with the place or period; timeline (events [{when, text}]) for dates. table (columns [headings], rows [[one cell per column]], up to ${LIMITS.columns} by ${LIMITS.rows}) compares things side by side: the first column names each row, cells stay short, and a cell of exactly "yes" or "no" is drawn as a tick or a cross.
 flow (nodes [{id, text, shape: box|round|diamond, tone}], links [{from, to, label, flow}] by node id, dir: down|right) for a process, cause and effect or a decision: round for a start or an end, diamond for a question, flow: true runs moving dots along a link (what travels: data, blood, current), animate: true on the flow runs them along every link. Up to ${LIMITS.nodes} nodes, a few words each; it lays itself out.
 map (region: world, a continent, or country names with commas between; shade [{name, tone}] colours countries in; pins [{name, lat, lon}]; routes [{from, to}] between pins by name). Country outlines only, no streets: cities, states and very small countries have no outline, so mark them with pins. Without region it fits what is shaded and pinned.
 math (steps [{tex, note}]) writes worked maths one step at a time. tex: one line of LaTeX per step (\\frac{a}{b}, \\sqrt{x}, x^{2}, x_{1}, \\left( \\right), \\text{words}, Greek, \\times \\cdot \\pm \\le \\ne \\approx \\pi \\infty; no \\begin, & or \\\\ line breaks); note: a few plain words on what changed. geometry (vertices [{id, x, y}] in your own units with y up, lines [{from, to, label, dash}], angles [{at, from, to, label}] with at the corner, circles [{at, r, label}]) for triangles, circles and angles.
@@ -1465,6 +1469,8 @@ A drawing stays until the user clears it or the window changes; your next drawin
       if (approved) preapproved.set(own, approved);
       return tool('act_in_app').execute({ target, steps }, own);
     },
+    // Not for a background agent, which has no screen of its own. A card that doesn't come up never holds up the answer.
+    ...(cards() ? { show: (mark) => Promise.race([draw({ beats: [{ say: '', marks: [mark] }] }, { ...ctx, toolCallId: `${ctx?.toolCallId ?? 'card'}-card` }).then((r) => r !== 'Stopped.', () => false), new Promise((r) => { setTimeout(r, 5000, false).unref?.(); })]) } : {}),
     look: (target) => tool('read_window').execute({ target }, ctx),
     confirm: (question) => confirm(question, ctx, true), checkRead: (p) => allowed(checkRead(at(p), HOME)),
     mayWrite: (p) => mayWrite(p, ctx), hands: (...args) => hands(...args, ...(ctx?.signal ? [ctx.signal] : [])), home: HOME, platform: process.platform, userName, now: () => Date.now(), signal: ctx?.signal,

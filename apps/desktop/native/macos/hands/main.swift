@@ -2087,7 +2087,7 @@ case "act":
             let isField = FIELD_ROLES.contains(axRole(e)) || isEditable(e)
             if what == "set", !isField { out(["ok": false, "error": "Step \(i + 1): \"\(qt(info["label"] ?? "that"))\" isn't a text field, so nothing was typed.", "done": done]) }
             // Giving a button the keyboard can end in a click on it, so it counts as pressing it.
-            if what == "click" || what == "press_button" || (what == "focus" && !isField) { checkPress((info["label"] as? String) ?? "", s) }
+            if what == "click" || what == "press_button" || (what == "focus" && !isField) { checkPress((info["label"] as? String) ?? "", s, at: e) }
             if what == "set", let text = s["text"] as? String {
                 checkTyping(text, into: e, label: (info["label"] as? String) ?? "", s, w.pid)
                 // Native fields take the value directly; web page fields need real keystrokes or the page never sees it.
@@ -2152,7 +2152,7 @@ case "act":
             guard !q.isEmpty, let (e, info) = hit else {
                 out(["ok": false, "error": "Step \(i + 1): no visible text \"\(qt(s["text"] ?? ""))\" in \(w.app). Check the exact words with a screenshot or read_window.", "done": done])
             }
-            checkPress((info["text"] as? String) ?? q, s)
+            checkPress((info["text"] as? String) ?? q, s, at: e)
             emitStep(i, "click_text", e, label: (info["text"] as? String) ?? q)
             if !pressText(e) {
                 guard let f = frame(e) else { out(["ok": false, "error": "Step \(i + 1): couldn't click \"\(qt(q))\".", "done": done]) }
@@ -2267,8 +2267,8 @@ case "act":
             let typeable = ["AXComboBox", "AXTextField", "AXSearchField"].contains(axRole(e))
             guard typeable || DROP_ROLES.contains(axRole(e)) || !isEditable(e) else { out(["ok": false, "error": "Step \(i + 1): \"\(qt(label))\" is a text box, not a dropdown. Use fill to type in it.", "done": done]) }
             // Opening it presses it, whatever it turns out to be; and what is picked can be risky itself.
-            if !typeable { checkPress(label, s, "opening") }
-            checkPress(option, s, "choosing")
+            if !typeable { checkPress(label, s, "opening", at: e) }
+            checkPress(option, s, "choosing", at: e)
             // In a box for messages, the Return that picks an option would send it instead.
             if typeable {
                 var f = focusOf(e); f.label += " " + label
@@ -2280,7 +2280,7 @@ case "act":
                 let text = [str(o, kAXTitleAttribute), str(o, kAXValueAttribute), str(o, kAXDescriptionAttribute)].compactMap { $0 }.first { !$0.isEmpty } ?? option
                 if fold(text) != fold(option), let kind = riskyWord(text), !saidYes(s, kind: kind, label: text) {
                     _ = pressKey("escape") // closed while they decide; the step opens it again
-                    checkPress(text, s, "choosing")
+                    checkPress(text, s, "choosing", at: e)
                 }
                 activate(o)
             }
@@ -2440,7 +2440,7 @@ case "act":
             let p = global ? CGPoint(x: x, y: y) : CGPoint(x: w.x + x, y: w.y + y)
             // A spot on the whole screen (the phone's tap, the user's pointer) can be on an app Private mode leaves out.
             if global, offLimits(p) { out(["ok": false, "error": "Step \(i + 1): \(OFF_LIMITS)", "done": done]) }
-            if let name = buttonAt(w.pid, p) { checkPress(name, s) }
+            if let b = buttonAt(w.pid, p) { checkPress(b.name, s, at: b.el) }
             emitStep(i, "click_at", nil, at: p)
             // "real": that exact spot with the real cursor (words read off a canvas, like a Google Doc's page): a click
             // without it presses the element there, which on a canvas isn't the spot.

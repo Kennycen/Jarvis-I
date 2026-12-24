@@ -57,9 +57,52 @@ func driveNeeded() -> [String: Any] {
     return d
 }
 /// Stops before a step that needs the user's yes. kind: the risky word, "send", "delete", "quit", "close", "password" or "card".
-func askFirst(kind: String, label: String, _ error: String) -> Never {
+/// at: the button or field it is about, so the agent can tell where that is (safety/standingyes.mjs). Without it, it always asks.
+func askFirst(kind: String, label: String, at e: AXUIElement? = nil, _ error: String) -> Never {
     needsDrive = false
-    out(["ok": false, "needs": "yes", "kind": kind, "label": String(label.prefix(80)), "at": stepAt, "done": stepDone, "error": error])
+    var d: [String: Any] = ["ok": false, "needs": "yes", "kind": kind, "label": String(label.prefix(80)), "at": stepAt, "done": stepDone, "error": error]
+    if let e, let w = whereIs(e) { d["where"] = w }
+    out(d)
+}
+
+/// The origin of a page's address: "https://mail.google.com", "chrome-extension://<id>". nil for one that says nothing
+/// about where it is (about:blank, a file), and for one with a name before the host, which can look like another site.
+func siteOf(_ address: String?) -> String? {
+    guard let address, let u = URLComponents(string: address), let scheme = u.scheme?.lowercased(), let host = u.host?.lowercased(), !host.isEmpty, u.user == nil,
+          ["http", "https", "chrome-extension", "moz-extension", "safari-web-extension"].contains(scheme) else { return nil }
+    return "\(scheme)://\(host)\(u.port.map { ":\($0)" } ?? "")"
+}
+/// Where an element is: its app, the web page or extension nearest round it, and the words of the dialog it is in.
+func whereIs(_ e: AXUIElement) -> [String: Any]? {
+    var pid: pid_t = 0
+    guard AXUIElementGetPid(e, &pid) == .success, let app = NSRunningApplication(processIdentifier: pid), let name = app.localizedName, let bundle = app.bundleIdentifier else { return nil }
+    var d: [String: Any] = ["app": name, "bundle": bundle, "browser": BROWSERS.contains(name)]
+    var cur: AXUIElement? = e, dialog: AXUIElement?
+    for _ in 0..<60 {
+        guard let c = cur else { break }
+        let role = str(c, kAXRoleAttribute) ?? ""
+        let sub = str(c, kAXSubroleAttribute) ?? ""
+        if dialog == nil, isModal(role, sub) || sub == "AXApplicationAlertDialog" { dialog = c }
+        // The nearest one that has an address: a frame inside a page is a place of its own.
+        if role == "AXWebArea", d["site"] == nil, let site = siteOf((attr(c, "AXURL") as? URL)?.absoluteString ?? str(c, "AXURL")) {
+            d["site"] = site
+            if let t = str(c, kAXTitleAttribute) ?? str(c, kAXDescriptionAttribute) { d["title"] = String(t.prefix(80)) }
+        }
+        cur = attr(c, kAXParentAttribute).map { $0 as! AXUIElement }
+    }
+    if let dialog { d["near"] = wordsIn(dialog) }
+    return d
+}
+/// The words a dialog says ("This can't be undone"), up to 600 characters.
+private func wordsIn(_ dialog: AXUIElement) -> String {
+    var queue = [dialog], at = 0, words: [String] = [], count = 0
+    while at < queue.count, at < 300, count < 600 {
+        let e = queue[at]; at += 1
+        if axRole(e) == "AXStaticText", let t = str(e, kAXValueAttribute) ?? str(e, kAXTitleAttribute) { words.append(t); count += t.count }
+        if let t = str(e, "AXTitle"), axRole(e) == "AXHeading" { words.append(t); count += t.count }
+        queue.append(contentsOf: ((attr(e, kAXChildrenAttribute) as? [AXUIElement]) ?? []).prefix(60))
+    }
+    return String(words.joined(separator: " ").prefix(600))
 }
 
 /// Whether the user said yes to exactly this: the same kind of thing, and the same button, field or message. The page
@@ -71,9 +114,9 @@ func saidYes(_ s: [String: Any], kind: String, label: String) -> Bool {
     return (s["confirmed"] as? Bool) == true
 }
 /// Before pressing something with this label: a risky one needs a yes.
-func checkPress(_ label: String, _ s: [String: Any], _ verb: String = "clicking") {
+func checkPress(_ label: String, _ s: [String: Any], _ verb: String = "clicking", at e: AXUIElement? = nil) {
     guard let kind = riskyWord(label), !saidYes(s, kind: kind, label: label) else { return }
-    askFirst(kind: kind, label: label, "Stopped before \(verb) \"\(qt(label))\": it could delete, pay, send or sign out, and the user hasn't said yes to that. Tell them, and let them click it themselves.")
+    askFirst(kind: kind, label: label, at: e, "Stopped before \(verb) \"\(qt(label))\": it could delete, pay, send or sign out, and the user hasn't said yes to that. Tell them, and let them click it themselves.")
 }
 
 /// Whether a control is still the one the step meant. No label given: nothing to compare.
@@ -197,12 +240,17 @@ func focusOf(_ e: AXUIElement?) -> Focus {
     return Focus(role: axRole(e), label: words.joined(separator: " "), editable: isEditable(e), search: axRole(e) == "AXSearchField" || str(e, kAXSubroleAttribute) == "AXSearchField", secure: isSecure(e))
 }
 /// The button Return presses in the sheet or window with the keyboard.
-func defaultButton(_ app: AXUIElement) -> String? {
+func defaultButton(_ app: AXUIElement) -> String? { defaultPress(app)?.label }
+/// The same, with the button itself.
+func defaultPress(_ app: AXUIElement) -> (label: String, button: AXUIElement)? {
     guard let w = attr(app, kAXFocusedWindowAttribute) else { return nil }
     let win = w as! AXUIElement
     let sheet = ((attr(win, kAXChildrenAttribute) as? [AXUIElement]) ?? []).first { axRole($0) == "AXSheet" }
     for at in [sheet, win].compactMap({ $0 }) {
-        if let b = attr(at, kAXDefaultButtonAttribute) { let e = b as! AXUIElement; return str(e, kAXTitleAttribute) ?? str(e, kAXDescriptionAttribute) }
+        if let b = attr(at, kAXDefaultButtonAttribute) {
+            let e = b as! AXUIElement
+            return (str(e, kAXTitleAttribute) ?? str(e, kAXDescriptionAttribute)).map { ($0, e) }
+        }
     }
     return nil
 }
@@ -220,18 +268,21 @@ func leavesApp(_ combo: String) -> Bool {
 /// Before a key: stops for a yes when it would send or delete.
 func checkKey(_ combo: String, _ s: [String: Any], _ app: AXUIElement, _ pid: pid_t) {
     let id = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
-    if let r = riskyKey(combo, focusOf(focusedEl(app)), app: id, defaultButton: defaultButton(app)), !saidYes(s, kind: r.kind, label: r.label) {
-        askFirst(kind: r.kind, label: r.label, "Stopped before pressing \(combo): it could \(r.kind) something, and the user hasn't said yes to that.")
+    let focused = focusedEl(app), f = focusOf(focused), press = defaultPress(app)
+    if let r = riskyKey(combo, f, app: id, defaultButton: press?.label), !saidYes(s, kind: r.kind, label: r.label) {
+        // What the dialog's own button would do is about that dialog, wherever the keyboard is.
+        let place = press.map { $0.label == r.label && f.label != r.label } == true ? press?.button : focused
+        askFirst(kind: r.kind, label: r.label, at: place, "Stopped before pressing \(combo): it could \(r.kind) something, and the user hasn't said yes to that.")
     }
 }
 /// The name of the button, link or menu item at a spot, so clicking by position asks for the same things as by name.
-func buttonAt(_ pid: pid_t, _ p: CGPoint) -> String? {
+func buttonAt(_ pid: pid_t, _ p: CGPoint) -> (name: String, el: AXUIElement)? {
     var hit: AXUIElement?
     guard AXUIElementCopyElementAtPosition(AXUIElementCreateApplication(pid), Float(p.x), Float(p.y), &hit) == .success, var cur = hit else { return nil }
     for _ in 0..<5 {
         if ["AXButton", "AXLink", "AXMenuItem", "AXMenuButton", "AXPopUpButton"].contains(axRole(cur)) {
             let own = [str(cur, kAXTitleAttribute), str(cur, kAXDescriptionAttribute), str(cur, kAXValueAttribute)].compactMap { $0 }.first { !$0.isEmpty }
-            return own ?? ((attr(cur, kAXChildrenAttribute) as? [AXUIElement]) ?? []).lazy.compactMap { str($0, kAXValueAttribute) ?? str($0, kAXTitleAttribute) }.first
+            return (own ?? ((attr(cur, kAXChildrenAttribute) as? [AXUIElement]) ?? []).lazy.compactMap { str($0, kAXValueAttribute) ?? str($0, kAXTitleAttribute) }.first).map { ($0, cur) }
         }
         guard let up = attr(cur, kAXParentAttribute) else { return nil }
         cur = up as! AXUIElement
@@ -251,7 +302,7 @@ func checkTyping(_ text: String, into e: AXUIElement?, label: String, _ s: [Stri
         askFirst(kind: "card", label: label, "Stopped before typing in a field for a card, a bank account or a security code: the user hasn't said yes to that.")
     }
     if text.contains(where: \.isNewline), isMessageBox(f, app: NSRunningApplication(processIdentifier: pid)?.bundleIdentifier), !saidYes(s, kind: "send", label: label) {
-        askFirst(kind: "send", label: label, "Stopped before typing a line break in a message box: that sends it, and the user hasn't said yes to that.")
+        askFirst(kind: "send", label: label, at: e, "Stopped before typing a line break in a message box: that sends it, and the user hasn't said yes to that.")
     }
 }
 
@@ -499,6 +550,8 @@ func modeChecks(_ check: (String, Bool) -> Void) {
     check("anything that looks for something reads the window first", !quick(["do": "click_text", "text": "Send"]) && !quick(["do": "click_at", "x": 1.0, "y": 1.0]) && !quick(["do": "scroll", "text": "Inbox"]) && !quick(["do": "scroll", "to_end": true]) && !quick(["do": "type", "text": "x"]) && !isQuick([:], [["do": "key"]]))
     check("a page is most of the window, down is negative, and never more than ten", pageScroll(1, height: 1000) == -850 && pageScroll(-0.5, height: 1000) == 425 && pageScroll(99, height: 100) == -850)
     check("the approved message and the box are compared whole, but not by their quotes or hidden marks", plainText("\u{200E}It\u{2019}s \u{201C}ok\u{201D}\n now\u{2026}") == plainText("it's \"ok\" now...") && plainText("bring 500") != plainText("bring 50") && plainText("caf\u{E9}") == plainText("cafe\u{301}"))
+    check("a site is its address, never what comes before an @", siteOf("https://mail.google.com/mail/u/0/#inbox") == "https://mail.google.com" && siteOf("https://mail.google.com@evil.example/") == nil && siteOf("https://mail.google.com.evil.example/") == "https://mail.google.com.evil.example")
+    check("an extension is a place of its own, a blank page isn't one", siteOf("chrome-extension://abc/sidepanel.html") == "chrome-extension://abc" && siteOf("about:blank") == nil && siteOf("file:///tmp/a.html") == nil && siteOf(nil) == nil)
     check("a yes covers only what was asked", saidYes(yes, kind: "delete", label: "Delete draft") && !saidYes(yes, kind: "delete", label: "Delete account") && !saidYes(yes, kind: "send", label: "Delete draft") && !saidYes([:], kind: "delete", label: ""))
     check("a yes to one thing isn't a yes to all, even with confirmed beside it", !saidYes(["confirmed": true, "said": [["kind": "send", "label": ""]]], kind: "delete", label: "") && saidYes(["confirmed": true], kind: "delete", label: "x"))
     check("a control whose label changed isn't the one that was allowed", !sameControl(want: "Delete draft", now: "Delete account") && !sameControl(want: "Delete draft", now: nil))

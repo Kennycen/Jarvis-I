@@ -13,12 +13,14 @@ import { SKILLS } from './builtin/index.mjs';
  *    open: (target: string, app?: string) => Promise<string>,
  *    act: (target: string, steps: Record<string, any>[], o?: { approved?: string }) => Promise<string>, look: (target: string) => Promise<string>,
  *    confirm: (question: string) => Promise<boolean>, checkRead: (path: string) => string, mayWrite: (path: string) => Promise<string>,
+ *    show?: (card: Record<string, any>) => Promise<boolean>,
  *    hands: (...args: string[]) => Promise<any>, home: string, platform: NodeJS.Platform, userName: string, now: () => number, signal?: AbortSignal,
  *  }} SkillEnv
  *  What a skill gets from outside.
  *  fetch: refuses addresses on this computer or network. run: one program with its arguments, never a shell or the user's words
  *  as code. open, act, look: the open, act_in_app and read_window tools with all their checks; target is 'front' or an app's name.
  *  approved: the kind of risk ('send') they already said yes to through confirm, for this one call. confirm: always asks.
+ *  show: puts a card of the skill's own on the screen; whether it's there. Not given where nobody is looking.
  *  checkRead: the real path, or it throws. mayWrite: the same for a file to be made; it throws when file edits are switched off,
  *  and asks before one is overwritten. hands: the Swift helper.
  *  @typedef {{

@@ -120,7 +120,7 @@
       return;
     }
     if (pose === 'done') {
-      // A flare round the ring, then the pen's tick (agent-cards.js draws the same mark).
+      // A flare round the ring, then the pen's tick (steps.js has the same mark).
       const f = reduce ? 0 : clamp(1 - Math.abs(t - 0.35) / 0.35, 0, 1);
       orb(ctx, cx, cy, r, { spin: -Math.PI / 2, k: 1 + 0.12 * f, core: 1, arc: 1 });
       if (f > 0) { ctx.save(); ctx.strokeStyle = rgba('#e4f8ff', f * 0.8); ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(cx, cy, r * (1.15 + 0.35 * (1 - f)), 0, TAU); ctx.stroke(); ctx.restore(); }

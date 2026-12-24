@@ -83,7 +83,8 @@
 .ah-ask-in { min-height: 0; overflow: hidden; }
 .ah-ask-pad { padding: 0 12px 10px 54px; }
 .ah-q { margin: 0 0 8px; font-size: 11.5px; line-height: 1.45; color: var(--ink-2); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.ah-btns { display: flex; gap: 8px; }
+.ah-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.ah-chip[hidden] { display: none; }
 .ah-chip, .ahs-chip { all: unset; box-sizing: border-box; height: 26px; padding: 0 11px; display: inline-grid; place-items: center; cursor: pointer;
   font: 600 11px/1.25 "Saira", "Jarvis Arabic", system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap;
   --c: 7px; clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c));
@@ -159,6 +160,8 @@
   const shelvesEl = mk('div', 'ah-shelves');
   Object.assign(shelvesEl.style, { display: 'flex', flexDirection: 'column', gap: '8px' });
   const live = mk('div', 'ah-live'); live.setAttribute('aria-live', 'polite');
+  // The steps of the chat's own task sit on top (steps.js).
+  if (R.steps) col.append(R.steps.el);
   col.append(home, shelvesEl);
   const mount = () => { if (!col.isConnected) document.body.append(col, live); };
   if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount);
@@ -201,12 +204,12 @@
     x.innerHTML = `<span class="no" aria-hidden="true">${X_SVG}</span><span class="yes" aria-hidden="true">Confirm</span>`;
     x.setAttribute('aria-pressed', 'false');
     const ask = mk('div', 'ah-ask'), q = mk('p', 'ah-q'), btns = mk('div', 'ah-btns');
-    const yes = mk('button', 'ah-chip yes', 'Allow'), no = mk('button', 'ah-chip', "Don't allow");
-    yes.type = no.type = 'button';
+    const yes = mk('button', 'ah-chip yes', 'Allow'), more = mk('button', 'ah-chip'), no = mk('button', 'ah-chip', "Don't allow");
+    yes.type = more.type = no.type = 'button'; more.hidden = true;
     const askIn = mk('div', 'ah-ask-in'), askPad = mk('div', 'ah-ask-pad');
-    btns.append(yes, no); askPad.append(q, btns); askIn.append(askPad); ask.append(askIn);
+    btns.append(yes, more, no); askPad.append(q, btns); askIn.append(askPad); ask.append(askIn);
     text.append(title, status); line.append(mini, text, x); inner.append(line, ask); el.append(inner);
-    const row = { id: a.id, el, mini, ctx: mini.getContext('2d'), title, status, x, ask, q, yes, no, agent: a, pose: 'work', poseAt: now(), hidden: false, seed: Math.random() * 6 };
+    const row = { id: a.id, el, mini, ctx: mini.getContext('2d'), title, status, x, ask, q, yes, more, no, agent: a, pose: 'work', poseAt: now(), hidden: false, seed: Math.random() * 6 };
     row.d = sizeCanvas(mini, 32);
     x.addEventListener('click', () => {
       if (row.agent.state === 'failed') { send({ type: 'agent_dismiss', id: row.id }); removeRow(row, 'stop'); return; }
@@ -215,14 +218,15 @@
       x.disabled = true; row.status.textContent = 'Stopping…';
       send({ type: 'agent_stop', id: row.id });
     });
-    const answer = (allow) => {
-      yes.disabled = no.disabled = true;
-      send({ type: 'agent_answer', id: row.id, allow });
+    const answer = (allow, always = false) => {
+      yes.disabled = more.disabled = no.disabled = true;
+      send({ type: 'agent_answer', id: row.id, allow, ...(always ? { always } : {}) });
       // Shown at once; the next update confirms it.
       row.agent = { ...row.agent, state: 'working', ask: null, step: allow ? 'Carrying on' : 'Carrying on without that' };
       paint(row);
     };
     yes.addEventListener('click', () => answer(true));
+    more.addEventListener('click', () => answer(true, true));
     no.addEventListener('click', () => answer(false));
     rows.set(a.id, row);
     list.prepend(el);
@@ -241,7 +245,7 @@
     row.x.setAttribute('aria-label', armed === row ? `Confirm: stop ${a.title}` : `${failed ? 'Dismiss' : 'Stop'} ${a.title}`);
     if (failed) row.x.disabled = false;
     const waiting = a.state === 'waiting' && !!a.ask;
-    if (waiting) { row.q.textContent = a.ask.question; row.yes.disabled = row.no.disabled = false; }
+    if (waiting) { row.q.textContent = a.ask.question; row.more.textContent = a.ask.more ?? ''; row.more.hidden = !a.ask.more; row.yes.disabled = row.more.disabled = row.no.disabled = false; }
     row.ask.classList.toggle('open', waiting);
     const pose = failed ? 'fail' : waiting ? 'wait' : 'work';
     if (pose !== row.pose && row.pose !== 'done' && row.pose !== 'stop') { row.pose = pose; row.poseAt = now(); }
@@ -515,6 +519,7 @@
   const visibleRects = () => {
     if (rects && performance.now() - rectsAt < 100) return rects;
     rects = []; rectsAt = performance.now();
+    const steps = R.steps?.rect(); if (steps) rects.push(steps);
     if (!home.classList.contains('gone')) { const r = home.getBoundingClientRect(); if (r.width) rects.push([r.left, r.top, r.width, r.height]); }
     for (const s of shelves) { const r = s.el.getBoundingClientRect(); if (r.width) rects.push([r.left, r.top, r.width, r.height]); }
     return rects;

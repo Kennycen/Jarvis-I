@@ -13,7 +13,7 @@
 // Screens without a notch get the same capsule hanging from the top edge, with nothing to hide in at rest.
 // The overlay is click-through, so the host asks Jarvis.notchHit(x, y) whether the cursor is over it.
 // API: Jarvis.notch.enabled (set by the host from the setting) .active .listen() .level(v) .heard(text) .think(text)
-//      .tool(label) .text(chunk) .done({ speech }) .fail(message) .say(text) .prompt(question, choices, onChoose)
+//      .tool(label) .text(chunk) .done({ speech }) .fail(message) .say(text) .prompt(question, choices, onChoose, keys)
 //      .close() .rect()
 (() => {
   const R = window.Jarvis;
@@ -187,7 +187,7 @@
 .nc-heard { color: var(--ink-3); }
 /* Each line is its own paragraph with its own direction (Arabic and Hebrew run right to left, in the Arabic font). */
 .nc-line:dir(rtl) { font-family: "Jarvis Arabic RTL", "Martian Mono", "Jarvis Arabic", ui-monospace, Menlo, monospace; }
-.nc-choices { display: flex; gap: 8px; margin-top: 12px; }
+.nc-choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .nc-choices button { font: 600 11px/1.6 "Saira", "Jarvis Arabic", system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; padding: 4px 14px; cursor: pointer; border: 0;
   clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
   background: rgba(111,214,255,.1); box-shadow: inset 0 0 0 1px rgba(111,214,255,.5); color: var(--ink); }
@@ -819,7 +819,7 @@
     // The reply moved to the research card: the capsule stops showing it.
     reset() { st.text = ''; st.heard = ''; render(); },
     // Allow / Don't allow. onChoose(i): the first answers yes. The host's hidden field still takes Y, N, Tab, Enter.
-    prompt(question, choices, onChoose) {
+    prompt(question, choices, onChoose, hint = 'Y or N') {
       if (closing()) fresh();
       const me = { onChoose };
       st.prompt = me; st.lingerAt = 0; st.folded = false;
@@ -835,7 +835,7 @@
         choicesEl.appendChild(b);
       });
       const keys = document.createElement('span');
-      keys.className = 'nc-keys'; keys.textContent = 'Y or N';
+      keys.className = 'nc-keys'; keys.textContent = hint;
       choicesEl.appendChild(keys);
       choicesEl.hidden = false;
       render(); show();

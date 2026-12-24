@@ -95,8 +95,8 @@ async function run({ agent: a, model: md, content }) {
     allowActions: () => allow, mode: () => mode, leaving: () => leaving, ui: (m) => { if (m?.kind === 'hands') send({ t: 'ui', m }); }, openUrl: () => {}, onCommitments: () => {}, showList: () => {}, fmtWhen: (ms) => new Date(ms).toLocaleString(),
     commitmentsText: () => '', userName: a.userName || 'The user', workdir: a.dir, own: a.dir, readOnly: () => a.readOnly ?? [], pointScale: () => scaleFor(md.model),
     // Its whole job is one request (nothing here starts a new one), so a yes covers one risky click, never the rest of the run.
-    rememberAllow: false, outside: a.outside === true,
-    ask: (opts, signal) => request({ t: 'ask', question: String(opts?.placeholder ?? '').slice(0, 300), ...(opts?.always ? { always: true } : {}) }, signal).then((yes) => (yes ? 'yes' : null)),
+    rememberAllow: false, cards: () => false, outside: a.outside === true,
+    ask: (opts, signal) => request({ t: 'ask', question: String(opts?.placeholder ?? '').slice(0, 300), ...(opts?.always ? { always: true } : {}), ...(opts?.risk ? { risk: opts.risk } : {}), ...(opts?.pointer ? { pointer: true } : {}) }, signal).then((yes) => (yes ? 'yes' : null)),
     // web_search's side search runs on the same Anthropic sign-in as this agent; other providers use the keyless engines.
     sideSearch: async () => {
       if (md.provider !== 'anthropic') return null;

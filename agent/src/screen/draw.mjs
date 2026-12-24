@@ -12,7 +12,7 @@ export const TONES = ['accent', 'teal', 'amber', 'coral', 'lilac', 'sky', 'lime'
 // Marks on the real screen (they need a place on it), actions in apps, and cards drawn on calm space.
 export const SCREEN = ['point', 'target', 'hover', 'ring', 'frame', 'underline', 'strike', 'check', 'cross', 'connect', 'trace', 'num', 'label', 'write', 'scroll', 'spotlight', 'highlight', 'line', 'curve', 'arrow', 'circle', 'rect'];
 export const ACTIONS = ['emote', 'sfx', 'type', 'copy', 'open', 'handoff', 'button'];
-export const CARDS = ['card', 'note', 'list', 'mindmap', 'clip', 'sources', 'photo', 'graph', 'legend', 'timeline', 'molecule', 'model', 'flow', 'table', 'bars', 'map', 'math', 'geometry', 'quiz', 'ticket', 'medal'];
+export const CARDS = ['card', 'note', 'list', 'mindmap', 'clip', 'sources', 'photo', 'graph', 'legend', 'timeline', 'molecule', 'model', 'flow', 'table', 'bars', 'map', 'math', 'geometry', 'quiz', 'ticket', 'medal', 'weather'];
 export const KINDS = [...SCREEN, ...ACTIONS, ...CARDS];
 // Drawn from a list of points (screenshot pixels) instead of one place.
 const PATHS = new Set(['trace', 'line', 'curve', 'arrow']);
@@ -42,7 +42,7 @@ const Mark = z.object({
   items: z.array(z.string().min(1).max(120)).max(12).optional(),
   branches: z.array(z.object({ text: z.string().min(1).max(60), items: z.array(z.string().min(1).max(60)).max(6).optional(), tone: z.enum(TONES).optional() })).max(8).optional(),
   sources: z.array(z.object({ name: z.string().min(1).max(40), url: z.string().max(2000) })).max(8).optional(),
-  x_range: pair.optional(), y_range: pair.optional(),
+  x_range: pair.optional(), y_range: pair.optional(), x_names: z.array(z.string().max(12)).min(2).max(24).optional(),
   plots: z.array(z.object({ points: z.array(pair).min(2).max(LIMITS.points), tone: z.enum(TONES).optional(), label: z.string().max(30).optional() })).max(4).optional(),
   dots: z.array(z.object({ x: num, y: num, label: z.string().max(30).optional() })).max(12).optional(),
   keys: z.array(z.object({ tone: z.enum(TONES), text: z.string().min(1).max(40) })).max(8).optional(),
@@ -181,6 +181,8 @@ const CHECKS = {
     });
     return out;
   },
+  // Drawn by the weather ability from the forecast itself. Its data isn't in the schema, so one the model writes has none.
+  weather: (m) => (m.now && m.hours && m.days ? [] : ['a forecast is only drawn by the weather tool: call that instead.']),
   flow: (m) => checkFlow(m),
   table(m) {
     const cols = m.columns?.length ?? 0, out = [];

@@ -1152,7 +1152,7 @@
             { off: 'Everything beside your cursor, as usual.', spread: 'Everything in the notch, widening sideways.', drop: state.notchReal ? 'Everything in a capsule that drops from the notch.' : 'Everything in a capsule at the top of the screen.' })) : null,
         state.gameMode != null ? toggle('Game mode', 'In a fullscreen game, I move to a panel at the edge of the screen.', state.gameMode, () => act('gamemode'), 'gamemode') : null,
         toggle('Allow file edits and commands', 'Clicking and typing in apps goes by the mode, not by this.', state.actions, () => act('actions'), 'actions'),
-        state.actions ? toggle('Skip Allow prompts', 'Go ahead without most questions. I still ask before I send, delete, pay, quit, close or type a password.', state.skipAllow, () => act('skipallow'), 'skipallow') : null,
+        state.actions ? toggle('Skip Allow prompts', 'Go ahead without most questions, also when a step needs your mouse. Deleting in Outlook, Mail, Gmail, Notes and Finder goes ahead when it can be undone. I still ask before I send, pay, quit, delete for good or type a password.', state.skipAllow, () => act('skipallow'), 'skipallow') : null,
         state.steadyPointer != null ? toggle('Steady pointer', 'For a head pointer, eye tracker or joystick. In Drive mode, small drift no longer pauses me. A real move still does.', state.steadyPointer, () => act('steadypointer'), 'steadypointer') : null,
         state.learnSkills != null ? toggle('Learn skills', 'After a long task that worked, I keep the how-to for next time.', state.learnSkills, () => act('learnskills'), 'learnskills') : null,
         state.shareTalk != null ? toggle('Calls and chats share what we said', 'After a call I keep a short summary for the chat, and a new call knows the latest of today’s chat.', state.shareTalk, () => act('sharetalk'), 'sharetalk') : null,
@@ -1161,6 +1161,7 @@
           el('span', {}, 'Sync memory', el('small', { title: state.sync.dir, textContent: !state.sync.dir ? 'Share reminders and memory with your other computer' : state.sync.error ? `Not syncing: ${state.sync.error}` : `Via ${state.sync.dir.split(/[\\/]/).filter(Boolean).pop()}${state.sync.at ? ` · ${new Date(state.sync.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}` })),
           state.sync.dir ? [state.sync.paused ? link('Sync anyway', () => act('syncallow'), { k: 'syncallow', danger: true, aria: 'Sync anyway, removing those items on every computer' }) : null,
             link('Stop', () => act('syncstop'), { k: 'syncstop', aria: 'Stop syncing memory' })] : link('Set up', () => act('syncsetup'), { k: 'syncsetup', aria: 'Set up memory sync' })) : null),
+      alwaysGroup(),
       hiddenGroup(),
       // Help (it was on the About page): the setup guide, the logs and a diagnostics file to send.
       group('Help', null, null,
@@ -1173,6 +1174,13 @@
           state.problem ? link('Copy last error', copyProblem, { k: 'copy-problem' }) : null)),
       aboutGroup(),
     ];
+  }
+  // Where they pressed "Always allow here" on a question; each can be taken back.
+  function alwaysGroup() {
+    const list = state.alwaysAllow ?? [];
+    if (!list.length) return null;
+    return group('Always allowed', 'You picked “Always allow here” for these, so I no longer ask.', list.length,
+      list.map((a, i) => { const what = `${a.kind === 'send' ? 'Sending' : 'Deleting'} in ${a.name}`; return el('div', { className: 'setting' }, el('span', { dir: 'auto', textContent: what }), link('Ask again', () => act(`askagain:${i}`), { k: `askagain:${i}`, aria: `Ask me again: ${what}` })); }));
   }
   // Apps I never see, read or click (macOS). Only open apps can be picked, so the list says so.
   function hiddenGroup() {
