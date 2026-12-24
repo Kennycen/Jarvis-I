@@ -311,3 +311,16 @@ const FAKE_KEY = 'sk-cp12-GUIDE-0123456789abcdef';
   assert.deepEqual(g.sent.at(-1), { type: 'ob_phone', on: false }, 'Turn Off asks the sidecar');
 }
 console.log('cp11-12-guide: CP-11 onboarding flow and CP-12 pasted keys ok');
+
+// ChatGPT's card says what it uses, and the first sign-in with it is confirmed once, until Got it.
+{
+  const g = openGuide();
+  await tick(); g.reply(state({ step: 3 })); await tick();
+  const card = [...g.$('providers').querySelectorAll('button')].find((b) => b.textContent.startsWith('ChatGPT'));
+  assert.equal(card.getAttribute('aria-label'), 'Continue with ChatGPT. Uses your Plus or Pro plan'); assert.match(card.textContent, /Plus or Pro plan/);
+  assert.equal(g.$('plan-note').hidden, true);
+  g.reply(state({ step: 3, planWelcome: true })); await tick();
+  assert.equal(g.$('plan-note').hidden, false); assert.match(g.$('plan-note').textContent, /using your ChatGPT plan/);
+  g.$('plan-ok').click(); assert.deepEqual(g.sent.at(-1), { type: 'menu', id: 'plan_ok' });
+  assert.equal(g.$('plan-note').hidden, true);
+}

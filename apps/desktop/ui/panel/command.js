@@ -1,4 +1,5 @@
-// The command centre: the panel's Home page. Ask, the mode, the model, the output, the microphone, Live voice and what's going on.
+// The command centre: the panel's Home page. Ask, how we talk (Classic or a Live call) with what that way needs, the mode,
+// what I can see, the microphone and what's going on. Only the settings of the way in use show.
 // The agent owns every value, as for the settings pages: this draws the state it sends and sends back what was picked.
 // The picker functions only turn that state into choices, so tests can run them without a page.
 (() => {
@@ -42,12 +43,10 @@
     const gemini = (kind) => (state.geminiVoices ?? []).map((v) => ({ value: `output:${kind}:${v.id}`, label: `${v.id}, ${v.style.toLowerCase()}` }));
     const openai = (kind) => (state.openaiVoices ?? []).map((v) => ({ value: `output:${kind}:${v.id}`, label: v.name }));
     if (state.voiceMode === 'live') {
-      // Who the call is with, and its voice: a service without a key isn't offered, except the one it's on now.
-      const withOpenai = state.liveProvider === 'openai', live = [];
-      if (state.geminiKey || !withOpenai) live.push({ label: 'Live call with Gemini', items: gemini('live') });
-      if (state.openaiKey || withOpenai) live.push({ label: 'Live call with OpenAI', items: openai('live-openai') });
-      if (!state.geminiKey || !state.openaiKey) live.push(more('add:voice', 'Use another service…'));
-      return { value: withOpenai ? `output:live-openai:${state.openaiVoice}` : `output:live:${state.liveVoice}`, groups: live };
+      // The voices of the service the call is with (callPicker).
+      const withOpenai = state.liveProvider === 'openai';
+      return { value: withOpenai ? `output:live-openai:${state.openaiVoice}` : `output:live:${state.liveVoice}`,
+        groups: [withOpenai ? { label: 'OpenAI voices', items: openai('live-openai') } : { label: 'Gemini voices', items: gemini('live') }] };
     }
     const vs = state.studio?.ok ? state.studio : null, studio = 'output:voicestudio';
     const groups = [{ label: 'No voice', items: [{ value: 'output:text', label: 'Text only' }] }];
@@ -64,6 +63,31 @@
     groups.push(more('add:voice', state.geminiKey && state.openaiKey && state.fishKey ? 'More voices…' : 'Add a voice…'));
     return { value, groups };
   }
+
+  // Who a Live call is with: a service with a key, the way to a key for one without, and always the one in use.
+  const LIVE = [['gemini', 'Gemini', 'Gemini: add a free key…'], ['openai', 'OpenAI', 'OpenAI: add a key…']];
+  const liveWith = (state) => (state.liveProvider === 'openai' ? 'openai' : 'gemini');
+  function callPicker(state) {
+    const now = liveWith(state);
+    return { value: `liveprovider:${now}`, groups: [{ label: 'Call with', items: LIVE.map(([id, name, add]) => (state[`${id}Key`] ? { value: `liveprovider:${id}`, label: name }
+      : id === now ? { value: `liveprovider:${id}`, label: `${name} (needs a key)` } : { value: `add:${id}`, label: add })) }] };
+  }
+
+  // The two ways to talk, in words: what it's like, what it works with, and whether it can start now. Live only needs a
+  // key of one of its services; an account's plan (Claude, ChatGPT) has no voice calls in it.
+  function talkWays(state) {
+    const v = state.voice, id = state[`${liveWith(state)}Key`] ? liveWith(state) : LIVE.map(([x]) => x).find((x) => state[`${x}Key`]);
+    const key = LIVE.find(([x]) => x === id)?.[1];
+    return [
+      { id: 'classic', name: 'Classic', ready: true, text: !v ? 'Type to me, and I answer.' : v.keys ? `Hold ${v.keys} and talk, or type.` : 'Press your talk shortcut, or type.', with: 'Claude, ChatGPT, Gemini and others.' },
+      { id: 'live', name: 'Live call', ready: !!id, provider: id, text: 'Hands-free, like a phone call.', with: key ? `Uses your ${key} key.` : "Needs a Gemini key (free) or an OpenAI key. A Claude or ChatGPT plan can't make calls." },
+    ];
+  }
+
+  // Whether what answers is used from a ChatGPT plan: OpenAI asks apps to say so where the model is picked.
+  const onChatgptPlan = (state) => state.model?.provider === 'openai' && !!state.providers?.find((p) => p.id === 'openai')?.signedIn;
+  // What the voice in use costs or needs, in a few words.
+  const SPEAKS = { mac: "Your Mac's own voice. Free, no key.", gemini: 'Uses your Gemini key.', openai: 'Uses your OpenAI key, billed by use.', fish: 'Uses your Fish Audio key.', voicestudio: 'Free, on this computer.' };
 
   function micPicker(state) {
     const v = state.voice;
@@ -131,25 +155,45 @@
     };
     const mode = picker('mode', 'Mode', act);
     const only = picker('private', 'What I can see', act);
-    const model = picker('model', 'Model', (v) => (v === 'add:gemini' ? openSettings('model', 'gemini') : v === 'add:ai' ? openSettings('model', 'accounts') : act(v)));
-    const output = picker('output', 'Output', (v) => (v === 'add:voice' ? openSettings('speaking') : act(v)));
+    const model = picker('model', 'Thinks with', (v) => (v === 'add:gemini' ? openSettings('model', 'gemini') : v === 'add:ai' ? openSettings('model', 'accounts') : act(v)));
+    const output = picker('output', 'Speaks with', (v) => (v === 'add:voice' ? openSettings('speaking') : act(v)));
+    const call = picker('call', 'Call with', (v) => (v.startsWith('add:') ? openSettings('model', v.slice(4)) : act(v)));
+    const usage = el('button', { className: 'link', type: 'button', id: 'cmd-usage', textContent: 'Manage usage', 'aria-label': 'Manage usage of your ChatGPT plan (opens your browser)', hidden: true, on: { click: () => act('usage:openai') } });
+    model.top.append(usage);
     const input = picker('mic', 'Microphone', (v) => micActs(v, !!state.voice?.on || state.voiceMode === 'live').forEach((id) => act(id)));
     const meter = el('span', { className: 'cmd-meter', 'aria-hidden': 'true' }, Array.from({ length: BARS }, () => el('i')));
     input.top.append(meter);
-    const liveSwitch = el('button', { className: 'px switch', type: 'button', role: 'switch', id: 'cmd-live', 'aria-labelledby': 'cmd-live-name', 'aria-describedby': 'cmd-live-hint' });
-    const live = row('live', 'Live voice', liveSwitch);
+    // How we talk: two cards, one of them in use. Arrow keys move between them (panel.js, as for every radio group).
+    const ways = ['classic', 'live'].map((id) => {
+      const name = el('b'), text = el('span'), needs = el('small');
+      const b = el('button', { className: 'px way', type: 'button', role: 'radio', id: `talk-${id}`, 'data-k': `talk-${id}`, on: { click: () => talk(id) } }, name, text, needs);
+      return { id, b, draw(w, on) { name.textContent = w.name; text.textContent = w.text; needs.textContent = w.with; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; } };
+    });
+    const talkRow = el('div', { className: 'cmd-ways', role: 'radiogroup', id: 'cmd-talk', 'aria-labelledby': 'cmd-talk-name' }, ways.map((w) => w.b));
+    // In a call the chat's model isn't the one talking; it still answers what's typed.
+    const typedBy = el('p', { className: 'cmd-typed', id: 'cmd-typed' });
 
     const nowText = el('span', { className: 'cmd-doing', dir: 'auto' }), nowTime = el('span', { className: 'cmd-time', 'aria-hidden': 'true' });
     const nowBtn = el('button', { className: 'px btn ghost mini', type: 'button' });
     // Who gets the questions, the screen and the voice, with the settings above.
     const goes = el('p', { className: 'cmd-goes' });
-    root.replaceChildren(form, heard, ideas, el('div', { className: 'cmd-rows' }, mode.node, only.node, model.node, output.node, input.node, live.node), goes, el('div', { className: 'cmd-now' }, nowText, nowTime, nowBtn));
+    root.replaceChildren(form, heard, ideas, el('div', { className: 'cmd-rows' },
+      el('h2', { className: 'cmd-h', id: 'cmd-talk-name', textContent: 'How we talk' }), talkRow, call.node, model.node, output.node, typedBy,
+      el('h2', { className: 'cmd-h', textContent: 'How I work' }), el('div', { className: 'cmd-three' }, mode.node, only.node, input.node)), goes, el('div', { className: 'cmd-now' }, nowText, nowTime, nowBtn));
 
     form.addEventListener('submit', (e) => { e.preventDefault(); if (state && !state.model) return openSettings('model', 'gemini'); const text = field.value.trim(); if (!text || !state) return; Promise.resolve(ask(text)).then((sent) => { if (sent) { field.value = ''; typed(); } }); }); // not sent: the words stay
     const typed = () => { const none = !!state && !state.model; go.textContent = none ? 'Add a free key' : 'Ask'; go.disabled = !none && !field.value.trim(); };
     field.addEventListener('input', typed);
     mic.addEventListener('click', () => act('talk'));
-    liveSwitch.addEventListener('click', () => (state.voiceMode === 'live' ? act('voicemode_classic') : state[`${state.liveProvider ?? 'gemini'}Key`] ? act('voicemode_live') : openSettings('model', state.liveProvider ?? 'gemini')));
+    // Live without a key leads to a free one instead of switching to calls that can't start.
+    function talk(id) {
+      if (id === (state.voiceMode === 'live' ? 'live' : 'classic')) return;
+      if (id === 'classic') return act('voicemode_classic');
+      const w = talkWays(state)[1];
+      if (!w.ready) return openSettings('model', 'gemini');
+      if (w.provider !== liveWith(state)) act(`liveprovider:${w.provider}`);
+      act('voicemode_live');
+    }
     nowBtn.addEventListener('click', () => act(state.busy ? 'stop' : 'new'));
 
     const placeholder = () => {
@@ -180,18 +224,23 @@
         const onlyOne = s.private?.app;
         only.node.hidden = !s.private; only.node.classList.toggle('private', !!onlyOne);
         only.draw(privatePicker(s));
-        only.hint.textContent = onlyOne ? 'Private mode: the rest stays hidden from me.' : 'Pick one app to turn on Private mode.';
+        only.hint.textContent = onlyOne ? 'Private mode: the rest stays hidden from me.' : 'Pick one app for Private mode.';
         goes.textContent = s.whoGets?.text ?? '';
         model.draw(modelPicker(s), 'Not connected');
-        model.hint.textContent = s.model ? 'The AI that answers you.' : 'Gemini has a free tier.';
+        const plan = onChatgptPlan(s), isLive = s.voiceMode === 'live';
+        model.hint.textContent = plan ? 'Using ChatGPT plan' : s.model ? 'The AI that answers you.' : 'Gemini has a free tier.';
+        usage.hidden = !plan;
+        talkWays(s).forEach((w, i) => ways[i].draw(w, (w.id === 'live') === isLive));
+        model.node.hidden = isLive; call.node.hidden = !isLive;
+        call.draw(callPicker(s));
+        const who = liveWith(s);
+        call.hint.textContent = !s[`${who}Key`] ? "It can't start without a key." : who === 'openai' ? 'Billed to your OpenAI account.' : 'Free tier, with limits.';
+        typedBy.hidden = !isLive || !s.model;
+        typedBy.textContent = s.model ? `When you type instead, ${(s.chosen ?? s.model).name} answers.` : '';
         output.draw(outputPicker(s));
-        output.hint.textContent = s.voiceMode === 'live' ? 'The voice you talk with.' : s.replies === 'voice' ? 'How my answers sound.' : 'I answer in writing.';
+        output.hint.textContent = isLive ? 'The voice you talk with.' : s.replies === 'voice' ? SPEAKS[s.tts] ?? 'How my answers sound.' : 'I answer in writing.';
         input.draw(micPicker(s), 'Not available here');
         input.hint.textContent = !s.voice ? 'Type to me instead.' : s.voice.on || s.voiceMode === 'live' ? 'How I hear you.' : 'Off, so I only read what you type.';
-        const isLive = s.voiceMode === 'live';
-        liveSwitch.setAttribute('aria-checked', String(isLive));
-        const who = s.liveProvider === 'openai' ? 'OpenAI' : 'Gemini';
-        live.hint.textContent = s[`${s.liveProvider ?? 'gemini'}Key`] ? `Talk hands-free, in a call with ${who}.` : who === 'OpenAI' ? 'Needs an OpenAI key.' : 'Needs a Gemini key, or OpenAI on the Speaking page.';
         mic.hidden = !s.voice; if (!listening || !words) field.placeholder = placeholder();
         if (!listening) words = false;
         const micName = isLive ? (s.listening === 'call' ? 'End the call' : 'Start a Live call') : listening ? 'Stop listening' : 'Talk';
@@ -208,5 +257,5 @@
     };
   }
 
-  window.JarvisCommand = { modePicker, privatePicker, modelPicker, outputPicker, micPicker, micActs, nowLine, create };
+  window.JarvisCommand = { modePicker, privatePicker, modelPicker, outputPicker, callPicker, talkWays, onChatgptPlan, micPicker, micActs, nowLine, create };
 })();

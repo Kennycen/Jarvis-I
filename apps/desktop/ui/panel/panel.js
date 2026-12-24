@@ -211,8 +211,9 @@
   function head() {
     const s = state.status;
     $('led').className = `led${s.state === 'ready' ? ' on' : s.state === 'busy' ? ' busy' : s.state === 'stuck' ? ' bad' : ''}`;
-    const now = $('now');
-    now.replaceChildren(el('b', { className: s.state === 'stuck' && !state.listening ? 'late' : '', textContent: state.listening === 'call' ? 'In a call' : state.listening ? 'Listening' : s.state === 'busy' ? 'Working' : s.state === 'off' ? 'No AI connected yet' : s.text }), state.model && (s.state !== 'stuck' || state.listening) ? ` with ${state.model.name}` : '');
+    const now = $('now'), live = state.voiceMode === 'live'; // in Live, Gemini or OpenAI is who they talk with
+    now.replaceChildren(el('b', { className: s.state === 'stuck' && !state.listening ? 'late' : '', textContent: state.listening === 'call' ? 'In a call' : state.listening ? 'Listening' : s.state === 'busy' ? 'Working' : s.state === 'off' ? 'No AI connected yet' : s.text }), s.state === 'ready' && live && state[`${state.liveProvider ?? 'gemini'}Key`] ? `${state.listening === 'call' ? '' : ' for a call'} with ${state.liveProvider === 'openai' ? 'OpenAI' : 'Gemini'}`
+      : state.model && (s.state !== 'stuck' || state.listening) ? ` with ${state.model.name}` : '');
     now.title = now.textContent;
     updateButton();
     react();
@@ -599,7 +600,9 @@
       row, from);
   }
 
-  const signIn = (p) => link('Sign in', () => act(`login:${p.id}`), { k: `login:${p.id}`, aria: `Sign in to ${p.label}`, disabled: !!state.loggingIn });
+  // OpenAI asks apps to use its own words on the button.
+  const signIn = (p) => link(p.id === 'openai' ? 'Continue with ChatGPT' : 'Sign in', () => act(`login:${p.id}`), { k: `login:${p.id}`, aria: p.id === 'openai' ? 'Continue with ChatGPT, to use your ChatGPT plan' : `Sign in to ${p.label}`, disabled: !!state.loggingIn });
+  const manageUsage = (k) => link('Manage usage', () => act('usage:openai'), { k, aria: 'Manage usage of your ChatGPT plan (opens your browser)' });
   const connect = (s) => link('Connect', () => act(`local:connect:${s.id}`), { k: `local:connect:${s.id}`, aria: `Connect ${s.label}` });
   const addKey = (p) => link(ui.key === p.id ? 'Cancel' : 'Add key', () => toggleKey(p.id), { k: `addkey:${p.id}`, aria: `Add ${p.label} API key` });
 
@@ -663,7 +666,7 @@
     if (!state.outages?.length) return null;
     return el('div', { className: 'outages', role: 'status' }, ...state.outages.map((o) => el('div', { className: 'outage' },
       el('p', {}, el('b', { textContent: o.title }), ` ${o.help}`),
-      o.pay ? link('Add credit', () => act(`billing:${o.id}`), { k: `billing:${o.id}:${o.use}`, aria: `Open the page to add credit: ${o.title}` }) : null)));
+      o.plan ? manageUsage(`usage:${o.use}`) : o.pay ? link('Add credit', () => act(`billing:${o.id}`), { k: `billing:${o.id}:${o.use}`, aria: `Open the page to add credit: ${o.title}` }) : null)));
   }
   function modelPage() {
     const on = state.providers.filter((p) => p.on);
@@ -682,6 +685,7 @@
         // Connected: a lit dot by the name, its word in a tooltip (and for screen readers).
         el('span', { className: 'acct-name' }, p.label, p.on ? el('span', { className: 'led on', role: 'img', 'aria-label': p.method === 'local' ? 'Connected' : 'Signed in', 'data-tip': p.method === 'local' ? 'Connected' : 'Signed in' }) : null),
         p.on ? el('span', { className: 'row-btns' },
+          p.id === 'openai' && p.signedIn && ui.key !== p.id ? manageUsage('usage:account') : null,
           p.key ? changeKey(p) : null,
           ui.key === p.id ? null : armed(p.signedIn && !p.keySaved ? 'Sign out' : 'Remove', 'Confirm', `signout:${p.id}`, `signout:${p.id}`, `Remove ${p.label} from Jarvis`))
           : state.loggingIn === p.id ? el('span', { className: 'waiting', textContent: 'Signing in…' })
@@ -695,9 +699,10 @@
     const tabs = [['default', 'Default'], hybrid ? ['hybrid', 'Hybrid'] : null, crew ? ['crew', 'Subagents'] : null, backups ? ['backups', 'Backups'] : null, ['accounts', 'Accounts']].filter(Boolean);
     const t = pageTab('model', tabs, on.length ? 'default' : 'accounts');
     const notice = outageNotice(), head = el('div', { className: 'mhead' }, tabRow('Model', 'model-panel', tabs, t, (id) => { ui.tabs.model = id; }));
-    if (t === 'accounts') return [...(notice ? [notice] : []), head, tabPanel('model-panel', t, el('div', { className: 'group paged' }, el('div', { className: 'ghead' }, el('p', { textContent: 'Sign in to use their models.' })), box)), foot(null, nav)];
+    if (t === 'accounts') return [...(notice ? [notice] : []), head, tabPanel('model-panel', t, el('div', { className: 'group paged' }, el('div', { className: 'ghead' }, el('p', { textContent: 'Use your Claude or ChatGPT plan, or add an API key.' })), box)), foot(null, nav)];
     return [...(notice ? [notice] : []), head, tabPanel('model-panel', t, ...(t === 'hybrid' ? [hybrid] : t === 'crew' ? [crew] : t === 'backups' ? [backups] : [group(null, 'Which AI answers you.', null,
       select ?? el('p', { className: 'empty', textContent: 'Sign in on the Accounts tab first.' }),
+      window.JarvisCommand.onChatgptPlan(state) ? el('div', { className: 'spread' }, el('p', { className: 'why', textContent: 'Using ChatGPT plan' }), manageUsage('usage:model')) : null,
       effortRow('default', model, true),
       toggle('Lite mode', 'For small or local models. Fewer features.', state.lite, () => act('lite'), 'lite'))]))];
   }
@@ -848,27 +853,30 @@
     const tts = TTS_NAMES[state.tts] ? state.tts : 'fish', T = TTS_NAMES[tts], local = tts === 'voicestudio', mac = tts === 'mac', hasKey = local || !!state[`${tts}Key`];
     const needs = (x) => `Add ${x === 'openai' ? 'an' : 'a'} ${TTS_NAMES[x]} key to hear me talk${state.macKey ? ', or pick Mac voice: it needs none' : ''}.`;
     const live = state.voiceMode === 'live', liveWith = state.liveProvider === 'openai' ? 'openai' : 'gemini';
+    // The voice of a call: its service's own list.
+    const callVoices = liveWith === 'openai' ? state.openaiVoices : (state.geminiVoices ?? []).map((g) => ({ id: g.id, name: `${g.id} · ${g.style}` }));
     const voices = (label, list, now, id) => el('div', { className: 'reveal', 'data-anim': `${id}-voice` },
       el('p', { className: 'sub', textContent: label }),
       el('span', { className: 'px field select' },
         el('select', { 'aria-label': label, 'data-k': id, on: { change: (e) => act(`${id}:${e.target.value}`) } },
           list.map((v) => el('option', { value: v.id, textContent: v.name, selected: v.id === now })))));
     return [
-      group('Voice mode', 'How I talk with you.', null,
-        picks('Voice mode', [['classic', 'Classic'], ['live', 'Live']], state.voiceMode ?? 'classic', (x) => act(`voicemode_${x}`), 'voicemode',
-          { classic: 'I listen, think, then speak, one sentence at a time.', live: `A hands-free call: talk over me any time.${state.liveWatch ? ' I see your screen while it lasts, about once a second. Passwords stay hidden.' : ''}` }),
+      group('How we talk', live ? 'A Live call needs a Gemini or OpenAI key. Claude and ChatGPT plans can’t make calls.' : 'Classic works with any AI: Claude, ChatGPT, Gemini and others.', null,
+        picks('How we talk', [['classic', 'Classic'], ['live', 'Live call']], state.voiceMode ?? 'classic', (x) => act(`voicemode_${x}`), 'voicemode',
+          { classic: 'Hold your talk keys or type. I listen, think, then answer. Works with any AI.', live: `A hands-free call: talk over me any time.${state.liveWatch ? ' I see your screen while it lasts, about once a second. Passwords stay hidden.' : ''}` }),
         live ? el('div', { className: 'reveal', 'data-anim': 'live-with' },
-          el('p', { className: 'sub', textContent: 'Live call with' }),
-          picks('Live call with', [['gemini', 'Gemini'], ['openai', 'OpenAI']], liveWith, (x) => act(`liveprovider:${x}`), 'liveprovider', { gemini: 'Recommended: it has a free tier, with limits.', openai: 'Billed to your OpenAI account. Needs an API key; a ChatGPT plan does not cover it.' }),
+          el('p', { className: 'sub', textContent: 'Call with' }),
+          picks('Call with', [['gemini', 'Gemini'], ['openai', 'OpenAI']], liveWith, (x) => act(`liveprovider:${x}`), 'liveprovider', { gemini: 'Recommended: it has a free tier, with limits.', openai: 'Billed to your OpenAI account. Needs an API key; a ChatGPT plan does not cover it.' }),
           // The key goes on the Model page: one saved here would also change the voice of spoken replies.
           state[`${liveWith}Key`] ? null : el('p', { className: 'why wrap late', role: 'alert' }, `Live calls need ${liveWith === 'openai' ? 'an OpenAI' : 'a Gemini'} API key. `,
             link('Add it on the Model page', () => openKey(liveWith), { k: 'live-key' })),
+          callVoices?.length ? voices('Voice in a call', callVoices, liveWith === 'openai' ? state.openaiVoice : state.liveVoice, liveWith === 'openai' ? 'output:live-openai' : 'output:live') : null,
           liveWith === 'gemini' && !state.liveDuplex && state.liveModels?.length ? el('div', { className: 'reveal', 'data-anim': 'live-model' },
             el('p', { className: 'sub', textContent: 'Live voice model' }),
             picks('Live voice model', state.liveModels.map((m) => [m.id, m.name]), state.liveModel, (x) => act(`livemodel:${x}`), 'livemodel',
               Object.fromEntries(state.liveModels.map((m) => [m.id, m.until ? `An older Google model whose voice changes less. Google switches it off on ${new Date(`${m.until}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}.` : 'Google’s newest. Now and then a reply comes in a different voice: a fault on Google’s side.'])))) : null,
           liveWith === 'gemini' ? toggle('Listen while I talk', 'Google’s newest voice (Gemini only). It hears you while it speaks. Best in English, about 5 free calls a day, and actions can start a little later.', !!state.liveDuplex, () => act('liveduplex'), 'liveduplex') : null) : null),
-      group('Spoken replies', 'Hear me as well as read me.', null,
+      group('Spoken replies', live ? 'For answers outside a call, when you type.' : 'Hear me as well as read me.', null,
         picks('Replies', [['text', 'Text only'], ['voice', 'Voice and text']], state.replies, (x) => {
           if (x === 'voice' && !hasKey) { ui.key = tts; render(`key-${tts}`); note(needs(tts)); return; }
           act(`replies:${x}`);
@@ -1333,9 +1341,21 @@
     if (!t || nodes[0]?.querySelector?.('h2')?.textContent === t[0]) return nodes;
     return [el('div', { className: 'ghead page-head' }, el('h2', { textContent: t[0] }), el('p', { textContent: t[1] })), ...nodes];
   }
+  // After the first sign-in with ChatGPT, once: what it uses and where to see it. Stays until it's answered.
+  function planNote() {
+    const d = $('plan-note');
+    if (state.planWelcome && !d.open) d.showModal(); else if (!state.planWelcome && d.open) d.close();
+  }
+  // Got it or Esc: read, so it never shows again. Esc closes this and not the window behind it.
+  const planRead = () => { if (state) state.planWelcome = false; $('plan-note').close(); act('plan_ok'); };
+  $('plan-ok').addEventListener('click', planRead);
+  $('plan-manage').addEventListener('click', () => { planRead(); act('usage:openai'); });
+  $('plan-note').addEventListener('cancel', (e) => { e.preventDefault(); planRead(); });
+  $('plan-note').addEventListener('keydown', (e) => { if (e.key === 'Escape') e.stopPropagation(); });
   // focusKey: what to focus after (a data-k, or an element id); otherwise whatever had focus keeps it.
   function render(focusKey, animate = false) {
     if (!state) return;
+    planNote();
     if (tab === 'home') { head(); command.update(state); return; }
     const active = document.activeElement;
     // Never rebuild under someone typing a key: catch up when they leave the field.
@@ -1625,6 +1645,12 @@
     // ?tts=openai or ?tts=mac: that service speaks. ?openai: only an OpenAI key, so Live is with OpenAI.
     if (['openai', 'mac'].includes(q.get('tts'))) Object.assign(s, { tts: q.get('tts'), openaiKey: true });
     if (q.has('openai')) Object.assign(s, { openaiKey: true, openaiShared: true, geminiKey: false, fishKey: false, tts: 'openai', liveProvider: 'openai' });
+    // ?plan: signed in with ChatGPT and answering on that plan. ?plan=new: right after the first sign-in.
+    if (q.has('plan')) {
+      const oa = s.providers.find((p) => p.id === 'openai');
+      Object.assign(oa, { on: true, signedIn: true, models: [{ id: 'gpt-6-luna', name: 'GPT-6 Luna', levels: [] }] });
+      s.model = { provider: 'openai', id: 'gpt-6-luna', name: 'GPT-6 Luna', providerLabel: 'OpenAI' }; s.chosen = null; s.planWelcome = q.get('plan') === 'new';
+    }
     if (q.has('busy')) Object.assign(s, { busy: true, busySince: at - 4000, status: { state: 'busy', text: 'Reading notes.md' } });
     if (q.has('empty')) Object.assign(s, { macros: { list: [], last: null, offers: true }, recent: [], facts: [], appNotes: [], commitments: [], jobs: [], skills: [], connections: [], usage: null });
     if (q.has('many')) {

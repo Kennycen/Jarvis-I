@@ -64,6 +64,8 @@
       <p class="lead" id="ai-lead">Sign in with an AI account you have. Using GG Coder? You're already in.</p>
       <div class="providers" id="providers"></div>
       <div class="providers keys" id="key-providers" hidden></div>
+      <!-- Once, after the first sign-in with ChatGPT: the words OpenAI asks for. -->
+      <div class="px row" id="plan-note" role="status" hidden><div><h2>You’re using your ChatGPT plan</h2><p>What you ask with an OpenAI model uses it. See and limit that in ChatGPT’s settings.</p></div><button class="px btn ghost" type="button" id="plan-ok">Got it</button></div>
       <form class="inline" id="code-form" hidden>
         <label for="code-input" id="code-label">Paste the code from your browser</label>
         <div class="field-row">

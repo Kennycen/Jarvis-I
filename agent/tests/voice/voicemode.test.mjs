@@ -61,7 +61,7 @@ assert.match(sw, /setVoiceMode\(config, mode\)/);
 assert.match(sw, /saveConfig\(\)/);
 assert.match(sw, /menu\(\)/);
 assert.match(side, /voiceMode: voiceModeOf\(config\)/, 'panelState reports the active mode');
-assert.match(panel, /picks\('Voice mode', \[\['classic', 'Classic'\], \['live', 'Live'\]\], state\.voiceMode/);
+assert.match(panel, /picks\('How we talk', \[\['classic', 'Classic'\], \['live', 'Live call'\]\], state\.voiceMode/);
 assert.match(side, /id\.startsWith\('livemodel:'\)/);
 { // A Live call has its own rule for talking before a tool, so Classic's line is taken out of its prompt (and is there to be).
   const cut = side.match(/const SPEAK_FIRST = \/(.*)\/m;/)[1];
@@ -78,7 +78,7 @@ assert.match(ob, /voiceMode: voiceModeOf\(config\)/, 'obState reports the mode, 
 assert.match(page, /id="ai-version" role="radiogroup"/);
 assert.match(page, /class="providers" id="providers"/, 'three sign-in cards a row, not two');
 assert.match(guide, /send\(\{ type: 'ob_voicemode', mode: id \}\)/);
-assert.match(guide, /\['classic', 'Classic', 'Type or talk, any AI you have'\], \['live', 'Live', 'Talk out loud in real time, uses Gemini or OpenAI'\]/);
+assert.match(guide, /\['classic', 'Classic', 'Type or hold keys to talk\. Works with Claude, ChatGPT, Gemini and others'\], \['live', 'Live call', 'Hands-free, like a phone call\. Needs a Gemini key \(free\) or an OpenAI key'\]/);
 assert.match(guide, /ver: \(\) => ai\.version \?\? \(state\?\.voiceMode === 'live' \? 'live' : 'classic'\)/, 'Classic unless Live was saved');
 assert.match(guide, /ready: \(\) => \(ai\.ver\(\) === 'live' \? ai\.liveOn\(\) : !!state\?\.connected\)/, 'Live continues on a key for who it talks through');
 assert.match(guide, /if \(live\) ai\.key = ai\.liveWith\(\);/, 'Live shows the key field straight away');

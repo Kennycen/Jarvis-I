@@ -201,6 +201,9 @@ h2 { margin: 0; font: 600 14px/1.35 var(--sans); color: var(--ink); }
 }
 .waiting { font: 600 11px/1.2 var(--sans); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-2); }
 .row .btn { padding: 7px 12px; white-space: nowrap; }
+.row#plan-note { margin-bottom: 12px; padding-block: 10px; --bc: var(--accent); }
+.row#plan-note[hidden] { display: none; }
+.row#plan-note p { white-space: normal; }
 .pair { display: inline-flex; gap: 6px; }
 /* Errors stay on one line like every other row, so a row never grows; the full text is in the tooltip. */
 .row p.bad { color: var(--danger); }

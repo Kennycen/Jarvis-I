@@ -14,6 +14,7 @@ import { agentEvents, stallWatch } from './core/agentstream.mjs';
 import { watchReply } from './core/earlystep.mjs';
 import { providerRegistry } from '@kenkaiiii/gg-ai';
 import { chatgptHere } from './models/foundsignin.mjs';
+import { takesPointer } from './core/panelaside.mjs';
 import { tapPlans } from './models/plantap.mjs';
 import { CATALOG_PROVIDERS, createCatalogs } from './models/catalogs.mjs';
 import {
@@ -87,7 +88,7 @@ import { showTrayIcon } from './platform/wintray.mjs';
 import { scaleFor } from './screen/pointing.mjs';
 import { createActivity } from './core/activity.mjs';
 import { canCircle, canSnap, cleanMics, highlightChord, talkChords, hasHands, hasHotkeys, hasVoice, hasWakeWord, linuxSession, micTrouble, needsVoiceModel, platformLine, samePair, seesPointer, writeChord, writeChords } from './platform/platform.mjs';
-import { BILLING_LINKS, KEY_LINKS, openAuth, accountKeys, fallbackModel, keyCards, keyKinds, seesImages, signInCards } from './models/providers.mjs';
+import { BILLING_LINKS, CHATGPT_USAGE, KEY_LINKS, openAuth, accountKeys, fallbackModel, keyCards, keyKinds, seesImages, signInCards } from './models/providers.mjs';
 import { OLLAMA, connectLocal, contextNote, downNote, forgetLocal, isSmallModel, newServer, noModelsNote, serverFor, serverList, syncLocal as syncServers, withWindow } from './models/local.mjs';
 import { activityLogs, buildReport, redact, reportDir, reportName, reveal, run, scrubConfig, tail } from './core/diagnostics.mjs';
 import { detailsText, explain } from './core/errors.mjs';
@@ -132,6 +133,7 @@ const ui = (msg) => {
     if (guideVoices.has(msg.id)) { if (msg.end) guideVoices.delete(msg.id); return send({ type: 'onboard', msg }); }
   }
   if (intro && msg.kind === 'agent') return send({ type: 'onboard', msg: { kind: 'chat', e: msg.e } });
+  if (takesPointer(msg, config.mode) && panelOpen) send({ type: 'panel_aside' }); // first: it could be under the click
   send({ type: 'ui', msg });
   toPhones(msg);
 };
@@ -188,6 +190,7 @@ const DEFAULTS = {
   notch: 'off', // where I appear: 'off' (beside the cursor, default), 'drop' (the capsule) or 'spread' (a Mac's notch; see notchMode)
   onboarded: false, onboardStep: 0, filesAsked: false, keys: DEFAULT_KEYS, muteWhileTalking: true, autoListen: false, listenEvery: false, listenSecs: 8, lite: false, wakeWord: false, setupVersion: 0, size: 'default', look: DEFAULT_LOOK, introDone: false,
   voiceMode: DEFAULT_VOICE_MODE, // how I talk: 'classic' (speech to text, the brain, text to speech) or 'live' (a call with Gemini or OpenAI)
+  chatgptWelcome: null, // the message after the first ChatGPT sign-in: null (not signed in yet), 'show', then 'done'
   liveProvider: null, // who a Live call is with: 'gemini' or 'openai'; null: Gemini, or OpenAI when that's the only key
   liveVoice: null, // the Gemini Live voice (a prebuilt one); null follows the look's Gemini voice
   liveModel: DEFAULT_LIVE_MODEL, // the Gemini Live model
@@ -2052,9 +2055,11 @@ async function oauthLogin(provider, id = `l${++loginSeq}`) {
     // Claude Code keeps Claude's token itself (signInWithClaudeCode saved the marker).
     if (provider !== 'anthropic') await auth.setCredentials(dualAuthProvider(provider)?.oauthKey ?? provider, creds);
     outages.forget(provider);
+    if (provider === 'openai' && !config.chatgptWelcome) { config.chatgptWelcome = 'show'; saveConfig(); }
     await refreshAuth();
     if (!config.provider || !signedIn.get(config.provider)) { config.provider = null; ensureModel(); }
     agent = null;
+    if (!onboarding && panelOpen) openPanel(null); // it went behind the browser
     if (onboarding) { tell({ phase: 'done' }); obState(); }
     else {
       say(`Signed in to ${PROVIDER_LABELS[provider]}. Let's go!`, 'happy');
@@ -2122,6 +2127,8 @@ async function signOut(provider) {
 }
 
 function openUrl(url) {
+  // The panel floats on top: it goes behind the page that opens, and comes back with a click on it or on the icon.
+  if (panelOpen) send({ type: 'panel_low' });
   if (process.platform === 'win32') return void winOpen(url);
   const [cmd, args] = process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
   execFile(cmd, args, () => {});
@@ -2689,6 +2696,9 @@ function dataGoes() {
     outside: config.outsideApps ? outside.clients() : null,
   });
 }
+// Replies from OpenAI on a ChatGPT plan: its limits are on ChatGPT's own page, not where API credit is bought.
+const onPlan = (o) => o.id === 'openai' && o.use === 'answers' && !!oauthOn.get('openai');
+const planWelcome = () => config.chatgptWelcome === 'show' && !!oauthOn.get('openai');
 function panelState() {
   const current = getModel(config.model);
   const doing = activity.doing();
@@ -2734,7 +2744,8 @@ function panelState() {
     // The model they chose: `model` is the one answering now, which hybrid and backup models change for a while.
     chosen: defaultPick ? { provider: defaultPick.provider, id: defaultPick.model, name: modelName(defaultPick.model), providerLabel: PROVIDER_LABELS[defaultPick.provider] ?? defaultPick.provider } : null,
     // Out of credit or usage right now: what for, in words, and whether I can open the page where credit is added.
-    outages: outages.list().map((o) => ({ id: o.id, use: o.use, kind: o.kind, ...outageWords(o), pay: o.kind === 'credit' && Object.hasOwn(BILLING_LINKS, o.id) })),
+    outages: outages.list().map((o) => ({ id: o.id, use: o.use, kind: o.kind, ...outageWords(o), ...(onPlan(o) ? { pay: false, plan: true } : { pay: o.kind === 'credit' && Object.hasOwn(BILLING_LINKS, o.id) }) })),
+    planWelcome: planWelcome(),
     keyPages: Object.keys(KEY_LINKS), // the services whose key page I can open
     loggingIn,
     recent: activity.recent,
@@ -3087,6 +3098,8 @@ async function onMenu(id, via) {
   else if (id.startsWith('phone:remove:')) await phone.remove(id.slice(13));
   else if (/^voicemode_(classic|live)$/.test(id)) switchVoiceMode(id.slice(10));
   else if (id.startsWith('billing:') && Object.hasOwn(BILLING_LINKS, id.slice(8))) openUrl(BILLING_LINKS[id.slice(8)]);
+  else if (id === 'usage:openai') openUrl(CHATGPT_USAGE);
+  else if (id === 'plan_ok') { config.chatgptWelcome = 'done'; saveConfig(); menu(); }
   else if (id.startsWith('keypage:') && Object.hasOwn(KEY_LINKS, id.slice(8))) openUrl(KEY_LINKS[id.slice(8)]);
   else if (id === 'talk') await talkFromPanel();
   else if (id.startsWith('output:')) await setOutput(parseOutput(id));
@@ -3392,6 +3405,7 @@ function obState() {
     snap: SNAP_OK, circle: CIRCLE_OK, session: SESSION, bind: HOTKEYS_OK ? null : BIND, sizes: SIZES,
     step: config.onboardStep ?? 0,
     voiceMode: voiceModeOf(config), // the step-2 pick: Classic (any brain) or Live (a Gemini Live call, needs a Gemini key)
+    planWelcome: planWelcome(),
     oauth: signInCards(Object.keys(OAUTH), (id) => oauthOn.get(id), PROVIDER_LABELS, (id) => id === 'openai' && chatgptFound),
     apikey: keyCards(AUTH_PROVIDERS, (id) => keyOn.get(id)),
     connected: current && signedIn.get(config.provider) ? { provider: PROVIDER_LABELS[config.provider] ?? config.provider, model: current.name } : null,

@@ -34,6 +34,9 @@ The full plan is in [superpowers/plans/2026-12-22-freefall-merge.md](superpowers
 - The GitHub repo stays public. `LICENSES/` comes back when the app is ready for other people to try.
 - Clicking the icon opens one window in the middle of the screen, always the same size: a list of pages on the left, the
   command centre as Home. One button closes it; Quit is on the General page (22 December 2026; before, settings sat behind a gear).
+  A click somewhere else doesn't close it (24 December 2026).
+- **ChatGPT stays on OpenAI's own "Sign in with ChatGPT"** (24 December 2026). The owner first asked for Freefall's way (running the
+  Codex program), and chose to keep ours after the comparison in the log. Claude sign-in stays as it is for now.
 - **Private use only for now (23 December 2026).** The owner isn't sharing Jarvis with anyone, so signing in with Claude, ChatGPT or
   any other account and using that plan's normal usage is fine, and so is the Claude Agent SDK. Don't hold back or remove a
   feature for legal reasons, and don't raise them again: the owner looks at them before sharing, with the list below.
@@ -73,6 +76,13 @@ scripts/check.sh
 ```
 
 ## Known problems
+
+- **Not tried by hand in the app or with a real ChatGPT account (24 December; it's installed and starts):** the window that stays open, how it goes behind the
+  browser and comes back, how it makes way in Drive, and the message after the first ChatGPT sign-in. The pages were tried in a browser
+  with sample data, the rules have tests.
+- **A quit asked for by macOS can hang (24 December, seen once, in the version before this one).** After a quit Apple event the voice
+  helper stopped, but the shell and agent were still running over 15 seconds later; a normal stop signal ended them. "Quit Jarvis" in
+  the menu takes another path (`app.exit(0)`) and wasn't tried. Cause not looked for yet; it may hold up a restart of the Mac.
 
 - Windows and Linux code exists but isn't built or tested here.
 - **`send_message` was only tried against a stand-in app.** Try it first with a message to yourself. It relies on Messages
@@ -127,6 +137,20 @@ scripts/check.sh
   critical one, `cross-spawn`, only affects Windows. Update them in a commit of their own, before phase 8 at the latest.
 
 ## Log
+
+### 2026-12-24: ChatGPT, a clearer Home, and a window that stays open
+
+- **OpenAI sign-in compared with Freefall's.** Freefall runs OpenAI's Codex program, which people must install themselves. Jarvis uses
+  "Sign in with ChatGPT" for open-source apps, which OpenAI's docs offer to all of them: nothing to install. A paid or hosted app has to
+  apply first ([overview](https://developers.openai.com/siwc/token-sharing-open-source)). It covers Plus and Pro, text and pictures, no
+  voice. OpenAI's full legal terms weren't read: do that with the licence check.
+- Added what its [guidelines](https://developers.openai.com/siwc/ui-ux-guidelines) ask for: "Continue with ChatGPT", a message after the
+  first sign-in only (`chatgptWelcome`), "Using ChatGPT plan" by the model, and "Manage usage", also when the plan's limit is reached.
+  **Before sharing the app:** put OpenAI's approved ChatGPT logo on the button.
+- **Home** asks first how you talk: Classic or a Live call, each with what it needs. Only that way's settings show. Before, Home said
+  Claude "answers you" during a Gemini call. Speaking and the setup guide use the same words. The window is 60 points taller.
+- **The window** closes with X, Esc or the icon. See ARCHITECTURE for the two times it makes way.
+- **Try first:** open it and click on another app; then Model, Accounts, Continue with ChatGPT; then Drive mode with the window open.
 
 ### 2026-12-23: Out of credit or usage, and the email text in the right box
 

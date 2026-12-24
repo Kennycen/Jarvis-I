@@ -52,4 +52,13 @@ assert.equal((js.match(/return \[\.\.\.\(notice \? \[notice\] : \[\]\), head, ta
 assert.match(js, /mark\('model', s\.state === 'off' \? 'not signed in' : state\.outages\?\.length \?/);
 assert.match(js, /role: 'status' \}, \.\.\.state\.outages\.map/, 'read out by a screen reader');
 assert.ok(!/\bel\('[a-z0-9]+', null\b/.test(js), 'el() needs an object for its settings: null stops the whole page');
+
+// ChatGPT, as OpenAI asks apps to show it (developers.openai.com/siwc/ui-ux-guidelines): its own words on the button, a
+// message after the first sign-in only, and the way to the plan's usage page.
+assert.match(js, /p\.id === 'openai' \? 'Continue with ChatGPT' : 'Sign in'/);
+assert.match(html, /<dialog[^>]*id="plan-note"[^]*You’re using your ChatGPT plan[^]*Manage usage[^]*Got it/); assert.match(js, /act\('plan_ok'\)/); assert.match(js, /Manage usage/);
+const agent = read('../../src/sidekick.mjs');
+assert.match(agent, /if \(provider === 'openai' && !config\.chatgptWelcome\)/, 'the first time only');
+assert.match(agent, /id === 'plan_ok'/); assert.match(agent, /id === 'usage:openai'\) openUrl\(CHATGPT_USAGE\)/);
+assert.match(agent, /if \(!onboarding && panelOpen\) openPanel\(/, 'back in front once the browser is done');
 console.log('panel pages tests: passed');

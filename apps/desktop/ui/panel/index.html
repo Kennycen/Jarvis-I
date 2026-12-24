@@ -24,7 +24,7 @@
     <p class="saying" id="saying" aria-hidden="true"></p>
   </div>
   <!-- The one way to close the window. Quitting Jarvis is on the General page, so the two aren't mixed up. -->
-  <button class="hbtn" type="button" id="close-panel" aria-label="Close" title="Close this window (Esc)"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
+  <button class="hbtn" type="button" id="close-panel" aria-label="Close" title="Close this window (Esc). It stays open until you do"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
 </header>
 
 <div class="split">
@@ -74,6 +74,12 @@
     <section class="pane" id="pane-whatsnew" aria-labelledby="nav-whatsnew" hidden></section>
   </main>
 </div>
+<!-- Once, after the first sign-in with ChatGPT (panel.js, planNote). The words are the ones OpenAI asks for. -->
+<dialog class="px plan" id="plan-note" aria-labelledby="plan-h" aria-describedby="plan-p">
+  <h2 id="plan-h">You’re using your ChatGPT plan</h2>
+  <p id="plan-p">What you ask me with an OpenAI model now uses your ChatGPT plan. You can see and limit it in ChatGPT’s settings. Live calls and OpenAI’s voices aren’t part of it: they need an API key.</p>
+  <div class="plan-btns"><button class="px btn ghost" type="button" id="plan-manage">Manage usage</button><button class="px btn primary" type="button" id="plan-ok" autofocus>Got it</button></div>
+</dialog>
 <p class="note" id="note" role="status" aria-live="polite" hidden></p>
 <!-- Tooltip: what a choice is for and what it costs. The same text is each option's description for screen readers. -->
 <div class="px tip" id="tip" aria-hidden="true" hidden></div>

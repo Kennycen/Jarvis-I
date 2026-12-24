@@ -395,3 +395,11 @@ html, body { height: 100%; background: transparent; }
 .outage p { margin: 0; font-size: var(--t-small); line-height: 1.4; color: var(--ink-2); }
 .outage b { color: var(--ink); font-weight: 600; }
 .outage .link { flex: none; }
+
+/* ---------- once, after the first sign-in with ChatGPT ---------- */
+.plan { position: fixed; inset: 0; margin: auto; height: fit-content; overflow: visible; border: 0; color: var(--ink); width: min(400px, 86%); padding: 20px 22px; --k: 14px; --bc: var(--line-hot); --fill: var(--panel); }
+.plan:has(:focus-visible) { --bc: var(--line-hot); --bw: 1px; }
+.plan::backdrop { background: rgba(2, 8, 16, 0.72); }
+.plan h2 { margin: 0 0 8px; font: 600 17px/1.3 var(--display); }
+.plan p { margin: 0; font-size: var(--t-body); line-height: 1.5; color: var(--ink-2); text-wrap: pretty; }
+.plan-btns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }

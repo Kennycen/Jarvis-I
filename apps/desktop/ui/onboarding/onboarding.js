@@ -375,9 +375,10 @@
     ready: () => (ai.ver() === 'live' ? ai.liveOn() : !!state?.connected),
     render() {
       const live = ai.ver() === 'live';
+      $('plan-note').hidden = !state?.planWelcome;
       if (live) ai.key = ai.liveWith();
       const kept = $('ai-version').contains(document.activeElement); // a re-render keeps keyboard focus on the pick
-      $('ai-version').replaceChildren(...[['classic', 'Classic', 'Type or talk, any AI you have'], ['live', 'Live', 'Talk out loud in real time, uses Gemini or OpenAI']].map(([id, name, sub]) => {
+      $('ai-version').replaceChildren(...[['classic', 'Classic', 'Type or hold keys to talk. Works with Claude, ChatGPT, Gemini and others'], ['live', 'Live call', 'Hands-free, like a phone call. Needs a Gemini key (free) or an OpenAI key']].map(([id, name, sub]) => {
         const checked = ai.ver() === id;
         const b = el('button', { className: 'px prov', type: 'button', role: 'radio', tabIndex: checked ? 0 : -1 },
           el('span', { textContent: name }), led(checked ? 'on' : ''), el('small', { textContent: sub }));
@@ -396,7 +397,8 @@
         const busy = ai.busy === p.id;
         const b = el('button', { className: `px prov${p.connected ? ' on' : ''}${busy ? ' busy' : ''}`, type: 'button' },
           el('span', { textContent: p.name }), led(p.connected ? 'on' : busy ? 'busy' : ''),
-          el('small', { textContent: busy ? ai.waitText() : p.connected ? 'Connected' : p.here ? 'Found on this Mac: one click' : p.company }));
+          el('small', { textContent: busy ? ai.waitText() : p.connected ? 'Connected' : p.here ? 'Found on this Mac: one click' : p.id === 'openai' ? 'Uses your Plus or Pro plan' : p.company }));
+        if (p.id === 'openai' && !busy && !p.connected) b.setAttribute('aria-label', 'Continue with ChatGPT. Uses your Plus or Pro plan');
         if (busy) b.setAttribute('aria-label', `${p.name}: ${ai.waitText()}. Click to cancel.`);
         b.onclick = () => (busy ? ai.cancel() : ai.login(p));
         return b;
@@ -506,6 +508,7 @@
     // A sign-in carries on after leaving the step; it's only cancelled by the card or the timeout.
     leave() { if (!ai.busy) poseFn = null; },
   };
+  $('plan-ok').addEventListener('click', () => { if (state) state.planWelcome = false; $('plan-note').hidden = true; send({ type: 'menu', id: 'plan_ok' }); });
   let askId = null;
   $('code-form').addEventListener('submit', (e) => {
     e.preventDefault();

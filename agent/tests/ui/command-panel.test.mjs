@@ -67,15 +67,44 @@ o = C.outputPicker({ ...out, tts: 'voicestudio', studio: { ok: true, voices: [{ 
 assert.equal(o.value, 'output:voicestudio:a1');
 o = C.outputPicker({ ...out, voiceMode: 'live', liveVoice: 'Puck' });
 assert.equal(o.value, 'output:live:Puck');
-assert.deepEqual(values(o.groups), ['output:live:Kore', 'output:live:Puck', 'add:voice'], 'a Live call only speaks in its own voices');
+assert.deepEqual(values(o.groups), ['output:live:Kore', 'output:live:Puck'], 'a Live call only speaks in its own voices');
+
+// Who a Live call is with: the ones with a key, and the way to a key for the other. Claude and ChatGPT plans can't make calls.
+{
+  let c = C.callPicker({ geminiKey: true, openaiKey: false, liveProvider: 'gemini' });
+  assert.equal(c.value, 'liveprovider:gemini'); assert.deepEqual(values(c.groups), ['liveprovider:gemini', 'add:openai']);
+  c = C.callPicker({ geminiKey: false, openaiKey: true, liveProvider: 'openai' });
+  assert.equal(c.value, 'liveprovider:openai'); assert.deepEqual(values(c.groups), ['add:gemini', 'liveprovider:openai']);
+  c = C.callPicker({ geminiKey: false, openaiKey: false, liveProvider: 'gemini' });
+  assert.equal(c.value, 'liveprovider:gemini', 'the one in use stays picked without its key'); assert.match(JSON.stringify(plain(c.groups)), /Gemini \(needs a key\)/);
+}
+
+// Classic or Live, in words: what each is, and whether it can start now.
+{
+  const w = (s) => plain(C.talkWays({ voice: { on: true, keys: '⌃⌥' }, liveProvider: 'gemini', ...s }));
+  let [classic, live] = w({ geminiKey: false, openaiKey: false });
+  assert.deepEqual([classic.id, live.id], ['classic', 'live']);
+  assert.match(classic.text, /Hold ⌃⌥/); assert.match(classic.with, /Claude, ChatGPT, Gemini/);
+  assert.match(live.with, /Gemini key \(free\) or an OpenAI key/); assert.match(live.with, /Claude or ChatGPT plan can't/); assert.equal(live.ready, false);
+  [, live] = w({ geminiKey: true }); assert.equal(live.ready, true); assert.match(live.with, /your Gemini key/);
+  [, live] = w({ openaiKey: true, liveProvider: 'openai' }); assert.match(live.with, /your OpenAI key/); assert.equal(live.ready, true);
+  [classic] = w({ voice: null }); assert.match(classic.text, /Type/, 'no microphone here');
+}
+
+// On a ChatGPT plan or not: signed in, and an OpenAI model answers.
+{
+  const oa = (signedIn, provider = 'openai') => C.onChatgptPlan({ model: { provider, id: 'x' }, providers: [{ id: 'openai', on: true, signedIn }] });
+  assert.equal(oa(true), true); assert.equal(oa(false), false, 'an API key is not the plan'); assert.equal(oa(true, 'anthropic'), false);
+  assert.equal(C.onChatgptPlan({ model: null }), false);
+}
 // OpenAI and the Mac's own voice: offered when they can speak, and a Live call can be with either service that has a key.
 const more = { ...out, openaiKey: true, openaiVoice: 'cedar', openaiVoices: [{ id: 'cedar', name: 'Cedar' }], macKey: true, macVoice: 'Daniel', macVoices: [{ id: 'Daniel', name: 'Daniel · British English' }] };
 assert.deepEqual(values(C.outputPicker(more).groups), ['output:text', 'output:gemini:Kore', 'output:gemini:Puck', 'output:openai:cedar', 'output:mac:Daniel', 'output:voicestudio', 'add:voice']);
 assert.equal(C.outputPicker({ ...more, tts: 'mac' }).value, 'output:mac:Daniel'); assert.equal(C.outputPicker({ ...more, tts: 'openai' }).value, 'output:openai:cedar');
 o = C.outputPicker({ ...more, voiceMode: 'live', liveVoice: 'Kore', liveProvider: 'openai' });
-assert.equal(o.value, 'output:live-openai:cedar'); assert.deepEqual(values(o.groups), ['output:live:Kore', 'output:live:Puck', 'output:live-openai:cedar']);
+assert.equal(o.value, 'output:live-openai:cedar'); assert.deepEqual(values(o.groups), ['output:live-openai:cedar'], 'only the voices of the service the call is with');
 o = C.outputPicker({ ...more, geminiKey: false, voiceMode: 'live', liveVoice: 'Kore', liveProvider: 'openai' });
-assert.deepEqual(values(o.groups), ['output:live-openai:cedar', 'add:voice'], 'only an OpenAI key: only its voices');
+assert.deepEqual(values(o.groups), ['output:live-openai:cedar'], 'only an OpenAI key: only its voices');
 
 // Every value the picker offers is one the agent understands.
 const { parseOutput } = await import('../../src/voice/output.mjs');
@@ -127,7 +156,19 @@ assert.equal($('#command-ask').value, 'keep me', "it didn't send: the words are 
 sends = true; $('#command-ask').value = '  hello '; submit(); await tick();
 assert.deepEqual(last(), ['ask hello']); assert.equal($('#command-ask').value, '', 'and the field is clear for the next one');
 click('.cmd-mic'); assert.deepEqual(last(), ['talk']);
-click('#cmd-live'); assert.deepEqual(last(), ['voicemode_live']);
+assert.equal($('#cmd-talk').getAttribute('role'), 'radiogroup'); assert.ok($('#cmd-talk').getAttribute('aria-labelledby'));
+assert.equal($('#talk-classic').getAttribute('aria-checked'), 'true'); assert.equal($('#talk-live').getAttribute('tabindex') ?? String($('#talk-live').tabIndex), '-1', 'one stop for the Tab key');
+assert.equal($('#cmd-model').closest('.cmd-row').hidden, false); assert.equal($('#cmd-call').closest('.cmd-row').hidden, true);
+click('#talk-classic'); assert.deepEqual(last(), [], 'the one in use: nothing to do');
+click('#talk-live'); assert.deepEqual(last(), ['voicemode_live']);
+view.update({ ...full, geminiKey: false }); click('#talk-live');
+assert.deepEqual(last(), ['settings model gemini'], 'no key for a call yet: the way to a free one, and nothing switched');
+view.update({ ...full, geminiKey: false, openaiKey: true, liveProvider: 'gemini' }); click('#talk-live');
+assert.deepEqual(last(), ['liveprovider:openai', 'voicemode_live'], 'the call goes to the service there is a key for');
+view.update({ ...full, model: { provider: 'openai', id: 'g', name: 'GPT' }, providers: [{ id: 'openai', label: 'OpenAI', on: true, signedIn: true, models: [{ id: 'g', name: 'GPT' }] }] });
+assert.match($('#cmd-model-hint').textContent, /Using ChatGPT plan/); assert.equal($('#cmd-usage').hidden, false);
+click('#cmd-usage'); assert.deepEqual(last(), ['usage:openai']);
+view.update(full); assert.equal($('#cmd-usage').hidden, true);
 click('.cmd-now button'); assert.deepEqual(last(), ['new']);
 view.update({ ...full, busy: true, busySince: Date.now(), status: { state: 'busy', text: 'Opening Safari' } });
 click('.cmd-now button'); assert.deepEqual(last(), ['stop'], 'while it works, the same button stops it');
@@ -147,8 +188,12 @@ pick('#cmd-output', 'add:voice'); assert.deepEqual(last(), ['settings speaking']
 assert.equal($('#cmd-output').value, 'output:gemini:Kore', 'opening Settings changes no pick');
 view.update({ ...full, voiceMode: 'live', listening: 'call' });
 assert.equal($('.cmd-mic').getAttribute('aria-label'), 'End the call'); assert.match($('.cmd-doing').textContent, /call/i, 'a Live call shows as one');
+assert.equal($('#talk-live').getAttribute('aria-checked'), 'true');
+assert.equal($('#cmd-model').closest('.cmd-row').hidden, true, 'the chat model does not talk in a call, so it is not shown as if it did');
+assert.equal($('#cmd-call').closest('.cmd-row').hidden, false); assert.match($('#cmd-typed').textContent, /type.*Claude Haiku/i);
+pick('#cmd-call', 'add:openai'); assert.deepEqual(last(), ['settings model openai']);
 view.update({ ...full, model: null, geminiKey: false });
-submit(); click('#cmd-live');
+submit(); click('#talk-live');
 assert.deepEqual(last(), ['settings model gemini', 'settings model gemini'], 'no AI yet: both lead to the Gemini key');
 
 // Words to try: they go in the field to be read and changed, never sent by themselves.
@@ -180,4 +225,20 @@ const side = fs.readFileSync(new URL('../../src/sidekick.mjs', import.meta.url),
 assert.match(side, /m\.type === 'panel_ask'/); assert.match(side, /id\.startsWith\('output:'\)/); assert.match(side, /id === 'talk'/);
 // A key page opens only for a service on the list, never a link from the page itself.
 assert.match(side, /id\.startsWith\('keypage:'\) && Object\.hasOwn\(KEY_LINKS, id\.slice\(8\)\)/);
+
+// It closes with the X (or Esc, or the icon), not with a click somewhere else.
+assert.doesNotMatch(rust, /Focused\(false\)|PANEL_BLURRED|"blur"/, 'losing the keyboard never closes it');
+assert.match(rust, /Focused\(true\)[^]{0,200}panel_front\(/, 'a click on it brings it to the front again');
+// But it's never in the way: behind a page I open, and gone before Jarvis moves the real pointer.
+assert.match(rust, /Some\("panel_low"\) => panel_low\(app\)/); assert.match(rust, /Some\("panel_aside"\) => panel_aside\(app\)/);
+assert.match(rust, /async fn pick_folder[^]{0,500}panel_low\(&app\);[^]{0,300}panel_front\(&app\)/, "the folder dialog isn't under it");
+assert.match(side, /function openUrl\(url\) \{\n[^\n]*\n? *if \(panelOpen\) send\(\{ type: 'panel_low' \}\);/);
+assert.match(side, /if \(takesPointer\(msg, config\.mode\) && panelOpen\) send\(\{ type: 'panel_aside' \}\);/);
+{
+  const { takesPointer } = await import('../../src/core/panelaside.mjs');
+  assert.equal(takesPointer({ kind: 'hands', on: true }, 'drive'), true);
+  assert.equal(takesPointer({ kind: 'hands', on: true }, 'background'), false, 'working without the pointer leaves it open');
+  assert.equal(takesPointer({ kind: 'hands', borrow: true }, 'background'), true, 'they said yes to the pointer');
+  assert.equal(takesPointer({ kind: 'hands', on: false }, 'drive'), false); assert.equal(takesPointer({ kind: 'say', on: true }, 'drive'), false);
+}
 console.log('command panel tests: passed');

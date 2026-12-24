@@ -40,8 +40,8 @@ static SIDEKICK_OVERLAY: Mutex<Option<String>> = Mutex::new(None);
 static ONBOARDING: AtomicBool = AtomicBool::new(false);
 const ONBOARDING_LABEL: &str = "onboarding";
 const PANEL_LABEL: &str = "panel";
-/// When the panel last hid because it lost focus: a click on the icon that caused it mustn't reopen it.
-static PANEL_BLURRED: Mutex<Option<Instant>> = Mutex::new(None);
+/// The panel is behind other windows for now, because it opened a page or a dialog (else it floats on top).
+static PANEL_LOW: AtomicBool = AtomicBool::new(false);
 /// Counts opens, so a close that's still playing its animation can tell it was opened again and stay up.
 static PANEL_GEN: AtomicUsize = AtomicUsize::new(0);
 /// The close animation is playing (the window is still on screen, but on its way out).
@@ -644,7 +644,11 @@ async fn pick_folder(app: AppHandle, title: Option<String>, start: Option<String
     if let Some(s) = start.filter(|s| std::path::Path::new(s).is_dir()) {
         d = d.set_directory(s);
     }
-    d.blocking_pick_folder()?.into_path().ok().map(|p| p.to_string_lossy().into_owned())
+    // The dialog would open under a panel that floats on top.
+    panel_low(&app);
+    let picked = d.blocking_pick_folder();
+    panel_front(&app);
+    picked?.into_path().ok().map(|p| p.to_string_lossy().into_owned())
 }
 
 /// Closes the guide without the drop-in (the chat-only guide is done).
@@ -729,10 +733,10 @@ fn tray_image() -> tauri::image::Image<'static> {
 // ---------- panel ----------
 
 /// The panel's one size, whatever page is open: room for the list of pages beside a page.
-const PANEL_SIZE: (f64, f64) = (760.0, 640.0);
+const PANEL_SIZE: (f64, f64) = (760.0, 700.0);
 
 /// Plays the panel's close animation, then hides it (unless it was opened again meanwhile). why: what closed it,
-/// for the log (blur, icon, esc, close, ask, panel).
+/// for the log (icon, esc, close, ask, panel). Clicking somewhere else doesn't close it: only the user does.
 pub(crate) fn hide_panel(app: &AppHandle, why: &'static str) {
     let Some(w) = app.get_webview_window(PANEL_LABEL) else { return };
     if !w.is_visible().unwrap_or(false) || PANEL_CLOSING.swap(true, Ordering::SeqCst) {
@@ -759,6 +763,42 @@ pub(crate) fn hide_panel(app: &AppHandle, why: &'static str) {
     });
 }
 
+/// The panel goes behind other windows and stays open: a page or a dialog it opened comes in front of it.
+fn panel_low(app: &AppHandle) {
+    let Some(w) = app.get_webview_window(PANEL_LABEL) else { return };
+    if w.is_visible().unwrap_or(false) && !PANEL_LOW.swap(true, Ordering::SeqCst) {
+        let _ = w.set_always_on_top(false);
+    }
+}
+
+/// The panel floats on top again: it was clicked, the icon was, or what it opened is done.
+fn panel_front(app: &AppHandle) {
+    let Some(w) = app.get_webview_window(PANEL_LABEL) else { return };
+    if PANEL_LOW.swap(false, Ordering::SeqCst) {
+        let _ = w.set_always_on_top(true);
+        #[cfg(target_os = "macos")]
+        over_fullscreen(&w);
+    }
+}
+
+/// Jarvis is about to use the real pointer: the panel goes at once, without its animation, so no click lands on it.
+fn panel_aside(app: &AppHandle) {
+    let Some(w) = app.get_webview_window(PANEL_LABEL) else { return };
+    if !w.is_visible().unwrap_or(false) {
+        return;
+    }
+    // A close that is still playing its animation has nothing left to do.
+    PANEL_GEN.fetch_add(1, Ordering::SeqCst);
+    PANEL_CLOSING.store(false, Ordering::SeqCst);
+    let had_keys = w.is_focused().unwrap_or(false);
+    let _ = w.eval("window.__panelShut&&__panelShut()");
+    let _ = w.hide();
+    if had_keys {
+        step_back(app);
+    }
+    to_sidecar(app, &json!({ "type": "panel_closed", "why": "aside" }));
+}
+
 /// Jarvis stops being the active app, so the one behind it is again.
 fn step_back(app: &AppHandle) {
     #[cfg(target_os = "macos")]
@@ -779,6 +819,12 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
         if w.is_visible().unwrap_or(false) {
             // On its way out: a toggle lets it go, an open brings it back.
             let closing = PANEL_CLOSING.load(Ordering::SeqCst);
+            // Behind a page it opened: the icon brings it to the front first, and doesn't close it.
+            if !closing && PANEL_LOW.load(Ordering::SeqCst) {
+                panel_front(app);
+                activate_window(app, PANEL_LABEL);
+                return;
+            }
             if toggle || !closing {
                 if toggle && !closing {
                     hide_panel(app, "icon");
@@ -791,10 +837,6 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
             let _ = w.set_focus();
             return;
         }
-    }
-    // The click that took focus away (and so hid it) is the same one asking to toggle: leave it closed.
-    if toggle && PANEL_BLURRED.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_millis(400)) {
-        return;
     }
     let w = match existing {
         Some(w) => w,
@@ -822,9 +864,8 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
                     over_fullscreen(&w);
                     let app2 = app.clone();
                     w.on_window_event(move |e| {
-                        if let tauri::WindowEvent::Focused(false) = e {
-                            *PANEL_BLURRED.lock().unwrap() = Some(Instant::now());
-                            hide_panel(&app2, "blur");
+                        if let tauri::WindowEvent::Focused(true) = e {
+                            panel_front(&app2);
                         }
                     });
                     w
@@ -836,6 +877,7 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
             }
         }
     };
+    panel_front(app); // closed while it was behind something
     place_panel(app, &w, rect);
     PANEL_GEN.fetch_add(1, Ordering::SeqCst);
     PANEL_CLOSING.store(false, Ordering::SeqCst);
@@ -1813,6 +1855,8 @@ fn handle_sidecar(app: &AppHandle, msg: Value) {
             }
         }
         Some("panel_show") => show_panel(app, None, false),
+        Some("panel_low") => panel_low(app),
+        Some("panel_aside") => panel_aside(app),
         Some("diagnostics") => {
             let app = app.clone();
             thread::spawn(move || to_sidecar(&app, &diagnostics(&app)));

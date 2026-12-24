@@ -1,7 +1,7 @@
 // What the setup guide offers to connect. Run: npm test
 import assert from 'node:assert/strict';
 import { AUTH_PROVIDERS, apiKeyStorageKeys, getAuthStorageKeys, getModelsForProvider, storageKeyProvider } from '@kenkaiiii/gg-core';
-import { KEY_LINKS, fallbackModel, keyCards, keyKinds, seesImages, signInCards } from '../../src/models/providers.mjs';
+import { CHATGPT_USAGE, KEY_LINKS, fallbackModel, keyCards, keyKinds, seesImages, signInCards } from '../../src/models/providers.mjs';
 import { SAFE, checkLink } from '../../src/safety/safety.mjs';
 
 const cards = signInCards(['anthropic', 'openai'], (id) => id === 'openai');
@@ -33,6 +33,7 @@ for (const p of AUTH_PROVIDERS.filter((x) => x.methods.includes('apikey'))) {
     assert.ok(getAuthStorageKeys(p.value, m.id).some((k) => k === p.value || apiKeyStorageKeys(p.value).includes(k)), `${m.id} has a way in`);
   }
 }
+assert.equal(CHATGPT_USAGE, 'https://chatgpt.com/settings/usage', 'the page OpenAI asks apps to link to');
 console.log('providers ok');
 
 // Regression (#29): a saved key or sign-in couldn't be removed. Removing clears every place a provider keeps one.

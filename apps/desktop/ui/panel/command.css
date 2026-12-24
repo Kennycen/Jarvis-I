@@ -26,11 +26,31 @@
 .say:active { --fill: #0a2a40; }
 .cmd-try .link { margin-inline-start: auto; font-size: var(--t-small); }
 
+/* How we talk: two cards side by side, the one in use lit. */
+.cmd-h { grid-column: 1 / -1; margin: 0 0 -8px; font: 600 var(--t-small)/1.3 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
+.cmd-ways { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.way {
+  appearance: none; border: 0; cursor: pointer; text-align: start; min-width: 0; --k: 10px; --bc: var(--line-hi);
+  display: grid; align-content: start; gap: 3px; padding: 10px 14px 11px; font: 400 var(--t-body)/1.35 var(--sans); color: var(--ink-2);
+}
+.way b { font-weight: 600; font-size: 15px; color: var(--ink); }
+.way small { font-size: var(--t-small); line-height: 1.35; color: var(--ink-3); text-wrap: pretty; }
+.way:hover { --bc: var(--line-hot); }
+.way:active { --fill: #08233a; }
+.way[aria-checked="true"] { --bc: var(--accent); --fill: #082a44; }
+.way[aria-checked="true"] b { color: var(--accent); }
+.way[aria-checked="true"] small { color: var(--ink-2); }
+.cmd-typed { grid-column: 1 / -1; margin: -8px 0 0; font-size: var(--t-small); line-height: 1.35; color: var(--ink-3); }
+.cmd-typed[hidden] { display: none; }
+.cmd-three { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.cmd-name .link { font-size: var(--t-small); font-weight: 500; line-height: 1.3; padding-block: 0; white-space: nowrap; }
+.cmd-name .link[hidden] { display: none; }
+
 /* Two settings a row: the name, the choice, and what that choice means. On a very low screen they scroll; asking
    and Stop stay in view. */
 .cmd-rows {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; align-content: start;
-  min-height: 0; overflow-y: auto; margin-top: 20px; padding-bottom: 3px;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 20px; align-content: start;
+  min-height: 0; overflow-y: auto; margin-top: 18px; padding-bottom: 3px;
 }
 .cmd-row { display: grid; align-content: start; gap: 6px; min-width: 0; }
 .cmd-row[hidden] { display: none; }
