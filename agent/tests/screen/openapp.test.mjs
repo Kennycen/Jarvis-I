@@ -18,6 +18,7 @@ if (a[0] === 'locate') { s.wait = (s.wait ?? 0) - 1; fs.writeFileSync(${JSON.str
 if (a[0] === 'act') o = { ok: false, error: 'Step 1: no visible text "Not Now" in Zorblat Mailroom. Check the exact words with a screenshot or read_window.', done: [] };
 if (a[0] === 'ocr-find') o = { ok: true, matches: [] };
 if (a[0] === 'find-text') { if (s.slow) await new Promise((r) => setTimeout(r, 20000)); o = { ok: true, matches: s.found ?? [] }; }
+if (a[0] === 'why-missing') o = s.miss ? { ok: true, window: win, miss: s.miss } : { ok: false, error: 'unknown command' };
 if (a[0] === 'ui') o = { ok: true, window: win, controls: s.controls ?? [], texts: [] };
 console.log(JSON.stringify(o));
 `);
@@ -62,6 +63,14 @@ const call = (n, a, c = {}) => tools.find((t) => t.name === n).execute(a, { tool
   await assert.rejects(call('act_in_app', { target: 'Zorblat Mailroom', steps: [{ do: 'click_text', text: 'Not Now' }] }), (e) => { assert.match(e.message, /What is there now: "Maybe Later", "Search"\./); assert.doesNotMatch(e.message, /Hidden/); return true; });
   set({});
   await assert.rejects(call('act_in_app', { target: 'Zorblat Mailroom', steps: [{ do: 'click_text', text: 'Not Now' }] }), /lists no buttons: take_screenshot/);
+}
+{ // The helper knows why: said, and passed on for the log. The page's own things are listed, not the browser's.
+  const miss = { page: true, words: 12, covered: false, popup: null, longer: [], cut: false }, controls = [{ id: 1, role: 'button', label: 'Reload' }, { id: 2, role: 'link', label: 'Apply now', web: true }];
+  const click = () => call('act_in_app', { target: 'Zorblat Mailroom', steps: [{ do: 'click_text', text: 'Not Now' }] });
+  set({ miss, controls });
+  await assert.rejects(click(), (e) => { assert.match(e.message, /What is there now: "Apply now"\.$/); assert.equal(e.why, 'not_there'); return true; });
+  set({ miss: { ...miss, longer: ['Not Nowhere'] }, controls });
+  await assert.rejects(click(), (e) => { assert.match(e.message, /part of longer words here: "Not Nowhere"/); assert.equal(e.why, 'longer'); return true; });
 }
 { // Many big windows to look through: it says what it knows after a few seconds instead of keeping them waiting.
   set({ slow: true, controls: [{ id: 1, role: 'button', label: 'Maybe Later' }] });

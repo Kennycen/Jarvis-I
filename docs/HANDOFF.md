@@ -82,6 +82,9 @@ scripts/check.sh
 
 ## Known problems
 
+- **The reasons for a missed click weren't tried on a real page (24 December; installed, and it starts).** Tested with made-up lists and a stand-in helper: one
+  started by hand has no Accessibility permission. Also not measured: whether `why-missing` answers within 3 s on a very big page. Try first: ask for
+  half a word on a web page, and for words behind a popup, then look for `why` in the log.
 - **Fewer questions, the steps panel and the new cards weren't tried in real apps (24 December; installed, and it starts).** Tested with stand-ins, and the cards in Chrome
   with made-up data. Try first: delete a draft in Outlook, send one mail with "Always allow here", and type in the Claude extension. If
   Chrome doesn't tell the extension apart from the page, Jarvis keeps asking there and offers no "Always".
@@ -97,7 +100,7 @@ scripts/check.sh
 - **Not tried by hand in the app or with a real ChatGPT account (24 December; it's installed and starts):** the window that stays open, how it goes behind the
   browser and comes back, how it makes way in Drive, and the message after the first ChatGPT sign-in. The pages were tried in a browser
   with sample data, the rules have tests.
-- **A quit asked for by macOS can hang (24 December, seen once, in the version before this one).** After a quit Apple event the voice
+- **A quit asked for by macOS can hang (24 December, seen twice; the second time it was still running after 8 seconds).** After a quit Apple event the voice
   helper stopped, but the shell and agent were still running over 15 seconds later; a normal stop signal ended them. "Quit Jarvis" in
   the menu takes another path (`app.exit(0)`) and wasn't tried. Cause not looked for yet; it may hold up a restart of the Mac.
 
@@ -162,6 +165,16 @@ scripts/check.sh
   critical one, `cross-spawn`, only affects Windows. Update them in a commit of their own, before phase 8 at the latest.
 
 ## Log
+
+### 2026-12-24: Jarvis says why words weren't found on a page
+
+- **Why:** the owner asked about Freefall's #728 and #742 (reading and working a page through Chrome's developer connection). Not taken: Chrome
+  refuses that connection on the normal profile, so it needs a second Chrome with its own sign-ins; and their code, tried on test pages, missed
+  frames, listed covered buttons, added to a field instead of replacing it and didn't wait for the page.
+- **Instead** ([design](superpowers/specs/2026-12-24-page-hints-design.md)): a click whose words aren't found says why (behind a popup, cut-off words, another
+  window, a page that shares nothing) and lists the page's own buttons, not Chrome's toolbar. `core/misshint.mjs` words it, `hands/missing.swift` looks.
+- **The log** has the reason as `why` in `tool_outcome`, a code only. Many `empty_page` would be the reason to build a separate Chrome after all.
+- **Not done:** the Windows helper doesn't know `why-missing`; there the hint has no reason. `click_text` with `near` gets no hint, as before.
 
 ### 2026-12-24: new icons
 

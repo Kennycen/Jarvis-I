@@ -165,6 +165,15 @@ assert.equal(LOOP_LIMIT, 3);
   assert.ok(!JSON.stringify(lines).includes('secret'), 'no screen or user text is logged (app names are)');
 }
 
+// Why the words of a click weren't there (misshint.mjs) goes along as its code, and only one of the known codes.
+{
+  const lines = [], whys = ['longer', 'Public secret', undefined];
+  const [act] = guardTools([{ name: 'act_in_app', execute: async () => { throw Object.assign(new Error('Step 1: no visible text "secret" in Chrome. These words are only part of longer words here: "secret one".'), { why: whys.shift() }); } }], { log: (kind, data) => lines.push({ kind, ...data }) });
+  for (let i = 0; i < 3; i++) await act.execute({ steps: [{ do: 'click_text', text: `w${i}` }] }, {}).catch(() => {});
+  assert.deepEqual(lines.map((l) => [l.reason, l.why]), [['no_visible_text', 'longer'], ['no_visible_text', undefined], ['no_visible_text', undefined]]);
+  assert.ok(!JSON.stringify(lines).includes('secret'));
+}
+
 // By goal (Eric's Live call, 2026-11-26): 12 act_in_app calls in one turn chasing one goal (tick Public, then Save),
 // each phrased differently, so no two were identical and the guard above never tripped. With goals on (the chat and
 // Live), the same first click failing twice, or three failed act_in_app calls in one request, stops act_in_app until

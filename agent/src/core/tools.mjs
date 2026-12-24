@@ -13,6 +13,7 @@ import { DEFAULT_MODE, checkMode, gateTools } from '../safety/modes.mjs';
 import { createSkillTools } from '../skills/builtin.mjs';
 import { privateTurn } from '../safety/privateapp.mjs';
 import { killTree } from './proctree.mjs';
+import { missHint } from './misshint.mjs';
 import { cutRepeats, dryRunText, riskQuestion, runPlan } from './actplan.mjs';
 import { mayStartEarly, sameStep } from './earlystep.mjs';
 import { CARDS, DrawArgs, LIMITS, checkDraw, createLists, createParts, createPhotos, describeParts, faviconFor, pickTextMatch, quizNote, resolveTargets, wholeLines } from '../screen/draw.mjs';
@@ -419,14 +420,11 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
     return null;
   }
   /** Words a click didn't find in its window: where they are, or what is there instead, so the next try isn't a guess. */
-  async function missHint(where, words, stop) {
+  async function whyMissed(where, words, stop) {
     const limit = () => AbortSignal.any([AbortSignal.timeout(HINT_MS), ...(stop ? [stop] : [])]);
-    const [here, all] = await Promise.all([hands('ui', where, 'controls', limit()).catch(() => null), hands('find-text', 'screen', words, limit()).catch(() => null)]);
-    const q = (s) => `"${String(s ?? '').replace(/"/g, "'").slice(0, 60)}"`;
-    const other = (all?.matches ?? []).find((m) => m.match !== 'partial' && m.window?.id != null && m.window.id !== here?.window?.id)?.window;
-    if (other) return ` It is in another window: target window:${other.id} (${q(other.app)}, ${q(other.title)}).`;
-    const names = [...new Set((here?.controls ?? []).filter((c) => !c.offscreen && String(c.label ?? '').trim()).map((c) => c.label))].slice(0, 20);
-    return names.length ? ` What is there now: ${names.map(q).join(', ')}.` : ' This window lists no buttons: take_screenshot, then click_at.';
+    const ask = (/** @type {string[]} */ ...args) => hands(...args, limit()).catch(() => null);
+    const [here, all, why] = await Promise.all([ask('ui', where, 'controls'), ask('find-text', 'screen', words), ask('why-missing', where, words)]);
+    return missHint({ here, matches: all?.matches, miss: why?.miss ?? null });
   }
   async function readWindow(target = 'front') {
     const t = String(target || 'front');
@@ -688,7 +686,7 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
       if (hits.length > 1) { const whole = wholeLines(hits, [q, bare]); if (whole.length) hits = whole; }
       if (hits.length > 1) throw new Error(`Step ${i + 1}: "${q.replace(/"/g, "'")}" appears ${hits.length} times on screen, so I didn't guess which. Take a screenshot and use click_at on the one you mean.`);
       const b = hits[0]?.bounds;
-      if (!Array.isArray(b) || b.length !== 4 || !b.every(Number.isFinite)) { err.message += await missHint(where, q, ctx?.signal); throw err; }
+      if (!Array.isArray(b) || b.length !== 4 || !b.every(Number.isFinite)) { const m = await whyMissed(where, q, ctx?.signal); err.message += m.text; err.why = m.why; throw err; }
       const words = String(hits[0].text ?? q).trim() || q;
       const risk = isRiskyClick(words) ? { kind: riskyKind(words), label: words } : null;
       if (risk && !(await allowRisk({ ...risk, app, step: s }, ctx))) {

@@ -292,12 +292,13 @@ func walk(_ app: AXUIElement, _ w: Win? = nil, limit: Int = 260) -> [(AXUIElemen
     guard let root = axWindow(app, w) else { return [] }
     let view = w.map { CGRect(x: $0.x, y: $0.y, width: $0.w, height: $0.h) } ?? frame(root) ?? .infinite
     var found: [(AXUIElement, [String: Any])] = [], hidden: [(AXUIElement, [String: Any])] = []
-    var stack: [(AXUIElement, Int)] = [(root as! AXUIElement, 0)]
+    // Whether it is in a web page, and in a popup: told apart from the browser's own buttons (core/misshint.mjs).
+    var stack: [(AXUIElement, Int, Bool, Bool)] = [(root as! AXUIElement, 0, false, false)]
     var visited = 0
-    while let (el, depth) = stack.popLast(), found.count < limit, visited < 8000 {
+    while let (el, depth, inWeb, inPopup) = stack.popLast(), found.count < limit, visited < 8000 {
         visited += 1
-        let rc = attrs(el, [kAXRoleAttribute, kAXChildrenAttribute])
-        let role = strOf(rc[0]) ?? ""
+        let rc = attrs(el, [kAXRoleAttribute, kAXChildrenAttribute, kAXSubroleAttribute])
+        let role = strOf(rc[0]) ?? "", web = inWeb || role == "AXWebArea", popup = inPopup || isModal(role, strOf(rc[2]) ?? "")
         // Everything a control's line needs, in one round trip.
         let c = INTERACTIVE.contains(role) ? attrs(el, [kAXPositionAttribute, kAXSizeAttribute, kAXEnabledAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
                                                         "AXPlaceholderValue", kAXHelpAttribute, kAXTitleUIElementAttribute, kAXValueAttribute, kAXFocusedAttribute]) : []
@@ -316,6 +317,8 @@ func walk(_ app: AXUIElement, _ w: Win? = nil, limit: Int = 260) -> [(AXUIElemen
                     item["value"] = FIELD_ROLES.contains(role) && keepBack("\(label) \(placeholder ?? "")", v) ? KEPT_BACK : String(v.prefix(80))
                 }
                 if (c[9] as? Bool) == true { item["focused"] = true }
+                if web { item["web"] = true }
+                if popup { item["popup"] = true }
                 // Mostly on screen counts as visible; a sliver at the edge doesn't.
                 let seen = view.intersection(f)
                 if !seen.isNull, seen.width * seen.height >= f.width * f.height * 0.5 { found.append((el, item)) }
@@ -323,7 +326,7 @@ func walk(_ app: AXUIElement, _ w: Win? = nil, limit: Int = 260) -> [(AXUIElemen
             }
         }
         if depth < 40, let kids = rc[1] as? [AXUIElement] {
-            for k in kids.reversed() { stack.append((k, depth + 1)) }
+            for k in kids.reversed() { stack.append((k, depth + 1, web, popup)) }
         }
     }
     return (found + hidden.prefix(max(0, limit - found.count))).enumerated().map { i, c in
@@ -1682,6 +1685,7 @@ switch cmd {
 case "--self-test":
     var bad = 0
     func check(_ name: String, _ ok: Bool) { print("\(ok ? "ok" : "FAIL") \(name)"); if !ok { bad += 1 } }
+    missingChecks(check)
     let win = { (id: Int, title: String, w: Double, h: Double) in Win(id: id, pid: 1, app: "App", title: title, x: 0, y: 0, w: w, h: h) }
     check("a small untitled button over the main window is passed over", mainWindow([win(1, "", 183, 88), win(2, "CapCut", 1800, 1066)])?.id == 2)
     check("even when the main window is untitled", mainWindow([win(1, "", 183, 88), win(2, "", 1800, 1066)])?.id == 2)
@@ -1905,6 +1909,13 @@ case "ui":
     if args.count >= 3, args[2] == "controls" { out(["ok": true, "window": winInfo(w), "controls": items]) }
     let scan = scanText(uiApp, w)
     out(["ok": true, "window": winInfo(w), "controls": items, "texts": pageText(uiApp, w, cap: 5000, scan: scan), "elsewhere": offscreenText(uiApp, w, cap: 4000, scan: scan), "note": items.isEmpty ? "This app shares no controls. Use a screenshot plus click at coordinates instead." : ""])
+
+case "why-missing":
+    // why-missing <target> <words>: why click_text didn't find them there (missing.swift).
+    guard AXIsProcessTrusted() else { fail("Jarvis needs Accessibility permission to read other apps.") }
+    guard args.count >= 3, let w = resolve(args[1]) else { noWindow(args.count >= 2 ? args[1] : "front") }
+    if Vaults.hold(w.pid, Vaults.onScreen()) != nil { fail("That app holds passwords or is hidden by the user, so I don't read what's in it.") }
+    out(["ok": true, "window": winInfo(w), "miss": missing(axApp(w), w, args[2])])
 
 case "locate-control":
     guard AXIsProcessTrusted() else { fail("Jarvis needs Accessibility permission to read other apps.") }

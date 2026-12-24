@@ -5,6 +5,7 @@
 // in them (screen text, what was typed), web addresses, emails and paths taken out. The change signal is the tool's own result (act_in_app's text ends with the window's
 // title and controls as they are after the steps; a screenshot's picture), so nothing extra is captured for it.
 import { createHash } from 'node:crypto';
+import { WHYS } from './misshint.mjs';
 
 // ponytail: identical calls that saw nothing change before the next one is refused. 3 because Eric's Live call
 // scrolled a page behind a modal 17 times; a real retry rarely needs more than two. Raise it if real retries get cut off.
@@ -152,7 +153,7 @@ export function guardTools(tools, { log = () => {}, request = () => 0, goals = f
           stillNow.win = win;
         } else if (!err && LOOKS.has(t.name) && sig !== prev) stillNow.n = 0; // a canvas shows what a click did only in the picture
         const msg = String(err?.message ?? err);
-        log('tool_outcome', { id, name: t.name, ok: !err, changed: err || prev == null ? null : sig !== prev, same, ms: Date.now() - t0, ...(err ? { reason: reasonOf(msg), ...(SCREEN_TOOLS.has(t.name) ? { error: errorText(msg) } : {}) } : {}) });
+        log('tool_outcome', { id, name: t.name, ok: !err, changed: err || prev == null ? null : sig !== prev, same, ms: Date.now() - t0, ...(err ? { reason: reasonOf(msg), ...(SCREEN_TOOLS.has(t.name) ? { error: errorText(msg) } : {}), ...(WHYS.includes(err?.why) ? { why: err.why } : {}) } : {}) });
       }
       // A goal that worked starts over (every page of a wizard ends in "Next": one goal, many pages). A check that
       // stopped the call before anything ran (ranNothing: the screenshot was out of date) isn't a try at it, for the first RAN_NOTHING_FREE in a request.
