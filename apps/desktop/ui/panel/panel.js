@@ -210,14 +210,14 @@
   // ---------------------------------------------------------------- header
   function head() {
     const s = state.status;
-    $('led').className = `led${s.state === 'ready' ? ' on' : s.state === 'busy' ? ' busy' : ''}`;
+    $('led').className = `led${s.state === 'ready' ? ' on' : s.state === 'busy' ? ' busy' : s.state === 'stuck' ? ' bad' : ''}`;
     const now = $('now');
-    now.replaceChildren(el('b', { textContent: state.listening === 'call' ? 'In a call' : state.listening ? 'Listening' : s.state === 'busy' ? 'Working' : s.state === 'off' ? 'No AI connected yet' : s.text }), state.model ? ` with ${state.model.name}` : '');
+    now.replaceChildren(el('b', { className: s.state === 'stuck' && !state.listening ? 'late' : '', textContent: state.listening === 'call' ? 'In a call' : state.listening ? 'Listening' : s.state === 'busy' ? 'Working' : s.state === 'off' ? 'No AI connected yet' : s.text }), state.model && (s.state !== 'stuck' || state.listening) ? ` with ${state.model.name}` : '');
     now.title = now.textContent;
     updateButton();
     react();
     // The list marks a page that needs you: no account to answer with, or an update.
-    mark('model', s.state === 'off' ? 'not signed in' : null);
+    mark('model', s.state === 'off' ? 'not signed in' : state.outages?.length ? 'out of credit or usage' : null);
     mark('general', state.update.available ? 'update ready' : null);
   }
   // The update button: Check for updates, then Update to x (it downloads, installs and restarts), then Done. The General
@@ -333,7 +333,7 @@
   }
   function react() {
     if (!avatar) return;
-    avatar.pose = state.busy ? 'think' : state.status.state === 'off' ? 'concerned' : null;
+    avatar.pose = state.busy ? 'think' : ['off', 'stuck'].includes(state.status.state) ? 'concerned' : null;
     if (seen.look && state.look !== seen.look) { avatar.setLook(state.look); avatar.act('wave'); quip(QUIPS[state.look] ?? 'Hi!'); }
     else avatar.setLook(state.look);
     avatar.setForm(state.size);
@@ -658,6 +658,13 @@
     show(Number(range.value));
     return el('div', { className: 'effort' }, el('p', { className: 'sub', textContent: 'Effort' }), range, ticks, hintEl);
   }
+  // Out of credit or usage: what happened and what to do, on top of the Model page until it works again.
+  function outageNotice() {
+    if (!state.outages?.length) return null;
+    return el('div', { className: 'outages', role: 'status' }, ...state.outages.map((o) => el('div', { className: 'outage' },
+      el('p', {}, el('b', { textContent: o.title }), ` ${o.help}`),
+      o.pay ? link('Add credit', () => act(`billing:${o.id}`), { k: `billing:${o.id}:${o.use}`, aria: `Open the page to add credit: ${o.title}` }) : null)));
+  }
   function modelPage() {
     const on = state.providers.filter((p) => p.on);
     const pick = state.chosen ?? state.model; // not the one a job is borrowing
@@ -687,9 +694,9 @@
     const hybrid = hybridGroup(), crew = subagentGroup(), backups = fallbackGroup();
     const tabs = [['default', 'Default'], hybrid ? ['hybrid', 'Hybrid'] : null, crew ? ['crew', 'Subagents'] : null, backups ? ['backups', 'Backups'] : null, ['accounts', 'Accounts']].filter(Boolean);
     const t = pageTab('model', tabs, on.length ? 'default' : 'accounts');
-    const head = el('div', { className: 'mhead' }, tabRow('Model', 'model-panel', tabs, t, (id) => { ui.tabs.model = id; }));
-    if (t === 'accounts') return [head, tabPanel('model-panel', t, el('div', { className: 'group paged' }, el('div', { className: 'ghead' }, el('p', { textContent: 'Sign in to use their models.' })), box)), foot(null, nav)];
-    return [head, tabPanel('model-panel', t, ...(t === 'hybrid' ? [hybrid] : t === 'crew' ? [crew] : t === 'backups' ? [backups] : [group(null, 'Which AI answers you.', null,
+    const notice = outageNotice(), head = el('div', { className: 'mhead' }, tabRow('Model', 'model-panel', tabs, t, (id) => { ui.tabs.model = id; }));
+    if (t === 'accounts') return [...(notice ? [notice] : []), head, tabPanel('model-panel', t, el('div', { className: 'group paged' }, el('div', { className: 'ghead' }, el('p', { textContent: 'Sign in to use their models.' })), box)), foot(null, nav)];
+    return [...(notice ? [notice] : []), head, tabPanel('model-panel', t, ...(t === 'hybrid' ? [hybrid] : t === 'crew' ? [crew] : t === 'backups' ? [backups] : [group(null, 'Which AI answers you.', null,
       select ?? el('p', { className: 'empty', textContent: 'Sign in on the Accounts tab first.' }),
       effortRow('default', model, true),
       toggle('Lite mode', 'For small or local models. Fewer features.', state.lite, () => act('lite'), 'lite'))]))];
@@ -1606,6 +1613,13 @@
         pairing: { code: 'ABCD2345', url: 'https://192.168.1.20:8443/?code=ABCD2345', expiresAt: at + 300e3, qr: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 21" shape-rendering="crispEdges"><path d="M0 0h7v7H0zM14 0h7v7h-7zM0 14h7v7H0zM9 2h2v2H9zM9 9h3v3H9zM15 15h3v3h-3z"/></svg>' } }
         : { enabled: false, running: false, error: null, address: null, port: 8443, taps: false, connected: 0, devices: [], pairing: null },
     };
+    // ?outage=credit or limit: the notice when an account has run out.
+    if (q.has('outage')) {
+      const credit = q.get('outage') !== 'limit', title = credit ? 'Claude is out of credit.' : 'Claude has reached its usage limit.';
+      s.status = { state: 'stuck', text: title.slice(0, -1) };
+      s.outages = [{ id: 'anthropic', use: 'answers', kind: credit ? 'credit' : 'limit', title, help: credit ? 'Add credit to that account, or pick another model.' : 'It works again at 4:10 pm. Until then, pick another model.', pay: credit },
+        { id: 'gemini', use: 'live', kind: 'limit', title: 'Gemini Live has reached its usage limit.', help: "It didn't say when it works again. Try later, or talk in Classic.", pay: false }];
+    }
     if (q.has('nobody')) { s.model = null; s.status = { state: 'off', text: 'Not signed in' }; s.recent = []; s.canNew = false; s.geminiKey = false; for (const p of s.providers) Object.assign(p, { on: false, models: [] }); }
     if (q.has('live')) Object.assign(s, { voiceMode: 'live', liveVoice: 'Kore', geminiKey: true });
     // ?tts=openai or ?tts=mac: that service speaks. ?openai: only an OpenAI key, so Live is with OpenAI.

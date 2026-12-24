@@ -64,6 +64,7 @@ Inside `agent/src`, `sidekick.mjs` is the program itself and `agentrun.mjs` runs
 | `native/macos/hands/press.swift` | presses a thing once and never twice; in Drive with the real pointer, which glides there in view |
 | `voice/livewatch.mjs` | when a Live call gets a new picture of the screen: none while Jarvis talks, unless a tool is running. The pictures come from `jarvis-hands watch`: one question a line, one answer a line |
 | `voice/geminiduplex.mjs`, `voice/stopwords.mjs` | "Listen while I talk": Google's full-duplex voice made to look like an ordinary Gemini call, with that call as the way back. The second knows a spoken "stop" |
+| `core/limits.mjs`, `core/outage.mjs` | an AI that can't answer. The first picks the next model (backups); the second only tells the user it is out of credit or usage, until it works again |
 | `core/firstlook.mjs` | the welcome page's demo: reads an instant command and says what it would do |
 | `voice/macvoice.mjs` | the Mac's own voice (`say`) |
 | `core/turnclock.mjs` | where a request's time went (pictures, tools, the AI), for the `timing` lines |

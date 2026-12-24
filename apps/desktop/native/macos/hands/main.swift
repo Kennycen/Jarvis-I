@@ -2012,10 +2012,19 @@ case "act":
         // Drive: the pointer goes along to every step, also to a field or a list that is typed in or scrolled.
         if !quick, let p = at ?? e.flatMap(frame).map({ CGPoint(x: $0.midX, y: $0.midY) }), topWindow(at: p)?.pid == w.pid { glide(to: p) }
     }
-    func el(_ s: [String: Any]) -> (AXUIElement, [String: Any])? {
-        guard let id = s["id"] as? Int, id >= 1, id <= controls.count else { return nil }
+    // The controls the steps mean, found before the first step: filling one in can put new boxes before the others, and
+    // then their numbers are off. A step without a label comes after a click, and means the list as it is by then.
+    func look(_ s: [String: Any]) -> (AXUIElement, [String: Any])? {
+        guard let id = s["id"] as? Int else { return nil }
         // The label it had when it was read (and maybe allowed): the page can change while the user makes up their mind.
-        return sameControl(want: s["label"] as? String, now: controls[id - 1].1["label"] as? String) ? controls[id - 1] : nil
+        return whichControl(id, s["label"] == nil ? nil : Seen(s), controls.map { Seen($0.1) }).map { controls[$0] }
+    }
+    var meant: [Int: AXUIElement] = [:]
+    for (i, s) in steps.enumerated() where s["label"] != nil { meant[i] = look(s)?.0 }
+    func el(_ s: [String: Any]) -> (AXUIElement, [String: Any])? {
+        // Still in the window: that one, if its name hasn't changed. Drawn anew by the page: looked for again.
+        guard let e = meant[stepAt], let now = controls.first(where: { CFEqual($0.0, e) }) else { return look(s) }
+        return sameControl(want: s["label"] as? String, now: now.1["label"] as? String) ? now : nil
     }
     // A wait right after a click or key ("click Sign in, wait 2, screenshot") is there for the page to react. It ends
     // as soon as the page has changed from how it was before that action and has held still; if nothing changes it

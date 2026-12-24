@@ -40,6 +40,13 @@ console.log('screenshot coordinate tests: passed');
   const two = [{ id: 1, role: 'button', label: 'SETTINGS', bounds: [10, 10, 50, 20] }, { id: 2, role: 'button', label: 'SETTINGS', bounds: [1070, 640, 230, 40] }];
   assert.equal(rematch(settings, two, 70)?.id, 2, 'nearest match wins');
   assert.ok(sameBounds([0, 39, 1800, 1066], [0, 40, 1800, 1066]) && !sameBounds([0, 39, 1800, 1066], [200, 39, 1800, 1066]));
+  // Boxes without a name (an email's body in Outlook): told apart by kind and place, never by their number alone.
+  const body = { id: 3, role: 'textarea', label: '', bounds: [400, 300, 600, 400] }, cc = { role: 'textarea', label: '', bounds: [400, 200, 600, 24] };
+  const search = { id: 1, role: 'field', label: 'Search', bounds: [10, 10, 100, 20] }, to = { id: 2, role: 'field', label: 'To', bounds: [400, 150, 600, 24] };
+  assert.equal(rematch(body, [search, to, { ...cc, id: 3 }, { ...body, id: 4, bounds: [400, 330, 600, 370] }], 3)?.id, 4, 'a box came in before it: the body, not the new box');
+  assert.equal(rematch(body, [search, { ...body, id: 2 }], 3)?.id, 2, 'one went away before it');
+  assert.equal(rematch(body, [search, to, { ...body, bounds: [400, 900, 600, 400] }], 3)?.id, 3, 'scrolled or moved along with its window: same number, same size');
+  assert.equal(rematch(body, [search, to, { ...cc, id: 3 }], 3), null, 'only another nameless box is left: refuse');
   console.log('stale control id tests: passed');
 }
 

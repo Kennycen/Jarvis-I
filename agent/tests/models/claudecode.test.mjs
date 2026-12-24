@@ -107,6 +107,20 @@ async function* failing(ctx) {
 const bad = new ClaudeCodeAgent({ model: 'm', system: 's', tools: [], executable: '/bin/claude', cwd: '/', env: {}, query: fakeQuery(failing).query, onRateLimit: () => {} });
 await assert.rejects(async () => { for await (const _ of agentEvents(bad.prompt('hi'))); }, /401 not logged in/);
 
+// Out of usage: Claude Code says when it is back (in seconds), so the error carries it. A window that is only filling up isn't one.
+{
+  const back = Math.round(Date.now() / 1000) + 7200, seen = [];
+  const limited = (/** @type {any[]} */ infos) => async function* (ctx) {
+    await ctx.nextInput();
+    for (const rate_limit_info of infos) yield { type: 'rate_limit_event', rate_limit_info };
+    yield { type: 'result', subtype: 'success', is_error: true, result: "You've hit your session limit" };
+  };
+  const failure = async (infos) => { const a = new ClaudeCodeAgent({ model: 'm', system: 's', tools: [], executable: '/bin/claude', cwd: '/', env: {}, query: fakeQuery(limited(infos)).query, onRateLimit: (i) => seen.push(i) }); try { for await (const _ of agentEvents(a.prompt('hi'))); } catch (e) { return e; } };
+  const e = await failure([{ status: 'rejected', resetsAt: back }]);
+  assert.match(e.message, /session limit/); assert.equal(e.resetsAt, back * 1000); assert.equal(seen.length, 1, 'still saved for the usage meter');
+  assert.equal((await failure([{ status: 'allowed_warning', resetsAt: back }])).resetsAt, undefined);
+}
+
 // Stop: the run ends quietly and the dangling tool call gets a result.
 const stopper = fakeQuery(async function* (ctx) {
   await ctx.nextInput();

@@ -386,3 +386,12 @@ html, body { height: 100%; background: transparent; }
 .steps { margin: 0; padding-left: 26px; display: grid; gap: 6px; font-size: var(--t-small); line-height: 1.45; color: var(--ink-2); }
 .hint { margin: 0; font-size: var(--t-small); color: var(--ink-3); overflow-wrap: anywhere; user-select: text; }
 .bad-line { margin: 0; font-size: var(--t-small); color: var(--danger); }
+
+/* An account that is out of credit or usage: said on top of the Model page until it works again. */
+.led.bad { background: var(--danger); }
+.now b.late { color: var(--danger); }
+.outages { display: grid; gap: 6px; margin-block-end: 10px; }
+.outage { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border-inline-start: 3px solid var(--danger); background: color-mix(in srgb, var(--danger) 9%, transparent); }
+.outage p { margin: 0; font-size: var(--t-small); line-height: 1.4; color: var(--ink-2); }
+.outage b { color: var(--ink); font-weight: 600; }
+.outage .link { flex: none; }

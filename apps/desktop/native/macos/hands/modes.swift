@@ -82,6 +82,33 @@ func sameControl(want: String?, now: String?) -> Bool {
     return String((now ?? "").prefix(80)) == String(want.prefix(80))
 }
 
+/// A control as it was read, or as it is now: what tells it from the others.
+struct Seen {
+    let role: String, label: String, box: CGRect
+    init(role: String, label: String, box: CGRect) { self.role = role; self.label = label; self.box = box }
+    init(_ info: [String: Any]) {
+        let b = (info["bounds"] as? [Any] ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }
+        self.init(role: info["role"] as? String ?? "", label: info["label"] as? String ?? "", box: b.count == 4 ? CGRect(x: b[0], y: b[1], width: b[2], height: b[3]) : .null)
+    }
+}
+/// How much two boxes cover each other: 1 the same, 0 apart.
+func overlap(_ a: CGRect, _ b: CGRect) -> CGFloat {
+    let both = a.intersection(b)
+    guard !both.isNull, both.width > 0, both.height > 0 else { return 0 }
+    return both.width * both.height / (a.width * a.height + b.width * b.height - both.width * both.height)
+}
+/// Where the control a step means is in the list now (from 0), or nil when it isn't there. A named one: its number, if
+/// the name is still the same. One without a name (an email's body): the same kind at the same place, since its number
+/// is another box's once one appears before it. Nothing to compare (nil): its number.
+func whichControl(_ id: Int, _ want: Seen?, _ now: [Seen]) -> Int? {
+    let at = id >= 1 && id <= now.count ? id - 1 : nil
+    guard let want, !(want.label.isEmpty && want.role.isEmpty) else { return at }
+    if !want.label.isEmpty { return at.flatMap { sameControl(want: want.label, now: now[$0].label) ? $0 : nil } }
+    let alike = now.indices.filter { now[$0].role == want.role && now[$0].label.isEmpty }
+    if let best = alike.max(by: { overlap(want.box, now[$0].box) < overlap(want.box, now[$1].box) }), overlap(want.box, now[best].box) >= 0.3 { return best }
+    return at.flatMap { alike.contains($0) && now[$0].box.size == want.box.size ? $0 : nil }
+}
+
 // ---------- risky words ----------
 
 private func bare(_ s: String) -> String { s.folding(options: .diacriticInsensitive, locale: Locale(identifier: "en_US_POSIX")).precomposedStringWithCanonicalMapping }
@@ -402,7 +429,7 @@ func dryPlan(_ app: AXUIElement, _ w: Win, _ steps: [[String: Any]]) -> [[String
         let what = s["do"] as? String ?? ""
         var o: [String: Any] = ["i": i, "do": what]
         var found: AXUIElement?, label = ""
-        let byId = (s["id"] as? Int).flatMap { $0 >= 1 && $0 <= controls.count ? controls[$0 - 1] : nil }
+        let byId = (s["id"] as? Int).flatMap { whichControl($0, s["label"] == nil ? nil : Seen(s), controls.map { Seen($0.1) }) }.map { controls[$0] }
         let near = (s["near"] as? String).flatMap { $0.isEmpty ? nil : anchorFrame(app, w, $0) }
         switch what {
         case "click", "press_button", "focus", "set":
@@ -476,6 +503,12 @@ func modeChecks(_ check: (String, Bool) -> Void) {
     check("a yes to one thing isn't a yes to all, even with confirmed beside it", !saidYes(["confirmed": true, "said": [["kind": "send", "label": ""]]], kind: "delete", label: "") && saidYes(["confirmed": true], kind: "delete", label: "x"))
     check("a control whose label changed isn't the one that was allowed", !sameControl(want: "Delete draft", now: "Delete account") && !sameControl(want: "Delete draft", now: nil))
     check("the same label, or none to compare, is", sameControl(want: "Delete draft", now: "Delete draft") && sameControl(want: nil, now: "Anything") && sameControl(want: "", now: "x"))
+    let to = Seen(role: "field", label: "To", box: CGRect(x: 400, y: 150, width: 600, height: 24)), cc = Seen(role: "textarea", label: "", box: CGRect(x: 400, y: 200, width: 600, height: 24))
+    let body = Seen(role: "textarea", label: "", box: CGRect(x: 400, y: 300, width: 600, height: 400)), pushed = Seen(role: "textarea", label: "", box: CGRect(x: 400, y: 330, width: 600, height: 370))
+    check("a box without a name is known by its kind and place, not its number", whichControl(2, body, [to, body]) == 1 && whichControl(2, body, [to, cc, pushed]) == 2 && whichControl(3, body, [to, body]) == 1)
+    check("another box without a name is never taken for it", whichControl(2, body, [to, cc]) == nil && whichControl(2, body, [to, to]) == nil && whichControl(2, body, []) == nil)
+    check("a named one still has to have its name", whichControl(1, to, [to, cc]) == 0 && whichControl(1, to, [cc, to]) == nil)
+    check("nothing to compare: the number, as after a click", whichControl(1, nil, [cc]) == 0 && whichControl(2, nil, [cc]) == nil && whichControl(0, nil, [cc]) == nil)
     check("risky buttons in several languages", ["Delete", "Send message", "Submit", "Post", "Konto löschen", "Cerrar sesion", "Отправить", "删除账户", "Удалить"].allSatisfy(risky))
     check("ordinary buttons aren't", !["Settings", "Payment history", "Blog post", "Sending tips", "Sign in", "Forward", "Deleted Items", "Kopenhagen"].contains(where: risky))
     check("disguised words are read as people see them", ["Ｓｅｎｄ", "Se\u{200B}nd", "Ѕеnd", "send_button", "SUBMİT"].allSatisfy(risky) && riskyWord("Delete post") == "delete")

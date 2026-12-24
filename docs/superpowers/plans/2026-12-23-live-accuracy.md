@@ -62,6 +62,12 @@ replies, so `live_end` now logs how loud it was. Read that before touching the m
 - [x] The same action asked for again while it runs is done once.
 - [x] `press.swift`: one press, never a second way after an answer that may mean it worked.
 
+## Part 2c: The owner's third try (24 December 03:00 UTC)
+
+- [x] Out of credit or usage is said and shown, for replies, Live calls and the spoken voice (`core/outage.mjs`).
+- [x] Boxes without a name are found by kind and place, before the first step of a plan.
+- [x] A Live call that breaks before it can be resumed opens again, once. The log says which voice model it used.
+
 ## Part 3: Drive mode
 
 - [x] The real pointer glides to every button, field and menu item, then clicks. Whether the click would land on the thing itself is

@@ -456,7 +456,7 @@ export function createAgents({ fork, ui, config, root, userName = 'The user', ru
     if (a.state === 'done' && a.deliverTo) await deliver(a);
     await record(a);
     tell(a.state === 'done' ? 'done' : a.state === 'failed' ? 'fail' : 'gone', a);
-    log('agent_end', { id: a.id, state: a.state, reason: a.reason ?? null, turns: a.turns, in: a.tokens.in, out: a.tokens.out, ms: a.workMs });
+    log('agent_end', { id: a.id, provider: a.model?.provider, state: a.state, reason: a.reason ?? null, turns: a.turns, in: a.tokens.in, out: a.tokens.out, ms: a.workMs });
   }
   // A copy of each file it made goes where they asked; nothing there is overwritten.
   async function deliver(a) {

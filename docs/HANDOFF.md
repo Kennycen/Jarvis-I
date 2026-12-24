@@ -23,7 +23,7 @@ removed the day after.
 | 6 | Macros, MCP server for other agents | done, tried by the owner |
 | 7 | The 10 Python skills rewritten in Node | done, tried by the owner |
 | 7b | What Freefall had and Jarvis didn't (see the log) | built and installed, checks pass, not tried in real apps, with real calls or by the owner |
-| 7c | Live calls that finish the job: [plan](superpowers/plans/2026-12-23-live-accuracy.md) | parts 1 to 3 (voice, clicking, Drive's pointer) built, installed and tested with stand-ins; the owner tried 1 and 2, which led to 2b; parts 4 and 5 next |
+| 7c | Live calls that finish the job: [plan](superpowers/plans/2026-12-23-live-accuracy.md) | parts 1 to 3 (voice, clicking, Drive's pointer) built, installed and tested with stand-ins; the owner tried them, which led to 2b and 2c; parts 4 and 5 next |
 | 8 | Licence check and the first Mac download | [planned](superpowers/plans/2026-12-22-phase-8-first-download.md), on hold until the owner has tested everything |
 
 The full plan is in [superpowers/plans/2026-12-22-freefall-merge.md](superpowers/plans/2026-12-22-freefall-merge.md).
@@ -88,8 +88,12 @@ scripts/check.sh
   0–1000 grid. A changing voice is Google's bug in `gemini-3.8-live`: fewer pictures should make it rarer, not end it.
 - **Drive's gliding pointer and the single press (`press.swift`) weren't tried in real apps.** The rules have self-tests; a helper built by
   hand has no Accessibility permission. Try buttons, a menu and a dropdown.
-- **How long a Live call takes to react isn't known yet.** Timing lines before 24 December are wrong (often 1 ms). In `live_end`,
+- **How long a Live call takes to react is measured once: 2.9 s to the first voice.** Timing lines before 24 December are wrong (often 1 ms). In `live_end`,
   `replies` well above `turns` means Jarvis repeats itself; `repeats` counts actions Gemini asked for twice.
+- **Three Live calls in a row broke or stayed silent on 24 December** ("Internal error occurred."), probably with the "Steadier voice" model.
+  `live_start` and `live_end` now say which `model` a call used: check that before blaming anything else.
+- **Boxes without a name weren't tried in Outlook** since they are told apart by place (`whichControl`, `rematch`). Tested with made-up lists.
+- **No real account was out of credit or usage** when the notice was built: it is tested with the services' known messages.
 - With the screen tools `BLOCKING`, Gemini 3.8 doesn't always say when talking over it dropped an action (an open bug at Google).
 - **The password manager black box wasn't seen in the real app.** It goes by the app's id and name (`vaults.swift`), so one that
   isn't on the list is only covered by the ordinary password masking.
@@ -123,6 +127,16 @@ scripts/check.sh
   critical one, `cross-spawn`, only affects Windows. Update them in a commit of their own, before phase 8 at the latest.
 
 ## Log
+
+### 2026-12-23: Out of credit or usage, and the email text in the right box
+
+- **Out of credit or usage** (`core/outage.mjs`): the bubble names the service, what happened and when it works again, if the service
+  said so. The panel shows it in the header and on the Model page until a reply works. Before, this was only noted with backup models on,
+  and Claude's own words ("You've hit your session limit") came out as an unknown error. It never changes which model answers.
+- **Boxes without a name** (an email's body) keep their place through a plan; their number alone pointed at another box once one appeared.
+- **Live** opens again by itself, once a call, when the service breaks before there is anything to resume. It starts afresh then.
+- Built and installed; all checks pass. Not tried yet with an empty account, a real Live call or Outlook.
+- **Try first:** "write an email in Outlook to … about …", in Classic, and see that the text goes in the body the first time.
 
 ### 2026-12-23: Said twice, done twice, and Drive's pointer
 

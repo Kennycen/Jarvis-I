@@ -8,8 +8,8 @@ const MIN = 60_000, HOUR = 60 * MIN;
 // How long a platform is left alone when the error doesn't say when it resets.
 export const COOLDOWN = { limit: 5 * MIN, credit: 60 * MIN, busy: 2 * MIN, auth: 10 * MIN, missing: 30 * MIN, down: 2 * MIN };
 
-const CREDIT = /insufficient[_ ]quota|credit balance|billing|payment required|\b402\b|out of credits?/i;
-const LIMIT = /usage.?limit|rate.?limit|\b429\b|too many requests|limit (?:has been |was )?(?:reached|exceeded|hit)|hit your (?:usage )?limit|you(?:'ve| have) (?:reached|hit)|exceeded (?:your|the) (?:current )?(?:quota|limit)|quota|resource.?exhausted|tokens? per (?:minute|day)|requests? per (?:minute|day)/i;
+const CREDIT = /insufficient[_ ]quota|credit balance|billing|payment required|\b402\b|out of (?:usage )?credits?|credits? (?:are |is )?(?:depleted|exhausted)/i;
+const LIMIT = /usage.?limit|out of (?:extra )?usage\b|rate.?limit|\b429\b|too many requests|limit (?:has been |was )?(?:reached|exceeded|hit)|hit your (?:usage )?limit|you(?:'ve| have) (?:reached|hit)|exceeded (?:your|the) (?:current )?(?:quota|limit)|quota|resource.?exhausted|tokens? per (?:minute|day)|requests? per (?:minute|day)/i;
 const BUSY = /overloaded|\b529\b|\b503\b|service unavailable|at capacity|capacity/i;
 // Not a limit, but the platform can't be used right now.
 const AUTH = /\b40[13]\b|unauthori[sz]ed|forbidden|invalid[_ ](?:x-)?api[_ -]?key|authentication|not signed in|signed out|token (?:has )?expired|expired token|permission denied/i;
@@ -17,7 +17,7 @@ const MISSING = /\b404\b|model[_ ]not[_ ]found|does not exist|no such model|unkn
 const DOWN = /ECONNREFUSED|ENOTFOUND|ETIMEDOUT|ECONNRESET|EAI_AGAIN|fetch failed|network error|socket hang up|\b50[024]\b|bad gateway|gateway time-?out|internal server error/i;
 
 // Each error in the chain as text, with the fields that carry the news (status, code…).
-function textOf(err) {
+export function textOf(err) {
   if (err == null) return '';
   if (typeof err !== 'object') return String(err);
   const parts = [];
@@ -30,8 +30,10 @@ function textOf(err) {
 
 const UNIT = (u) => (/^h/i.test(u) ? HOUR : /^m(?!s|illi)/i.test(u) ? MIN : /^(ms|milli)/i.test(u) ? 1 : 1000);
 
-/** When the platform says it resets (epoch ms), or null: a retry-after header, "try again in 20 minutes", "resets 3pm". */
+/** When the platform says it resets (epoch ms), or null: Claude Code's own report (claudecode.mjs puts it on the error as
+ *  resetsAt), a retry-after header, "try again in 20 minutes", "resets 3pm". */
 export function resetAt(err, text, now = Date.now()) {
+  if (Number.isFinite(err?.resetsAt) && err.resetsAt > now) return err.resetsAt;
   const h = err?.headers ?? err?.response?.headers;
   const ra = (typeof h?.get === 'function' ? h.get('retry-after') : h?.['retry-after']) ?? err?.retryAfter;
   if (ra != null && ra !== '') {
@@ -40,7 +42,7 @@ export function resetAt(err, text, now = Date.now()) {
     const d = Date.parse(String(ra));
     if (Number.isFinite(d)) return d;
   }
-  let m = /try again in (\d+(?:\.\d+)?)\s*(ms|milliseconds?|s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?)\b/i.exec(text);
+  let m = /(?:try again|retry) in (\d+(?:\.\d+)?)\s*(ms|milliseconds?|s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?)\b/i.exec(text);
   if (m) return now + Number(m[1]) * UNIT(m[2]);
   m = /retry[- ]after[:=\s]+(\d+)/i.exec(text);
   if (m) return now + Number(m[1]) * 1000;
@@ -110,11 +112,14 @@ export function firstFree(order, limits) {
   return { pick: null, skipped };
 }
 
-/** "4:10 pm", or "tomorrow 9:00 am" past midnight: for telling the user when it resets. */
+/** "4:10 pm", "tomorrow 9:00 am" past midnight, then "Sunday 9:00 am" and "Jan 1, 9:00 am": for telling the user when it resets. */
 export function untilWords(ms, now = Date.now()) {
   if (!Number.isFinite(ms)) return '';
   const d = new Date(ms), n = new Date(now);
   const h = d.getHours() % 12 || 12, t = `${h}:${String(d.getMinutes()).padStart(2, '0')} ${d.getHours() < 12 ? 'am' : 'pm'}`;
   const sameDay = d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
-  return sameDay ? t : `tomorrow ${t}`;
+  if (sameDay) return t;
+  const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime()) / (24 * HOUR));
+  if (days <= 1) return `tomorrow ${t}`;
+  return days < 7 ? `${d.toLocaleDateString('en-US', { weekday: 'long' })} ${t}` : `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${t}`;
 }

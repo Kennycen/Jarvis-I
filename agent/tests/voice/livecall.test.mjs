@@ -207,6 +207,24 @@ const setup = ({ tools = [], key = 'k', answer = null, newTurn, now, log, watch 
   assert.equal(call.open, false);
 }
 
+{ // The log says which voice model each call used, and the app hears when it answered and when its usage ran out.
+  const t = fakeTransport(), logs = [], heard = [];
+  const call = createLiveCall({
+    makeBrain: async (emit) => createLiveBrain({ emit, connect: t.connect, key: 'k', tools: [], system: '' }), model: () => 'steady-voice',
+    ui: () => {}, send: () => {}, ask: async () => null, toClassic: () => {}, log: (event, data) => logs.push([event, data]),
+    answered: () => heard.push('answered'), failed: (reason, message) => heard.push([reason, message]),
+  });
+  await call.toggle();
+  await until(() => t.calls.length === 1);
+  const chunk = { serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: 'AAAA' } }] } } };
+  t.calls[0].server(chunk); t.calls[0].server(chunk);
+  t.calls[0].drop({ code: 1011, reason: 'You exceeded your current quota' });
+  await until(() => heard.length > 1);
+  assert.deepEqual(heard, ['answered', ['quota', 'You exceeded your current quota']], 'answered is said once a call');
+  assert.equal(logs.find(([e]) => e === 'live_start')[1].model, 'steady-voice');
+  assert.equal(logs.find(([e]) => e === 'live_end')[1].model, 'steady-voice');
+}
+
 { // Esc hangs up an open call like a tap does, logged as Esc; while it is still being made, Esc drops it unlogged.
   const t = fakeTransport();
   const logs = [];

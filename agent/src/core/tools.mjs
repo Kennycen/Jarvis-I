@@ -1089,7 +1089,7 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
             live = steps.slice(0, upTo).some((s) => s.id != null) ? await liveControls(spec) : null;
             for (const [i, s] of steps.entries()) {
               if (s.do === 'click_at' && s.x != null && s.y != null) { const [x, y] = await shotPoint(s.x, s.y); mapped.push({ ...s, x, y, global: true }); }
-              else if (live && i < upTo && s.id != null) { const c = live(s.id); mapped.push({ ...s, id: c.id, label: c.label }); }
+              else if (live && i < upTo && s.id != null) { const c = live(s.id); mapped.push({ ...s, id: c.id, label: c.label, role: c.role, bounds: c.bounds }); }
               else mapped.push(s);
             }
           } catch (err) {

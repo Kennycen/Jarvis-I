@@ -392,12 +392,15 @@ const callSetup = ({ makeBrain, answer = null, tools = [], holdMs } = {}) => {
   assert.ok(liveErrorText('dropped').includes('Classic'));
 }
 
-{ // A dropped call (no resumption handle) hangs up, logs the error and offers Classic; "Not now" keeps Live.
+{ // A dropped call (no resumption handle, twice) hangs up, logs the error and offers Classic; "Not now" keeps Live.
   const { t, call, asks, switched, logs, sends } = callSetup({ answer: false });
   await call.toggle();
   await until(() => t.calls.length === 1 && call.open);
   await until(() => sends.some((m) => m.on === true));
   t.calls[0].drop({ code: 1006, reason: '' });
+  await until(() => t.calls.length === 2);
+  assert.equal(asks.length, 0, 'the first time it opens again by itself');
+  t.calls[1].drop({ code: 1006, reason: '' });
   await until(() => asks.length === 1);
   assert.equal(asks[0].placeholder, liveErrorText('dropped'));
   assert.deepEqual(switched, []);

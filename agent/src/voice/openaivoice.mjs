@@ -91,7 +91,7 @@ export class OpenaiVoice {
   /** @param {any} e @param {string} fallback */
   error(e, fallback) {
     const why = openaiReason(e);
-    const text = why === 'quota' ? 'the OpenAI account is out of credit or over its limit' : e?.message ? `OpenAI: ${e.message}` : fallback;
+    const text = why === 'quota' ? `the OpenAI account ${e?.code === 'insufficient_quota' ? 'is out of credit' : 'has reached its usage limit'}` : e?.message ? `OpenAI: ${e.message}` : fallback;
     return Object.assign(new Error(text), { status: why === 'key' ? 401 : why === 'quota' ? 429 : e?.type === 'invalid_request_error' ? 400 : null });
   }
   /** The socket closed on its own. A refused handshake doesn't say why, so the key is checked. @param {any} e */

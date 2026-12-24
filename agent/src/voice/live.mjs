@@ -11,13 +11,15 @@
 //   {type:'caption', who, text, done}  who: user | jarvis; text is the whole turn so far; done at the turn's end
 //   {type:'interrupted'}           you cut in: stop playback now
 //   {type:'toolCall', calls}       [{id, name, args}]; answer with respond()
-//   {type:'toolCancel', ids}       Gemini dropped those calls (you cut in): abort them
+//   {type:'toolCancel', ids}       Gemini dropped those calls (you cut in), or the call that asked is gone: abort them
 //   {type:'error', reason, message}  reason: key | quota | network | dropped; the call is over
 import { DEFAULT_LIVE_MODEL } from './voicemode.mjs';
 
 export const LIVE_IN_RATE = 16000;
 export const LIVE_OUT_RATE = 24000;
 const RETRIES = 3; // reconnects in a row with nothing heard back before giving up
+// The service broke or the line did ("Internal error occurred."), as opposed to a refusal or a normal goodbye.
+const FAULTS = [1006, 1011, 1012, 1013, 1014];
 
 // The real socket, loaded only when a call is made.
 export const geminiConnect = (key, load = () => import('@google/genai')) => async (params) => {
@@ -46,6 +48,8 @@ export function createLive({ emit, key, model = DEFAULT_LIVE_MODEL, voice, langu
   let session = null, gen = 0, handle = null, stopped = true, tries = 0;
   let turn = 0, audioOut = false, heard = '', said = '';
   let userTurn = true; // the next words heard start a new turn of theirs
+  let refreshed = false; // opened again after a fault: once a call
+  const owed = new Set(); // tool calls not answered yet, by id
   let noLanguage = false, heardBack = false; // the service refused the language; it has said something on this connection
   const live = { state: 'closed' };
   const setState = (s) => { if (live.state !== s) { live.state = s; emit({ type: 'state', state: s }); } };
@@ -91,6 +95,7 @@ export function createLive({ emit, key, model = DEFAULT_LIVE_MODEL, voice, langu
     if (userTurn && (m.turnStart || m.serverContent?.inputTranscription?.text)) { userTurn = false; emit({ type: 'turn' }); }
     if (m.toolCall) {
       setState('thinking');
+      for (const f of m.toolCall.functionCalls ?? []) owed.add(f.id);
       emit({ type: 'toolCall', calls: (m.toolCall.functionCalls ?? []).map(({ id, name, args }) => ({ id, name, args: args ?? {} })) });
     }
     if (m.toolCallCancellation) emit({ type: 'toolCancel', ids: m.toolCallCancellation.ids ?? [] });
@@ -125,8 +130,13 @@ export function createLive({ emit, key, model = DEFAULT_LIVE_MODEL, voice, langu
     const why = reasonFor(e?.reason);
     if (why) return fail(why, e.reason);
     if (languageRefused(`${e?.code ?? ''} ${e?.reason ?? ''}`)) return open(false);
-    if (!handle) return fail('dropped', e?.reason || `The Live call closed (code ${e?.code ?? '?'})`);
-    open(true);
+    if (handle) return open(true);
+    if (refreshed || !FAULTS.includes(e?.code)) return fail('dropped', e?.reason || `The Live call closed (code ${e?.code ?? '?'})`);
+    // Nothing to resume: a new call, once. It knows nothing of the old one, so that one's turn and actions end here.
+    refreshed = true;
+    if (owed.size) { emit({ type: 'toolCancel', ids: [...owed] }); owed.clear(); }
+    endTurn();
+    open(false);
   }
 
   // Opens a connection (a resumption when resuming); the one before it, if any, is hung up and ignored from then on.
@@ -163,7 +173,7 @@ export function createLive({ emit, key, model = DEFAULT_LIVE_MODEL, voice, langu
   return Object.assign(live, {
     async start() {
       if (!stopped) return;
-      stopped = false; handle = null; tries = 0; userTurn = true;
+      stopped = false; handle = null; tries = 0; userTurn = true; refreshed = false; owed.clear();
       await open(false);
     },
     stop() {
@@ -183,6 +193,6 @@ export function createLive({ emit, key, model = DEFAULT_LIVE_MODEL, voice, langu
     /** A line of text for her to take in and answer (e.g. a background agent's news). */
     pushNote(text) { send('sendRealtimeInput', { text: String(text) }); },
     /** Tool results: [{id, name, response}] with the ids from toolCall. */
-    respond(functionResponses) { send('sendToolResponse', { functionResponses }); },
+    respond(functionResponses) { for (const r of functionResponses) owed.delete(r.id); send('sendToolResponse', { functionResponses }); },
   });
 }

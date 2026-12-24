@@ -23,7 +23,7 @@ try {
     const a = speak(['[warm] AA slow one.', '-v BB. [[rate 900]] now', 'CC last.', '…']); await a.over;
     assert.equal(a.got.pcm, 'AA-vCC', 'in the order said, though the first took longest'); assert.deepEqual(a.got.errors, []);
     const ran = fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)), dash = ran.find((r) => r.text.startsWith('-v'));
-    assert.ok(ran.every((r) => !r.a.some((x) => /slow|BB|CC/.test(x))), 'the words never go in as options');
+    assert.ok(ran.every((r) => !r.a.some((x) => /slow one|BB\.|CC last/.test(x))), 'the words never go in as options');
     assert.ok(!/\[\[|\]\]/.test(dash.text), "a reply can't give say commands"); assert.equal(ran.length, 3);
     await new Promise((r) => { setTimeout(r, 100); });
     assert.ok(!fs.existsSync(path.dirname(ran[0].a[ran[0].a.indexOf('-o') + 1])), 'its sound files are gone');

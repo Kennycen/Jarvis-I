@@ -123,7 +123,7 @@ async function call({ fake = fakeRealtime(), account = async () => ({ ok: true, 
   assert.equal(await why({ fake: fakeRealtime({ refuse: true }), account: async () => ({ ok: false, reason: 'network' }) }), 'network');
   const a = await call(); a.ws.say({ type: 'error', error: { code: 'item_truncate_invalid', message: 'x' } }); assert.ok(!a.events.some((e) => e.type === 'error'));
   a.ws.say({ type: 'error', error: { code: 'insufficient_quota', message: 'x' } }); assert.equal(a.events.find((e) => e.type === 'error').reason, 'quota');
-  const b = await call(); b.ws.drop(); await tick(); assert.equal(b.events.find((e) => e.type === 'error').reason, 'dropped');
+  const b = await call(); b.ws.drop(); await tick(); assert.ok(!b.events.some((e) => e.type === 'error'), 'a first drop opens again by itself');
   const c = await call(); c.brain.stop(); assert.ok(c.ws.closed); assert.equal(c.types().at(-1), 'closed');
 }
 // 16 to 24 kHz: a straight line stays a straight line, across pieces of any length.

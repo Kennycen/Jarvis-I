@@ -110,6 +110,7 @@ export function renderTranscript(messages, maxChars) {
 // Stateful, one per run. `result` messages are left to the loop.
 class SdkMessageMapper {
   turn = 0; totalUsage = { inputTokens: 0, outputTokens: 0 }; lastAssistant; syntheticError;
+  resetsAt; // out of usage: when it is back (epoch ms), as Claude Code reports it
   #block = null; #piece; // the tool call being written, and who listens to its letters (o.onReply, a listener for each reply)
   #current; #startedAt; #stopReason = 'end_turn'; #usage = { inputTokens: 0, outputTokens: 0 };
   constructor(o) { this.o = o; }
@@ -125,7 +126,7 @@ class SdkMessageMapper {
       case 'stream_event': return this.#stream(msg.event ?? {});
       case 'assistant': return this.#assistant(msg.message ?? {});
       case 'user': return this.#user(msg.message?.content);
-      case 'rate_limit_event': this.o.onRateLimit?.(msg.rate_limit_info); return [];
+      case 'rate_limit_event': { const i = msg.rate_limit_info; if (i?.status === 'rejected' && i.resetsAt > 0) this.resetsAt = i.resetsAt * 1000; this.o.onRateLimit?.(i); return []; }
       default: return [];
     }
   }
@@ -417,6 +418,8 @@ async function* claudeCodeLoop(messages, o) {
     }
   };
   const mapper = new SdkMessageMapper({ messages, takeResult: (id) => run.bridge.takeResult(id), onSessionId: o.onSessionId, onRateLimit: o.onRateLimit, onReply: o.onReply });
+  // limits.mjs reads resetsAt, so they are told the real time.
+  const failure = (text) => Object.assign(new Error(text), mapper.resetsAt ? { resetsAt: mapper.resetsAt } : {});
   void begin(o.keepWarm ? takeSpare(o, o.resume) : null);
 
   let killTimer;
@@ -446,9 +449,9 @@ async function* claudeCodeLoop(messages, o) {
       if (message.subtype === 'error_max_turns') { hitMaxTurns = true; break; }
       if (message.subtype !== 'success') {
         const detail = (message.errors ?? []).join('\n') || mapper.syntheticError || stderrTail.trim();
-        throw new Error(detail || `Claude Code stopped: ${message.subtype}`);
+        throw failure(detail || `Claude Code stopped: ${message.subtype}`);
       }
-      if (message.is_error) throw new Error(message.result || mapper.syntheticError || 'Claude Code request failed.');
+      if (message.is_error) throw failure(message.result || mapper.syntheticError || 'Claude Code request failed.');
       break;
     }
   } finally {

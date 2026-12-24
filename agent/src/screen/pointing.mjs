@@ -55,13 +55,29 @@ export const sameBounds = (a, b) => !!a && !!b && a.length === b.length && a.eve
 
 const same = (a, b) => a.role === b.role && (a.label ?? '').trim() === (b.label ?? '').trim();
 
+// How much two boxes cover each other: 1 the same, 0 apart.
+function overlap(a, b) {
+  if (!a || !b) return 0;
+  const w = Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]), h = Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]);
+  return w > 0 && h > 0 ? (w * h) / (a[2] * a[3] + b[2] * b[3] - w * h) : 0;
+}
+// A box without a name (an email's body in Outlook) is known by its kind and its place, since its number is another
+// box's once one appears before it. Its number only counts when that box has its size too (it scrolled, or the window
+// moved). The helper does the same between the steps of a plan (whichControl, modes.swift).
+function rematchByPlace(expected, fresh, now) {
+  const [best] = fresh.filter((c) => same(expected, c)).map((c) => ({ c, on: overlap(expected.bounds, c.bounds) })).sort((a, b) => b.on - a.on);
+  if (best?.on >= 0.3) return best.c;
+  const size = (c) => (c.bounds ?? []).slice(2).join('x');
+  return now && same(expected, now) && size(now) === size(expected) ? now : null;
+}
+
 // read_window ids are list positions, so after the page changes the same id can be another control.
 // expected: what read_window listed at that id; fresh: the window's controls now. Returns the live control or null.
 export function rematch(expected, fresh, id) {
   if (!expected) return null;
   const now = fresh[id - 1];
+  if (!(expected.label ?? '').trim()) return rematchByPlace(expected, fresh, now);
   if (now && same(expected, now)) return now;
-  if (!(expected.label ?? '').trim()) return null; // nothing to recognise it by
   const [ex, ey] = expected.bounds ?? [0, 0];
   const hits = fresh.filter((c) => same(expected, c));
   hits.sort((a, b) => Math.hypot(a.bounds[0] - ex, a.bounds[1] - ey) - Math.hypot(b.bounds[0] - ex, b.bounds[1] - ey));

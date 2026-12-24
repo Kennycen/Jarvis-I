@@ -79,7 +79,7 @@ const audio = (data) => ({ serverContent: { modelTurn: { parts: [{ inlineData: {
   up.t.calls[0].server({ setupComplete: {} });
   up.t.calls[0].drop(1011, 'internal');
   await tick();
-  assert.equal(up.t.calls.length, 1);
+  assert.equal(up.t.calls[1].params.config.speechConfig.languageCode, 'en-US', 'opened again after a fault, in the same language');
 }
 
 { // Her audio goes out as 24 kHz chunks under one id per turn; the turn's end ends it, and the next turn gets a new id.
@@ -248,14 +248,38 @@ const audio = (data) => ({ serverContent: { modelTurn: { parts: [{ inlineData: {
   assert.equal(live.state, 'closed');
 }
 
-{ // A drop with no resumption handle yet can't be resumed: reason "dropped".
+{ // The service breaks ("Internal error occurred.") before there is a handle: the call opens again, once, by itself.
   const { t, out, live } = setup();
   await live.start();
-  t.calls[0].drop(1011, 'Internal error');
+  t.calls[0].server({ serverContent: { inputTranscription: { text: 'Open' }, outputTranscription: { text: 'Right' } } });
+  t.calls[0].server(audio('AQID'));
+  t.calls[0].server({ toolCall: { functionCalls: [{ id: 'c1', name: 'a' }, { id: 'c2', name: 'b' }] } });
+  live.respond([{ id: 'c1', name: 'a', response: {} }]);
+  t.calls[0].drop(1011, 'Internal error occurred.');
   await tick();
-  assert.equal(t.calls.length, 1);
+  assert.equal(t.calls.length, 2);
+  assert.ok(!out.some((e) => e.type === 'error'), 'they never see it');
+  assert.equal(live.state, 'listening');
+  assert.deepEqual(out.filter((e) => e.type === 'toolCancel').map((e) => e.ids), [['c2']], 'the new call knows nothing of the old one\'s actions');
+  assert.equal(out.filter((e) => e.type === 'audioEnd').length, 1, 'the half-said reply is over');
+  t.calls[1].server({ serverContent: { outputTranscription: { text: 'Hello' } } });
+  assert.equal(out.filter((e) => e.type === 'caption').at(-1).text, 'Hello', 'no words left over from before');
+  t.calls[1].drop(1011, 'Internal error occurred.');
+  await tick();
+  assert.equal(t.calls.length, 2, 'only once');
   assert.equal(out.find((e) => e.type === 'error').reason, 'dropped');
   assert.equal(live.state, 'closed');
+}
+
+{ // Closed on purpose, or refused: not a fault, so it isn't tried again.
+  for (const [code, why] of [[1000, ''], [1008, 'policy'], [1007, 'Request contains an invalid argument.']]) {
+    const { t, out, live } = setup();
+    await live.start();
+    t.calls[0].drop(code, why);
+    await tick();
+    assert.equal(t.calls.length, 1, String(code));
+    assert.equal(out.find((e) => e.type === 'error').reason, 'dropped');
+  }
 }
 
 { // Session limit: a drop after a resumable handle reconnects with that handle, and the call carries on.

@@ -46,4 +46,10 @@ const show = vm.runInNewContext(`(name) => { ${guard} return name; }`, { PANES: 
 assert.equal(show('about'), 'home');
 assert.equal(show('settings'), 'model');
 assert.equal(show('secondbrain'), 'secondbrain');
+
+// Out of credit or usage: shown on top of every tab of the Model page, in the header and in the list of pages.
+assert.equal((js.match(/return \[\.\.\.\(notice \? \[notice\] : \[\]\), head, tabPanel\(/g) ?? []).length, 2);
+assert.match(js, /mark\('model', s\.state === 'off' \? 'not signed in' : state\.outages\?\.length \?/);
+assert.match(js, /role: 'status' \}, \.\.\.state\.outages\.map/, 'read out by a screen reader');
+assert.ok(!/\bel\('[a-z0-9]+', null\b/.test(js), 'el() needs an object for its settings: null stops the whole page');
 console.log('panel pages tests: passed');

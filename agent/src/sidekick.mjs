@@ -68,6 +68,7 @@ import { handoffNote } from './memory/quote.mjs';
 import { DELEGATE_MODES, SUBAGENTS, activeCrew, crewText, delegateNote, findSubagent } from './agents/subagents.mjs';
 import { JOB_KINDS, findModelByName, findModelMention, hybridOn, isChitchat, jobKinds, kindOfTool, parseSpec, pickHeavy } from './core/route.mjs';
 import { becauseOf, createLimits, firstFree, isQuota, limitFrom, untilWords } from './core/limits.mjs';
+import { createOutages, outageFrom, outageWords } from './core/outage.mjs';
 import { SLOTS, isSetting, resolveEffort } from './models/effort.mjs';
 import { pickNotch } from './screen/notch.mjs';
 import { FISH_CHOICES } from './voice/fish.mjs';
@@ -86,7 +87,7 @@ import { showTrayIcon } from './platform/wintray.mjs';
 import { scaleFor } from './screen/pointing.mjs';
 import { createActivity } from './core/activity.mjs';
 import { canCircle, canSnap, cleanMics, highlightChord, talkChords, hasHands, hasHotkeys, hasVoice, hasWakeWord, linuxSession, micTrouble, needsVoiceModel, platformLine, samePair, seesPointer, writeChord, writeChords } from './platform/platform.mjs';
-import { KEY_LINKS, openAuth, accountKeys, fallbackModel, keyCards, keyKinds, seesImages, signInCards } from './models/providers.mjs';
+import { BILLING_LINKS, KEY_LINKS, openAuth, accountKeys, fallbackModel, keyCards, keyKinds, seesImages, signInCards } from './models/providers.mjs';
 import { OLLAMA, connectLocal, contextNote, downNote, forgetLocal, isSmallModel, newServer, noModelsNote, serverFor, serverList, syncLocal as syncServers, withWindow } from './models/local.mjs';
 import { activityLogs, buildReport, redact, reportDir, reportName, reveal, run, scrubConfig, tail } from './core/diagnostics.mjs';
 import { detailsText, explain } from './core/errors.mjs';
@@ -321,7 +322,7 @@ const BEAT_DIR = path.join(DATA_DIR, 'beats');
 const speech = createSpeaker({
   beatStore: { read: (name) => readJson(path.join(BEAT_DIR, `${name}.json`)), write: (name, data) => writeJson(path.join(BEAT_DIR, `${name}.json`), data) },
   emit: (m) => ui(m),
-  log: (kind, data) => logLine(kind, data),
+  log: (kind, data) => { logLine(kind, data); if (kind === 'speech_first_audio') outages.works(tts().id, 'voice'); },
   // Once in a while, not on every reply: the text is there either way.
   onProblem: (what) => {
     // VoiceStudio: said once a minute at most (it's local, so the reason is something they can fix now).
@@ -331,9 +332,10 @@ const speech = createSpeaker({
       if (panelOpen) panel();
       return say(`${what.message} Replies are text until then; I won't switch to a paid voice on my own.`, 'concerned');
     }
+    const out = typeof what === 'string' ? outage(tts().id, 'voice', new Error(what)) : null;
     if (Date.now() - voiceProblemAt < 10 * 60_000) return;
     voiceProblemAt = Date.now();
-    say(voiceProblemText(what, tts().name), 'concerned');
+    say(out ? `${out.title} Replies are text for now. ${out.help}` : voiceProblemText(what, tts().name), 'concerned');
   },
 });
 // The Gemini and OpenAI voices speak with the AI's own key unless they have one of their own: after that key is added,
@@ -615,6 +617,16 @@ function ensureModel() {
 const STICKY_MS = 3 * 60_000;
 let stickyUntil = 0, stickyPick = null, restoreTimer = null;
 const limits = createLimits();
+// Out of credit or usage (core/outage.mjs): said, and shown in the panel until it works again, with or without backups.
+const outages = createOutages({ changed: () => panel() });
+/** What to say when `err` means `id` is out of credit or usage ({ title, help }), noted for the panel; null for any other error. */
+function outage(id, use, err) {
+  const o = outageFrom(err, id), name = id === 'anthropic' ? SIGNIN_NAMES.anthropic : PROVIDER_LABELS[id] ?? TTS[id]?.name ?? id;
+  if (!o) return null;
+  outages.note(id, use, name, o);
+  logLine('outage', { service: id, use, ...o });
+  return outageWords({ name, use, ...o }, Date.now(), ` on the Model page in ${PANEL}`);
+}
 let turnNamed = null; // the model they named this turn: a background agent started this turn follows it
 let retryInfo = null; // a request being retried on the next model after a limit: { sent, from, untilText, count }
 let retryNext = null;
@@ -778,7 +790,7 @@ let turnImage = null; // the picture sent with the request being answered, for s
 const skillsUsed = new Set(); // skills followed during the request being answered (the learning pass may improve one)
 const agents = createAgents({
   fork, ui, root: agentsRoot(), userName, runner: fileURLToPath(new URL('./agentrun.mjs', import.meta.url)),
-  safety: { checkRead, checkWrite: (p, h, o = {}) => checkWrite(p, h, { ...o, readOnly: rawDirs() }), checkOpen, checkLink }, log: (kind, data) => { logLine(kind, data); if (kind === 'agent_end') panel(); }, // a scheduled job's row shows how its run went
+  safety: { checkRead, checkWrite: (p, h, o = {}) => checkWrite(p, h, { ...o, readOnly: rawDirs() }), checkOpen, checkLink }, log: (kind, data) => { logLine(kind, data); if (kind === 'agent_end') { if (data.state === 'failed' && data.provider && data.provider !== 'codex') outage(data.provider, 'answers', new Error(data.reason ?? '')); panel(); } }, // a scheduled job's row shows how its run went
   config: {
     model: agentModel, subagent: (name) => { const s = config.subagents ? findSubagent(name, crewNow()) : null; return s ? { id: s.id, label: s.label, type: s.type, role: s.role, spec: s.spec.spec, slot: s.slot } : null; }, userWords: () => turnWords, openUrl: (u) => openUrl(u), creds: (m) => credsFor(m.provider, m.model), mode: () => config.mode, allowActions: () => !!config.allowActions, skipAllow: () => !!config.allowActions && !!config.skipAllow, readOnly: rawDirs, image: () => turnImage,
     open: (p) => (process.platform === 'win32' ? winOpen(p) : new Promise((r) => execFile(MAC ? 'open' : 'xdg-open', [p], () => r()))),
@@ -1730,6 +1742,8 @@ const liveCall = createLiveCall({
   inkStarted: (id, seg) => ink.started(id, seg),
   // A hung-up call gets the memory pass a Classic conversation gets when it ends (logged as memory, why live_<how>).
   onEnd: (messages, why) => memoryPass({ id: 'live', messages }, `live_${why}`),
+  model: liveModelNow, answered: () => outages.works(liveProvider(), 'live'),
+  failed: (reason, message) => { if (reason === 'quota') outage(liveProvider(), 'live', new Error(message)); },
 });
 // news: the agent ids this system turn passes on.
 const snoozeListenOn = () => VOICE_OK && !!config.voice && !!config.snoozeListen && voiceReady() && !intro;
@@ -1933,6 +1947,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
     ui({ kind: 'agent', e: stalled ? { type: 'error', message: stallMessage(), speech: voice?.id ?? null } : { type: 'done', speech: voice?.id ?? null, ...(listen ? { listen } : {}) } });
     logUsage({ ...use, ms: Date.now() - use.t });
     worked = !stalled && !controller.signal.aborted;
+    if (worked) outages.works(config.provider, 'answers');
     learnAfter = !config.lite && shouldLearn({ on: config.learnSkills !== false, okTools: learn.ok, errors: learn.bad, aborted: stalled || controller.signal.aborted, system: !turnWords, saved: learn.saved });
     logLine('timing', { kind: 'model', heard: byVoice ? words?.ms : undefined, start: byVoice && words ? use.t - words.at : undefined, ...first, ...spent.sums(), done: Date.now() - use.t });
     logLine('request_done', { turn, ms: Date.now() - use.t, calls: use.calls, tools: use.tools, in: use.in, cacheRead: use.cacheRead, cacheWrite: use.cacheWrite, out: use.out });
@@ -1940,6 +1955,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
     lastFailed = true;
     hatchOff();
     if (controller.signal.aborted) voice?.abort(); else { spoken?.flush(); voice?.end(); }
+    const out = controller.signal.aborted || stalled || config.provider === 'local' ? null : outage(config.provider, 'answers', err);
     // A usage limit: note when it resets, and carry the request on with the next model that's free. The next model
     // opens its reply by saying so (the handoff note), so they're told in its own voice.
     const lim = controller.signal.aborted || stalled || config.provider === 'local' || !(config.hybrid || config.backups) ? null : limitFrom(err);
@@ -1954,7 +1970,8 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
     if (retryNext) ui({ kind: 'agent', e: { type: 'done' } });
     else if (controller.signal.aborted && quiet) ui({ kind: 'agent', e: { type: 'done' } });
     else {
-      const msg = stalled ? stallMessage() : controller.signal.aborted ? 'Okay, stopping.' : aloud(problem('reply', err, { who: PROVIDER_LABELS[config.provider] }));
+      const p = stalled || controller.signal.aborted ? null : problem('reply', err, { who: PROVIDER_LABELS[config.provider] });
+      const msg = stalled ? stallMessage() : !p ? 'Okay, stopping.' : out ? `${out.title} ${out.help}` : aloud(p);
       console.error('prompt failed', err);
       ui({ kind: 'agent', e: { type: 'error', message: msg, speech: voice?.id ?? null } });
     }
@@ -2034,6 +2051,7 @@ async function oauthLogin(provider, id = `l${++loginSeq}`) {
     if (!live()) return;
     // Claude Code keeps Claude's token itself (signInWithClaudeCode saved the marker).
     if (provider !== 'anthropic') await auth.setCredentials(dualAuthProvider(provider)?.oauthKey ?? provider, creds);
+    outages.forget(provider);
     await refreshAuth();
     if (!config.provider || !signedIn.get(config.provider)) { config.provider = null; ensureModel(); }
     agent = null;
@@ -2066,6 +2084,7 @@ async function apiKeyLogin(id, given) {
   if (!key?.trim()) return;
   const baseUrl = variant?.baseUrl ?? meta.apiKeyBaseUrl;
   await auth.setCredentials(variant?.key ?? provider, { accessToken: key.trim(), refreshToken: '', expiresAt: Date.now() + 100 * 365 * 864e5, ...(baseUrl ? { baseUrl } : {}) });
+  outages.forget(provider);
   await refreshAuth(); ensureModel(); agent = null;
   if (CATALOG_PROVIDERS.includes(provider)) refreshCatalogs(provider);
   // A Gemini or OpenAI key for the AI speaks too, unless the voice has a key of its own.
@@ -2094,6 +2113,7 @@ async function signOut(provider) {
     const text = `I couldn't remove ${label}. Try again in a moment.`;
     say(text, 'concerned'); return panelNote(text, true);
   }
+  outages.forget(provider);
   await refreshAuth();
   await syncVoiceKey(provider);
   if (config.provider === provider || !signedIn.get(config.provider)) { config.provider = null; config.model = null; ensureModel(); saveConfig(); }
@@ -2315,6 +2335,7 @@ async function voiceKeyLogin({ provider = tts().id, thenVoice = false, given = n
   if (thenVoice || config.replies !== 'voice') config.replies = 'voice';
   saveConfig(); agentStale = true;
   menu(); if (onboarding) obState();
+  outages.forget(t.id);
   voiceProblemAt = 0; // a new key's first failure is said straight away
   if (!tried.ok) return say(`${t.name} key saved, but it won't speak yet: ${voiceWhy(tried.message)}. Replies are text until it does.`, 'concerned');
   note?.(`${t.name} key saved. Voice is on.`);
@@ -2675,7 +2696,7 @@ function panelState() {
     version: VERSION, whatsNewFrom: config.whatsNewFrom ?? null, os: MAC ? 'mac' : process.platform === 'win32' ? 'win' : LINUX ? 'linux' : 'other', snap: SNAP_OK,
     // Wayland: shortcuts are commands bound in the desktop's settings (bind), and there's no Cursor size.
     wayland: WAYLAND, bind: HOTKEYS_OK ? null : BIND,
-    status: busy ? { state: 'busy', text: doing ?? 'Thinking' } : loggingIn ? { state: 'busy', text: loginStatus || `Signing in to ${PROVIDER_LABELS[loggingIn]}` } : current ? { state: 'ready', text: 'Ready' } : { state: 'off', text: 'Not signed in' },
+    status: busy ? { state: 'busy', text: doing ?? 'Thinking' } : loggingIn ? { state: 'busy', text: loginStatus || `Signing in to ${PROVIDER_LABELS[loggingIn]}` } : current && outages.of(config.provider, 'answers') ? { state: 'stuck', text: outageWords(outages.of(config.provider, 'answers')).title.replace(/\.$/, '') } : current ? { state: 'ready', text: 'Ready' } : { state: 'off', text: 'Not signed in' },
     busy: busy || instant.busy(), busySince: busy ? busySince : null, canNew: !busy && !!session?.messages.length,
     // The type-to-ask shortcut, for the Ask button's tooltip (none on Wayland).
     askKeys: HOTKEYS_OK ? writeSymbols() || null : null,
@@ -2712,6 +2733,8 @@ function panelState() {
     listening: liveCall.open ? 'call' : voiceListening ? 'mic' : null,
     // The model they chose: `model` is the one answering now, which hybrid and backup models change for a while.
     chosen: defaultPick ? { provider: defaultPick.provider, id: defaultPick.model, name: modelName(defaultPick.model), providerLabel: PROVIDER_LABELS[defaultPick.provider] ?? defaultPick.provider } : null,
+    // Out of credit or usage right now: what for, in words, and whether I can open the page where credit is added.
+    outages: outages.list().map((o) => ({ id: o.id, use: o.use, kind: o.kind, ...outageWords(o), pay: o.kind === 'credit' && Object.hasOwn(BILLING_LINKS, o.id) })),
     keyPages: Object.keys(KEY_LINKS), // the services whose key page I can open
     loggingIn,
     recent: activity.recent,
@@ -3063,6 +3086,7 @@ async function onMenu(id, via) {
   else if (id.startsWith('phone:taps:')) phone.setTaps(id === 'phone:taps:on');
   else if (id.startsWith('phone:remove:')) await phone.remove(id.slice(13));
   else if (/^voicemode_(classic|live)$/.test(id)) switchVoiceMode(id.slice(10));
+  else if (id.startsWith('billing:') && Object.hasOwn(BILLING_LINKS, id.slice(8))) openUrl(BILLING_LINKS[id.slice(8)]);
   else if (id.startsWith('keypage:') && Object.hasOwn(KEY_LINKS, id.slice(8))) openUrl(KEY_LINKS[id.slice(8)]);
   else if (id === 'talk') await talkFromPanel();
   else if (id.startsWith('output:')) await setOutput(parseOutput(id));

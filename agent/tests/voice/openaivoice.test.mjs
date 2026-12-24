@@ -46,7 +46,7 @@ const reads = (ws) => ws.sent.filter((m) => m.type === 'response.create');
   assert.equal(a.got.errors[0].status, 401); assert.equal(a.got.errors[0].heard, false);
   const b = start(); b.v.say('Hi.'); await tick();
   b.fake.ws.say({ type: 'response.done', response: { status: 'failed', status_details: { error: { code: 'insufficient_quota', message: 'You exceeded…' } } } });
-  assert.equal(b.got.errors[0].status, 429); assert.match(b.got.errors[0].message, /out of credit or over its limit/);
+  assert.equal(b.got.errors[0].status, 429); assert.match(b.got.errors[0].message, /is out of credit$/);
   const c = start(); c.v.say('Hi.'); await tick(); c.fake.ws.say({ type: 'response.done', response: { status: 'completed' } });
   assert.match(c.got.errors[0].message, /no audio/);
   const d = start({ audioTimeout: 20 }); d.v.say('Hi.'); await tick(60); assert.match(d.got.errors[0].message, /stopped sending/);
