@@ -24,6 +24,7 @@ removed the day after.
 | 7 | The 10 Python skills rewritten in Node | done, tried by the owner |
 | 7b | What Freefall had and Jarvis didn't (see the log) | built and installed, checks pass, not tried in real apps, with real calls or by the owner |
 | 7c | Live calls that finish the job: [plan](superpowers/plans/2026-12-23-live-accuracy.md) | parts 1 to 3 (voice, clicking, Drive's pointer) built, installed and tested with stand-ins; the owner tried them, which led to 2b and 2c; part 4 (calls and chats share; a worker does the longer tasks) built; part 5 (proof) next |
+| 7d | Visuals made on the spot: [design](superpowers/specs/2026-12-24-visuals-on-the-spot-design.md), [plan](superpowers/plans/2026-12-24-visuals-on-the-spot.md) | in progress on branch `feat/visuals`: task 1 of 8 (the sealed window) done |
 | 8 | Licence check and the first Mac download | [planned](superpowers/plans/2026-12-22-phase-8-first-download.md), on hold until the owner has tested everything |
 
 The full plan is in [superpowers/plans/2026-12-22-freefall-merge.md](superpowers/plans/2026-12-22-freefall-merge.md).
@@ -165,6 +166,14 @@ scripts/check.sh
   critical one, `cross-spawn`, only affects Windows. Update them in a commit of their own, before phase 8 at the latest.
 
 ## Log
+
+### 2026-12-24: Visuals made on the spot (in progress, branch `feat/visuals`)
+
+- **Why:** the owner asked for a new visual per question, as Claude and ChatGPT make them. "Explain bubble sort" gave a flow card with tangled lines.
+- **What the owner chose:** the AI builds each visual from a Jarvis kit of tested parts; today's cards stay for quick answers. Then: subtitles changed by voice.
+- **Task 1, the sealed window** (`visual.rs`, `ui/visual/`): [decision 5](decisions/0005-ai-programs-in-a-sealed-window.md). `cargo run --example visual_proof` tries to
+  break out; it found three ways to the network that the page's policy doesn't cover, now closed. Run it after a Tauri or macOS update.
+- `cp14-connections` ("a restarted helper gets the live mode back") failed once under load before any of this, and passes alone.
 
 ### 2026-12-24: Jarvis says why words weren't found on a page
 

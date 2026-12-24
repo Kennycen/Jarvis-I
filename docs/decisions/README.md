@@ -9,3 +9,4 @@ surprise the next developer. Don't rewrite old pages; add a new one that replace
 | [2](0002-port-freefall-features.md) | Port Freefall's features instead of running its engine |
 | [3](0003-modes-enforced-twice.md) | Enforce modes in the agent and in the hands helper |
 | [4](0004-skills-in-node.md) | Rewrite the Python skills in Node |
+| [5](0005-ai-programs-in-a-sealed-window.md) | An AI's program may run, in a sealed window |

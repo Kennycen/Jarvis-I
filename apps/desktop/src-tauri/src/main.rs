@@ -14,6 +14,7 @@ mod sidecar;
 #[cfg(target_os = "macos")]
 mod snapshot;
 mod tap;
+mod visual;
 mod voice;
 
 use std::fs::OpenOptions;
@@ -1884,6 +1885,7 @@ fn handle_sidecar(app: &AppHandle, msg: Value) {
                 to_panel(app, m);
             }
         }
+        Some("visual") => visual::handle(app, &msg),
         Some("panel_show") => show_panel(app, None, false),
         Some("panel_low") => panel_low(app),
         Some("panel_aside") => panel_aside(app),
@@ -2057,7 +2059,18 @@ fn main() {
         .manage(HighlightChord(Mutex::new(vec!["control".into(), "command".into()])))
         .manage(VoiceModel(Mutex::new(None)))
         .manage(PermGuide(Mutex::new(None)))
-        .invoke_handler(tauri::generate_handler![buddy, ink_wait, set_hot, set_hit_rects, sidecar_send, set_typing, perm_status, perm_request, perm_guide, screen_check, open_settings, onboarding_finish, guide_close, panel_hide, panel_ask, pick_folder, esc_watch, relaunch, focus_guide, guide_aside, drag_window, zoom_panel])
+        .invoke_handler({
+            let all: Box<dyn Fn(tauri::ipc::Invoke<Wry>) -> bool + Send + Sync> =
+                Box::new(tauri::generate_handler![buddy, ink_wait, set_hot, set_hit_rects, sidecar_send, set_typing, perm_status, perm_request, perm_guide, screen_check, open_settings, onboarding_finish, guide_close, panel_hide, panel_ask, pick_folder, esc_watch, relaunch, focus_guide, guide_aside, drag_window, zoom_panel, visual::visual_say]);
+            // A visual's window holds a program an AI wrote: it gets its own two commands and no others.
+            move |invoke| {
+                if visual::may(invoke.message.webview_ref().label(), invoke.message.command()) {
+                    return all(invoke);
+                }
+                invoke.resolver.reject("not allowed");
+                true
+            }
+        })
         .on_menu_event(|app, e| match e.id.as_ref() {
             "quit" => app.exit(0),
             "restart" => spawn_sidecar(app),
@@ -2070,6 +2083,8 @@ fn main() {
                 // Hidden (no Dock, no visible menu bar) but gives text fields Cmd+V/C/X/A/Z.
                 app.set_menu(Menu::default(app.handle())?)?;
             }
+
+            visual::init(|app, news| to_sidecar(app, &news));
 
             let starting = MenuItem::with_id(app, "status", "Starting Jarvis…", false, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit Jarvis", true, None::<&str>)?;
