@@ -182,6 +182,9 @@ const setup = ({ tools = [], key = 'k', answer = null, newTurn, now, log, watch 
 
 { // The mic card names the cause: a refused permission points to the Privacy settings, any other mic trouble stays general.
   assert.match(liveErrorText('mic_permission'), /Privacy settings/);
+  assert.equal(liveErrorText('quota', 'Gemini', 'Claude'), 'Gemini Live has reached its usage limit for now. Claude answers in Classic and has its own limit. Switch to Classic to keep talking?');
+  assert.match(liveErrorText('quota', 'OpenAI', 'Claude'), /over its limit\. Claude answers in Classic and has its own limit\. Switch/);
+  assert.doesNotMatch(liveErrorText('quota'), /own limit/);
   assert.match(liveErrorText('mic_permission'), /Classic/);
   assert.doesNotMatch(liveErrorText('mic'), /Privacy/);
 }
@@ -208,10 +211,10 @@ const setup = ({ tools = [], key = 'k', answer = null, newTurn, now, log, watch 
 }
 
 { // The log says which voice model each call used, and the app hears when it answered and when its usage ran out.
-  const t = fakeTransport(), logs = [], heard = [];
+  const t = fakeTransport(), logs = [], heard = [], cards = [];
   const call = createLiveCall({
     makeBrain: async (emit) => createLiveBrain({ emit, connect: t.connect, key: 'k', tools: [], system: '' }), model: () => 'steady-voice',
-    ui: () => {}, send: () => {}, ask: async () => null, toClassic: () => {}, log: (event, data) => logs.push([event, data]),
+    ui: () => {}, send: () => {}, ask: async (o) => { cards.push(o.placeholder); return null; }, other: () => 'Claude', toClassic: () => {}, log: (event, data) => logs.push([event, data]),
     answered: () => heard.push('answered'), failed: (reason, message) => heard.push([reason, message]),
   });
   await call.toggle();
@@ -221,6 +224,7 @@ const setup = ({ tools = [], key = 'k', answer = null, newTurn, now, log, watch 
   t.calls[0].drop({ code: 1011, reason: 'You exceeded your current quota' });
   await until(() => heard.length > 1);
   assert.deepEqual(heard, ['answered', ['quota', 'You exceeded your current quota']], 'answered is said once a call');
+  assert.deepEqual(cards, [liveErrorText('quota', 'Gemini', 'Claude')], 'the card names the AI that answers in Classic');
   assert.equal(logs.find(([e]) => e === 'live_start')[1].model, 'steady-voice');
   assert.equal(logs.find(([e]) => e === 'live_end')[1].model, 'steady-voice');
 }

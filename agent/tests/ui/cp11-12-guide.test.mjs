@@ -324,3 +324,57 @@ console.log('cp11-12-guide: CP-11 onboarding flow and CP-12 pasted keys ok');
   g.$('plan-ok').click(); assert.deepEqual(g.sent.at(-1), { type: 'menu', id: 'plan_ok' });
   assert.equal(g.$('plan-note').hidden, true);
 }
+
+// Live: once its key is in, Claude and ChatGPT can be added too. It's optional, and says what they're for.
+{
+  const keyed = { step: 3, voiceMode: 'live', geminiKey: true, connected: { provider: 'Gemini', model: 'A model' }, apikey: state().apikey.map((p) => ({ ...p, connected: p.id === 'gemini' })) };
+  const g = openGuide();
+  await tick(); g.reply(state({ step: 3, voiceMode: 'live' })); await tick();
+  assert.ok(g.$('providers').hidden && g.$('ai-also').hidden, 'one thing at a time: first the key for the call');
+  g.reply(state(keyed)); await tick();
+  assert.equal(g.$('ai-also').hidden, false);
+  assert.match(g.$('ai-also').textContent, /^Optional: .*Claude or ChatGPT.*type.*background.*own limit/);
+  assert.equal(g.$('providers').hidden, false);
+  const cards = [...g.$('providers').querySelectorAll('button')];
+  assert.deepEqual(cards.map((b) => b.querySelector('span').textContent), ['Claude', 'ChatGPT'], 'Gemini is connected already');
+  assert.equal(g.$('next').disabled, false, 'Continue works without a second account');
+  cards[0].onclick();
+  assert.equal(g.sent.at(-1).type, 'ob_login'); assert.equal(g.sent.at(-1).provider, 'anthropic');
+  assert.equal(g.$('providers').hidden, false, 'the card stays, waiting for the browser');
+  g.$('providers').querySelector('button').onclick(); // clicked again: cancelled, and its 3-minute wait stops
+  assert.equal(g.sent.at(-1).type, 'ob_login_cancel');
+  // The key is in, so its box makes way; a link brings it back, and a working new key puts it away again.
+  assert.equal(g.$('key-form').hidden, true); assert.equal(g.$('key-again').hidden, false);
+  g.click('key-again');
+  assert.equal(g.$('key-form').hidden, false); assert.equal(g.$('key-again').hidden, true);
+  g.$('key-input').value = FAKE_KEY; g.submit('key-form');
+  g.reply({ kind: 'login', provider: 'gemini', phase: 'error', error: "That key didn't work." }); await tick();
+  assert.equal(g.$('key-form').hidden, false, 'a key that fails can be tried again');
+  g.$('key-input').value = FAKE_KEY; g.submit('key-form');
+  g.reply({ kind: 'login', provider: 'gemini', phase: 'done' }); g.reply(state(keyed)); await tick();
+  assert.equal(g.$('key-form').hidden, true);
+  // Classic doesn't show the extra line.
+  const c = openGuide(); await tick(); c.reply(state({ step: 3 })); await tick();
+  assert.equal(c.$('ai-also').hidden, true); assert.equal(c.$('key-again').hidden, true);
+}
+
+// A second AI connected: setup asks which one answers, and changes nothing by itself.
+{
+  const offer = { text: 'Claude is connected, but Gemini still answers you. Use Claude from now on?', yes: 'Use Claude', no: 'Keep Gemini' };
+  const g = openGuide();
+  await tick(); g.reply(state({ step: 3 })); await tick();
+  assert.equal(g.$('switch-note').hidden, true);
+  g.reply(state({ step: 3, offer, planWelcome: true })); await tick();
+  assert.ok(!g.$('plan-note').hidden && g.$('switch-note').hidden, 'one message at a time');
+  g.click('plan-ok');
+  assert.equal(g.$('switch-note').hidden, false);
+  for (const [button, id] of [['switch-yes', 'switch:yes'], ['switch-no', 'switch:no']]) {
+    g.reply(state({ step: 3, offer })); await tick();
+    assert.equal(g.$('switch-note').hidden, false);
+    assert.equal(g.$('switch-text').textContent, offer.text);
+    assert.deepEqual([g.$('switch-yes').textContent, g.$('switch-no').textContent], ['Use Claude', 'Keep Gemini']);
+    g.click(button);
+    assert.deepEqual(g.sent.at(-1), { type: 'menu', id });
+    assert.equal(g.$('switch-note').hidden, true);
+  }
+}

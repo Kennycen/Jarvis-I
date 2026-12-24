@@ -7,19 +7,20 @@
 //   {kind:'live', heard}        what they're saying, so far
 //   {kind:'live', turn:true}    she's answering: the listening bubble makes way for her reply
 // The helper hears {type:'live_capture', on} (through send) to start and stop the call's mic.
+import { answersInClassic } from '../core/outage.mjs';
 import { createLiveClock } from '../core/turnclock.mjs';
 import { toolLog } from '../safety/safety.mjs';
 
 const ERRORS = {
   key: (s) => `Live mode needs a working ${s} key. Add one on the Model page in Settings, or switch to Classic.`,
-  quota: (s) => (s === 'OpenAI' ? 'Your OpenAI account is out of credit or over its limit. Switch to Classic to keep talking?' : `${s} Live has reached its usage limit for now. Switch to Classic to keep talking?`),
+  quota: (s, other) => `${s === 'OpenAI' ? 'Your OpenAI account is out of credit or over its limit.' : `${s} Live has reached its usage limit for now.`}${other ? ` ${answersInClassic(other)}` : ''} Switch to Classic to keep talking?`,
   network: (s) => `I couldn't reach ${s} Live. Check the internet, or switch to Classic.`,
   dropped: () => 'The Live call dropped. Switch to Classic to keep talking?',
   mic: () => "I can't use the microphone for the Live call. Switch to Classic?",
   mic_permission: () => "macOS isn't letting me use the microphone for the Live call. Turn on Jarvis in the Privacy settings I just opened, or switch to Classic.",
 };
-/** What the card says. service: whose Live call it is ('Gemini' or 'OpenAI'). */
-export const liveErrorText = (reason, service = 'Gemini') => (ERRORS[reason] ?? ERRORS.dropped)(service);
+/** What the card says. service: whose Live call it is ('Gemini' or 'OpenAI'). other: the AI that still answers in Classic ('' when unknown). */
+export const liveErrorText = (reason, service = 'Gemini', other = '') => (ERRORS[reason] ?? ERRORS.dropped)(service, other);
 export const SWITCH_TO_CLASSIC = 'Switch to Classic';
 // ponytail: how long held draw marks wait for her voice before drawing anyway (a walkthrough step waiting for a click
 // gets no voice until after it). A guess: needs a calibration pass on a real call, with a real mic and speakers.
@@ -54,9 +55,10 @@ const frameLevel = (data) => {
  * the tools and what they returned), for the memory pass Classic runs when a conversation ends; only when he said
  * enough (MIN_LEARN_CHARS), and never when the app quits. watch: watches the screen for the call (livewatch.mjs), from
  * when it is up until it is hung up; null: it can't here. answered(): her voice came, once a call. failed(reason, message):
- * a call ended by a problem. model(): the voice model a call uses, for the log. service: whose call it is, for the words of a failure.
+ * a call ended by a problem. model(): the voice model a call uses, for the log. service: whose call it is, for the words of a failure;
+ * other(): the AI that still answers in Classic, for the same words.
  */
-export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () => null, hangUpHint = '', newTurn = () => {}, log = () => {}, inkStarted = () => {}, onEnd = () => {}, answered = () => {}, failed = () => {}, model = () => '', watch = null, service = () => 'Gemini', holdMs = DRAW_HOLD_MS, cutIn = CUT_IN, now = Date.now }) {
+export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () => null, hangUpHint = '', newTurn = () => {}, log = () => {}, inkStarted = () => {}, onEnd = () => {}, other = () => '', answered = () => {}, failed = () => {}, model = () => '', watch = null, service = () => 'Gemini', holdMs = DRAW_HOLD_MS, cutIn = CUT_IN, now = Date.now }) {
   let brain = null, call = 0, capturing = false, opening = false;
   let ready = false, pending = []; // ready: the call is up; pending: crops waiting for it
   let watched = false; // the screen is being watched for this call
@@ -241,7 +243,7 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
   async function fail(reason, message) {
     if (brain) { hangUp(reason); log('live_error', { reason, message: String(message ?? '').slice(0, 200) }); }
     failed(reason, message);
-    const yes = await ask({ placeholder: liveErrorText(reason, service()), choices: [SWITCH_TO_CLASSIC, 'Not now'] });
+    const yes = await ask({ placeholder: liveErrorText(reason, service(), other()), choices: [SWITCH_TO_CLASSIC, 'Not now'] });
     if (yes) toClassic();
   }
 

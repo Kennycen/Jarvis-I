@@ -70,6 +70,27 @@ try {
   assert.deepEqual(fine.outages, []);
   await next((m) => state(m)?.status?.state === 'ready', 'Ready again', at);
 
+  // A second AI connected: a card asks which one answers. Keeping the first, or answering nothing, changes nothing.
+  const asked = (from) => next((m) => m.type === 'ui' && m.msg?.kind === 'ask' && /still answers/.test(m.msg.placeholder), 'the question', from);
+  at = send({ type: 'panel_key', provider: 'openai', key: 'sk-FAKE-openai-0123456789' });
+  let card = (await asked(at)).msg;
+  assert.match(card.placeholder, /^OpenAI is connected, but Claude still answers you\. Use OpenAI from now on\?$/);
+  assert.deepEqual(card.choices, ['Use OpenAI', 'Keep Claude']);
+  at = send({ type: 'answer', id: card.id, text: null });
+  send({ type: 'panel_open' });
+  assert.equal(state(await next((m) => state(m), 'the panel', at)).model.provider, 'anthropic', 'kept');
+  // The same key again isn't a new AI: nothing is asked.
+  at = send({ type: 'panel_key', provider: 'openai', key: 'sk-FAKE-openai-9876543210' });
+  await next((m) => m.type === 'panel' && m.msg?.kind === 'note' && /OpenAI is connected/.test(m.msg.text), 'the key saved', at);
+  await settle(200);
+  assert.ok(!out.slice(at).some((m) => m.msg?.kind === 'ask'), 'not asked twice');
+  // Another one, and yes this time (what a click on the first button sends).
+  at = send({ type: 'panel_key', provider: 'gemini', key: 'AIza-FAKE-gemini-0123456789' });
+  card = (await asked(at)).msg;
+  assert.deepEqual(card.choices, ['Use Gemini', 'Keep Claude']);
+  at = send({ type: 'answer', id: card.id, text: 'yes' });
+  await next((m) => state(m)?.model?.provider === 'gemini', 'the switch', at);
+
   const log = fs.readdirSync(path.join(data, 'Jarvis', 'Data', 'logs')).map((f) => fs.readFileSync(path.join(data, 'Jarvis', 'Data', 'logs', f), 'utf8')).join('');
   assert.match(log, / outage \{"service":"anthropic","use":"answers","kind":"credit","resets":null\}/);
   console.log('outage sidecar tests: passed');

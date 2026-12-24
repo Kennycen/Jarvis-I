@@ -62,10 +62,14 @@
       <h1 id="h-2">Give me a brain</h1>
       <div class="providers two" id="ai-version" role="radiogroup" aria-label="Which version of Jarvis"></div>
       <p class="lead" id="ai-lead">Sign in with an AI account you have. Using GG Coder? You're already in.</p>
+      <!-- Live, once the call's key is in: a second AI is welcome, never needed. -->
+      <p class="lead" id="ai-also" hidden>Optional: add Claude or ChatGPT too. It answers what you type and does background jobs, and has its own limit.</p>
       <div class="providers" id="providers"></div>
       <div class="providers keys" id="key-providers" hidden></div>
       <!-- Once, after the first sign-in with ChatGPT: the words OpenAI asks for. -->
       <div class="px row" id="plan-note" role="status" hidden><div><h2>You’re using your ChatGPT plan</h2><p>What you ask with an OpenAI model uses it. See and limit that in ChatGPT’s settings.</p></div><button class="px btn ghost" type="button" id="plan-ok">Got it</button></div>
+      <!-- A second AI connected: which one answers? Nothing changes by itself. -->
+      <div class="px row" id="switch-note" role="status" hidden><p id="switch-text"></p><div class="pair"><button class="px btn primary" type="button" id="switch-yes"></button><button class="px btn ghost" type="button" id="switch-no"></button></div></div>
       <form class="inline" id="code-form" hidden>
         <label for="code-input" id="code-label">Paste the code from your browser</label>
         <div class="field-row">
@@ -83,6 +87,7 @@
           <button class="px btn primary" type="submit" id="key-save">Save</button>
         </div>
       </form>
+      <button class="link" type="button" id="key-again" hidden>Replace the key</button>
       <button class="link" type="button" id="key-toggle">Use an API key instead</button>
       <p class="error" id="login-error" role="alert" hidden></p>
       <p class="note">Your messages, and screenshots when you ask about the screen, go to the AI provider you pick, under its privacy policy.</p>

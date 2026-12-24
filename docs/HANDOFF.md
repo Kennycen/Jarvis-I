@@ -79,6 +79,10 @@ scripts/check.sh
 
 ## Known problems
 
+- **A second AI wasn't tried with real accounts (24 December; it's installed and starts).** The question after connecting one was tested with stand-ins
+  and made-up keys, and the setup page in Chrome with sample data. A real Claude or ChatGPT sign-in while Gemini answers is still to do.
+- **Calls and typed chats don't know about each other.** Only lasting facts are kept from a call. Planned with part 4 of the Live plan: a
+  short summary each way. It sends call content to the chat AI, so "Who gets what" (`whogets.mjs`) must say so.
 - **Resizing is only partly tried by hand (24 December).** In the installed app the window was resized, its size was saved and the tour
   opened. Still to try: the size after a restart, a double click on the header, and a second screen. The size rules have tests.
 - **Not tried by hand in the app or with a real ChatGPT account (24 December; it's installed and starts):** the window that stays open, how it goes behind the
@@ -141,6 +145,15 @@ scripts/check.sh
   critical one, `cross-spawn`, only affects Windows. Update them in a commit of their own, before phase 8 at the latest.
 
 ## Log
+
+### 2026-12-24: Adding a second AI
+
+- **Setup with a Live call** hid the Claude and ChatGPT sign-ins. Once the call's key is in they show as optional, with what they're for. The
+  key box folds away behind "Replace the key", so the page still fits without scrolling.
+- **Who answers** (`models/switchoffer.mjs`): connecting a second AI never changed which one answers, and nothing said so. Now it's asked: in
+  setup on the page, in the app on a card. No answer keeps the one in use. Not asked for a new key of the same AI, or a key added for calls.
+- **Limits:** when a call runs out, the card and the notice name the AI that answers in Classic and say it has its own limit, unless that AI
+  is out too or is the same service.
 
 ### 2026-12-24: A window of any size, and a short tour
 

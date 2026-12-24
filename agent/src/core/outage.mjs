@@ -32,17 +32,22 @@ export function outageFrom(err, provider = '', now = Date.now()) {
 const WHO = { answers: (/** @type {string} */ n) => n, live: (/** @type {string} */ n) => `${n} Live`, voice: (/** @type {string} */ n) => `The ${n} voice` };
 const INSTEAD = { answers: 'pick another model', live: 'talk in Classic', voice: 'pick another voice' };
 
+/** Each service has its own limit: the one that still answers in Classic, in one sentence. @param {string} name */
+export const answersInClassic = (name, there = 'in Classic') => `${name} answers ${there} and has its own limit.`;
+
 /**
  * What to tell them: { title: what happened, help: what to do }. where: added after "pick another model" (" on the Model page").
- * @param {{ name: string, use: OutageUse, kind: OutageKind, resets: number | null }} o @param {number} [now] @param {string} [where]
+ * other: for a Live call, the AI that answers in Classic, when it's another service that isn't out itself.
+ * @param {{ name: string, use: OutageUse, kind: OutageKind, resets: number | null, other?: string }} o @param {number} [now] @param {string} [where]
  */
-export function outageWords({ name, use, kind, resets }, now = Date.now(), where = '') {
+export function outageWords({ name, use, kind, resets, other = '' }, now = Date.now(), where = '') {
   const who = WHO[use](name), instead = `${INSTEAD[use]}${use === 'answers' ? where : ''}`;
-  if (kind === 'credit') return { title: `${who} is out of credit.`, help: `Add credit to that account, or ${instead}.` };
+  const also = use === 'live' && other ? ` ${answersInClassic(other, 'there')}` : '';
+  if (kind === 'credit') return { title: `${who} is out of credit.`, help: `Add credit to that account, or ${instead}.${also}` };
   const when = resets ? untilWords(resets, now) : '';
   return {
     title: `${who} has reached its usage limit.`,
-    help: when ? `It works again ${/^\d/.test(when) ? 'at ' : ''}${when}. Until then, ${instead}.` : `It didn't say when it works again. Try later, or ${instead}.`,
+    help: when ? `It works again ${/^\d/.test(when) ? 'at ' : ''}${when}. Until then, ${instead}.${also}` : `It didn't say when it works again. Try later, or ${instead}.${also}`,
   };
 }
 

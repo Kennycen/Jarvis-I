@@ -4,6 +4,7 @@
       "version": null,
       "date": "2026-12-24",
       "items": [
+        { "kind": "improved", "title": "Adding a second AI", "text": "I ask which one should answer. In setup you can add one to a Live call too." },
         { "kind": "new", "title": "Show me around", "text": "A short tour of this window. Take it again any time from the button at the top." },
         { "kind": "new", "title": "Make this window any size", "text": "Drag an edge, or double click the top to fill the screen. I keep the size you pick." },
         { "kind": "fixed", "title": "No more empty scrolling", "text": "A page only gets a scroll bar when there's something below." },

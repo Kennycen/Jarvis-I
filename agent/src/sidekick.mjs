@@ -75,6 +75,7 @@ import { pickNotch } from './screen/notch.mjs';
 import { FISH_CHOICES } from './voice/fish.mjs';
 import { createOutput, parseOutput } from './voice/output.mjs';
 import { firstService, providerOrder } from './models/pickorder.mjs';
+import { switchOffer } from './models/switchoffer.mjs';
 import { GEMINI_CHOICES, GEMINI_DEFAULT_VOICE, GEMINI_LOOK_VOICES, GEMINI_MODEL, GEMINI_VOICES } from './voice/gemini.mjs';
 import { DEFAULT_ADDRESS, accentFor, cleanAddress, personaLine } from './core/persona.mjs';
 import { createSecrets, retryLoad, runInput } from './safety/secrets.mjs';
@@ -606,9 +607,31 @@ function ensureModel() {
   const p = firstService(config.provider, MENU_PROVIDERS, (x) => runnable(x).length > 0);
   if (!p) return false;
   config.provider = p;
-  config.model = fallbackModel([config.lastModels?.[p], FAST[p], getDefaultModel(p).id], (id) => canRun(p, id), runnable(p));
+  config.model = usualModel(p);
   saveConfig();
   return true;
+}
+/** The model a service starts on: the last one they used there, else a fast one. undefined when none can run. */
+const usualModel = (p) => fallbackModel([config.lastModels?.[p], FAST[p], getDefaultModel(p)?.id], (id) => canRun(p, id), runnable(p));
+/** A service as people know it: ChatGPT when it's the plan, OpenAI when it's a key. */
+const aiName = (p) => (p === 'anthropic' || (p === 'openai' && oauthOn.get(p)) ? SIGNIN_NAMES[p] : PROVIDER_LABELS[p] ?? p);
+// A second AI connected (switchoffer.mjs): who answers from now on is asked, never changed by itself. Setup shows the
+// question on its page (obState), the app as a card. No answer keeps the one in use.
+let offer = null;
+function offerSwitch(provider, already) {
+  const now = defaultSpecPick();
+  offer = switchOffer({
+    now: now.provider && canRun(now.provider, now.model) ? { provider: now.provider, name: aiName(now.provider) } : null,
+    added: { provider, name: aiName(provider), model: usualModel(provider) },
+    calls: voiceModeOf(config) === 'live', already, forCalls: voiceModeOf(config) === 'live' && provider === liveProvider(),
+  });
+  if (!offer || onboarding) return;
+  const mine = offer;
+  ask({ placeholder: mine.text, choices: [mine.yes, mine.no] }).then((a) => { if (offer === mine) return answerOffer(a === mine.yes || isYes(a)); }).catch((e) => console.error('switch offer', e));
+}
+function answerOffer(yes) {
+  const o = offer; offer = null;
+  return yes && o ? onMenu(`model:${o.provider}:${o.model}`) : undefined;
 }
 
 // ---------- models: heavy jobs, a model they name, backups and limits ----------
@@ -623,13 +646,18 @@ let stickyUntil = 0, stickyPick = null, restoreTimer = null;
 const limits = createLimits();
 // Out of credit or usage (core/outage.mjs): said, and shown in the panel until it works again, with or without backups.
 const outages = createOutages({ changed: () => panel() });
+/** The AI that answers in Classic, when it's another service than the call's and isn't out itself; '' otherwise. */
+function classicName() {
+  const { provider, model } = defaultSpecPick();
+  return provider && provider !== liveProvider() && canRun(provider, model) && !outages.of(provider, 'answers') ? aiName(provider) : '';
+}
 /** What to say when `err` means `id` is out of credit or usage ({ title, help }), noted for the panel; null for any other error. */
 function outage(id, use, err) {
   const o = outageFrom(err, id), name = id === 'anthropic' ? SIGNIN_NAMES.anthropic : PROVIDER_LABELS[id] ?? TTS[id]?.name ?? id;
   if (!o) return null;
   outages.note(id, use, name, o);
   logLine('outage', { service: id, use, ...o });
-  return outageWords({ name, use, ...o }, Date.now(), ` on the Model page in ${PANEL}`);
+  return outageWords({ name, use, ...o, other: classicName() }, Date.now(), ` on the Model page in ${PANEL}`);
 }
 let turnNamed = null; // the model they named this turn: a background agent started this turn follows it
 let retryInfo = null; // a request being retried on the next model after a limit: { sent, from, untilText, count }
@@ -1729,7 +1757,7 @@ function geminiCall(key, model) {
 }
 const liveCall = createLiveCall({
   watch: liveWatch,
-  service: () => TTS[liveProvider()].name,
+  service: () => TTS[liveProvider()].name, other: classicName,
   makeBrain: async (emit) => {
     await voiceKeysLoaded;
     const openai = liveProvider() === 'openai', [key] = await voiceKey(liveProvider()).catch(() => [null]);
@@ -2056,14 +2084,16 @@ async function oauthLogin(provider, id = `l${++loginSeq}`) {
     // Claude Code keeps Claude's token itself (signInWithClaudeCode saved the marker).
     if (provider !== 'anthropic') await auth.setCredentials(dualAuthProvider(provider)?.oauthKey ?? provider, creds);
     outages.forget(provider);
+    const already = !!signedIn.get(provider);
     if (provider === 'openai' && !config.chatgptWelcome) { config.chatgptWelcome = 'show'; saveConfig(); }
     await refreshAuth();
     if (!config.provider || !signedIn.get(config.provider)) { config.provider = null; ensureModel(); }
     agent = null;
+    offerSwitch(provider, already);
     if (!onboarding && panelOpen) openPanel(null); // it went behind the browser
     if (onboarding) { tell({ phase: 'done' }); obState(); }
     else {
-      say(`Signed in to ${PROVIDER_LABELS[provider]}. Let's go!`, 'happy');
+      if (!offer) say(`Signed in to ${PROVIDER_LABELS[provider]}. Let's go!`, 'happy'); // else the question says so
       ui({ kind: 'agent', e: { type: 'emote', action: 'hype' } });
     }
   } catch (err) {
@@ -2091,13 +2121,15 @@ async function apiKeyLogin(id, given) {
   const baseUrl = variant?.baseUrl ?? meta.apiKeyBaseUrl;
   await auth.setCredentials(variant?.key ?? provider, { accessToken: key.trim(), refreshToken: '', expiresAt: Date.now() + 100 * 365 * 864e5, ...(baseUrl ? { baseUrl } : {}) });
   outages.forget(provider);
+  const already = !!signedIn.get(provider);
   await refreshAuth(); ensureModel(); agent = null;
   if (CATALOG_PROVIDERS.includes(provider)) refreshCatalogs(provider);
   // A Gemini or OpenAI key for the AI speaks too, unless the voice has a key of its own.
   await syncVoiceKey(provider);
+  offerSwitch(provider, already);
   menu();
   if (onboarding) { ob({ kind: 'login', provider: id, phase: 'done' }); obState(); }
-  else say(`Got it. ${PROVIDER_LABELS[provider]} is connected.`, 'happy');
+  else if (!offer) say(`Got it. ${PROVIDER_LABELS[provider]} is connected.`, 'happy');
 }
 
 // Removes a provider from Jarvis: its sign-in and every kind of key it has saved (or Ollama's connection).
@@ -2105,6 +2137,7 @@ async function signOut(provider) {
   if (!MENU_PROVIDERS.includes(provider)) return;
   const label = PROVIDER_LABELS[provider] ?? provider;
   if (loggingIn === provider) cancelLogin();
+  offer = null;
   try {
     if (provider === 'local') { for (const x of servers()) { await auth.removeLocalEndpoint(x.id); forgetLocal(x.id); } local.status.clear(); }
     else {
@@ -2745,7 +2778,7 @@ function panelState() {
     // The model they chose: `model` is the one answering now, which hybrid and backup models change for a while.
     chosen: defaultPick ? { provider: defaultPick.provider, id: defaultPick.model, name: modelName(defaultPick.model), providerLabel: PROVIDER_LABELS[defaultPick.provider] ?? defaultPick.provider } : null,
     // Out of credit or usage right now: what for, in words, and whether I can open the page where credit is added.
-    outages: outages.list().map((o) => ({ id: o.id, use: o.use, kind: o.kind, ...outageWords(o), ...(onPlan(o) ? { pay: false, plan: true } : { pay: o.kind === 'credit' && Object.hasOwn(BILLING_LINKS, o.id) }) })),
+    outages: outages.list().map((o) => ({ id: o.id, use: o.use, kind: o.kind, ...outageWords({ ...o, other: classicName() }), ...(onPlan(o) ? { pay: false, plan: true } : { pay: o.kind === 'credit' && Object.hasOwn(BILLING_LINKS, o.id) }) })),
     planWelcome: planWelcome(),
     tour: !config.panelTour, // the panel shows its short tour the first time
     keyPages: Object.keys(KEY_LINKS), // the services whose key page I can open
@@ -3075,6 +3108,7 @@ async function onMenu(id, via) {
     routeBack(); // the default is being changed: any heavy job's model steps aside
     const [, p, ...rest] = id.split(':');
     if (!canRun(p, rest.join(':'))) return;
+    offer = null; // they just chose
     config.provider = p; config.model = rest.join(':'); config.lastModels = { ...config.lastModels, [p]: config.model }; agent = null; saveConfig(); menu();
     // A small local model can't do most of what the full Jarvis asks of it: Lite mode is suggested (#73).
     const small = p === 'local' && !config.lite && isSmallModel(config.model);
@@ -3101,6 +3135,7 @@ async function onMenu(id, via) {
   else if (/^voicemode_(classic|live)$/.test(id)) switchVoiceMode(id.slice(10));
   else if (id.startsWith('billing:') && Object.hasOwn(BILLING_LINKS, id.slice(8))) openUrl(BILLING_LINKS[id.slice(8)]);
   else if (id === 'usage:openai') openUrl(CHATGPT_USAGE);
+  else if (id === 'switch:yes' || id === 'switch:no') { await answerOffer(id === 'switch:yes'); if (onboarding) obState(); }
   else if (id === 'plan_ok') { config.chatgptWelcome = 'done'; saveConfig(); menu(); }
   else if (id === 'tour_seen') { config.panelTour = true; saveConfig(); menu(); }
   else if (id.startsWith('keypage:') && Object.hasOwn(KEY_LINKS, id.slice(8))) openUrl(KEY_LINKS[id.slice(8)]);
@@ -3409,6 +3444,7 @@ function obState() {
     step: config.onboardStep ?? 0,
     voiceMode: voiceModeOf(config), // the step-2 pick: Classic (any brain) or Live (a Gemini Live call, needs a Gemini key)
     planWelcome: planWelcome(),
+    offer: offer && { text: offer.text, yes: offer.yes, no: offer.no }, // a second AI connected: which one answers?
     oauth: signInCards(Object.keys(OAUTH), (id) => oauthOn.get(id), PROVIDER_LABELS, (id) => id === 'openai' && chatgptFound),
     apikey: keyCards(AUTH_PROVIDERS, (id) => keyOn.get(id)),
     connected: current && signedIn.get(config.provider) ? { provider: PROVIDER_LABELS[config.provider] ?? config.provider, model: current.name } : null,

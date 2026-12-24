@@ -47,6 +47,10 @@ for (const s of ['Overloaded', 'Request failed with 401', 'fetch failed', 'boom'
   assert.equal(w({ kind: 'limit' }).help, "It didn't say when it works again. Try later, or pick another model.");
   assert.equal(outageWords({ name: 'Gemini', use: 'live', kind: 'limit', resets: null }, now).title, 'Gemini Live has reached its usage limit.');
   assert.match(outageWords({ name: 'Gemini', use: 'live', kind: 'limit', resets: null }, now).help, /talk in Classic/);
+  // Each service has its own limit, so the one that can still help is named.
+  assert.equal(outageWords({ name: 'Gemini', use: 'live', kind: 'limit', resets: null, other: 'Claude' }, now).help, "It didn't say when it works again. Try later, or talk in Classic. Claude answers there and has its own limit.");
+  assert.match(outageWords({ name: 'OpenAI', use: 'live', kind: 'credit', resets: null, other: 'Claude' }, now).help, /or talk in Classic\. Claude answers there and has its own limit\.$/);
+  assert.doesNotMatch(outageWords({ name: 'Gemini', use: 'live', kind: 'limit', resets: null }, now).help, /own limit/);
   assert.equal(outageWords({ name: 'Fish Audio', use: 'voice', kind: 'credit', resets: null }, now).title, 'The Fish Audio voice is out of credit.');
   assert.match(outageWords({ name: 'Fish Audio', use: 'voice', kind: 'credit', resets: null }, now).help, /pick another voice/);
 }

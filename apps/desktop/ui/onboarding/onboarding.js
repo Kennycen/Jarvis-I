@@ -365,6 +365,7 @@
   const LOGIN_MS = 3 * 60_000;
   const ai = {
     busy: null, loginId: null, status: '', timer: null, mode: 'signin', key: null, keyBusy: null,
+    newKey: false, // Live: the key box is open again to replace a key that works
     version: null, // 'classic' | 'live' once picked here; until then the saved voice mode
     ver: () => ai.version ?? (state?.voiceMode === 'live' ? 'live' : 'classic'),
     // A Live call is with Gemini (free tier) or OpenAI. Its own voice key or the AI's key, either counts.
@@ -376,6 +377,9 @@
     render() {
       const live = ai.ver() === 'live';
       $('plan-note').hidden = !state?.planWelcome;
+      const o = !state?.planWelcome && state?.offer; // one message at a time
+      $('switch-note').hidden = !o;
+      if (o) { $('switch-text').textContent = o.text; $('switch-yes').textContent = o.yes; $('switch-no').textContent = o.no; }
       if (live) ai.key = ai.liveWith();
       const kept = $('ai-version').contains(document.activeElement); // a re-render keeps keyboard focus on the pick
       $('ai-version').replaceChildren(...[['classic', 'Classic', 'Type or hold keys to talk. Works with Claude, ChatGPT, Gemini and others'], ['live', 'Live call', 'Hands-free, like a phone call. Needs a Gemini key (free) or an OpenAI key']].map(([id, name, sub]) => {
@@ -389,10 +393,16 @@
       if (kept) $('ai-version').querySelector('[aria-checked="true"]')?.focus();
       $('ai-lead').textContent = live ? (ai.liveOn() ? `Live talks through ${TTS[ai.liveWith()].name}. Your key is connected, you're set.` : ai.liveWith() === 'openai' ? 'Live talks through OpenAI. Paste an OpenAI API key. Calls are billed to your OpenAI account.' : 'Live talks through Gemini. Paste a Gemini API key, it is free to get.')
         : ai.mode === 'key' ? 'Pick where your key is from, then paste it.' : "Sign in with an AI account you have. Using GG Coder? You're already in.";
-      $('providers').hidden = live || ai.mode !== 'signin';
+      // Live needs only its key. With that in, a second AI can be added too, for what's typed.
+      const also = live && ai.liveOn();
+      const note = !!o || !!state?.planWelcome; // a message says enough: the lines above it make way, so it all fits
+      $('ai-lead').hidden = note;
+      $('ai-also').hidden = !also || note || ai.newKey;
+      $('providers').hidden = live ? !also : ai.mode !== 'signin';
+      $('providers').classList.toggle('two', also);
       $('key-providers').hidden = live || ai.mode !== 'key';
       $('key-toggle').textContent = live ? (ai.liveWith() === 'openai' ? 'Use Gemini instead (free)' : 'Use OpenAI instead') : ai.mode === 'key' ? 'Sign in instead' : 'Use an API key instead';
-      const gem = (state?.apikey ?? []).find((p) => p.id === 'gemini');
+      const gem = live ? null : (state?.apikey ?? []).find((p) => p.id === 'gemini'); // in Live its key is the call's
       $('providers').replaceChildren(...(gem ? [ai.geminiCard(gem)] : []), ...(state?.oauth ?? []).map((p) => {
         const busy = ai.busy === p.id;
         const b = el('button', { className: `px prov${p.connected ? ' on' : ''}${busy ? ' busy' : ''}`, type: 'button' },
@@ -415,7 +425,8 @@
       }));
       const k = (state?.apikey ?? []).find((p) => p.id === ai.key);
       // The key field: Live's Gemini key, the Gemini card's, or the one picked under Use an API key instead.
-      $('key-form').hidden = !k || !(live || ai.mode === 'key' || ai.key === 'gemini');
+      $('key-form').hidden = !k || (live ? also && !ai.newKey : ai.mode !== 'key' && ai.key !== 'gemini');
+      $('key-again').hidden = !also || ai.newKey;
       if (k) {
         const on = k.connected || (k.id === 'gemini' && ai.geminiOn()) || (live && ai.liveOn());
         $('key-label').textContent = on ? `${k.name} is connected. Paste a new key to replace it` : `Paste your ${k.name} API key`;
@@ -444,7 +455,7 @@
     },
     pickVersion(id) {
       if (ai.version === id) return;
-      ai.version = id; ai.mode = 'signin'; ai.key = id === 'live' ? ai.liveWith() : null;
+      ai.version = id; ai.mode = 'signin'; ai.newKey = false; ai.key = id === 'live' ? ai.liveWith() : null;
       $('login-error').hidden = true;
       send({ type: 'ob_voicemode', mode: id });
       quip(id === 'live' ? 'Ooh, real-time talk!' : 'Classic it is', 2.4);
@@ -494,7 +505,7 @@
       if (msg.phase === 'status') { ai.status = String(msg.text ?? ''); ai.arm(); ai.render(); return; }
       clearTimeout(ai.timer);
       ai.busy = null; ai.loginId = null; ai.status = ''; ai.keyBusy = null; poseFn = null;
-      if (msg.phase === 'done') { act('hype'); quip('Ooh, a brain!'); $('code-form').hidden = true; }
+      if (msg.phase === 'done') { ai.newKey = false; act('hype'); quip('Ooh, a brain!'); $('code-form').hidden = true; }
       else { showError('login-error', msg.error || "That didn't work. Try again.", msg.copy); quip('Hmm. Try again?'); }
       ai.render();
     },
@@ -508,7 +519,8 @@
     // A sign-in carries on after leaving the step; it's only cancelled by the card or the timeout.
     leave() { if (!ai.busy) poseFn = null; },
   };
-  $('plan-ok').addEventListener('click', () => { if (state) state.planWelcome = false; $('plan-note').hidden = true; send({ type: 'menu', id: 'plan_ok' }); });
+  $('plan-ok').addEventListener('click', () => { if (state) state.planWelcome = false; send({ type: 'menu', id: 'plan_ok' }); ai.render(); });
+  for (const a of ['yes', 'no']) $(`switch-${a}`).addEventListener('click', () => { if (state) state.offer = null; $('switch-note').hidden = true; send({ type: 'menu', id: `switch:${a}` }); });
   let askId = null;
   $('code-form').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -520,10 +532,12 @@
   for (const [id, type, line] of [['autolisten-switch', 'ob_autolisten', "I'll listen right after."], ['wake-switch', 'ob_wake', 'Just say hey!'], ['lite-switch', 'ob_lite', 'Light and quick!']]) {
     $(id).addEventListener('click', () => { const on = $(id).getAttribute('aria-checked') !== 'true'; $(id).setAttribute('aria-checked', String(on)); send({ type, on }); if (on) quip(line); });
   }
+  $('key-again').addEventListener('click', () => { ai.newKey = true; ai.render(); $('key-input').focus(); });
   $('key-toggle').addEventListener('click', () => {
     if (ai.ver() === 'live') { // who the call is with
       const provider = ai.liveWith() === 'openai' ? 'gemini' : 'openai';
       if (state) state.liveProvider = provider;
+      ai.newKey = false;
       $('login-error').hidden = true; $('key-input').value = '';
       send({ type: 'ob_liveprovider', provider });
       return ai.render();
