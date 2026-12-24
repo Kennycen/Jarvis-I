@@ -23,6 +23,7 @@ removed the day after.
 | 6 | Macros, MCP server for other agents | done, tried by the owner |
 | 7 | The 10 Python skills rewritten in Node | done, tried by the owner |
 | 7b | What Freefall had and Jarvis didn't (see the log) | built and installed, checks pass, not tried in real apps, with real calls or by the owner |
+| 7c | Live calls that finish the job: [plan](superpowers/plans/2026-12-23-live-accuracy.md) | parts 1 (voice) and 2 (clicking) built, installed and tested with stand-ins, not tried in a real call; parts 3 to 5 next |
 | 8 | Licence check and the first Mac download | [planned](superpowers/plans/2026-12-22-phase-8-first-download.md), on hold until the owner has tested everything |
 
 The full plan is in [superpowers/plans/2026-12-22-freefall-merge.md](superpowers/plans/2026-12-22-freefall-merge.md).
@@ -46,6 +47,9 @@ The full plan is in [superpowers/plans/2026-12-22-freefall-merge.md](superpowers
   Claude" stays, and it is for the Mac without a paid Apple account.
 
 Technical decisions and their reasons are in [decisions/](decisions/).
+
+- One AI talks, another does tasks with more than one step (23 December 2026), by role and never by brand: Jarvis must work
+  fully with only a Gemini key, only Claude, or any other single account.
 
 ## Must be settled before anyone else installs it
 
@@ -80,6 +84,11 @@ scripts/check.sh
 - **No real Live call was made with the screen watching or with "Listen while I talk"**, on Gemini or OpenAI. Both are tested with a
   stand-in. Google's full-duplex voice allows about 5 free calls a day, and which voice names it takes isn't confirmed (if it
   refuses one, the call starts again without it). Anything else that goes wrong falls back to the ordinary Gemini call.
+- **The Live fixes of 23 December weren't tried in a real call**: the language setting, the "Steadier voice" model and clicks on Gemini's
+  0–1000 grid. A changing voice is Google's bug in `gemini-3.8-live`: fewer pictures should make it rarer, not end it.
+- **Live: the mic was already loud within 4 ms of 10 of 13 replies**, cause unknown. `live_end` in the log now has `micQuiet`, `micWhileTalking`,
+  `cuts` and `cutsReal`: read those before changing the cut-in level (`CUT_IN`).
+- **In Drive the pointer only moves for `click_at`.** Buttons and words are pressed through Accessibility. Part 3 of the 7c plan.
 - **The password manager black box wasn't seen in the real app.** It goes by the app's id and name (`vaults.swift`), so one that
   isn't on the list is only covered by the ordinary password masking.
 - **Hidden apps, double and right click, and acting early weren't tried in real apps.** Tested with stand-ins and the helper's own
@@ -112,6 +121,16 @@ scripts/check.sh
   critical one, `cross-spawn`, only affects Windows. Update them in a commit of their own, before phase 8 at the latest.
 
 ## Log
+
+### 2026-12-23: Live calls, voice and clicking
+
+- From the owner's Outlook call that failed. The plan has the evidence for each cause, and what was ruled out.
+- **Voice:** the picked language goes to Google and Jarvis leaves it only when asked in words; no pictures of the screen while Jarvis talks;
+  "Live voice model" on the Speaking page (Newest, or Steadier voice until Google ends it on 31 March 2027).
+- **Clicking:** a Live call uses its own model's units (it used the chat model's, so Gemini's clicks missed when Claude was picked);
+  "Outlook" finds Microsoft Outlook, and `open` waits up to 3 s for the window; looking and acting run one at a time in a
+  Live call; words that aren't there now name the window that has them, or the buttons that are.
+- **Try first:** "open Outlook", then "click New mail"; then talk for a few minutes and listen for another language or voice.
 
 ### 2026-12-23: New installer picture
 

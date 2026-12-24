@@ -5,7 +5,8 @@
 // out: {t:'beat'} {t:'tick'} {t:'tool', name} {t:'ui', m} (an operator's {kind:'hands'} overlay message) {t:'turn', usage} {t:'plan', text} {t:'ask', id, question} {t:'ask_cancel', id}
 //      {t:'creds', id} {t:'finish', result} {t:'end', ok, error?}
 import { Agent } from '@kenkaiiii/gg-agent';
-import { pointScale, registerRuntimeModels } from '@kenkaiiii/gg-core';
+import { registerRuntimeModels } from '@kenkaiiii/gg-core';
+import { scaleFor } from './screen/pointing.mjs';
 import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
 import { ClaudeCodeAgent } from './models/claudecode.mjs';
@@ -92,7 +93,7 @@ async function run({ agent: a, model: md, content }) {
   const { tools: all, stopHands: stopIt, stopCommands: stopThem } = createTools({
     // The overlay hears an operator take the cursor (and where each step lands), as it does for the chat's own act_in_app.
     allowActions: () => allow, mode: () => mode, leaving: () => leaving, ui: (m) => { if (m?.kind === 'hands') send({ t: 'ui', m }); }, openUrl: () => {}, onCommitments: () => {}, showList: () => {}, fmtWhen: (ms) => new Date(ms).toLocaleString(),
-    commitmentsText: () => '', userName: a.userName || 'The user', workdir: a.dir, own: a.dir, readOnly: () => a.readOnly ?? [], pointScale: () => pointScale(md.model ?? ''),
+    commitmentsText: () => '', userName: a.userName || 'The user', workdir: a.dir, own: a.dir, readOnly: () => a.readOnly ?? [], pointScale: () => scaleFor(md.model),
     // Its whole job is one request (nothing here starts a new one), so a yes covers one risky click, never the rest of the run.
     rememberAllow: false, outside: a.outside === true,
     ask: (opts, signal) => request({ t: 'ask', question: String(opts?.placeholder ?? '').slice(0, 300), ...(opts?.always ? { always: true } : {}) }, signal).then((yes) => (yes ? 'yes' : null)),

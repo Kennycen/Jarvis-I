@@ -53,7 +53,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'livebrain-'));
   assert.deepEqual(read.parametersJsonSchema.required, ['path']);
   assert.ok(read.description.startsWith('Read a text file.'));
   assert.equal(decls.find((d) => d.name === 'web_search').behavior, 'NON_BLOCKING');
-  assert.equal(decls.find((d) => d.name === 'read_file').behavior, undefined);
+  assert.equal(decls.find((d) => d.name === 'read_file').behavior, 'BLOCKING', 'said out loud: on gemini-3.8-live not saying it means NON_BLOCKING');
   JSON.stringify(decls); // plain data, sendable as is
   assert.ok(SLOW_TOOLS.has('take_screenshot'));
   for (const n of ['send_message', 'calendar', 'work_on_file', 'computer_health', 'weather', 'youtube']) assert.equal(decls.find((d) => d.name === n).behavior, 'NON_BLOCKING', `${n} can take a while: the call goes on`);
@@ -109,23 +109,32 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'livebrain-'));
   brain.stop();
 }
 
-{ // A chosen speech language (Voice settings) is named in the prompt, read on every connect; the voice is untouched.
-  // Native-audio Live models pick their language from the conversation and the system instruction (Live API guide), so
-  // no speechConfig.languageCode is sent.
+{ // A chosen speech language (Voice settings) is the only one spoken until they ask for another, read on every connect. It
+  // also goes to Google as a code, for the models that take one. "auto" leaves it to what they speak.
   const { tools } = createTools({ ...base, ask: async () => null });
   let lang = 'ar-SA';
   const { t, brain } = setup({ tools, voice: 'Charon', speechLang: () => lang });
   await brain.start();
   let { config } = t.calls[0].params;
   assert.match(config.systemInstruction, /set their language to Arabic \(Saudi Arabia\)/);
+  assert.match(config.systemInstruction, /YOU MUST RESPOND UNMISTAKABLY IN Arabic/);
+  assert.match(config.systemInstruction, /only when they ask you to in words/i);
+  assert.doesNotMatch(config.systemInstruction, /reply in the language they're speaking/i, 'not both rules at once');
   assert.equal(config.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, 'Charon');
-  assert.equal(config.speechConfig.languageCode, undefined);
+  assert.equal(config.speechConfig.languageCode, 'ar-SA');
   brain.stop();
   lang = 'auto';
   await brain.start();
   ({ config } = t.calls[1].params);
   assert.doesNotMatch(config.systemInstruction, /set their language/i, 'back to auto: read again on the next connect');
+  assert.match(config.systemInstruction, /reply in the language they're speaking/i);
+  assert.equal(config.speechConfig.languageCode, undefined);
   brain.stop();
+  const old = setup({ tools, voice: 'Charon', speechLang: 'en-US', model: 'gemini-2.5-flash-native-audio-preview-12-2025' });
+  await old.brain.start();
+  assert.equal(old.t.calls[0].params.config.speechConfig.languageCode, undefined, "a model that doesn't take one isn't sent one");
+  assert.match(old.t.calls[0].params.config.systemInstruction, /IN American English/);
+  old.brain.stop();
 }
 
 { // A tool call runs the real tool and the answer goes back under the same call id.
@@ -282,6 +291,29 @@ for (const { skipAllow, answer, runs, asks } of [
   await until(() => answered().includes('r1'));
   assert.ok(!answered().includes('r2'), 'the cancelled call gets no answer');
   assert.equal(out.find((e) => e.type === 'toolEnd' && e.id === 'r2')?.ok, false);
+  brain.stop();
+}
+
+{ // What looks at or changes the screen runs one at a time, in the order asked, also across two messages: two clicks sent
+  // together used to run at once. The rest doesn't wait for them, and one cancelled before its turn never runs.
+  const gates = {}, began = [];
+  const mk = (name) => ({ name, description: name, parameters: z.object({}), execute: (args, { toolCallId }) => new Promise((res) => { began.push(toolCallId); gates[toolCallId] = res; }) });
+  const { t, brain } = setup({ tools: ['open', 'act_in_app', 'take_screenshot', 'read_window', 'weather'].map(mk) });
+  await brain.start();
+  const s = t.calls[0], pause = () => new Promise((r) => { setTimeout(r, 15); });
+  s.server({ toolCall: { functionCalls: [{ id: 'a1', name: 'act_in_app', args: {} }, { id: 'a2', name: 'act_in_app', args: {} }, { id: 'w', name: 'weather', args: {} }] } });
+  callTool(s, 'a3', 'take_screenshot', {}); callTool(s, 'a4', 'open', {}); callTool(s, 'a5', 'read_window', {});
+  await pause();
+  assert.deepEqual([...began].sort(), ['a1', 'w']);
+  gates.a1('x'); await pause();
+  assert.deepEqual(began.filter((x) => x !== 'w'), ['a1', 'a2']);
+  s.server({ toolCallCancellation: { ids: ['a3'] } });
+  gates.a2('x'); await pause();
+  assert.deepEqual(began.filter((x) => x !== 'w'), ['a1', 'a2', 'a4'], 'the cancelled one is passed over');
+  gates.a4('x'); await pause();
+  assert.equal(began.at(-1), 'a5');
+  gates.a5('x'); gates.w('sun');
+  await until(() => responses(s).length === 5);
   brain.stop();
 }
 

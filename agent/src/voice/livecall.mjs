@@ -30,6 +30,7 @@ export const DRAW_HOLD_MS = 5000;
 export const CUT_IN = { rms: 0.04, holdMs: 150 };
 // Louder than this is taken for them talking, for the timing lines only.
 const TALKING_RMS = 0.02;
+const REST_FRAMES = 30_000; // about ten minutes of them, for micQuiet
 // After a hang-up the wake word waits until her voice sent so far has had time to play, plus this long, so her goodbye
 // ("Very good, Jarvis signing off") can't open a new call.
 export const WAKE_SETTLE_MS = 1000;
@@ -63,6 +64,7 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
   const clock = createLiveClock((d) => log('timing', d), now);
   let speechId = null; // the reply audio playing now
   let playEnd = 0, wakeAfter = 0; // when her voice received so far ends playing; no wake opens a call before wakeAfter
+  let talkEnd = 0, cutOpen = false; // when her voice stops being heard; a cut-in Gemini hasn't agreed with yet
   let cutId = null, loudMs = 0; // cutId: the reply he cut in on (its late audio is dropped); loudMs: how long he's been loud
   // draw in the call: its lines are said by her after the tool answers, so its overlay segments are held here (by
   // tool call id) and released when her voice after that answer starts. answered: the answer went out.
@@ -128,25 +130,28 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
       case 'state':
         if (e.state === 'closed') return; // closed() runs once, from hangUp or the error
         if (e.state !== 'connecting') { ready = true; for (const [d, m] of pending.splice(0)) brain?.pushImage(d, m); }
-        if (e.state === 'listening') { clock.done(); capture(true); startWatch(); flushDraws(); if (turn && !speechId) endTurn(); }
+        if (e.state === 'listening') { watch?.speaking?.(false); clock.done(); capture(true); startWatch(); flushDraws(); if (turn && !speechId) endTurn(); }
         if (e.state !== 'speaking') ui({ kind: 'live', state: e.state, hint: e.state === 'listening' ? hint() : undefined });
         return;
       case 'audio':
-        stats.voice++;
+        stats.voice++; watch?.speaking?.(true);
         if (e.id === cutId) return;
         clock.mark('voice');
         for (const [id, h] of [...held]) if (h.answered) release(id, true);
-        speechId = e.id;
-        playEnd = Math.max(playEnd, now()) + (Buffer.byteLength(e.pcm ?? '', 'base64') / 2 / (e.rate || 24000)) * 1000;
+        speechId = e.id; cutOpen = false;
+        playEnd = talkEnd = Math.max(playEnd, now()) + (Buffer.byteLength(e.pcm ?? '', 'base64') / 2 / (e.rate || 24000)) * 1000;
         if (turn) turn.speech ??= e.id;
         ui({ kind: 'speech', id: e.id, rate: e.rate, pcm: e.pcm });
         return;
       case 'audioEnd':
+        watch?.speaking?.(false); cutOpen = false;
         flushDraws();
         ui({ kind: 'speech', id: e.id, end: true });
         if (speechId === e.id) speechId = null;
         return;
       case 'interrupted':
+        watch?.speaking?.(false); talkEnd = 0;
+        if (cutOpen) { cutOpen = false; stats.cutsReal++; }
         turnDone('jarvis'); // her half-said reply
         flushDraws();
         ui({ kind: 'speech', stop: true });
@@ -192,11 +197,14 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
   const dropOpening = () => { opening = false; call++; pending = []; ui({ kind: 'live', state: 'closed' }); };
 
   // What each call heard, for the log (no words, only counts and levels): mic seconds and level, Gemini's turns,
-  // how many characters it transcribed from him, and how many chunks of her voice came back.
-  const newStats = () => ({ ms: 0, sq: 0, peak: 0, turns: 0, heard: 0, voice: 0, frames: 0 });
+  // how many characters it transcribed from him, and how many chunks of her voice came back. micQuiet: how loud a quiet
+  // moment is (a fifth of the time it is quieter). micWhileTalking: how loud while she talks, so her own voice or noise
+  // coming in shows. cuts: how often a loud moment stopped her here; cutsReal: how often Gemini then heard them too.
+  const newStats = () => ({ ms: 0, sq: 0, peak: 0, turns: 0, heard: 0, voice: 0, frames: 0, rest: [], herMs: 0, herSq: 0, cuts: 0, cutsReal: 0 });
   let stats = newStats();
   const callStats = () => ({ micSecs: +(stats.ms / 1000).toFixed(1), micRms: +(stats.ms ? Math.sqrt(stats.sq / stats.ms) : 0).toFixed(4),
-    micPeak: +stats.peak.toFixed(4), turns: stats.turns, heardChars: stats.heard, voiceChunks: stats.voice, ...(watch ? { frames: stats.frames } : {}) });
+    micPeak: +stats.peak.toFixed(4), turns: stats.turns, heardChars: stats.heard, voiceChunks: stats.voice,
+    micQuiet: +(stats.rest.sort((a, b) => a - b)[Math.floor(stats.rest.length / 5)] ?? 0).toFixed(4), micWhileTalking: +(stats.herMs ? Math.sqrt(stats.herSq / stats.herMs) : 0).toFixed(4), cuts: stats.cuts, cutsReal: stats.cutsReal, ...(watch ? { frames: stats.frames } : {}) });
 
   function hangUp(why = 'tap') {
     if (opening) { dropOpening(); return true; }
@@ -261,11 +269,12 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
       const { rms, ms } = frameLevel(data);
       if (rms >= TALKING_RMS) { clock.loud(); watch?.talking(); }
       stats.ms += ms; stats.sq += rms * rms * ms; stats.peak = Math.max(stats.peak, rms);
+      if (speechId || now() < talkEnd) { stats.herMs += ms; stats.herSq += rms * rms * ms; } else if (stats.rest.length < REST_FRAMES) stats.rest.push(rms);
       if (!speechId) { loudMs = 0; return; }
       loudMs = rms >= cutIn.rms ? loudMs + ms : 0;
       if (loudMs < cutIn.holdMs) return;
       // He's talking over her: stop her now; Gemini's `interrupted` follows and ends the turn.
-      loudMs = 0; cutId = speechId; speechId = null;
+      loudMs = 0; cutId = speechId; speechId = null; talkEnd = 0; cutOpen = true; stats.cuts++;
       ui({ kind: 'speech', stop: true });
     },
     pushImage(data, mimeType) { brain?.pushImage(data, mimeType); },

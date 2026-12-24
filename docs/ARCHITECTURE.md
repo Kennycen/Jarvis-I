@@ -60,7 +60,8 @@ Inside `agent/src`, `sidekick.mjs` is the program itself and `agentrun.mjs` runs
 | `core/macros.mjs`, `core/macrorun.mjs`, `core/macrodesk.mjs` | macros: what is kept of a task, replaying it, and the offer plus the `macro` tool |
 | `connections/mcpserver.mjs`, `connections/mcpbridge.mjs`, `connections/outside.mjs` | other AI apps using Jarvis: the protocol, `jarvis mcp`, and the running app's end |
 | `voice/realtime.mjs`, `voice/openaivoice.mjs`, `voice/openailive.mjs` | OpenAI's voices and Live calls. `openailive.mjs` makes OpenAI look like Gemini to `live.mjs` |
-| `voice/livewatch.mjs` | when a Live call gets a new picture of the screen. The pictures come from `jarvis-hands watch`: one question a line, one answer a line |
+| `platform/macapps.mjs` | the Mac app meant by part of its name ("Outlook"), when macOS doesn't know it |
+| `voice/livewatch.mjs` | when a Live call gets a new picture of the screen: none while Jarvis talks, unless a tool is running. The pictures come from `jarvis-hands watch`: one question a line, one answer a line |
 | `voice/geminiduplex.mjs`, `voice/stopwords.mjs` | "Listen while I talk": Google's full-duplex voice made to look like an ordinary Gemini call, with that call as the way back. The second knows a spoken "stop" |
 | `core/firstlook.mjs` | the welcome page's demo: reads an instant command and says what it would do |
 | `voice/macvoice.mjs` | the Mac's own voice (`say`) |

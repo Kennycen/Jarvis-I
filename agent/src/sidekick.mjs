@@ -18,7 +18,7 @@ import { tapPlans } from './models/plantap.mjs';
 import { CATALOG_PROVIDERS, createCatalogs } from './models/catalogs.mjs';
 import {
   AUTH_PROVIDERS, OPENAI_CHATGPT_KEY, apiKeyStorageKeys, claudeCodeEnv, dualAuthProvider, ensureClaudeCodeBinary, getAuthStorageKeys, getContextWindow, getDefaultModel, getModel,
-  getModelsForProvider, getSupportedThinkingLevels, loginChatGPT, ollamaServedContext, parseLocalModelId, pointScale, registerRuntimeModels, resolveClaudeCodeBinary, revokeChatGPTSignIn, signInWithClaudeCode,
+  getModelsForProvider, getSupportedThinkingLevels, loginChatGPT, ollamaServedContext, parseLocalModelId, registerRuntimeModels, resolveClaudeCodeBinary, revokeChatGPTSignIn, signInWithClaudeCode,
   signOutOfClaudeCode, storageKeyProvider,
 } from '@kenkaiiii/gg-core';
 import { execFile, execFileSync, fork } from 'node:child_process';
@@ -41,7 +41,7 @@ import { cleanWakeName, wakeName } from './voice/wakename.mjs';
 import { MAC_DEFAULT_VOICE, macVoices } from './voice/macvoice.mjs';
 import { openaiConnect } from './voice/openailive.mjs';
 import { OPENAI_DEFAULT_VOICE, OPENAI_LIVE_MODEL, OPENAI_VOICES } from './voice/realtime.mjs';
-import { DEFAULT_LIVE_MODEL, DEFAULT_VOICE_MODE, LIVE_PROVIDERS, liveProviderOf, liveVoiceOf, setLiveVoice, setVoiceMode, voiceModeOf } from './voice/voicemode.mjs';
+import { DEFAULT_LIVE_MODEL, DEFAULT_VOICE_MODE, LIVE_MODELS, LIVE_PROVIDERS, liveModelOf, liveProviderOf, liveVoiceOf, setLiveModel, setLiveVoice, setVoiceMode, voiceModeOf } from './voice/voicemode.mjs';
 import { cancelHighlightOpen, createLiveCall, lookAtArea, openForHighlight } from './voice/livecall.mjs';
 import { listenThenAsk } from './screen/areaask.mjs';
 import { KEY_NAME as SYNC_KEY, MIN_PASSPHRASE, checkFolder, folderReady, merge as syncMerge, newDevice, prepareFolder, readRemotes, suggestFolders, tooMuchGone, writeOwn } from './memory/sync.mjs';
@@ -83,6 +83,7 @@ import { runQuick } from './phone/quick.mjs';
 import { createTranscriber } from './phone/transcribe.mjs';
 import { createDeviceTranscriber } from './phone/devicespeech.mjs';
 import { showTrayIcon } from './platform/wintray.mjs';
+import { scaleFor } from './screen/pointing.mjs';
 import { createActivity } from './core/activity.mjs';
 import { canCircle, canSnap, cleanMics, highlightChord, talkChords, hasHands, hasHotkeys, hasVoice, hasWakeWord, linuxSession, micTrouble, needsVoiceModel, platformLine, samePair, seesPointer, writeChord, writeChords } from './platform/platform.mjs';
 import { KEY_LINKS, openAuth, accountKeys, fallbackModel, keyCards, keyKinds, seesImages, signInCards } from './models/providers.mjs';
@@ -752,7 +753,8 @@ const { tools, hands, quickAct, startEarly, earlyNote, stopHands, stopCommands, 
   onInkGone: (why) => logLine('ink_gone', { why }),
   askShell: (msg) => shellCall(msg),
   workdir: WORKDIR, fileDir: brainDir, readOnly: rawDirs,
-  pointScale: () => pointScale(config.model ?? ''),
+  // Whoever is pointing: the model of the Live call, or the chat's.
+  pointScale: () => scaleFor(liveCall.open && !busy ? liveModelNow() : config.model),
   jobs: { changed: () => { scheduleJobs(); panel(); }, run: (id) => runJob(getJob(id), { now: true }) },
   skills: { changed: () => panel(), used: (s) => { skillsUsed.add(s.slug); } },
   // web_search's side search runs on the chat's own Anthropic sign-in; other providers use the keyless engines.
@@ -1248,7 +1250,7 @@ function enqueue(text, { interrupt = false, image = null, note = '', byVoice = f
 // Instant commands ("scroll down", "next tab", "open Notes"): done at once, without the model, by the same tools.
 const instant = createInstant({
   act: (step, signal) => quickAct(step, signal),
-  open: (target, signal) => tools.find((t) => t.name === 'open').execute({ target }, { signal }),
+  open: (target, signal) => tools.find((t) => t.name === 'open').execute({ target }, { signal, quick: true }),
   mode: () => config.mode, say: (text) => say(text, 'happy'),
   // Looked up when they start to speak, so "reload" doesn't wait for it.
   front: async () => { const soon = frontApp; frontApp = null; return (await (soon && Date.now() - soon.at < 8000 ? soon.p : frontData()))?.app ?? ''; },
@@ -1693,6 +1695,7 @@ const stir = desk.stir;
 // same tools; Classic never makes one. The key is that service's voice key (or the Model page's).
 const liveSystem = () => { const l = livePrompt('', { live: true }); return `${system()}\n\n${l.turn}\n${l.memory}`; };
 const liveProvider = () => liveProviderOf(config, { gemini: hasVoiceKey('gemini'), openai: hasVoiceKey('openai') });
+const liveModelNow = () => (liveProvider() === 'openai' ? OPENAI_LIVE_MODEL : config.liveDuplex ? DUPLEX_MODEL : liveModelOf(config));
 // Watching the screen while a call lasts (macOS 14 and newer; the helper says when it can't).
 const liveWatch = MAC && HANDS_OK ? createLiveWatch({ open: watchHelper(process.env.JARVIS_HANDS), pace: () => PACE[liveProvider()] ?? PACE.gemini, onSees: () => liveCall.seesChanged() }) : null;
 // What only a Gemini call has: Google drops pictures that come faster than one a second, and there is a voice that listens
@@ -1712,7 +1715,7 @@ const liveCall = createLiveCall({
   makeBrain: async (emit) => {
     await voiceKeysLoaded;
     const openai = liveProvider() === 'openai', [key] = await voiceKey(liveProvider()).catch(() => [null]);
-    const who = openai ? { model: OPENAI_LIVE_MODEL, voice: config.openaiVoice, connect: openaiConnect(key) } : { model: config.liveModel || DEFAULT_LIVE_MODEL, voice: liveVoiceOf(config, geminiVoice()) };
+    const who = openai ? { model: OPENAI_LIVE_MODEL, voice: config.openaiVoice, connect: openaiConnect(key) } : { model: liveModelOf(config), voice: liveVoiceOf(config, geminiVoice()) };
     return createLiveBrain({ emit, key, ...who, tools, system: liveSystem, speechLang: speechLangId, watching: () => !!liveWatch?.sees, ...(openai ? {} : geminiCall(key, who.model)) });
   },
   // The command centre shows a call too: that it's on, and the words it hears.
@@ -2259,7 +2262,7 @@ const notesBy = () => (hasVoiceKey('gemini') ? 'Gemini' : hasVoiceKey('openai') 
 // What the panel and the guide show for these voices.
 const voiceChoices = () => ({
   openaiKey: hasVoiceKey('openai'), openaiShared: ttsKeys.openai === 'shared', openaiVoice: config.openaiVoice, openaiVoices: OPENAI_VOICES,
-  macKey: !!TTS.mac, macVoice: config.macVoice, macVoices: macList.map(({ id, label }) => ({ id, name: label })), liveProvider: liveProvider(), liveDuplex: !!config.liveDuplex, liveWatch: !!liveWatch,
+  macKey: !!TTS.mac, macVoice: config.macVoice, macVoices: macList.map(({ id, label }) => ({ id, name: label })), liveProvider: liveProvider(), liveDuplex: !!config.liveDuplex, liveModel: liveModelOf(config), liveModels: LIVE_MODELS, liveWatch: !!liveWatch,
 });
 
 async function removeVoiceKey(id = tts().id) {
@@ -3166,6 +3169,7 @@ async function onMenu(id, via) {
   else if (id === 'syncstop') { config.syncDir = ''; syncKey = null; syncAllowOnce = false; if (config.syncKeySaved) { await secrets.delete(SYNC_KEY).catch(() => {}); config.syncKeySaved = false; } saveConfig(); syncInfo = { at: null, error: null }; menu(); say('Stopped syncing. Everything stays on this computer, and the folder copy is left as it was.', 'happy'); }
   else if (id === 'gamemode' && HANDS_OK) { config.gameSidebar = config.gameSidebar === false; saveConfig(); menu(); gameModeTick().catch(() => {}); }
   else if (id === 'steadypointer' && MAC && HANDS_OK) { config.steadyPointer = !config.steadyPointer; steadyPointer(config.steadyPointer); saveConfig(); menu(); }
+  else if (id.startsWith('livemodel:')) { const was = liveModelOf(config); if (setLiveModel(config, id.slice(10))) saveConfig(); if (liveModelOf(config) !== was && liveProvider() === 'gemini') liveCall.hangUp('switch'); menu(); }
   else if (id === 'liveduplex') { config.liveDuplex = !config.liveDuplex; saveConfig(); if (liveProvider() === 'gemini') liveCall.hangUp('switch'); menu(); }
   else if (id === 'sound') { config.sound = !config.sound; saveConfig(); ui({ kind: 'sound', on: config.sound }); voiceConfig(); menu(); }
   else if (id === 'lite') {

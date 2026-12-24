@@ -44,12 +44,13 @@ export function createLiveWatch({ open, pace = () => PACE.gemini, onSees = () =>
   /** @type {Helper | null} */ let helper = null;
   /** @type {any} */ let timer = null;
   let gen = 0, asked = false, fresh = true, tries = 0, sees = true;
+  let speaking = false; // her voice is being made: no pictures then, unless a tool is at work
   let sentAt = -Infinity, lookAt = -Infinity, voiceAt = -Infinity, toolAt = -Infinity, actAt = -Infinity, running = 0;
 
   const see = (/** @type {boolean} */ v) => { if (v !== sees) { sees = v; onSees(v); } };
   function plan() {
     clearTimer(timer); timer = null;
-    if (!helper || asked) return;
+    if (!helper || asked || (speaking && !running)) return;
     const t = now(), due = Math.max(sentAt + frameGap({ now: t, voiceAt, toolAt, actAt, running }, pace()), lookAt + Math.min(CHECK_MS, pace().fastMs, now() - actAt < ACT_MS ? pace().burstMs : Infinity));
     timer = setTimer(look, Math.max(0, due - t));
   }
@@ -92,7 +93,7 @@ export function createLiveWatch({ open, pace = () => PACE.gemini, onSees = () =>
     /** Watches until stop(). give(jpg): puts a picture in the call; false: it couldn't. @param {(jpg: string) => boolean} give */
     start(give) {
       shut();
-      push = give; tries = 0; sees = true; running = 0;
+      push = give; tries = 0; sees = true; running = 0; speaking = false;
       sentAt = voiceAt = toolAt = actAt = -Infinity;
       launch();
     },
@@ -100,6 +101,9 @@ export function createLiveWatch({ open, pace = () => PACE.gemini, onSees = () =>
     /** What may be seen has changed: from here on only a helper that knows it is listened to. */
     restart() { if (!push) return; shut(); tries = 0; sentAt = -Infinity; launch(); },
     talking() { voiceAt = now(); plan(); },
+    /** Her voice is being made, or it ended. Gemini's 3.8 voice turns into another one far more often in replies made while
+     *  pictures come in (Google's bug), so they wait. @param {boolean} on */
+    speaking(on) { if (speaking !== on) { speaking = on; plan(); } },
     toolStart(/** @type {string} */ _name) { running++; plan(); },
     toolEnd(/** @type {string} */ name) { running = Math.max(0, running - 1); toolAt = now(); if (ACTS.has(name)) actAt = toolAt; plan(); },
   };

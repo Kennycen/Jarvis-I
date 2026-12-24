@@ -50,6 +50,38 @@ const audio = (data) => ({ serverContent: { modelTurn: { parts: [{ inlineData: {
   assert.equal(live.state, 'listening');
 }
 
+{ // The language they picked goes to Google with the voice. A service that won't take it: the call opens again without it.
+  const { t, live } = setup({ live: { language: () => 'en-US' } });
+  await live.start();
+  assert.deepEqual(t.calls[0].params.config.speechConfig, { languageCode: 'en-US', voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Charon' } } });
+  live.stop();
+  const no = setup({ live: { language: 'xx-XX' } });
+  await no.live.start();
+  no.t.calls[0].drop(1007, 'Unsupported language code');
+  await tick();
+  assert.equal(no.t.calls.length, 2, 'tried again');
+  assert.equal(no.t.calls[1].params.config.speechConfig.languageCode, undefined);
+  assert.equal(no.t.calls[1].params.config.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, 'Charon', 'the voice stays');
+  assert.ok(!no.out.some((e) => e.type === 'error'), 'they never see it');
+  no.t.calls[1].drop(1007, 'Something else');
+  await tick();
+  assert.equal(no.t.calls.length, 2, 'only once');
+  assert.equal(no.out.find((e) => e.type === 'error').reason, 'dropped');
+}
+{ // A wrong key is a wrong key, language or not, and a call that was up isn't opened again without its language.
+  const { t, out, live } = setup({ live: { language: 'en-US' } });
+  await live.start();
+  t.calls[0].drop(1007, 'API key not valid');
+  await tick();
+  assert.equal(t.calls.length, 1); assert.equal(out.find((e) => e.type === 'error').reason, 'key');
+  const up = setup({ live: { language: 'en-US' } });
+  await up.live.start();
+  up.t.calls[0].server({ setupComplete: {} });
+  up.t.calls[0].drop(1011, 'internal');
+  await tick();
+  assert.equal(up.t.calls.length, 1);
+}
+
 { // Her audio goes out as 24 kHz chunks under one id per turn; the turn's end ends it, and the next turn gets a new id.
   const { t, out, live } = setup();
   await live.start();

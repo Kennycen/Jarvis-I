@@ -494,6 +494,19 @@ const setup = ({ tools = [], key = 'k', answer = null, newTurn, now, log, watch 
   assert.equal(watch.give('SlBH'), false, 'nothing goes out after hanging up');
   assert.equal(lines.find(([k]) => k === 'live_end')[1].frames, 1, 'the log says how many pictures went out');
 }
+{ // The watcher hears when her voice is being made, and that it ended: by itself, or cut off.
+  const did = [], watch = { sees: true, start() {}, stop() {}, talking() {}, toolStart() {}, toolEnd() {}, speaking: (on) => did.push(on) }, { t, call } = setup({ watch });
+  await call.toggle(); await until(() => t.calls.length === 1);
+  const s = t.calls[0], voice = { serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: 'AAAA' } }] } } };
+  did.length = 0;
+  s.server(voice); s.server(voice);
+  assert.ok(did.length && did.every((x) => x === true));
+  s.server({ serverContent: { turnComplete: true } });
+  assert.equal(did.at(-1), false);
+  s.server(voice); s.server({ serverContent: { interrupted: true } });
+  assert.equal(did.at(-1), false);
+  call.hangUp('tap');
+}
 { // It says so on screen when it can't see it, also when that turns out later.
   const watch = { sees: true, start() {}, stop() {}, talking() {}, toolStart() {}, toolEnd() {} }, { t, call, uis } = setup({ watch });
   await call.toggle(); await until(() => t.calls.length === 1);

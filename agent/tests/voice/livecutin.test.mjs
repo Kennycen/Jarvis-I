@@ -38,15 +38,15 @@ const her = (data) => ({ serverContent: { modelTurn: { parts: [{ inlineData: { m
 
 const setup = async () => {
   const t = fakeTransport();
-  const uis = [];
+  const uis = [], logs = [];
   const call = createLiveCall({
     makeBrain: async (emit) => createLiveBrain({ emit, connect: t.connect, key: 'k', tools: [], system: () => 'You are Jarvis.' }),
-    ui: (m) => uis.push(m), send: () => {}, ask: async () => null, toClassic: () => {},
+    ui: (m) => uis.push(m), send: () => {}, ask: async () => null, toClassic: () => {}, log: (k, d) => logs.push([k, d]),
   });
   await call.toggle();
   await until(() => t.calls.length === 1);
   const speech = () => uis.filter((m) => m.kind === 'speech');
-  return { s: t.calls[0], call, uis, speech };
+  return { s: t.calls[0], call, uis, speech, logs };
 };
 
 { // Loud speech for ~150 ms while she talks stops her at once, and the rest of that reply is dropped.
@@ -81,6 +81,23 @@ const setup = async () => {
   for (const f of frames(0.3, 20)) call.pcm(f);
   assert.equal(speech().length, 0);
   call.hangUp();
+}
+
+{ // The log says how loud the mic was in the quiet and while she talked, how often she was cut off, and how often Gemini
+  // agreed they had spoken. Numbers only.
+  const { s, call, logs } = await setup();
+  for (const f of frames(0.01, 40)) call.pcm(f);
+  s.server(her('AAAA'));
+  for (const f of frames(0.3, 8)) call.pcm(f); // cut off, and Gemini agrees
+  s.server({ serverContent: { interrupted: true } });
+  s.server(her('BBBB'));
+  for (const f of frames(0.3, 8)) call.pcm(f); // cut off, and it was only noise
+  s.server({ serverContent: { turnComplete: true } });
+  call.hangUp();
+  const end = logs.find(([k]) => k === 'live_end')[1];
+  assert.equal(end.cuts, 2); assert.equal(end.cutsReal, 1);
+  assert.ok(end.micQuiet > 0.004 && end.micQuiet < 0.012, `quiet: ${end.micQuiet}`);
+  assert.ok(end.micWhileTalking > 0.15 && end.micWhileTalking < 0.25, `while she talked: ${end.micWhileTalking}`);
 }
 
 console.log('live cut-in tests passed');

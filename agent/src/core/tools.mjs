@@ -18,6 +18,7 @@ import { mayStartEarly, sameStep } from './earlystep.mjs';
 import { CARDS, DrawArgs, LIMITS, checkDraw, createLists, createParts, createPhotos, describeParts, faviconFor, pickTextMatch, quizNote, resolveTargets, wholeLines } from '../screen/draw.mjs';
 import { plain } from '../memory/intro.mjs';
 import { linuxSession, seesPointer } from '../platform/platform.mjs';
+import { findMacApp } from '../platform/macapps.mjs';
 import { addCommitment, forgetFact, getCommitment, parseDue, parseRepeat, repeatLabel, updateCommitment } from '../memory/store.mjs';
 import { snoozeTarget, snoozeUntil } from '../planner/snooze.mjs';
 import { addJob, getJob, jobsText, removeJob, updateJob } from '../planner/jobs.mjs';
@@ -29,6 +30,8 @@ export const SLOW_TOOLS = new Set(['web_search', 'web_fetch', 'see_photo', 'take
   'send_message', 'calendar', 'work_on_file', 'computer_health', 'weather', 'youtube']);
 
 const HOME = os.homedir();
+const WINDOW_WAIT_MS = 3000; // how long open waits for an app's window
+const HINT_MS = 3000; // how long a click that missed looks for where its words are
 export const expand = (p) => path.resolve(String(p).replace(/^~(?=$|\/|\\)/, HOME));
 /** A tool's path → itself when it's full (or starts with ~), else joined to dir. */
 export const resolveAt = (p, dir) => { const s = String(p ?? ''); return /^~(?=$|\/|\\)/.test(s) || path.isAbsolute(s) || /^[a-z]:[\\/]/i.test(s) ? s : path.join(dir, s); };
@@ -150,14 +153,28 @@ const HANDS = process.env.JARVIS_HANDS || '';
 let shots = 0; // in a picture's name, with the process: an agent may take one in the same millisecond
 const runHands = (args, opts) => (HANDS.endsWith('.mjs') ? run(process.execPath, [HANDS, ...args], opts) : run(HANDS, args, opts));
 const STALE_ID = 'The page changed since read_window, so that id is out of date. Call read_window again and use the new ids.';
+/** `open -a` on a Mac, with the app's real name when macOS doesn't know the one given ("Outlook"). The real name passes the
+ *  same rules first. app: the name that worked, or the one given. @param {string} name @param {string[]} [more] what it opens
+ *  @param {{ behind?: boolean, outside?: boolean }} [o] */
+async function openMacApp(name, more = [], { behind = false, outside = false } = {}) {
+  const go = (n) => run('open', [...(behind ? ['-g'] : []), '-a', n, ...more]);
+  let app = String(name), r = await go(app);
+  if (r.err && /Unable to find application/i.test(r.stderr)) {
+    const found = await findMacApp(app);
+    if (found.several.length) throw new Error(`"${app}" could be ${found.several.slice(0, 5).map((n) => `"${n}"`).join(' or ')}. Use the full name of the one they mean; ask them if you can't tell.`);
+    if (found.app && checkOpen(found.app, HOME, { outside }).level !== BLOCK) { app = found.app; r = await go(app); }
+  }
+  return { r, app };
+}
 // An app named in read_window or act_in_app that isn't open: open it (with the open tool's safety check) and wait
 // up to 6 s for its window. True when it's there. Only plain app names, never paths or links.
 async function launchApp(name, hands, mode) {
   if (checkMode('open', { target: name }, mode).level === BLOCK) return false;
-  const n = String(name).trim();
+  let n = String(name).trim(), r;
   if (!['darwin', 'win32'].includes(process.platform) || !n || /[/\\:]/.test(n) || checkOpen(n, HOME).level === BLOCK) return false;
   // Opened only to act in it: except in Drive mode it opens behind the user's app, not in front (macOS).
-  const r = process.platform === 'win32' ? await winOpen(n) : await run('open', [...(mode === 'drive' ? [] : ['-g']), '-a', n]);
+  if (process.platform === 'win32') r = await winOpen(n);
+  else ({ r, app: n } = await openMacApp(n, [], { behind: mode !== 'drive' }));
   if (r.err && /Unable to find application/i.test(r.stderr)) throw new Error(`There's no app called "${n}" on ${THIS_COMPUTER} (not installed, or it has another name). Don't look for it another way; say so and carry on with the rest.`);
   if (r.err) return false;
   for (let i = 0; i < 30; i++) {
@@ -391,6 +408,24 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
       throw Object.assign(new Error(res.error || 'That did not work.'), Array.isArray(res.done) ? { done: res.done } : {}, res.held ? { held: res.held } : {}, res.needs ? { needs: res.needs, at: res.at, spot: res.spot, kind: res.kind, label: res.label } : {});
     }
     return res;
+  }
+  /** The window of an app that was just opened, once it is there; null when it takes longer than WINDOW_WAIT_MS. */
+  async function windowOf(app, signal) {
+    for (const end = Date.now() + WINDOW_WAIT_MS; Date.now() < end && !signal?.aborted; await new Promise((res) => { setTimeout(res, 150); })) {
+      const win = await hands('locate', `app:${app}`).then((r) => r?.window ?? null, () => null);
+      if (win) return win;
+    }
+    return null;
+  }
+  /** Words a click didn't find in its window: where they are, or what is there instead, so the next try isn't a guess. */
+  async function missHint(where, words, stop) {
+    const limit = () => AbortSignal.any([AbortSignal.timeout(HINT_MS), ...(stop ? [stop] : [])]);
+    const [here, all] = await Promise.all([hands('ui', where, 'controls', limit()).catch(() => null), hands('find-text', 'screen', words, limit()).catch(() => null)]);
+    const q = (s) => `"${String(s ?? '').replace(/"/g, "'").slice(0, 60)}"`;
+    const other = (all?.matches ?? []).find((m) => m.match !== 'partial' && m.window?.id != null && m.window.id !== here?.window?.id)?.window;
+    if (other) return ` It is in another window: target window:${other.id} (${q(other.app)}, ${q(other.title)}).`;
+    const names = [...new Set((here?.controls ?? []).filter((c) => !c.offscreen && String(c.label ?? '').trim()).map((c) => c.label))].slice(0, 20);
+    return names.length ? ` What is there now: ${names.map(q).join(', ')}.` : ' This window lists no buttons: take_screenshot, then click_at.';
   }
   async function readWindow(target = 'front') {
     const t = String(target || 'front');
@@ -649,7 +684,7 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
       if (hits.length > 1) { const whole = wholeLines(hits, [q, bare]); if (whole.length) hits = whole; }
       if (hits.length > 1) throw new Error(`Step ${i + 1}: "${q.replace(/"/g, "'")}" appears ${hits.length} times on screen, so I didn't guess which. Take a screenshot and use click_at on the one you mean.`);
       const b = hits[0]?.bounds;
-      if (!Array.isArray(b) || b.length !== 4 || !b.every(Number.isFinite)) throw err;
+      if (!Array.isArray(b) || b.length !== 4 || !b.every(Number.isFinite)) { err.message += await missHint(where, q, ctx?.signal); throw err; }
       const words = String(hits[0].text ?? q).trim() || q;
       const risk = isRiskyClick(words) ? { kind: riskyKind(words), label: words } : null;
       if (risk && !(await allowRisk({ ...risk, app, step: s }, ctx))) {
@@ -1210,7 +1245,7 @@ A drawing stays until the user clears it or the window changes; your next drawin
     {
       name: 'open', description: 'Open a website, a file or folder, or an app by name (e.g. "Safari", "https://skool.com", "~/Documents"). Links open in the default browser; set app to open one in a particular browser or app (e.g. app "Safari" when the user says "in Safari").',
       parameters: z.object({ target: z.string(), app: z.string().optional() }),
-      execute: async ({ target, app }) => {
+      execute: async ({ target, app }, ctx) => {
         let t = String(target).trim();
         // A bare web address ("example.com", "www.bbc.co.uk/news") is a link, not an app name: it used to fail as
         // "Unable to find application named example.com" and cost a retry. App bundles ("Notes.app") stay apps.
@@ -1223,18 +1258,23 @@ A drawing stays until the user clears it or the window changes; your next drawin
         // mailto: has no //, but it's a link too (it used to be taken for an app name and fail).
         const isUrl = /^[a-z][a-z0-9+.-]*:\/\//i.test(t) || /^mailto:/i.test(t), isPath = /^[~/.]/.test(t) || /^[a-z]:\\/i.test(t);
         let r;
-        const inApp = app && ['darwin', 'win32'].includes(process.platform) && (isUrl || isPath) ? ['-a', String(app)] : [];
-        if (process.platform === 'darwin') r = await run('open', isUrl || isPath ? [...inApp, isPath ? expand(t) : t] : ['-a', t]);
+        const inApp = !!app && ['darwin', 'win32'].includes(process.platform) && (isUrl || isPath), what = isPath ? expand(t) : t;
+        if (process.platform === 'darwin' && inApp) ({ r, app } = await openMacApp(app, [what], { outside }));
+        else if (process.platform === 'darwin') { if (isUrl || isPath) r = await run('open', [what]); else ({ r, app: t } = await openMacApp(t, [], { outside })); }
         else if (process.platform === 'win32') r = await winOpen(isPath ? expand(t) : t, app && (isUrl || isPath) ? String(app) : '');
         // Linux: links and files go to xdg-open; a plain name is an app, found by its .desktop file.
         else if (isUrl || isPath) r = await launch('xdg-open', [isPath ? expand(t) : t]);
         else r = await openLinuxApp(t);
         // Not installed: say so plainly, so the model doesn't go hunting for it with scripts (which need a yes each).
-        if (r.err && /Unable to find application/i.test(r.stderr)) throw new Error(`There's no app called "${inApp.length ? app : t}" on ${THIS_COMPUTER} (not installed, or it has another name). Don't look for it another way; tell ${userName} and carry on with the rest.`);
+        if (r.err && /Unable to find application/i.test(r.stderr)) throw new Error(`There's no app called "${inApp ? app : t}" on ${THIS_COMPUTER} (not installed, or it has another name). Don't look for it another way; tell ${userName} and carry on with the rest.`);
         if (r.err) throw new Error(r.stderr.trim() || `Couldn't open ${t}.`);
         if (lastShot) lastShot.used = true;
-        onDid({ do: 'open', target: t, ...(inApp.length ? { app: String(app) } : {}) });
-        return `Opened ${t}${inApp.length ? ` in ${app}` : ''}.`;
+        onDid({ do: 'open', target: t, ...(inApp ? { app: String(app) } : {}) });
+        const done = `Opened ${t}${inApp ? ` in ${app}` : ''}.`;
+        // An app is only of use once its window is there: a click before that has nothing to land on.
+        if (process.platform !== 'darwin' || !HANDS || isUrl || isPath || ctx?.quick) return done;
+        const win = await windowOf(t, ctx?.signal);
+        return win ? `${done} Its window ${win.title ? `"${win.title}" ` : ''}is on screen.` : `${done} No window yet: it may still be starting, or have none. take_screenshot before you act in it.`;
       },
     },
     {

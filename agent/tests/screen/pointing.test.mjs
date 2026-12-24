@@ -97,5 +97,12 @@ console.log('screenshot shape tests: passed');
   assert.equal(pointScale('local/ollama/qwen3-vl:8b'), 'norm1000');
   assert.equal(pointScale('local/lmstudio/qwen3.5-27b'), 'norm1000');
   assert.equal(pointScale('claude-sonnet-5-5'), 'pixels');
+  // Gemini answers on that grid too, chat and Live alike. Everything else is asked for pixels.
+  const { scaleFor } = await import('../../src/screen/pointing.mjs');
+  for (const m of ['gemini-3.8-live', 'gemini-2.5-flash-native-audio-preview-12-2025', 'gemini-3.1-flash-lite', 'google/gemini-3.8-flash', 'local/ollama/qwen3-vl:8b']) assert.equal(scaleFor(m), 'norm1000', m);
+  for (const m of ['claude-sonnet-5-5', 'gpt-realtime-2.1', 'gpt-5.5', 'my-geminish', '', undefined]) assert.equal(scaleFor(m), 'pixels', String(m));
+  // Regression: a Live call used the chat model's units, so with Claude picked for chat every Gemini Live click by position missed.
+  const side = (await import('node:fs')).readFileSync(new URL('../../src/sidekick.mjs', import.meta.url), 'utf8');
+  assert.match(side, /pointScale: \(\) => scaleFor\(liveCall\.open && !busy \? liveModelNow\(\) : config\.model\)/);
   console.log('0–1000 grid tests: passed');
 }

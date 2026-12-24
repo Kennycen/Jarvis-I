@@ -39,12 +39,14 @@ export const val = (x) => (typeof x === 'function' ? x() : x);
 
 /**
  * key, systemInstruction and tools may be values or functions (read again on every connect, so a reconnect gets
- * fresh context). connect defaults to the real Gemini socket for the key.
+ * fresh context). language: the one she speaks in, a code like 'en-US' (a value or a function, '' for none); when the
+ * service refuses it, the call opens without. connect defaults to the real Gemini socket for the key.
  */
-export function createLive({ emit, key, model = DEFAULT_LIVE_MODEL, voice, systemInstruction = '', tools, connect }) {
+export function createLive({ emit, key, model = DEFAULT_LIVE_MODEL, voice, language = '', systemInstruction = '', tools, connect }) {
   let session = null, gen = 0, handle = null, stopped = true, tries = 0;
   let turn = 0, audioOut = false, heard = '', said = '';
   let userTurn = true; // the next words heard start a new turn of theirs
+  let noLanguage = false, heardBack = false; // the service refused the language; it has said something on this connection
   const live = { state: 'closed' };
   const setState = (s) => { if (live.state !== s) { live.state = s; emit({ type: 'state', state: s }); } };
   // Hangs up: the session is closed and anything still arriving from it is ignored.
@@ -65,9 +67,13 @@ export function createLive({ emit, key, model = DEFAULT_LIVE_MODEL, voice, syste
     heard = said = ''; audioOut = false; turn++; userTurn = true;
   };
 
+  const languageNow = () => (noLanguage ? '' : val(language) || '');
+  // Whether a connection ended because of the language: then it is left out from here on.
+  const languageRefused = (why) => { if (heardBack || handle || !languageNow() || reasonFor(why) || !/\b1007\b|language/i.test(why)) return false; noLanguage = true; return true; };
+
   const config = () => ({
     responseModalities: ['AUDIO'],
-    ...(voice ? { speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } } : {}),
+    ...(voice || languageNow() ? { speechConfig: { ...(languageNow() ? { languageCode: languageNow() } : {}), ...(voice ? { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } : {}) } } : {}),
     systemInstruction: val(systemInstruction),
     ...(val(tools) ? { tools: val(tools) } : {}),
     inputAudioTranscription: {},
@@ -78,7 +84,7 @@ export function createLive({ emit, key, model = DEFAULT_LIVE_MODEL, voice, syste
   });
 
   function onMessage(m) {
-    tries = 0;
+    tries = 0; heardBack = true;
     if (m.sessionResumptionUpdate?.resumable && m.sessionResumptionUpdate.newHandle) handle = m.sessionResumptionUpdate.newHandle;
     if (m.goAway) { if (handle) open(true); return; }
     // turnStart: an OpenAI call knows a new turn has begun before it has the words.
@@ -118,6 +124,7 @@ export function createLive({ emit, key, model = DEFAULT_LIVE_MODEL, voice, syste
   function onClose(e) {
     const why = reasonFor(e?.reason);
     if (why) return fail(why, e.reason);
+    if (languageRefused(`${e?.code ?? ''} ${e?.reason ?? ''}`)) return open(false);
     if (!handle) return fail('dropped', e?.reason || `The Live call closed (code ${e?.code ?? '?'})`);
     open(true);
   }
@@ -127,7 +134,7 @@ export function createLive({ emit, key, model = DEFAULT_LIVE_MODEL, voice, syste
     if (resuming && ++tries > RETRIES) return fail('dropped', 'The Live call kept dropping');
     const g = ++gen, old = session;
     let ready = false; // until connect() returns, a failure comes back as its error, not as a close
-    session = null;
+    session = null; heardBack = false;
     try { old?.close(); } catch {}
     if (!resuming) setState('connecting');
     const k = val(key);
@@ -147,6 +154,7 @@ export function createLive({ emit, key, model = DEFAULT_LIVE_MODEL, voice, syste
       setState('listening');
     } catch (err) {
       if (g !== gen || stopped) return;
+      if (languageRefused(String(err?.message ?? ''))) return open(false);
       fail(reasonFor(err?.message) ?? 'network', err?.message);
     }
   }

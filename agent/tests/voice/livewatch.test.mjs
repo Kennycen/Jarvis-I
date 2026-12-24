@@ -67,6 +67,21 @@ function setup({ sent = () => true, pace = PACE.gemini } = {}) {
   s.watch.talking(); s.pass(0);
   assert.equal(s.helpers[0].looks.length, 2);
 }
+{ // None while Jarvis talks: a call that gets pictures then can switch to another voice (Google's bug). A tool at work still
+  // needs to be seen, and the wait ends with the talking.
+  const s = setup();
+  s.watch.start(s.push); s.pass(0); s.helpers[0].on({ jpg: 'A' });
+  s.watch.speaking(true); s.pass(20_000);
+  assert.equal(s.helpers[0].looks.length, 1, 'nothing is even asked for');
+  s.watch.speaking(false); s.pass(0);
+  assert.equal(s.helpers[0].looks.length, 2);
+  s.helpers[0].on({ jpg: 'B' });
+  s.watch.speaking(true); s.watch.toolStart('act_in_app'); s.pass(1000);
+  assert.equal(s.helpers[0].looks.length, 3);
+  // The next call starts fresh, however the last one ended.
+  s.watch.stop(); s.watch.start(s.push); s.pass(0);
+  assert.equal(s.helpers[1].looks.length, 1);
+}
 { // So does a tool, and the pace stays up until a few seconds after it.
   const s = setup();
   s.watch.start(s.push); s.pass(0); s.helpers[0].on({ jpg: 'A' }); s.pass(1000);

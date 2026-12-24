@@ -34,6 +34,21 @@ assert.equal(liveVoiceOf(lv, 'Charon'), 'Puck');
 assert.equal(setLiveVoice(lv, 'Nobody', GEMINI_VOICES), false);
 assert.equal(lv.liveVoice, 'Puck');
 
+// The Gemini Live model: 3.8, or the older one whose voice stays the same, until Google switches that off.
+{
+  const { LIVE_MODELS, setLiveModel, liveModelOf, takesLanguage } = await import('../../src/voice/voicemode.mjs');
+  const OLD = 'gemini-2.5-flash-native-audio-preview-12-2025', now = Date.parse('2027-03-31T12:00:00Z'), after = Date.parse('2027-04-02T00:00:00Z');
+  assert.deepEqual(LIVE_MODELS.map((m) => m.id), [DEFAULT_LIVE_MODEL, OLD]);
+  const m = {};
+  assert.equal(liveModelOf(m, now), DEFAULT_LIVE_MODEL);
+  assert.equal(setLiveModel(m, 'gemini-9'), false); assert.deepEqual(m, {});
+  assert.equal(setLiveModel(m, OLD), true);
+  assert.equal(liveModelOf(m, now), OLD);
+  assert.equal(liveModelOf(m, after), DEFAULT_LIVE_MODEL, "a model that's gone can't take a call"); assert.equal(m.liveModel, OLD, 'their pick is left as it is');
+  assert.equal(liveModelOf({ liveModel: 'my-own' }, after), 'my-own', 'one set by hand is used as it is');
+  assert.equal(takesLanguage(DEFAULT_LIVE_MODEL), true); assert.equal(takesLanguage(OLD), false); assert.equal(takesLanguage('gemini-live-duplex-1'), false);
+}
+
 // Wiring (sidekick.mjs runs at import, so it is read as text): defaults, menu pick that saves, panel state, panel row.
 const side = src('../../src/sidekick.mjs'), panel = src('../../../apps/desktop/ui/panel/panel.js');
 assert.match(side, /voiceMode: DEFAULT_VOICE_MODE/);
@@ -47,6 +62,8 @@ assert.match(sw, /saveConfig\(\)/);
 assert.match(sw, /menu\(\)/);
 assert.match(side, /voiceMode: voiceModeOf\(config\)/, 'panelState reports the active mode');
 assert.match(panel, /picks\('Voice mode', \[\['classic', 'Classic'\], \['live', 'Live'\]\], state\.voiceMode/);
+assert.match(side, /id\.startsWith\('livemodel:'\)/);
+assert.match(panel, /act\(`livemodel:\$\{x\}`\)/);
 assert.match(panel, /act\(`voicemode_\$\{x\}`\)/);
 // Setup's "Give me a brain" step asks Classic or Live first: the pick goes through switchVoiceMode, obState reports it,
 // Live opens the Gemini key field (and Continue needs that key), and Classic's sign-in row has a Gemini card.

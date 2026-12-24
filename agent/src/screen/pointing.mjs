@@ -1,3 +1,5 @@
+import { pointScale } from '@kenkaiiii/gg-core';
+
 // Screenshots reach the model resized (Retina pixels, then capped), so its x/y are image pixels, not screen points.
 // scale 'norm1000': the model answers on a 0–1000 grid over the image whatever its size (Qwen3-VL, Qwen3.5), so
 // size is that grid and the bounds checks match it.
@@ -5,6 +7,10 @@ export function shotMap([x, y, w, h], imgW, imgH, scale = 'pixels') {
   const [gw, gh] = scale === 'norm1000' ? [1000, 1000] : [imgW, imgH];
   return { origin: [x, y], sx: w / gw, sy: h / gh, size: [gw, gh], scale };
 }
+
+/** How a model gives a place in a picture: 'norm1000' or 'pixels'. Every Gemini answers on the grid (Google's computer use
+ *  guide), also when asked for pixels. @param {string | undefined} model @returns {'norm1000' | 'pixels'} */
+export const scaleFor = (model) => (/(^|\/)gemini-/i.test(model ?? '') ? 'norm1000' : pointScale(model ?? ''));
 
 /** What a screenshot's result says about giving x, y: its size, and image pixels or the 0–1000 grid. */
 export function shotUnits(imgW, imgH, scale = 'pixels', use = 'draw or click_at') {

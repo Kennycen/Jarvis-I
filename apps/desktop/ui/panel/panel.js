@@ -856,6 +856,10 @@
           // The key goes on the Model page: one saved here would also change the voice of spoken replies.
           state[`${liveWith}Key`] ? null : el('p', { className: 'why wrap late', role: 'alert' }, `Live calls need ${liveWith === 'openai' ? 'an OpenAI' : 'a Gemini'} API key. `,
             link('Add it on the Model page', () => openKey(liveWith), { k: 'live-key' })),
+          liveWith === 'gemini' && !state.liveDuplex && state.liveModels?.length ? el('div', { className: 'reveal', 'data-anim': 'live-model' },
+            el('p', { className: 'sub', textContent: 'Live voice model' }),
+            picks('Live voice model', state.liveModels.map((m) => [m.id, m.name]), state.liveModel, (x) => act(`livemodel:${x}`), 'livemodel',
+              Object.fromEntries(state.liveModels.map((m) => [m.id, m.until ? `An older Google model whose voice changes less. Google switches it off on ${new Date(`${m.until}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}.` : 'Google’s newest. Now and then a reply comes in a different voice: a fault on Google’s side.'])))) : null,
           liveWith === 'gemini' ? toggle('Listen while I talk', 'Google’s newest voice (Gemini only). It hears you while it speaks. Best in English, about 5 free calls a day, and actions can start a little later.', !!state.liveDuplex, () => act('liveduplex'), 'liveduplex') : null) : null),
       group('Spoken replies', 'Hear me as well as read me.', null,
         picks('Replies', [['text', 'Text only'], ['voice', 'Voice and text']], state.replies, (x) => {
@@ -1513,7 +1517,7 @@
     // The browser preview's voices.
     const VOICES_SAMPLE = {
       openaiKey: false, openaiShared: false, openaiVoice: 'cedar', openaiVoices: [{ id: 'cedar', name: 'Cedar' }, { id: 'marin', name: 'Marin' }],
-      macKey: true, macVoice: 'Daniel', macVoices: [{ id: 'Daniel', name: 'Daniel · British English' }, { id: 'Samantha', name: 'Samantha · American English' }], liveProvider: 'gemini', liveDuplex: false, liveWatch: true, steadyPointer: false, phoneNotesBy: 'Gemini',
+      macKey: true, macVoice: 'Daniel', macVoices: [{ id: 'Daniel', name: 'Daniel · British English' }, { id: 'Samantha', name: 'Samantha · American English' }], liveProvider: 'gemini', liveModel: 'gemini-3.8-live', liveModels: [{ id: 'gemini-3.8-live', name: 'Newest' }, { id: 'gemini-2.5-flash-native-audio-preview-12-2025', name: 'Steadier voice', until: '2027-03-31' }], liveDuplex: false, liveWatch: true, steadyPointer: false, phoneNotesBy: 'Gemini',
     };
     document.title = 'Jarvis panel (preview with sample data)';
     const at = Date.now(), q = new URLSearchParams(location.search);
@@ -1650,7 +1654,7 @@
       if (kind === 'live') { s.liveVoice = voiceId; s.liveProvider = 'gemini'; again(); }
       else if (kind === 'live-openai') { s.openaiVoice = voiceId; s.liveProvider = 'openai'; again(); }
       else if (kind) { s.replies = kind === 'text' ? 'text' : 'voice'; if (kind !== 'text') s.tts = kind; if (['gemini', 'openai', 'mac'].includes(kind)) s[`${kind}Voice`] = voiceId; again(); }
-      for (const k of ['openaivoice', 'macvoice', 'liveprovider']) if (id.startsWith(`${k}:`)) { s[{ openaivoice: 'openaiVoice', macvoice: 'macVoice', liveprovider: 'liveProvider' }[k]] = id.slice(k.length + 1); again(); }
+      for (const k of ['openaivoice', 'macvoice', 'liveprovider', 'livemodel']) if (id.startsWith(`${k}:`)) { s[{ openaivoice: 'openaiVoice', macvoice: 'macVoice', liveprovider: 'liveProvider', livemodel: 'liveModel' }[k]] = id.slice(k.length + 1); again(); }
       if (id.startsWith('mic:') && s.voice) { s.voice.mic = id.slice(4); again(); }
       for (const [act, from, to] of [['hide:', 'open', 'apps'], ['unhide:', 'apps', 'open']]) if (id.startsWith(act) && s.hidden) { const a = s.hidden[from].find((x) => x.id === id.slice(act.length)); s.hidden[from] = s.hidden[from].filter((x) => x !== a); s.hidden[to].push(a); again(); }
       if (id.startsWith('private:') && s.private) { s.private.app = s.private.apps.find((a) => a.id === id.slice(8)) ?? null; again(); }
