@@ -3,6 +3,7 @@
    One accent fill per view: the header's update button when there is one, otherwise Ask. */
 :root {
   --gut: 20px;      /* the one inline gutter: header, pages and note */
+  --wide: 840px;    /* a page's text and fields get no wider than this; in a bigger window they sit in the middle */
   --step: 10px;     /* gap inside a group */
   --group: 22px;    /* gap between groups */
   /* Type scale, four steps: the title, section heads, everything you read (descriptions, rows, empty
@@ -120,7 +121,12 @@ html, body { height: 100%; background: transparent; }
 .body { min-height: 0; overflow: hidden; padding: 4px var(--gut) 0; display: flex; flex-direction: column; }
 .pane { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--group); padding: 12px 0 var(--gut); }
 .pane.paged { padding-bottom: 0; }
-.pane:not(.paged) { overflow-y: auto; margin-inline-end: calc(-1 * var(--gut)); padding-inline-end: var(--gut); }
+.pane { --side-air: max(0px, (100% - var(--wide)) / 2); padding-inline: var(--side-air); }
+.pane:not(.paged) { overflow: hidden auto; overscroll-behavior: contain; margin-inline-end: calc(-1 * var(--gut)); padding-inline-end: calc(var(--side-air) + var(--gut)); }
+/* The scrollbar takes its room from the gutter, so the right edges line up with or without one (room.js marks the page). */
+.pane:not(.paged).scrolls { padding-inline-end: calc(var(--side-air) + var(--gut) - var(--sb)); }
+/* Only a little too long for the window: less air instead of a scrollbar with nothing under it (room.js). */
+.pane.snug { --group: 15px; --step: 8px; padding-block: 8px 6px; }
 /* In a page that scrolls, a list keeps the height its rows need instead of shrinking to the room that is left. */
 .pane:not(.paged) .group.paged, .pane:not(.paged) .pagebox { flex: none; }
 .pane[hidden] { display: none; }
@@ -149,7 +155,7 @@ html, body { height: 100%; background: transparent; }
 .pnum { min-width: 4.5em; text-align: center; font-size: var(--t-small); line-height: 1.25; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 /* Memory: its two lists as tabs, with Get to know me at the end of the same row. */
 .mhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.tabs { display: flex; gap: 16px; min-width: 0; }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px 16px; min-width: 0; }
 .mhead .link { flex: none; }
 .tab {
   appearance: none; border: 0; background: none; cursor: pointer; padding: 4px 0 6px; display: flex; align-items: baseline; gap: 8px;
@@ -271,7 +277,7 @@ html, body { height: 100%; background: transparent; }
 .setting .link { white-space: nowrap; }
 .picks { display: flex; flex-wrap: wrap; gap: 6px; }
 .picks .chord { padding: 4px; }
-.picks .cap { height: 26px; min-width: 0; padding: 0 9px 2px; font-size: var(--t-small); }
+.picks .cap { height: 26px; min-width: 0; padding: 0 10px; font: 600 var(--t-small)/1 var(--sans); }
 .body .field { flex: 1; }
 .body .field.select { flex: 1 1 auto; }
 /* Same size as the buttons beside them. Desktop webviews only, so the iOS zoom-on-focus rule doesn't apply. */
@@ -403,3 +409,50 @@ html, body { height: 100%; background: transparent; }
 .plan h2 { margin: 0 0 8px; font: 600 17px/1.3 var(--display); }
 .plan p { margin: 0; font-size: var(--t-body); line-height: 1.5; color: var(--ink-2); text-wrap: pretty; }
 .plan-btns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+
+/* ---------- Show me around: the button in the header, and the short tour (tour.js) ---------- */
+.head #show-around { flex: none; align-self: start; margin-top: 11px; display: inline-flex; align-items: center; text-transform: none; letter-spacing: 0.02em; }
+#show-around svg { display: none; }
+.tour { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; color: var(--ink); overflow: hidden; }
+.tour::backdrop { background: none; }
+/* The lit part: everything around it goes dark, and it moves from one part to the next. */
+.tour-hole { position: absolute; border: 1px solid var(--accent); box-shadow: 0 0 0 200vmax rgba(2, 8, 16, 0.78), 0 0 22px rgba(111, 214, 255, 0.35); transition: left .26s var(--ease), top .26s var(--ease), width .26s var(--ease), height .26s var(--ease); }
+.tour-card { position: absolute; width: min(350px, calc(100vw - 24px)); padding: 18px 20px 16px; --k: 14px; --bc: var(--line-hot); transition: left .26s var(--ease), top .26s var(--ease); }
+.tour-card:has(:focus-visible) { --bc: var(--line-hot); --bw: 1px; }
+.tour-card h2 { margin: 0 0 6px; font: 600 17px/1.3 var(--display); }
+.tour-card p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink-2); text-wrap: pretty; }
+.tour-foot { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
+.tour-n { margin-inline-end: auto; font-size: var(--t-small); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.tour-foot .btn { padding: 8px 14px; text-transform: none; letter-spacing: 0.02em; }
+.tour-foot .link { margin-inline-end: 4px; }
+.tour-foot [hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .tour-hole, .tour-card { transition: none; } }
+
+/* ---------- any window size ---------- */
+/* Narrow: the list of pages shows as icons; their names are tooltips, and still there for a screen reader. */
+@media (max-width: 639px) {
+  :root { --side: 53px; --gut: 16px; }
+  .side { padding-inline: 8px; }
+  .navi { justify-content: center; padding-inline: 0; position: relative; }
+  .side .nl, #show-around .nl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .nav-h { margin: 5px 6px; padding: 0; height: 1px; background: var(--line); }
+  .navi .dot { position: absolute; top: 4px; right: 4px; margin: 0; }
+  .head #show-around { width: 30px; height: 30px; padding: 0; margin-top: 9px; justify-content: center; }
+  #show-around svg { display: block; }
+}
+/* Short: a lower header and closer rows, so the list of pages always fits without scrolling. */
+@media (max-height: 630px) {
+  .head { padding-block: 2px; }
+  .head .avatar { width: 70px !important; height: 52px !important; margin-inline-end: -4px; } /* over the size panel.js draws it at */
+  .side { padding-block: 7px; }
+  .navi { min-height: 24px; padding-block: 2px; }
+  .nav-h { margin-top: 5px; margin-bottom: 1px; }
+}
+@media (max-height: 630px) and (max-width: 639px) { .nav-h { margin-block: 4px; } }
+/* Roomy: more air between the parts, so a big window isn't a small one in a corner. */
+@media (min-width: 900px) and (min-height: 760px) {
+  :root { --gut: 26px; --side: 204px; --group: 28px; --step: 12px; --t-head: 15px; --t-body: 14px; --t-small: 12.5px; }
+  .side { padding: 14px 12px; }
+  .navi { min-height: 32px; }
+  .nav-h { margin-top: 16px; }
+}

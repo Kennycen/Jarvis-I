@@ -611,6 +611,13 @@ fn drag_window(window: WebviewWindow) {
     let _ = window.start_dragging();
 }
 
+/// A double click on the panel's header, as on any window's title bar: fills the screen, then goes back.
+#[tauri::command]
+fn zoom_panel(app: AppHandle) {
+    let Some(w) = app.get_webview_window(PANEL_LABEL) else { return };
+    let _ = if w.is_maximized().unwrap_or(false) { w.unmaximize() } else { w.maximize() };
+}
+
 /// Screen Recording only takes effect after a relaunch. The guide reopens on the same step after.
 #[tauri::command]
 fn relaunch(app: AppHandle) {
@@ -732,8 +739,47 @@ fn tray_image() -> tauri::image::Image<'static> {
 
 // ---------- panel ----------
 
-/// The panel's one size, whatever page is open: room for the list of pages beside a page.
+/// The panel's size the first time, whatever page is open: room for the list of pages beside a page. After that it
+/// opens at the size the user left it at.
 const PANEL_SIZE: (f64, f64) = (760.0, 700.0);
+/// As small as it goes: panel.css still fits every page here (the list of pages shows as icons).
+const PANEL_MIN: (f64, f64) = (480.0, 500.0);
+static PANEL_SIZER: Mutex<panel_place::Sizer> = Mutex::new(panel_place::Sizer::new());
+/// Counts size changes, so only the last one of a drag is saved.
+static PANEL_RESIZES: AtomicUsize = AtomicUsize::new(0);
+
+/// Where the panel's size is kept: beside the rest of my data, once that folder is there.
+fn panel_size_file() -> Option<PathBuf> {
+    let data = data_root(&home_dir()?).join("Data");
+    data.is_dir().then(|| data.join("panel.json"))
+}
+
+fn panel_size() -> (f64, f64) {
+    let saved = panel_size_file().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| panel_place::read_size(&t));
+    panel_place::wanted(saved, PANEL_SIZE, PANEL_MIN)
+}
+
+/// The panel changed size: once the drag is over, the size is kept for the next time. Filling the screen isn't kept,
+/// so it opens at the size it had before.
+fn panel_resized(app: &AppHandle, size: tauri::PhysicalSize<u32>) {
+    let Some(w) = app.get_webview_window(PANEL_LABEL) else { return };
+    let size = size.to_logical::<f64>(w.scale_factor().unwrap_or(1.0));
+    if !w.is_visible().unwrap_or(false) || !PANEL_SIZER.lock().unwrap().resized((size.width, size.height)) {
+        return;
+    }
+    let n = PANEL_RESIZES.fetch_add(1, Ordering::SeqCst) + 1;
+    thread::spawn(move || {
+        thread::sleep(Duration::from_millis(400));
+        if PANEL_RESIZES.load(Ordering::SeqCst) != n || w.is_maximized().unwrap_or(false) {
+            return;
+        }
+        if let Some(p) = panel_size_file() {
+            if let Err(e) = std::fs::write(&p, panel_place::write_size((size.width, size.height))) {
+                eprintln!("panel size not saved: {e}");
+            }
+        }
+    });
+}
 
 /// Plays the panel's close animation, then hides it (unless it was opened again meanwhile). why: what closed it,
 /// for the log (icon, esc, close, ask, panel). Clicking somewhere else doesn't close it: only the user does.
@@ -841,11 +887,12 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
     let w = match existing {
         Some(w) => w,
         None => {
+            let size = panel_size();
             let b = WebviewWindowBuilder::new(app, PANEL_LABEL, WebviewUrl::App("panel/index.html".into()))
                 .title("Jarvis")
-                .inner_size(PANEL_SIZE.0, PANEL_SIZE.1)
-                .resizable(false)
-                .maximizable(false)
+                .inner_size(size.0, size.1)
+                .min_inner_size(PANEL_MIN.0, PANEL_MIN.1)
+                .resizable(true)
                 .minimizable(false)
                 .decorations(false)
                 // macOS: the first click acts even while another app is active, instead of only activating Jarvis.
@@ -863,10 +910,10 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
                     #[cfg(target_os = "macos")]
                     over_fullscreen(&w);
                     let app2 = app.clone();
-                    w.on_window_event(move |e| {
-                        if let tauri::WindowEvent::Focused(true) = e {
-                            panel_front(&app2);
-                        }
+                    w.on_window_event(move |e| match e {
+                        tauri::WindowEvent::Focused(true) => panel_front(&app2),
+                        tauri::WindowEvent::Resized(size) => panel_resized(&app2, *size),
+                        _ => {}
                     });
                     w
                 }
@@ -905,12 +952,14 @@ fn place_panel(app: &AppHandle, w: &WebviewWindow, icon: Option<tauri::Rect>) {
     }
 }
 
-/// Gives the panel its size, in the middle of screen `m` (smaller when the screen is).
+/// Gives the panel the size it was left at, in the middle of screen `m` (smaller when the screen is).
 fn set_panel_rect(w: &WebviewWindow, m: &tauri::Monitor) {
     let s = m.scale_factor();
     let wa = m.work_area();
     let area = panel_place::Rect { x: wa.position.x as f64, y: wa.position.y as f64, w: wa.size.width as f64, h: wa.size.height as f64 };
-    let r = panel_place::place(area, area.middle(), (PANEL_SIZE.0 * s, PANEL_SIZE.1 * s), 8.0 * s);
+    let size = panel_size();
+    let r = panel_place::place(area, area.middle(), (size.0 * s, size.1 * s), 8.0 * s);
+    PANEL_SIZER.lock().unwrap().placed((r.w / s, r.h / s));
     set_panel_size(w, r.w, r.h, s);
     set_panel_position(w, r.x, r.y, s);
 }
@@ -1659,10 +1708,13 @@ fn helper_binary(name: &str) -> Option<PathBuf> {
     p.is_file().then_some(p)
 }
 
+fn home_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from)
+}
+
 fn log_stdio(name: &str) -> Stdio {
-    std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .and_then(|h| log_path(std::path::Path::new(&h), name))
+    home_dir()
+        .and_then(|h| log_path(&h, name))
         .and_then(|p| {
             rotate_log(&p);
             OpenOptions::new().create(true).append(true).open(p).ok()
@@ -2027,7 +2079,7 @@ fn main() {
         .manage(HighlightChord(Mutex::new(vec!["control".into(), "command".into()])))
         .manage(VoiceModel(Mutex::new(None)))
         .manage(PermGuide(Mutex::new(None)))
-        .invoke_handler(tauri::generate_handler![buddy, ink_wait, set_hot, set_hit_rects, sidecar_send, set_typing, perm_status, perm_request, perm_guide, screen_check, open_settings, onboarding_finish, guide_close, panel_hide, panel_ask, pick_folder, esc_watch, relaunch, focus_guide, guide_aside, drag_window])
+        .invoke_handler(tauri::generate_handler![buddy, ink_wait, set_hot, set_hit_rects, sidecar_send, set_typing, perm_status, perm_request, perm_guide, screen_check, open_settings, onboarding_finish, guide_close, panel_hide, panel_ask, pick_folder, esc_watch, relaunch, focus_guide, guide_aside, drag_window, zoom_panel])
         .on_menu_event(|app, e| match e.id.as_ref() {
             "quit" => app.exit(0),
             "restart" => spawn_sidecar(app),

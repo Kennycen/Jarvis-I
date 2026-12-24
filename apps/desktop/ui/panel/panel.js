@@ -1,4 +1,4 @@
-// The panel that opens from the menu bar or tray icon: one window of one size, a list of pages beside the open one.
+// The panel that opens from the menu bar or tray icon: one window of any size, a list of pages beside the open one.
 // Home is the command centre (command.js), What I can do is the list of abilities (features.js), Recent is what I did;
 // the rest are settings. A page with no title of its own gets one from TITLES.
 // The sidecar owns every value: it sends the whole state when the panel opens and after each change, and the
@@ -148,7 +148,9 @@
     // Fit the text, up to 300px (or the window): a one-word tip gets a small card.
     t.style.maxWidth = `${Math.min(300, innerWidth - gut * 2)}px`;
     const w = t.offsetWidth, h = t.offsetHeight, below = r.bottom + 6 + h <= innerHeight - 8;
-    const x = Math.round(Math.min(Math.max(r.left, gut), innerWidth - gut - w)), y = Math.round(below ? r.bottom + 6 : r.top - 6 - h);
+    // Beside a page's icon (a narrow window), so it doesn't cover the next one.
+    const beside = !!target.closest('.side');
+    const x = Math.round(beside ? r.right + 10 : Math.min(Math.max(r.left, gut), innerWidth - gut - w)), y = Math.round(beside ? r.top + (r.height - h) / 2 : below ? r.bottom + 6 : r.top - 6 - h);
     t.style.left = `${x}px`; t.style.top = `${y}px`;
     // The frame can be what "fixed" is measured from (its open/close effects): correct by where it actually landed.
     const at = t.getBoundingClientRect();
@@ -1137,6 +1139,7 @@
       // Help (it was on the About page): the setup guide, the logs and a diagnostics file to send.
       group('Help', null, null,
         el('div', { className: 'links' },
+          link('Show me around', showAround, { k: 'tour' }),
           link('Setup guide', () => act('setup', true), { k: 'setup' }),
           link('Show logs', () => act('logs'), { k: 'logs' }),
           link('Save diagnostics', () => act('diagnostics'), { k: 'diagnostics', aria: 'Save a diagnostics file to send when something goes wrong' }),
@@ -1356,7 +1359,7 @@
   function render(focusKey, animate = false) {
     if (!state) return;
     planNote();
-    if (tab === 'home') { head(); command.update(state); return; }
+    if (tab === 'home') { head(); command.update(state); settle(); return; }
     const active = document.activeElement;
     // Never rebuild under someone typing a key: catch up when they leave the field.
     if (!focusKey && !animate && active?.tagName === 'INPUT' && active.closest('.pane')) { deferred = true; return; }
@@ -1375,6 +1378,7 @@
     // Lists show as many rows as fit: drawn once to measure, again if a different number fits.
     if (fit()) draw();
     pane.closest('.body').scrollTop = scroll;
+    settle();
     if (same && !animate) for (const n of pane.querySelectorAll('[data-anim]')) if (shown(n) && !before.has(n.dataset.anim)) grow(n, true);
     // Rows fill in one after another (a page's worth; the rest come with the last), only when it opens or
     // the tab changes, never on the updates that arrive while it's open.
@@ -1387,9 +1391,11 @@
     if (keep) (document.querySelector(`.pane [data-k="${CSS.escape(keep)}"]`) ?? document.getElementById(keep))?.focus();
   }
   document.addEventListener('focusout', (e) => { if (deferred && e.target.tagName === 'INPUT') setTimeout(() => deferred && render(), 0); });
-  // The window changes size with the screen it opens on: as many rows as fit there.
+  // Less air before a scrollbar with nothing under it (room.js). Home scrolls inside, between the ask field and Stop.
+  const settle = () => window.JarvisRoom.settle(tab === 'home' ? $('cmd-scroll') : $(`pane-${tab}`));
+  // The window can be any size: as many rows as fit, once the drag rests; the rest follows at once.
   let resizeTimer = 0;
-  addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => state && render(), 120); });
+  addEventListener('resize', () => { if (state) settle(); tour.move(); clearTimeout(resizeTimer); resizeTimer = setTimeout(() => state && render(), 120); });
 
   // copy: the app has the full error behind this line; Copy details puts it on the clipboard (and the note stays
   // up longer, to leave time to press it).
@@ -1413,8 +1419,27 @@
   // A page, on one of its tabs when named.
   function openPage(page, on) { if (on && page === 'memory') ui.mtab = on; else if (on) ui.tabs[page] = on; show(page, true); }
   $('close-panel').addEventListener('click', () => hide(true));
-  // The header moves the window, like a title bar.
-  $('head').addEventListener('mousedown', (e) => { if (e.button === 0 && !e.target.closest('button')) invoke('drag_window').catch(() => {}); });
+  // The header moves the window, like a title bar, and a double click on it fills the screen or goes back. That's done
+  // when the button comes up: the second press starts no drag, or the system would take it and no click would end.
+  $('head').addEventListener('mousedown', (e) => { if (e.button === 0 && e.detail < 2 && !e.target.closest('button')) invoke('drag_window').catch(() => {}); });
+  $('head').addEventListener('mouseup', (e) => { if (e.button === 0 && e.detail === 2 && !e.target.closest('button')) invoke('zoom_panel').catch(() => {}); });
+
+  // The short tour (tour.js): by itself the first time the window opens, then from Show me around.
+  const tour = window.JarvisTour.create({
+    root: $('tour'), view: () => ({ w: innerWidth, h: innerHeight }), done: () => { $('cmd-scroll').scrollTop = 0; command.focus(); },
+    find: (at) => { const n = document.querySelector(at); return n && shown(n) ? n : null; },
+  });
+  let tourTimer = 0;
+  function firstTour() {
+    clearTimeout(tourTimer);
+    // After the window has switched on, so it doesn't light up a window still opening.
+    if (window.JarvisTour.mayOpen(state, tab)) tourTimer = setTimeout(() => {
+      if (!window.JarvisTour.mayOpen(state, tab) || $('frame').matches('.shut, .shutting')) return;
+      state.tour = false; act('tour_seen'); tour.start(state);
+    }, 450);
+  }
+  const showAround = () => { if (!state) return; show('home'); tour.start(state); };
+  $('show-around').addEventListener('click', showAround);
 
   const TABS = Object.keys(PANES);
   const navi = (t) => $(`nav-${t}`);
@@ -1436,6 +1461,10 @@
     if (changed) { t.classList.remove('ping'); void t.offsetWidth; t.classList.add('ping'); }
     if (name === 'home' && focus) command.focus(); else if (focus) t.focus();
   }
+  // In a narrow window the list shows only icons (panel.css), so each page's name becomes its tooltip.
+  const NARROW = matchMedia('(max-width: 639px)');
+  const names = () => { for (const t of TABS) { if (NARROW.matches) navi(t).dataset.tip = navi(t).querySelector('.nl').textContent; else delete navi(t).dataset.tip; } };
+  NARROW.addEventListener('change', names); names();
   document.querySelector('.side').addEventListener('animationend', (e) => e.target.classList.remove('ping'));
   for (const t of TABS) navi(t).addEventListener('click', () => show(t));
   // Up and down walk the sidebar (Home and End jump to its ends); Tab goes on into the page.
@@ -1490,7 +1519,7 @@
   const body = $('frame');
   body.addEventListener('animationend', (e) => {
     if (e.target !== body) return;
-    if (e.animationName === 'crt-on' && body.classList.contains('opening')) body.classList.remove('opening');
+    if (e.animationName === 'crt-on' && body.classList.contains('opening')) { body.classList.remove('opening'); tour.move(); } // the parts have their real places now
     else if (e.animationName === 'crt-off' && body.classList.contains('shutting')) { body.classList.remove('shutting'); body.classList.add('shut'); }
   });
   window.__panelOpen = () => {
@@ -1498,14 +1527,15 @@
     body.classList.remove('shut', 'shutting', 'opening');
     // Jarvis switches on with the panel, and waves if it's been a while.
     if (avatar) { avatar.kit.vanish(null, true); setTimeout(() => { avatar.appear(); if (Date.now() - seen.opened > 10 * 60e3) setTimeout(() => avatar.act('wave'), 500); seen.opened = Date.now(); }, REDUCED.matches ? 0 : 120); }
-    setTimeout(() => tab === 'home' && command.focus(), 0);
+    setTimeout(() => tab === 'home' && !tour.open && command.focus(), 0);
+    firstTour();
     if (REDUCED.matches) return render(null, false);
     void body.offsetWidth;
     body.classList.add('opening');
     render(null, true);
   };
   window.__panelShut = () => {
-    disarm(); ui.key = null; command.stop();
+    disarm(); ui.key = null; command.stop(); clearTimeout(tourTimer); tour.stop();
     body.classList.remove('opening');
     if (REDUCED.matches) { body.classList.add('shut'); return; }
     body.classList.add('shutting');
@@ -1524,6 +1554,7 @@
       if (ui.arm && !document.querySelector(`[data-k="${CSS.escape(ui.arm)}"]`)) ui.arm = null;
       render(null, first);
       if (m.state.tab) show(m.state.tab, true); // opened for a reason (asked with nothing signed in: the Model page)
+      if (tour.open) tour.move(); else firstTour();
     }
     else if (m.kind === 'voice') { if (m.type === 'final' && tab === 'home') hide(true); else command.voice(m); } // heard: out of the way of the answer
     else if (m.kind === 'note') note(m.text, m.bad, m.copy);
@@ -1626,7 +1657,7 @@
       appNotes: [{ app: 'Mail', notes: ['Sign emails with “Best, Sam”', 'Keep replies under five lines'] }, { app: 'Notes', notes: ['New notes go in the Inbox folder'] }],
       modes: [{ id: 'guide', label: 'Guide', short: 'Shows you where to click. Never clicks or types itself.' }, { id: 'dry-run', label: 'Dry run', short: 'Marks where it would click and type, and does nothing.' }, { id: 'background', label: 'Background', short: 'Works in your apps without moving your pointer.' }, { id: 'drive', label: 'Drive', short: 'Uses your real pointer. Move the mouse or type to pause it.' }],
       update: { available: new URLSearchParams(location.search).has('update') && new URLSearchParams(location.search).get('update') !== 'failed' ? '0.9.1' : null, installing: false, checking: false, result: null },
-      intro: false,
+      intro: false, tour: q.has('tour'), // ?tour: the first time the window opens
       // ?phone: the phone remote on, with a code showing and one linked phone.
       phone: q.has('phone') ? { enabled: true, running: true, error: null, address: '192.168.1.20', port: 8443, taps: false, connected: 1,
         devices: [{ id: 'd1', name: "Kenny's iPhone", pairedAt: at - 3 * 86400e3, lastSeen: at - 5 * 60e3 }],
@@ -1708,6 +1739,7 @@
       for (const [k, v] of [['liveduplex', 'liveDuplex'], ['steadypointer', 'steadyPointer']]) if (id === k) { s[v] = !s[v]; again(); }
       if (id === 'voice' && s.voice) { s.voice.on = !s.voice.on; again(); }
       if (id.startsWith('voicemode_')) { s.voiceMode = id.slice(10); again(); }
+      if (id === 'tour_seen') { s.tour = false; again(); }
       if (id === 'stop') { Object.assign(s, { busy: false, status: { state: 'ready', text: 'Ready' } }); again(); }
       if (id === 'talk') { s.listening = s.listening ? null : s.voiceMode === 'live' ? 'call' : 'mic'; again(); }
       if (id.startsWith('size:')) { s.size = id.slice(5); setTimeout(() => window.__panel({ kind: 'state', state: s }), 120); }

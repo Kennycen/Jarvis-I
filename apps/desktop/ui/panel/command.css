@@ -2,7 +2,12 @@
    fields, switches, buttons) comes from panel.css and onboarding.css. */
 
 #pane-home { padding: 12px var(--gut) 0; margin-inline: calc(-1 * var(--gut)); overflow: hidden; }
-.command { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.command { --side-air: max(0px, (100% - var(--wide)) / 2); flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.command > .cmd-ask { margin-inline: var(--side-air); }
+/* Between the ask field and the bottom line, which stay in view: this part scrolls in a low window, its scrollbar in the gutter. */
+.cmd-scroll { flex: 0 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; margin-inline-end: calc(-1 * var(--gut)); padding-inline: var(--side-air) calc(var(--side-air) + var(--gut)); }
+.cmd-scroll.scrolls { padding-inline-end: calc(var(--side-air) + var(--gut) - var(--sb)); }
+.cmd-scroll.snug { --row-air: 9px; --goes-air: 6px; }
 
 /* The ask field is the one big thing here. */
 .body .cmd-ask { flex: none; align-items: center; min-height: 54px; --bc: var(--line-hot); --k: 12px; padding: 0 8px 0 6px; }
@@ -42,15 +47,14 @@
 .way[aria-checked="true"] small { color: var(--ink-2); }
 .cmd-typed { grid-column: 1 / -1; margin: -8px 0 0; font-size: var(--t-small); line-height: 1.35; color: var(--ink-3); }
 .cmd-typed[hidden] { display: none; }
-.cmd-three { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.cmd-three { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
 .cmd-name .link { font-size: var(--t-small); font-weight: 500; line-height: 1.3; padding-block: 0; white-space: nowrap; }
 .cmd-name .link[hidden] { display: none; }
 
-/* Two settings a row: the name, the choice, and what that choice means. On a very low screen they scroll; asking
-   and Stop stay in view. */
+/* Two settings a row: the name, the choice, and what that choice means. */
 .cmd-rows {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 20px; align-content: start;
-  min-height: 0; overflow-y: auto; margin-top: 18px; padding-bottom: 3px;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--row-air, 14px) 20px; align-content: start;
+  margin-top: calc(var(--row-air, 14px) + 4px); padding-bottom: 3px;
 }
 .cmd-row { display: grid; align-content: start; gap: 6px; min-width: 0; }
 .cmd-row[hidden] { display: none; }
@@ -69,11 +73,28 @@
 .cmd-meter i { width: 3px; height: 12px; background: #0b2a40; }
 .cmd-meter i.on { background: var(--accent); box-shadow: 0 0 6px rgba(111, 214, 255, 0.6); }
 
-.cmd-goes { flex: none; margin: 14px 0 12px; font-size: var(--t-small); line-height: 1.5; color: var(--ink-3); text-wrap: pretty; }
+.cmd-goes { margin: var(--goes-air, 14px) 0 var(--goes-air, 12px); font-size: var(--t-small); line-height: 1.5; color: var(--ink-3); text-wrap: pretty; }
 .cmd-goes:empty { display: none; }
 
-.cmd-now { flex: none; margin: auto calc(-1 * var(--gut)) 0; padding: 0 var(--gut); min-height: 48px; display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--line); background: var(--panel); }
+.cmd-now { flex: none; margin: auto calc(-1 * var(--gut)) 0; padding: 0 calc(var(--gut) + max(0px, (100% - var(--wide)) / 2)); min-height: 48px; display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--line); background: var(--panel); }
 .cmd-doing { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-body); color: var(--ink-2); }
 .cmd-time { flex: none; font: 500 var(--t-small)/1 var(--mono); color: var(--ink-3); }
 .cmd-now .btn { flex: none; }
 .cmd-now .btn[hidden] { display: none; }
+
+/* A big window: Home's parts get the room instead of leaving it empty below. */
+@media (min-width: 900px) and (min-height: 760px) {
+  #pane-home { padding-top: 24px; }
+  .cmd-scroll { --row-air: 24px; --goes-air: 26px; }
+  .body .cmd-ask { min-height: 66px; }
+  .body .cmd-ask input { font-size: 18px; }
+  .cmd-try { margin-top: 14px; gap: 8px; }
+  .say { padding: 8px 12px; }
+  .cmd-h { margin-bottom: -14px; }
+  .way { padding: 16px 18px 17px; gap: 5px; }
+  .way b { font-size: 17px; }
+  .cmd-typed { margin-top: -14px; }
+  .body .cmd-row select { padding-block: 11px; }
+  .cmd-now { min-height: 56px; }
+}
+@media (max-height: 630px) { #pane-home { padding-top: 8px; } .body .cmd-ask { min-height: 48px; } }

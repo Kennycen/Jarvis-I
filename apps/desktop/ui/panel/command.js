@@ -177,9 +177,9 @@
     const nowBtn = el('button', { className: 'px btn ghost mini', type: 'button' });
     // Who gets the questions, the screen and the voice, with the settings above.
     const goes = el('p', { className: 'cmd-goes' });
-    root.replaceChildren(form, heard, ideas, el('div', { className: 'cmd-rows' },
+    root.replaceChildren(form, heard, el('div', { className: 'cmd-scroll', id: 'cmd-scroll' }, ideas, el('div', { className: 'cmd-rows' },
       el('h2', { className: 'cmd-h', id: 'cmd-talk-name', textContent: 'How we talk' }), talkRow, call.node, model.node, output.node, typedBy,
-      el('h2', { className: 'cmd-h', textContent: 'How I work' }), el('div', { className: 'cmd-three' }, mode.node, only.node, input.node)), goes, el('div', { className: 'cmd-now' }, nowText, nowTime, nowBtn));
+      el('h2', { className: 'cmd-h', textContent: 'How I work' }), el('div', { className: 'cmd-three' }, mode.node, only.node, input.node)), goes), el('div', { className: 'cmd-now' }, nowText, nowTime, nowBtn));
 
     form.addEventListener('submit', (e) => { e.preventDefault(); if (state && !state.model) return openSettings('model', 'gemini'); const text = field.value.trim(); if (!text || !state) return; Promise.resolve(ask(text)).then((sent) => { if (sent) { field.value = ''; typed(); } }); }); // not sent: the words stay
     const typed = () => { const none = !!state && !state.model; go.textContent = none ? 'Add a free key' : 'Ask'; go.disabled = !none && !field.value.trim(); };

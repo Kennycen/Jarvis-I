@@ -191,6 +191,7 @@ const DEFAULTS = {
   onboarded: false, onboardStep: 0, filesAsked: false, keys: DEFAULT_KEYS, muteWhileTalking: true, autoListen: false, listenEvery: false, listenSecs: 8, lite: false, wakeWord: false, setupVersion: 0, size: 'default', look: DEFAULT_LOOK, introDone: false,
   voiceMode: DEFAULT_VOICE_MODE, // how I talk: 'classic' (speech to text, the brain, text to speech) or 'live' (a call with Gemini or OpenAI)
   chatgptWelcome: null, // the message after the first ChatGPT sign-in: null (not signed in yet), 'show', then 'done'
+  panelTour: false, // the short tour of the panel was shown: it opens by itself only the first time
   liveProvider: null, // who a Live call is with: 'gemini' or 'openai'; null: Gemini, or OpenAI when that's the only key
   liveVoice: null, // the Gemini Live voice (a prebuilt one); null follows the look's Gemini voice
   liveModel: DEFAULT_LIVE_MODEL, // the Gemini Live model
@@ -2746,6 +2747,7 @@ function panelState() {
     // Out of credit or usage right now: what for, in words, and whether I can open the page where credit is added.
     outages: outages.list().map((o) => ({ id: o.id, use: o.use, kind: o.kind, ...outageWords(o), ...(onPlan(o) ? { pay: false, plan: true } : { pay: o.kind === 'credit' && Object.hasOwn(BILLING_LINKS, o.id) }) })),
     planWelcome: planWelcome(),
+    tour: !config.panelTour, // the panel shows its short tour the first time
     keyPages: Object.keys(KEY_LINKS), // the services whose key page I can open
     loggingIn,
     recent: activity.recent,
@@ -3100,6 +3102,7 @@ async function onMenu(id, via) {
   else if (id.startsWith('billing:') && Object.hasOwn(BILLING_LINKS, id.slice(8))) openUrl(BILLING_LINKS[id.slice(8)]);
   else if (id === 'usage:openai') openUrl(CHATGPT_USAGE);
   else if (id === 'plan_ok') { config.chatgptWelcome = 'done'; saveConfig(); menu(); }
+  else if (id === 'tour_seen') { config.panelTour = true; saveConfig(); menu(); }
   else if (id.startsWith('keypage:') && Object.hasOwn(KEY_LINKS, id.slice(8))) openUrl(KEY_LINKS[id.slice(8)]);
   else if (id === 'talk') await talkFromPanel();
   else if (id.startsWith('output:')) await setOutput(parseOutput(id));

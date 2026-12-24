@@ -4,6 +4,9 @@
       "version": null,
       "date": "2026-12-24",
       "items": [
+        { "kind": "new", "title": "Show me around", "text": "A short tour of this window. Take it again any time from the button at the top." },
+        { "kind": "new", "title": "Make this window any size", "text": "Drag an edge, or double click the top to fill the screen. I keep the size you pick." },
+        { "kind": "fixed", "title": "No more empty scrolling", "text": "A page only gets a scroll bar when there's something below." },
         { "kind": "improved", "title": "Classic or a Live call", "text": "Home shows the two ways to talk, and which AI or key each one needs." },
         { "kind": "improved", "title": "This window stays open", "text": "A click somewhere else no longer closes it. Close it with the X or Esc." },
         { "kind": "improved", "title": "Continue with ChatGPT", "text": "I say when I use your ChatGPT plan, and link to where you see and limit it." },

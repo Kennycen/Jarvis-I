@@ -23,6 +23,8 @@
     <p class="now" id="now" role="status" aria-live="polite"></p>
     <p class="saying" id="saying" aria-hidden="true"></p>
   </div>
+  <!-- The short tour (tour.js), any time. In a narrow window it shows as a question mark. -->
+  <button class="px btn ghost mini" type="button" id="show-around" aria-label="Show me around" title="A short tour of this window"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5.2 5.8a2.8 2.8 0 1 1 4 2.5c-.8.4-1.2.9-1.2 1.7M8 12.2v1.3"/></svg><span class="nl">Show me around</span></button>
   <!-- The one way to close the window. Quitting Jarvis is on the General page, so the two aren't mixed up. -->
   <button class="hbtn" type="button" id="close-panel" aria-label="Close" title="Close this window (Esc). It stays open until you do"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
 </header>
@@ -31,29 +33,29 @@
   <!-- One page per concern, in groups: what you came for, then settings. -->
   <nav class="side" aria-label="Pages">
     <ul class="nav">
-      <li><button class="px navi" type="button" id="nav-home" data-page="home" aria-controls="pane-home" aria-current="page"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M2.5 7.5L8 2.5l5.5 5M4 6.5v7h8v-7"/></svg>Home<span class="dot" aria-hidden="true"></span></button></li>
-      <li><button class="px navi" type="button" id="nav-features" data-page="features" aria-controls="pane-features"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M8 2v3M8 11v3M2 8h3M11 8h3M4 4l1.6 1.6M10.4 10.4L12 12M12 4l-1.6 1.6M5.6 10.4L4 12"/></svg>What I can do<span class="dot" aria-hidden="true"></span></button></li>
-      <li><button class="px navi" type="button" id="nav-activity" data-page="activity" aria-controls="pane-activity"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 1 0 5.5 5.5M8 5v3.2l2.4 1.4M13.5 3v3h-3"/></svg>Recent<span class="dot" aria-hidden="true"></span></button></li>
+      <li><button class="px navi" type="button" id="nav-home" data-page="home" aria-controls="pane-home" aria-current="page"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M2.5 7.5L8 2.5l5.5 5M4 6.5v7h8v-7"/></svg><span class="nl">Home</span><span class="dot" aria-hidden="true"></span></button></li>
+      <li><button class="px navi" type="button" id="nav-features" data-page="features" aria-controls="pane-features"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M8 2v3M8 11v3M2 8h3M11 8h3M4 4l1.6 1.6M10.4 10.4L12 12M12 4l-1.6 1.6M5.6 10.4L4 12"/></svg><span class="nl">What I can do</span><span class="dot" aria-hidden="true"></span></button></li>
+      <li><button class="px navi" type="button" id="nav-activity" data-page="activity" aria-controls="pane-activity"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 1 0 5.5 5.5M8 5v3.2l2.4 1.4M13.5 3v3h-3"/></svg><span class="nl">Recent</span><span class="dot" aria-hidden="true"></span></button></li>
     </ul>
-    <h2 class="nav-h" id="nav-h-talk">Talking to me</h2>
+    <h2 class="nav-h" id="nav-h-talk"><span class="nl">Talking to me</span></h2>
     <ul class="nav" aria-labelledby="nav-h-talk">
-      <li><button class="px navi" type="button" id="nav-speaking" data-page="speaking" aria-controls="pane-speaking"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M2.5 6v4h2.5l3.5 3V3L5 6zM10.8 6a3 3 0 0 1 0 4M12.6 4a6 6 0 0 1 0 8"/></svg>Speaking<span class="dot" aria-hidden="true"></span></button></li>
-      <li><button class="px navi" type="button" id="nav-listening" data-page="listening" aria-controls="pane-listening"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M6 2.5h4v6H6zM3.5 7.5a4.5 4 0 0 0 9 0M8 11.5v2.5M5.5 14h5"/></svg>Listening<span class="dot" aria-hidden="true"></span></button></li>
-      <li><button class="px navi" type="button" id="nav-shortcuts" data-page="shortcuts" aria-controls="pane-shortcuts"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M1.5 4h13v8.5h-13zM4 7h.5M7 7h.5M10 7h.5M12 7h.5M5 10h6"/></svg>Shortcuts<span class="dot" aria-hidden="true"></span></button></li>
-      <li><button class="px navi" type="button" id="nav-phone" data-page="phone" aria-controls="pane-phone"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M4.5 1.5h7v13h-7zM7 12h2"/></svg>Phone<span class="dot" aria-hidden="true"></span></button></li>
+      <li><button class="px navi" type="button" id="nav-speaking" data-page="speaking" aria-controls="pane-speaking"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M2.5 6v4h2.5l3.5 3V3L5 6zM10.8 6a3 3 0 0 1 0 4M12.6 4a6 6 0 0 1 0 8"/></svg><span class="nl">Speaking</span><span class="dot" aria-hidden="true"></span></button></li>
+      <li><button class="px navi" type="button" id="nav-listening" data-page="listening" aria-controls="pane-listening"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M6 2.5h4v6H6zM3.5 7.5a4.5 4 0 0 0 9 0M8 11.5v2.5M5.5 14h5"/></svg><span class="nl">Listening</span><span class="dot" aria-hidden="true"></span></button></li>
+      <li><button class="px navi" type="button" id="nav-shortcuts" data-page="shortcuts" aria-controls="pane-shortcuts"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M1.5 4h13v8.5h-13zM4 7h.5M7 7h.5M10 7h.5M12 7h.5M5 10h6"/></svg><span class="nl">Shortcuts</span><span class="dot" aria-hidden="true"></span></button></li>
+      <li><button class="px navi" type="button" id="nav-phone" data-page="phone" aria-controls="pane-phone"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M4.5 1.5h7v13h-7zM7 12h2"/></svg><span class="nl">Phone</span><span class="dot" aria-hidden="true"></span></button></li>
     </ul>
-    <h2 class="nav-h" id="nav-h-know">What I know and use</h2>
+    <h2 class="nav-h" id="nav-h-know"><span class="nl">What I know and use</span></h2>
     <ul class="nav" aria-labelledby="nav-h-know">
-      <li><button class="px navi" type="button" id="nav-model" data-page="model" aria-controls="pane-model"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M4.5 4.5h7v7h-7zM6.5 2v2.5M9.5 2v2.5M6.5 11.5V14M9.5 11.5V14M2 6.5h2.5M2 9.5h2.5M11.5 6.5H14M11.5 9.5H14"/></svg>Model<span class="dot" aria-hidden="true"></span></button></li>
-      <li><button class="px navi" type="button" id="nav-memory" data-page="memory" aria-controls="pane-memory"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M4 2h8v12l-4-3-4 3z"/></svg>Memory<span class="dot" aria-hidden="true"></span></button></li>
-      <li><button class="px navi" type="button" id="nav-abilities" data-page="abilities" aria-controls="pane-abilities"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M2.5 2.5h4.5v4.5H2.5zM9 9h4.5v4.5H9zM2.5 9H7v4.5H2.5zM11.2 2.2v5M8.7 4.7h5"/></svg>Abilities<span class="dot" aria-hidden="true"></span></button></li>
-      <li><button class="px navi" type="button" id="nav-secondbrain" data-page="secondbrain" aria-controls="pane-secondbrain"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M1.5 3.5h5l1.5 2h6.5v7.5h-13z"/></svg>Second brain<span class="dot" aria-hidden="true"></span></button></li>
+      <li><button class="px navi" type="button" id="nav-model" data-page="model" aria-controls="pane-model"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M4.5 4.5h7v7h-7zM6.5 2v2.5M9.5 2v2.5M6.5 11.5V14M9.5 11.5V14M2 6.5h2.5M2 9.5h2.5M11.5 6.5H14M11.5 9.5H14"/></svg><span class="nl">Model</span><span class="dot" aria-hidden="true"></span></button></li>
+      <li><button class="px navi" type="button" id="nav-memory" data-page="memory" aria-controls="pane-memory"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M4 2h8v12l-4-3-4 3z"/></svg><span class="nl">Memory</span><span class="dot" aria-hidden="true"></span></button></li>
+      <li><button class="px navi" type="button" id="nav-abilities" data-page="abilities" aria-controls="pane-abilities"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M2.5 2.5h4.5v4.5H2.5zM9 9h4.5v4.5H9zM2.5 9H7v4.5H2.5zM11.2 2.2v5M8.7 4.7h5"/></svg><span class="nl">Abilities</span><span class="dot" aria-hidden="true"></span></button></li>
+      <li><button class="px navi" type="button" id="nav-secondbrain" data-page="secondbrain" aria-controls="pane-secondbrain"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M1.5 3.5h5l1.5 2h6.5v7.5h-13z"/></svg><span class="nl">Second brain</span><span class="dot" aria-hidden="true"></span></button></li>
     </ul>
-    <h2 class="nav-h" id="nav-h-app">This app</h2>
+    <h2 class="nav-h" id="nav-h-app"><span class="nl">This app</span></h2>
     <ul class="nav" aria-labelledby="nav-h-app">
-      <li><button class="px navi" type="button" id="nav-appearance" data-page="appearance" aria-controls="pane-appearance"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8zM8 6.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6"/></svg>Appearance<span class="dot" aria-hidden="true"></span></button></li>
-      <li><button class="px navi" type="button" id="nav-general" data-page="general" aria-controls="pane-general"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M2 4.5h6M12 4.5h2M8 2.5h4v4H8zM2 11.5h2M8 11.5h6M4 9.5h4v4H4z"/></svg>General<span class="dot" aria-hidden="true"></span></button></li>
-      <li><button class="px navi" type="button" id="nav-whatsnew" data-page="whatsnew" aria-controls="pane-whatsnew"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M3 2.5h10v11H3zM5.5 5.5h5M5.5 8h5M5.5 10.5h3"/></svg>What's new<span class="dot" aria-hidden="true"></span></button></li>
+      <li><button class="px navi" type="button" id="nav-appearance" data-page="appearance" aria-controls="pane-appearance"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8zM8 6.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6"/></svg><span class="nl">Appearance</span><span class="dot" aria-hidden="true"></span></button></li>
+      <li><button class="px navi" type="button" id="nav-general" data-page="general" aria-controls="pane-general"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M2 4.5h6M12 4.5h2M8 2.5h4v4H8zM2 11.5h2M8 11.5h6M4 9.5h4v4H4z"/></svg><span class="nl">General</span><span class="dot" aria-hidden="true"></span></button></li>
+      <li><button class="px navi" type="button" id="nav-whatsnew" data-page="whatsnew" aria-controls="pane-whatsnew"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M3 2.5h10v11H3zM5.5 5.5h5M5.5 8h5M5.5 10.5h3"/></svg><span class="nl">What's new</span><span class="dot" aria-hidden="true"></span></button></li>
     </ul>
   </nav>
   <main class="body">
@@ -80,6 +82,14 @@
   <p id="plan-p">What you ask me with an OpenAI model now uses your ChatGPT plan. You can see and limit it in ChatGPT’s settings. Live calls and OpenAI’s voices aren’t part of it: they need an API key.</p>
   <div class="plan-btns"><button class="px btn ghost" type="button" id="plan-manage">Manage usage</button><button class="px btn primary" type="button" id="plan-ok" autofocus>Got it</button></div>
 </dialog>
+<!-- The short tour: a light on one part of Home, and a card beside it that says what it's for. -->
+<dialog class="tour" id="tour" aria-labelledby="tour-h" aria-describedby="tour-p">
+  <div class="tour-hole" id="tour-hole" aria-hidden="true"></div>
+  <div class="px tour-card" id="tour-card">
+    <div aria-live="polite"><h2 id="tour-h"></h2><p id="tour-p"></p></div>
+    <div class="tour-foot"><span class="tour-n" id="tour-n"></span><button class="link" type="button" id="tour-skip">Skip</button><button class="px btn ghost" type="button" id="tour-back">Back</button><button class="px btn primary" type="button" id="tour-next">Next</button></div>
+  </div>
+</dialog>
 <p class="note" id="note" role="status" aria-live="polite" hidden></p>
 <!-- Tooltip: what a choice is for and what it costs. The same text is each option's description for screen readers. -->
 <div class="px tip" id="tip" aria-hidden="true" hidden></div>
@@ -90,6 +100,8 @@
 <script src="../overlay/10-dither.js"></script>
 <script src="command.js"></script>
 <script src="features.js"></script>
+<script src="room.js"></script>
+<script src="tour.js"></script>
 <script src="panel.js"></script>
 </body>
 </html>

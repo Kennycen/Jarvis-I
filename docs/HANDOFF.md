@@ -32,9 +32,11 @@ The full plan is in [superpowers/plans/2026-12-22-freefall-merge.md](superpowers
 
 - Free and open source, built on Jarvis I. Not a rewrite on Freefall.
 - The GitHub repo stays public. `LICENSES/` comes back when the app is ready for other people to try.
-- Clicking the icon opens one window in the middle of the screen, always the same size: a list of pages on the left, the
-  command centre as Home. One button closes it; Quit is on the General page (22 December 2026; before, settings sat behind a gear).
+- Clicking the icon opens one window in the middle of the screen: a list of pages on the left, the command centre as Home.
+  It can be made any size, like a normal app, and opens at the size it was left at (24 December 2026; before, one fixed size). One button closes it; Quit is on the General page (22 December 2026; before, settings sat behind a gear).
   A click somewhere else doesn't close it (24 December 2026).
+- New users get a short tour the first time the window opens, and "Show me around" brings it back (24 December 2026). The owner
+  chose it over a checklist on Home.
 - **ChatGPT stays on OpenAI's own "Sign in with ChatGPT"** (24 December 2026). The owner first asked for Freefall's way (running the
   Codex program), and chose to keep ours after the comparison in the log. Claude sign-in stays as it is for now.
 - **Private use only for now (23 December 2026).** The owner isn't sharing Jarvis with anyone, so signing in with Claude, ChatGPT or
@@ -77,6 +79,8 @@ scripts/check.sh
 
 ## Known problems
 
+- **Resizing is only partly tried by hand (24 December).** In the installed app the window was resized, its size was saved and the tour
+  opened. Still to try: the size after a restart, a double click on the header, and a second screen. The size rules have tests.
 - **Not tried by hand in the app or with a real ChatGPT account (24 December; it's installed and starts):** the window that stays open, how it goes behind the
   browser and comes back, how it makes way in Drive, and the message after the first ChatGPT sign-in. The pages were tried in a browser
   with sample data, the rules have tests.
@@ -137,6 +141,19 @@ scripts/check.sh
   critical one, `cross-spawn`, only affects Windows. Update them in a commit of their own, before phase 8 at the latest.
 
 ## Log
+
+### 2026-12-24: A window of any size, and a short tour
+
+- **The window** (`panel_place.rs`, `main.rs`) goes from 480 x 500 up. Its size is kept in `~/Jarvis/Data/panel.json`, but not a size I chose
+  myself (a small screen) or filling the screen, which a double click on the header does. It still opens in the middle.
+- **The pages** follow it (end of `panel.css` and `command.css`): under 640 wide the list of pages shows as icons, low windows get a lower
+  header, and big ones more air with the text kept to 840 wide. On Home only the middle scrolls; asking and Stop stay in view.
+- **The scrollbar with nothing below it** was Second brain: 25 px too long, 20 of them empty. `room.js` now takes some air out first, and a
+  page scrolls only when something is really below. The scrollbar takes its room from the gutter (`.scrolls`): WebKit
+  ignores `scrollbar-gutter` with our own scrollbars, so don't use that.
+- **The tour** (`tour.js`): five stops on Home. By itself once (`panelTour` in the settings), never while Jarvis works, listens or shows
+  another message. In the header and under General, Help it is "Show me around".
+- **Try first:** drag each edge and corner; close and open it; restart Jarvis; double click the header twice; take the tour in a small window.
 
 ### 2026-12-24: ChatGPT, a clearer Home, and a window that stays open
 
