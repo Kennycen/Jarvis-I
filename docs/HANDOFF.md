@@ -27,7 +27,7 @@ Mac, Windows and Linux, for people who aren't technical.
 | 7d | Visuals made on the spot | done: the owner asked for bubble sort and understood it without help |
 | 7e | Smarter Jarvis | built and installed (24 December): listening (smart pause, tap setting, stray talk), common sense, one hands-free switch, the last 10 minutes, clearer rules for cards, and the before-and-after test. Next: the owner tries it with their own voice; the same test with Gemini, a few requests a day (its free tier allows about 20) |
 | 7f | The camera | built and installed (25 December); the owner tried it and says it works (the log shows one look with the real camera). Still to try: a barcode, small print, and looking through it in a call |
-| 7g | Actions that are right | being built on `feat/accurate-actions` ([design](superpowers/specs/2026-12-25-accurate-actions-design.md), [plan](superpowers/plans/2026-12-25-accurate-actions.md)): a test of clicking and typing (4 of 10 before, 10 of 10 after), and the fixes. Reviewed and fixed; the tries by hand were skipped. Next: prove that a whole task worked |
+| 7g | Actions that are right | done and merged ([design](superpowers/specs/2026-12-25-accurate-actions-design.md), [plan](superpowers/plans/2026-12-25-accurate-actions.md)): a test of clicking and typing (4 of 10 before, 10 of 10 after), and the fixes. Reviewed and fixed; the tries by hand were skipped. Next: prove that a whole task worked |
 | 8 | Licence check and the first Mac download | [planned](FIRST-DOWNLOAD.md), on hold until the owner has tested everything |
 
 The plans and designs of finished work were removed on 24 December 2026; they are in git history, under `docs/superpowers/` and `docs/design/`.
@@ -189,7 +189,7 @@ scripts/check.sh
 
 ## Log
 
-### 2026-12-25: Actions that are right (being built)
+### 2026-12-25: Actions that are right
 
 - **Why:** the owner wants Jarvis to do what is asked more reliably. The log and chats show that the AI mostly understands, but the action goes wrong and Jarvis often can't tell.
 - **What the owner chose:** fix the actions first, then add checks (not a stronger AI, not a second AI that checks). Hearing, research, whole-task checks and learning from corrections come later.
