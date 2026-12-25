@@ -3,7 +3,7 @@
 //! commands and no others, and when it stops answering the window is destroyed. It's a window of its own, so a program
 //! that never ends can't freeze the overlay, which holds Stop and Jarvis' questions.
 //!
-//! Nothing here uses the rest of the shell: examples/visual_proof.rs loads this file to try to break out.
+//! Nothing here uses the rest of the shell but above.rs: examples/visual_proof.rs loads this file to try to break out.
 
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -153,6 +153,7 @@ fn open(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     {
         no_network(&w);
         dead_end(&w);
+        crate::above::over_fullscreen(&w, crate::above::VISUAL);
     }
     let app2 = app.clone();
     w.on_window_event(move |e| {

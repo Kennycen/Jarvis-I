@@ -42,7 +42,7 @@
     const name = String(label);
     used.add(name);
     if (!set.has(name)) {
-      const c = { value: first, box: el('div', 'control') };
+      const c = { value: first, box: el('div', 'control'), ends: [] }; // ends: the values the check tries too
       c.now = (v) => { c.value = v; start(); };
       build(c, `c${++ids}`, name);
       set.set(name, c); controls.append(c.box);
@@ -54,22 +54,22 @@
     const s = el('input'), out = el('output', '', value);
     Object.assign(s, { type: 'range', min, max, step }); s.value = value;
     s.addEventListener('input', () => { out.textContent = s.value; c.now(Number(s.value)); });
-    labelled(c, id, name, s); c.box.append(out);
+    c.ends = [min, max]; labelled(c, id, name, s); c.box.append(out);
   });
   api.choice = (label, options) => control(label, options?.[0], (c, id, name) => {
     const s = el('select');
     for (const o of options) { const q = el('option', '', o); q.value = String(o); s.append(q); }
     s.addEventListener('change', () => c.now(options.find((o) => String(o) === s.value)));
-    labelled(c, id, name, s);
+    c.ends = [...options]; labelled(c, id, name, s);
   });
   api.switch = (label, on = false) => control(label, !!on, (c, id, name) => {
     const s = el('input'); s.type = 'checkbox'; s.checked = !!on;
     s.addEventListener('change', () => c.now(s.checked));
-    labelled(c, id, name, s); c.box.classList.add('tick');
+    c.ends = [!on]; labelled(c, id, name, s); c.box.classList.add('tick');
   });
   api.button = (label) => control(label, 0, (c, id, name) => {
     const b = el('button', '', name); b.type = 'button';
-    b.addEventListener('click', () => c.now(c.value + 1));
+    c.ends = [1]; b.addEventListener('click', () => c.now(c.value + 1));
     c.box.append(b);
   });
 
@@ -86,14 +86,28 @@
   };
 
   // ---------- running and fitting ----------
+  let kept = null; // the last good picture, while the values now set can't be drawn
+  const sorry = el('p', 'sorry', "This can't be shown. Try another value."); sorry.setAttribute('role', 'status'); sorry.hidden = true;
+  controls.after(sorry);
+  /** Runs the program once with each control at its ends → what goes wrong there. The values are as they were afterwards. */
+  K.tryEnds = () => {
+    const found = [], at = K.at, first = new Map([...set].map(([name, c]) => [name, c.value]));
+    const put = (name, v) => { for (const [q, c] of set) if (first.has(q)) c.value = first.get(q); if (set.has(name)) set.get(name).value = v; start(); };
+    for (const [name, ends] of [...set].map(([q, c]) => [q, c.ends.slice(0, 8)])) for (const v of ends) if (v !== first.get(name)) { put(name, v); if (K.failed) { found.push(`With “${name}” at ${v}: ${K.failed}`); break; } }
+    if (first.size) { put([...first.keys()][0], [...first.values()][0]); K.go(at); }
+    return found;
+  };
   function start() {
     K.stop?.();
-    const at = K.at ?? 0;
+    const at = K.at ?? 0, { things, steps, shots } = K, was = shots.length && !K.failed ? { things, steps, shots, nodes: [...fit.childNodes] } : kept;
     Object.assign(K, { things: [], steps: [], failed: null });
     made = 0; place = fit; used = new Set(); fit.replaceChildren();
     try { K.program(api); } catch (e) { K.failed = `The program stopped: ${e?.message ?? e}`; }
-    for (const [name, c] of set) if (!used.has(name)) { c.box.remove(); set.delete(name); }
+    for (const [name, c] of set) if (!K.failed && !used.has(name)) { c.box.remove(); set.delete(name); }
     controls.hidden = !set.size;
+    // A value the program can't draw, after others that it could: the last good picture stays, and a line says so.
+    kept = K.failed ? was : null; sorry.hidden = !kept;
+    if (kept) { Object.assign(K, { things: kept.things, steps: kept.steps, shots: kept.shots }); fit.replaceChildren(...kept.nodes); return; }
     // Without steps there is one picture: things as they are at the end.
     K.shots = K.steps.length ? K.steps : [{ line: '', states: K.copy() }];
     K.ready?.();

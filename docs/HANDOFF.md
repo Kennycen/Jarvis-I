@@ -195,6 +195,10 @@ scripts/check.sh
   examples weren't asked. The AI library retries by itself, up to ten times; the tool counts those now. Claude Sonnet 5.5, the owner's
   own pick, drew bubble sort right at once in 12 s. **Installed** on 24 December 2026; the version before is in `~/Jarvis/Old versions`. Not tried yet in the real app: asking by
   typing and in a Live call, "use ten numbers", closing it while it's being drawn, covering the window for a minute, sleep and wake, Esc twice.
+- **The review of the whole branch** found nothing critical and six things to fix, all fixed with a test each: short words in narrow places looped for ever; the window
+  didn't show over full-screen apps (`above.rs`, shared with the overlay); a failed change after a hang left an empty window; grids and bar names cut numbers up; and
+  a slider value the program can't draw was silent. The check now also tries each control at its ends. **The installed app doesn't have these fixes yet.** Left for
+  later: a window that opens hidden doesn't say it's asleep, and a rejected program's hidden frame runs on until the next one.
 - `cp14-connections` failed by chance: without a voice key Live goes back to Classic once the keys are read. It has a pretend key now.
 
 ### 2026-12-24: Jarvis says why words weren't found on a page

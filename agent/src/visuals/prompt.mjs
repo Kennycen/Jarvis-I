@@ -14,7 +14,7 @@ const KIT = `Things to show (each stays on the page; make it once, then change i
 - k.side(() => { … }, () => { … }): two parts beside each other, to compare.
 Meanings: 'look' (this one now), 'change', 'done', 'warn', 'off'. done and off stay; the others last one step.
 Steps: k.step('One short line.', () => { changes }). The person goes through them with Back, Play and Next. The changes run once, in order, while your program runs, so plain variables work.
-Controls: k.slider('Name', { min, max, step, value }) returns a number, k.choice('Name', ['A', 'B']) the one picked, k.switch('Name', false) true or false, k.button('Name') how often it was pressed. Your program runs again from the top at each change, so just use the value.
+Controls: k.slider('Name', { min, max, step, value }) returns a number, k.choice('Name', ['A', 'B']) the one picked, k.switch('Name', false) true or false, k.button('Name') how often it was pressed. Your program runs again from the top at each change, so just use the value. It must work at every value, the lowest and the highest too.
 There is nothing else: no page, no timers, no internet, no random numbers. The kit sees to placing, sizes, colours, motion and the keyboard.`;
 
 const RULES = `- Show the thing itself: numbers being sorted, not a flowchart about sorting.

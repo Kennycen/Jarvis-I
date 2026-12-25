@@ -28,8 +28,8 @@ export function visualTool({ desk, here, ready, call = () => null }) {
       const page = ready();
       if (page) return `No AI that can make one is connected. Tell them it's set up in ${page}, and answer in words for now.`;
       const brief = op === 'change' ? { change } : { what, goal, facts }, tell = call();
-      if (!tell) return outcome(op, await desk.run(brief, { signal: ctx?.signal }));
-      desk.run(brief, {}).then((r) => { if (r.ok || !GONE[r.why]) tell(outcome(op, r)); }, () => tell(outcome(op, { ok: false, why: 'problems' })));
+      if (!tell) return outcome(op, await desk.run(brief, { signal: ctx?.signal }), !!desk.up);
+      desk.run(brief, {}).then((r) => { if (r.ok || !GONE[r.why]) tell(outcome(op, r, !!desk.up)); }, () => tell(outcome(op, { ok: false, why: 'problems' }, !!desk.up)));
       return "It's being drawn now, which takes 10 to 40 seconds. Say so in a few words and go on with the call; you'll be told when it's up.";
     },
   };
@@ -37,9 +37,9 @@ export function visualTool({ desk, here, ready, call = () => null }) {
 
 /** @type {Record<string, string>} */
 const GONE = { closed: 'They closed it while it was being made.', replaced: 'They asked for something else meanwhile.', stopped: 'They stopped it.' };
-/** What the talking AI is told about how it went. @param {'show' | 'change'} op @param {import('./desk.mjs').Result} r */
-function outcome(op, r) {
+/** What the talking AI is told about how it went. @param {'show' | 'change'} op @param {import('./desk.mjs').Result} r @param {boolean} up one is on the screen */
+function outcome(op, r, up) {
   if (r.ok) return `It's on the screen now: “${r.title}”. ${r.summary}\nThey can see it, so don't describe it: add one or two sentences on what matters, or on what to try.`;
   if (GONE[r.why]) return `${GONE[r.why]} Do nothing more about it.`;
-  return op === 'change' ? "The change didn't work out, and the visual they had is still up. Say so in one line." : `The visual didn't work out. ${QUICK}`;
+  return op === 'change' && up ? "The change didn't work out, and the visual they had is still up. Say so in one line." : `The visual didn't work out. ${QUICK}`;
 }

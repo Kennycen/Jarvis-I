@@ -2,6 +2,14 @@
 (() => {
   const K = window.JarvisKit, { el, thing, setMarks, MEANINGS } = K;
 
+  // A number, maybe with a unit: never broken over two rows.
+  const NUMBER = /^\S*\d\S*( \S{1,4})?$/, wide = new Map(); // wide: a value → its longest word, in text sizes
+  const longest = (v, f) => { if (!wide.has(v)) wide.set(v, Math.max(0, ...v.split(/\s+/).map((q) => K.textW(q, `600 100px ${f}`) / 100))); return wide.get(v); };
+  /** Whether a word has too little room in its cell. A Latin one may be hyphenated once, others not at all. */
+  const squeezed = (cell) => {
+    const e = cell.children[1], v = e.textContent, css = getComputedStyle(e);
+    return !!v && !e.classList.contains('number') && longest(v, css.fontFamily) * parseFloat(css.fontSize) > (e.clientWidth - 2 * parseFloat(css.paddingLeft)) * (/^[\u0000-\u024f\s]*$/.test(v) ? 1.5 : 1) + 1;
+  };
   /** Rows or grids of values, to compare, swap and mark. */
   K.api.cells = (values, { label, columns } = {}) => {
     const list = [...values], root = el('figure', 'cells'), row = el('div', 'row');
@@ -16,12 +24,17 @@
         const c = nodes[id], m = s.marks[i];
         if (row.children[i] !== c) row.insertBefore(c, row.children[i] ?? null);
         if (m) c.dataset.mark = m; else delete c.dataset.mark;
-        c.children[0].textContent = m ? MEANINGS[m] : ''; c.children[1].textContent = v; c.children[2].textContent = s.notes[i] ?? '';
+        c.children[0].textContent = m ? MEANINGS[m] : ''; c.children[1].textContent = v; c.children[1].classList.toggle('number', NUMBER.test(v)); c.children[2].textContent = s.notes[i] ?? '';
       });
       was?.forEach((a, c) => { const b = c.getBoundingClientRect(), dx = a.x - b.x, dy = a.y - b.y; if (Math.abs(dx) + Math.abs(dy) > 1) c.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: ms, easing: 'ease-in-out' }); });
     }, list.length);
     // A list reads as one row: it only takes more when it would get too small (core.js, resize).
     if (!columns) { t.shapes = 2; t.lay = (way) => row.classList.toggle('one', !way); t.over = () => row.offsetWidth > root.parentElement.clientWidth + 1; }
+    else {
+      const tight = () => row.scrollWidth > row.clientWidth + 1;
+      t.over = () => tight() || nodes.some(squeezed);
+      t.wrong = () => (tight() ? [`“${nodes.map((c) => c.children[1].textContent).reduce((a, b) => (b.length > a.length ? b : a), '')}” has no room in ${columns} columns: use fewer columns or shorter values.`] : []);
+    }
     const known = (i) => { if (!(Number.isInteger(i) && i >= 0 && i < list.length)) throw new Error(`There is no cell ${i}: this one has ${list.length}, counted from 0.`); };
     return {
       mark(i, m) { setMarks(t.state.marks, i, m, known); },

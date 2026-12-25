@@ -19,6 +19,10 @@ for (const why of ['closed', 'replaced', 'stopped']) { const t = await go({ resu
 assert.match(await go({ up }, { op: 'change', change: 'slower' }), /Bubble sort/); assert.deepEqual(ran[0][0], { change: 'slower' });
 assert.match(await go({}, { op: 'change', change: 'slower' }), /no visual/i); assert.equal(ran.length, 0);
 assert.match(await go({ up, result: { ok: false, why: 'problems' } }, { op: 'change', change: 'x' }), /still up/i, 'the old one stays');
+{ // The one they had froze meanwhile: it isn't up, and nobody says it is.
+  const desk = { up, run: async () => { desk.up = null; return { ok: false, why: 'problems' }; }, close: () => false };
+  const t = await visualTool({ desk, here: () => true, ready: () => null }).execute({ op: 'change', change: 'x' }); assert.doesNotMatch(t, /still up/i); assert.match(t, /draw/);
+}
 assert.match(await go({ up }, { op: 'close' }), /closed/i); assert.match(await go({}, { op: 'close' }), /no visual/i);
 assert.match(await go({ here: false }, { what: 'x' }), /phone.*words/i); assert.equal(ran.length, 0);
 assert.match(await go({ ready: 'the panel, AI models page' }, { what: 'x' }), /the panel, AI models page/); assert.equal(ran.length, 0);

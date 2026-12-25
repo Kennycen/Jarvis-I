@@ -17,6 +17,9 @@ const LINES = `async () => { ${R}
   return { boxes: boxes.length, lines: all('.boxes path[data-from]').length, words: words.length, hits: [...new Set(hits)], straight: straight / (straight + bent), outside: far > Math.max(...boxes.map((b) => b.r)), problems: ${problems} }; }`;
 const GERMAN = "k.boxes([{ id: 1, text: 'Donaudampfschifffahrtsgesellschaft' }, { id: 2, text: 'Rechtsschutzversicherung prüfen' }, { id: 3, text: 'مرحبا بالعالم العربي' }], [{ from: 1, to: 2, label: 'Genehmigung' }, { from: 2, to: 3, label: 'نعم' }])";
 
+const MONTHS = "['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']";
+// The names under a chart, and how many of them touch.
+const UNDER = `async () => { ${R} const n = all('.chart .name'), b = n.map(R); return { names: n.map((e) => e.textContent), touch: b.filter((p, i) => b.some((q, j) => j > i && Math.abs(p.y - q.y) < 4 && p.x < q.r && q.x < p.r)).length, problems: ${problems} }; }`;
 const cases = {
   sort: { width: 760, height: 860, program: SORT, probe: LINES },
   sortWide: { width: 1700, height: 420, program: SORT, probe: LINES },
@@ -51,6 +54,16 @@ const cases = {
   tiny: { program: "const s = k.scene({}); const a = s.circle({ x: 30, y: 20, r: 4.5, text: 'H₂O' }); s.circle({ x: 70, y: 20, r: 3, text: 'Carbon dioxide' }); k.step('One.', () => a.mark('change')); k.step('Two.');", probe: `async () => { ${R} JarvisKit.go(0); const c = all('.scene circle').map(R), t = all('.scene text').map(R); return { below: t.at(-1).y >= c[1].b - 4, sign: document.querySelector('.scene .sign')?.textContent, problems: ${problems} }; }` },
   signs: { program: "const s = k.scene({}), a = s.box({ x: 30, y: 30, width: 13, height: 7, text: 'Sugar' }), b = s.box({ x: 70, y: 30, width: 30, height: 18 }); k.step('One.', () => { a.mark('done'); b.mark('done'); });", probe: `async () => { ${R} const [a, b] = all('.scene rect').map(R), t = R(all('.scene text')[0]), q = R(all('.scene .sign').at(-1)); return { room: Math.min(t.x - a.x, a.r - t.r), corner: q.r < b.x + b.w / 4 && q.b < b.y + b.h / 2 }; }` },
   wheel: { program: "const s = k.scene({}), w = s.circle({ x: 50, y: 30, r: 15, text: 'Wheel' }); s.circle({ x: 10, y: 10, r: 5 }); k.step('One.'); k.step('Two.', () => w.move({ turn: 90 }));", probe: `async () => { ${R} const at = () => { const c = R(all('.scene circle')[0]), m = R(document.querySelector('.scene .spoke')), t = R(document.querySelector('.scene text')); return { x: Math.round((m.x + m.r - c.x - c.r) / c.w * 10), y: Math.round((m.y + m.b - c.y - c.b) / c.h * 10), flat: t.w > t.h }; }; JarvisKit.go(0); const a = at(); JarvisKit.go(1); return { a, b: at(), spokes: all('.scene .spoke').length }; }` },
+  // Short words and numbers where there is hardly any room: they used to be cut up for ever.
+  shortWords: { program: "const s = k.scene({}); s.circle({ x: 20, y: 20, r: 2, text: 'H₂O' }); s.circle({ x: 50, y: 20, r: 1, text: 'A' }); s.circle({ x: 80, y: 20, r: 3, text: 'ATP' });", probe: `async () => ${problems}` },
+  shortBox: { program: "k.scene({}).box({ x: 50, y: 30, width: 4, height: 4, text: 'CO2' });", probe: `async () => ${problems}` },
+  shortNarrow: { width: 420, height: 320, program: "const s = k.scene({}); ['CO₂', 'H₂O', 'ATP'].forEach((text, i) => s.circle({ x: 20 + i * 30, y: 20, r: 3, text }));", probe: `async () => ${problems}` },
+  monthsNarrow: { width: 420, height: 320, program: `k.chart({ kind: 'bars', x: ${MONTHS}, series: [{ name: 'Rain', values: [5, 4, 6, 7, 8, 9, 8, 7, 6, 5, 4, 3] }] });`, probe: UNDER },
+  monthsHalf: { program: `const v = [5, 4, 6, 7, 8, 9, 8, 7, 6, 5, 4, 3]; k.side(() => k.chart({ kind: 'bars', x: ${MONTHS}, series: [{ name: 'Rain', values: v }] }), () => k.text('Rain'));`, probe: UNDER },
+  years: { program: "k.chart({ kind: 'bars', x: Array.from({ length: 16 }, (_, i) => 2008 + i), series: [{ name: 'Sold', values: Array.from({ length: 16 }, (_, i) => i + 3) }] });", probe: UNDER },
+  oddYears: { width: 420, height: 320, program: "k.chart({ kind: 'bars', x: Array.from({ length: 12 }, (_, i) => 2001 + i * 2), series: [{ name: 'Sold', values: Array.from({ length: 12 }, (_, i) => i + 3) }] });", probe: UNDER },
+  days: { width: 600, program: "k.chart({ kind: 'bars', x: Array.from({ length: 31 }, (_, i) => i + 1), series: [{ name: 'Steps', values: Array.from({ length: 31 }, (_, i) => i + 3) }] });", probe: UNDER },
+  fruit: { width: 420, height: 320, program: "k.chart({ kind: 'bars', x: ['Apples', 'Pears', 'Plums', 'Grapes', 'Kiwis'], series: [{ name: 'Sold', values: [5, 4, 6, 7, 8] }] });", probe: UNDER },
   both: { width: 760, height: 520, program: "const n = k.slider('Years', { min: 1, max: 30, value: 10 }); k.chart({ kind: 'line', x: Array.from({ length: n + 1 }, (_, i) => i), series: [{ name: 'Money', values: Array.from({ length: n + 1 }, (_, i) => 1000 * 1.05 ** i) }], unit: '€' }); k.formula('A = P(1 + r)^t');", probe: `async () => ${problems}` },
 };
 // At any width of the window, as big as fits and still clear of its edge.
@@ -107,6 +120,11 @@ assert.deepEqual(r.tiny, { below: true, sign: '⇄', problems: [] }, 'a word too
 assert.ok(r.signs.room >= 5, `a sign and a word touch the frame: ${r.signs.room}`); assert.ok(r.signs.corner, 'the sign of a box without words sits in its corner');
 assert.equal(r.wheel.spokes, 1, 'only what turns has a spoke'); assert.ok(r.wheel.a.y < -5 && r.wheel.a.x === 0, JSON.stringify(r.wheel)); assert.ok(r.wheel.b.x > 5 && r.wheel.b.y === 0, 'a turn can be seen');
 assert.ok(r.wheel.a.flat && r.wheel.b.flat, 'its words stay level');
+assert.deepEqual(r.shortWords, []); assert.deepEqual(r.shortNarrow, []); assert.match(r.shortBox.join(), /“CO2” is cut off/, 'not cut up, but said');
+for (const n of ['monthsNarrow', 'monthsHalf', 'years', 'oddYears', 'days', 'fruit']) {
+  assert.deepEqual([r[n].touch, r[n].problems], [0, []], n); assert.ok(r[n].names.length >= 4, `${n}: ${r[n].names}`); assert.ok(!r[n].names.some((q) => /-$/.test(q)), `${n}: a name is cut up: ${r[n].names}`);
+}
+assert.equal(r.fruit.names.length, 5, 'names that are no row of dates are all there');
 assert.deepEqual(r.sceneLate, [1, 2]); assert.deepEqual(r.both, []);
 }
 for (const [name, [, words]] of Object.entries(BAD)) assert.match(r[`bad_${name}`].join(' '), words, name);

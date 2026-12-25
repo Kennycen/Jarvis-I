@@ -7,12 +7,14 @@
   const pen = document.createElement('canvas').getContext('2d'), SANS = '"Saira", "Jarvis Arabic", system-ui, sans-serif';
   const font = (px, weight = 500) => `${weight} ${px}px ${SANS}`;
   const textW = (words, f) => { pen.font = f; return pen.measureText(words).width; };
-  /** Words → rows no wider than w. A word that is much too long is broken; a little too long
-   *  (loose), it sticks out and its box grows. */
+  /** Words → rows no wider than w. A long word that is much too wide is broken; a little too wide
+   *  (loose), it sticks out and its box grows. Numbers and short words are never broken: "20-12" reads as something else.
+   *  They stick out, and whoever asked sees that. */
+  const breaks = (word) => word.length > 5 && !/\d/.test(word);
   function wrapRows(words, w, f, loose = 1.35) {
     const rows = [], parts = String(words).split(/\s+/).filter(Boolean).flatMap((word) => {
       const out = [];
-      while (textW(word, f) > w * loose) { let n = word.length - 1; while (n > 2 && textW(`${word.slice(0, n)}-`, f) > w) n--; if (word.length - n < 3) n = word.length - 3; out.push(`${word.slice(0, n)}-`); word = word.slice(n); }
+      while (breaks(word) && textW(word, f) > w * loose) { let n = word.length - 1; while (n > 2 && textW(`${word.slice(0, n)}-`, f) > w) n--; if (word.length - n < 3) n = word.length - 3; out.push(`${word.slice(0, n)}-`); word = word.slice(n); }
       return [...out, word];
     });
     for (const p of parts) { const last = rows.at(-1); if (last != null && !last.endsWith('-') && textW(`${last} ${p}`, f) <= w) rows[rows.length - 1] = `${last} ${p}`; else rows.push(p); }

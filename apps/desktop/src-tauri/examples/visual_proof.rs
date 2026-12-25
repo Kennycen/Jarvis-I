@@ -4,6 +4,10 @@
 //   cp -R ../ui/. ../dist/ && cargo run --example visual_proof
 // Then it shows visuals of every kind there. Prints PASS or FAIL for each try; exits 1 on any FAIL. The controls show that the same tries do work outside the seal.
 
+#[cfg(target_os = "macos")]
+#[allow(dead_code)] // the overlay's level
+#[path = "../src/above.rs"]
+mod above;
 #[path = "../src/visual.rs"]
 mod visual;
 
@@ -257,6 +261,20 @@ fn run(app: AppHandle, news: Receiver<Value>, (tcp, udp): (u16, u16)) -> usize {
     t.check("the window is still there after all that", there, "");
 
     t.kinds();
+
+    // Over an app in full screen, but under the overlay (level 26), which holds Stop and Jarvis' questions.
+    #[cfg(target_os = "macos")]
+    if let Some(w) = app.get_webview_window(visual::LABEL) {
+        let (tx, rx) = channel();
+        let _ = app.run_on_main_thread(move || {
+            use objc2::{msg_send, runtime::AnyObject};
+            let win = w.ns_window().map_or(std::ptr::null_mut(), |p| p as *mut AnyObject);
+            let (how, level): (usize, isize) = unsafe { (msg_send![win, collectionBehavior], msg_send![win, level]) };
+            let _ = tx.send((how & (1 << 8) != 0, level));
+        });
+        let (joins, level) = rx.recv_timeout(Duration::from_secs(5)).unwrap_or((false, 0));
+        t.check("it shows over a full-screen app, under the overlay", joins && level == 25, &format!("joins {joins}, level {level}"));
+    }
 
     // Never ending. The ticker must not notice.
     sleep(Duration::from_millis(500));

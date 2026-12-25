@@ -3,6 +3,8 @@
 // No Dock icon (LSUIElement + Accessory policy) and no taskbar entries on Windows/Linux.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(target_os = "macos")]
+mod above;
 mod esc2;
 #[cfg(target_os = "macos")]
 mod fullscreen;
@@ -802,7 +804,7 @@ fn panel_front(app: &AppHandle) {
     if PANEL_LOW.swap(false, Ordering::SeqCst) {
         let _ = w.set_always_on_top(true);
         #[cfg(target_os = "macos")]
-        over_fullscreen(&w);
+        above::over_fullscreen(&w, above::TOP);
     }
 }
 
@@ -887,7 +889,7 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
             match b.build() {
                 Ok(w) => {
                     #[cfg(target_os = "macos")]
-                    over_fullscreen(&w);
+                    above::over_fullscreen(&w, above::TOP);
                     let app2 = app.clone();
                     w.on_window_event(move |e| match e {
                         tauri::WindowEvent::Focused(true) => panel_front(&app2),
@@ -1237,30 +1239,11 @@ fn build_overlays(app: &AppHandle) -> tauri::Result<()> {
         #[cfg(target_os = "macos")]
         full_frame_rate(&w);
         #[cfg(target_os = "macos")]
-        over_fullscreen(&w);
+        above::over_fullscreen(&w, above::TOP);
         #[cfg(target_os = "windows")]
         exclude_from_capture(&w);
     }
     Ok(())
-}
-
-/// Tauri's always-on-top is the floating level, under games' own fullscreen windows (GLFW, e.g. Minecraft, puts
-/// them at the status bar level), and only fullScreenAuxiliary windows may join another app's fullscreen Space.
-/// So: one level above the status bar, allowed over fullscreen apps, like the voice helper's sidekick.
-#[cfg(target_os = "macos")]
-fn over_fullscreen(w: &WebviewWindow) {
-    let Ok(p) = w.ns_window() else { return };
-    let p = p as usize;
-    let _ = w.run_on_main_thread(move || unsafe {
-        use objc2::msg_send;
-        use objc2::runtime::AnyObject;
-        const FULL_SCREEN_AUXILIARY: usize = 1 << 8;
-        const STATUS_BAR_LEVEL: isize = 25;
-        let win = p as *mut AnyObject;
-        let behavior: usize = msg_send![win, collectionBehavior];
-        let _: () = msg_send![win, setCollectionBehavior: behavior | FULL_SCREEN_AUXILIARY];
-        let _: () = msg_send![win, setLevel: STATUS_BAR_LEVEL + 1];
-    });
 }
 
 /// WebKit caps page animation frames near 60 fps; on a 120 Hz screen that makes following the cursor

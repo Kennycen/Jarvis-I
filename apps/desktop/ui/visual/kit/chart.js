@@ -36,17 +36,21 @@
       const n = x.length, slot = (w - left - right) / n, bars = kind === 'bars';
       const at = (i) => (bars ? left + slot * (i + 0.5) : left + 8 + (w - left - right - 16) * (n < 2 ? 0.5 : numbers ? (x[i] - x[0]) / (x[n - 1] - x[0]) : i / (n - 1)));
       // Names under it: all of a bar chart's, in rows; along a line, as many as there is room for.
-      const under = names.map((q) => (bars ? wrapRows(q, slot - 6, f, 1) : [q])), rows = Math.min(3, Math.max(...under.map((q) => q.length))), lineH = px * 1.25, bottom = h - rows * lineH - 12, top = lineH * 1.3;
+      const under = names.map((q) => (bars ? wrapRows(q, slot - 6, f, 1) : [q])), tooWide = (q) => q.length > 3 || Math.max(...q.map((e) => textW(e, f))) > slot - 2, bad = names.filter((_, i) => bars && tooWide(under[i])), rows = bad.length ? 1 : Math.min(3, Math.max(...under.map((q) => q.length))), lineH = px * 1.25, bottom = h - rows * lineH - 12, top = lineH * 1.3;
       const y = (v) => bottom - ((v - lo) / (hi - lo)) * (bottom - top);
       marks.forEach((v, i) => pic.append(svg('path', { class: v === 0 ? 'zero' : 'rule', d: `M${left} ${y(v)}H${w - right}` }), svg('text', { x: left - 8, y: y(v) + px * 0.35, 'text-anchor': 'end', 'font-size': px }, axis[i])));
       const put = []; // where words are already
       const clear = (r) => put.every((q) => r[0] >= q[2] + 4 || q[0] >= r[2] + 4 || r[1] >= q[3] || q[1] >= r[3]);
       const words = (q, cx, base, set = {}, must = false) => { const half = textW(q, f) / 2, mid = Math.min(w - half - 1, Math.max(half + 1, cx)), r = [mid - half, base - px, mid + half, base + px * 0.3]; if (!must && !clear(r)) return false; put.push(r); pic.append(svg('text', { x: mid, y: base, 'text-anchor': 'middle', 'font-size': px, ...set }, q)); return true; };
-      // Along a line: every one, or each 2nd, 5th, 10th …, on round numbers when they are numbers.
-      const widest = Math.max(...names.map((q) => textW(q, f))) + 14, apart = (every) => (every * (w - left - right)) / Math.max(1, n - 1), every = bars ? 1 : [1, 2, 5, 10, 20, 50, 100, 200, 500].find((q) => apart(q) >= widest) ?? n;
+      // Along a line, and under bars without room for all: each 2nd, 5th, 10th …, on round numbers when they are numbers.
+      // Leaving some out is fine for years, days or months (a row of dates); of other names, each one is missed.
+      const widest = Math.max(...names.map((q) => textW(q, f))) + 14, apart = (every) => (every * (w - left - right)) / Math.max(1, bars ? n : n - 1), every = bars && !bad.length ? 1 : [1, 2, 5, 10, 20, 50, 100, 200, 500].find((q) => apart(q) >= widest) ?? n;
+      const dates = numbers || (n >= 7 && names.every((q) => q.length <= 4)), round = numbers && x.some((v) => v % every === 0);
+      if (!dates) cut.push(...bad);
       for (let i = 0; i < n; i++) {
-        if (every > 1 && (numbers ? x[i] : i) % every) continue;
-        if (bars && (under[i].length > 3 || Math.max(...under[i].map((q) => textW(q, f))) > slot)) cut.push(names[i]); under[i].slice(0, 3).forEach((q, j) => words(q, at(i), bottom + 4 + lineH * (j + 1), { class: 'name' }, bars && !cut.length)); }
+        if (every > 1 && (round ? x[i] : i) % every) continue;
+        (bad.length ? [names[i]] : under[i]).forEach((q, j) => words(q, at(i), bottom + 4 + lineH * (j + 1), { class: 'name' }, bars && !bad.length));
+      }
 
       const tops = [];
       s.series.forEach((q, k) => {
@@ -73,6 +77,7 @@
         worth(p, `${p.m ? `${MEANINGS[p.m]} ` : ''}${say(p.v)}`, { class: 'worth', ...(p.m ? { 'data-mark': p.m } : {}) });
       }
     }, x.length * series.length);
+    t.over = () => cut.length > 0; // smaller words first
     t.wrong = () => cut.map((q) => `The name “${q}” doesn't fit under its bars: use a shorter one, or fewer bars.`);
     return {
       mark: (i, m) => setMarks(t.state.marks, i, m, (n) => { if (!(Number.isInteger(n) && n >= 0 && n < x.length)) throw new Error(`There is no place ${n} on this chart: it has ${x.length}, counted from 0.`); }),

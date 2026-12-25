@@ -23,6 +23,7 @@ export function createVisualDesk({ ask, send, froze = () => {}, log = () => {}, 
   /** @type {Up | null} */ let up = null;
   /** @type {{ stop: AbortController, heard: ((m: PageNews) => void) | null, id: string } | null} */ let now = null;
   let open = false, count = 0;
+  /** @type {Up | null} what the window that is open shows; a new window shows nothing. */ let shown = null;
   const tell = (/** @type {object} */ m) => send({ type: 'visual', ...m });
   const end = (/** @type {Why} */ why) => { now?.stop.abort(new Ended(why)); now = null; };
 
@@ -45,8 +46,8 @@ export function createVisualDesk({ ask, send, froze = () => {}, log = () => {}, 
     const stop = () => { if (now === mine) { now = null; settle(); } mine.stop.abort(new Ended('stopped')); };
     // Nothing new to show: what was there stays, or comes back; without one the window goes.
     const settle = () => {
-      if (!up) { tell({ do: 'close' }); open = false; } else if (open) tell({ do: 'idle' });
-      else { open = true; const id = `v${++count}`; tell({ do: 'open', drawing: up.title }); tell({ do: 'load', id, title: up.title, program: up.program, lang: up.lang }); tell({ do: 'show', id }); }
+      if (!up) { tell({ do: 'close' }); open = false; } else if (open && shown === up) tell({ do: 'idle' });
+      else { if (!open) tell({ do: 'open', drawing: up.title }); open = true; shown = up; const id = `v${++count}`; tell({ do: 'load', id, title: up.title, program: up.program, lang: up.lang }); tell({ do: 'show', id }); }
     };
     const drawing = (brief.change || what).replace(/\s+/g, ' ').slice(0, 80), started = Date.now();
     const start = () => { tell({ do: 'open', drawing }); open = true; };
@@ -66,9 +67,10 @@ export function createVisualDesk({ ask, send, froze = () => {}, log = () => {}, 
           const v = parseVisual(String(text));
           program = v.program;
           const next = { what, title: v.title, summary: v.summary, program, lang: v.lang ?? lang };
+          if (!open) start(); // the one before froze and took the window with it, or this one's first try did
           problems = await check(mine, next);
           if (!problems.length) {
-            up = next; now = null;
+            up = shown = next; now = null;
             tell({ do: 'show', id: mine.id });
             log('visual', { ok: true, tries: n, ms: Date.now() - started, letters: program.length });
             return { ok: true, title: v.title, summary: v.summary };
@@ -78,7 +80,6 @@ export function createVisualDesk({ ask, send, froze = () => {}, log = () => {}, 
           problems = [/** @type {Error} */ (e).message]; program = /** @type {any} */ (e).program ?? '';
         }
         log('visual_problems', { try: n, problems: problems.slice(0, 6) });
-        if (n < TRIES && !open) start(); // the window went down with the program that never ended
         input = program ? visualInput({ what, goal: brief.goal, facts: brief.facts, before: program, problems }) : visualInput({ ...brief, what, before: before?.program, problems });
       }
     } catch (e) {
@@ -98,8 +99,9 @@ export function createVisualDesk({ ask, send, froze = () => {}, log = () => {}, 
     onPage(m) {
       if (m.what === 'checked') { if (m.id === now?.id) now?.heard?.(m); return; }
       if (!['stuck', 'closed', 'window'].includes(String(m.what))) return;
-      open = false;
-      if (m.what === 'stuck' && now) { now.heard?.(m); return; }
+      open = false; shown = null;
+      // The one being checked. With none being checked, it was the one on show: that doesn't come back.
+      if (m.what === 'stuck' && now) { if (now.heard) now.heard(m); else up = null; return; }
       const had = up;
       up = null;
       if (m.what === 'stuck') { if (had) { log('visual_froze', {}); froze(); } } else end(m.what === 'closed' ? 'closed' : 'window');
@@ -109,7 +111,7 @@ export function createVisualDesk({ ask, send, froze = () => {}, log = () => {}, 
       const was = open || !!now;
       end('stopped');
       if (was) tell({ do: 'close' });
-      up = null; open = false;
+      up = shown = null; open = false;
       return was;
     },
     /** The one on the screen. */

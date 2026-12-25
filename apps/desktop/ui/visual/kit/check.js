@@ -50,6 +50,7 @@
       for (const p of look()) if (!found.has(p)) found.set(p, n);
     });
     K.go(at);
-    return [...found].slice(0, SAID).map(([p, n]) => (K.steps.length ? `Step ${n + 1}: ${p}` : p));
+    const said = [...found].slice(0, SAID).map(([p, n]) => (K.steps.length ? `Step ${n + 1}: ${p}` : p));
+    return [...said, ...K.tryEnds()];
   };
 })();

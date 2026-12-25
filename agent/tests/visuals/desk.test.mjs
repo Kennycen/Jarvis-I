@@ -65,6 +65,25 @@ const never = ({ signal }) => new Promise((_, no) => { signal.addEventListener('
   assert.equal((await desk.run({ change: 'slower' })).ok, false);
   await tick(20); assert.equal(sent.at(-2).program, program); assert.deepEqual(did().slice(-3), ['open', 'load', 'show']); assert.equal(desk.up.title, 'Nr 1');
 }
+// The new one took the window down, and then nothing came of it: the window that opened again gets the old one back.
+for (const [name, ai, page] of [['problems', [], [[], { what: 'stuck' }, ['Bad.'], []]], ['no reply', [answer('Nr 1'), answer('Nr 2'), new Error('503')], [[], { what: 'stuck' }, []]]]) {
+  const { desk, sent, did } = setup({ ai, page });
+  await desk.run({ what: 'gears' }); const { program } = desk.up;
+  assert.equal((await desk.run({ change: 'slower' })).ok, false, name);
+  await tick(20); assert.deepEqual(did().slice(-2), ['load', 'show'], `${name}: no empty window`); assert.equal(sent.at(-2).program, program, name); assert.equal(sent.at(-2).title, 'Nr 1', name);
+}
+{ // the old one freezes while the AI works on the change: the new one gets a window, and no second request is spent
+  let done; const { desk, asked, did } = setup({ ai: [answer('Nr 1'), () => new Promise((r) => { done = r; })] });
+  await desk.run({ what: 'gears' }); const run = desk.run({ change: 'slower' });
+  await tick(); desk.onPage({ what: 'stuck' }); done(answer('Nr 2'));
+  assert.equal((await run).ok, true); assert.equal(asked.length, 2); assert.deepEqual(did().slice(-3), ['open', 'load', 'show']);
+}
+{ // and when the change fails too, the one that froze doesn't come back
+  let done; const { desk } = setup({ ai: [answer('Nr 1'), () => new Promise((_, no) => { done = no; })] });
+  await desk.run({ what: 'gears' }); const run = desk.run({ change: 'slower' });
+  await tick(); desk.onPage({ what: 'stuck' }); done(new Error('503'));
+  assert.equal((await run).ok, false); assert.equal(desk.up, null);
+}
 { // closed while drawing: the request stops
   let stopped = null;
   const { desk, did } = setup({ ai: [(o) => { stopped = o.signal; return never(o); }] }), run = desk.run({ what: 'x' });
