@@ -28,7 +28,7 @@ Mac, Windows and Linux, for people who aren't technical.
 | 7e | Smarter Jarvis | built and installed (24 December): listening (smart pause, tap setting, stray talk), common sense, one hands-free switch, the last 10 minutes, clearer rules for cards, and the before-and-after test. Next: the owner tries it with their own voice; the same test with Gemini, a few requests a day (its free tier allows about 20) |
 | 7f | The camera | built and installed (25 December); the owner tried it and says it works (the log shows one look with the real camera). Still to try: a barcode, small print, and looking through it in a call |
 | 7g | Actions that are right | done and merged ([design](superpowers/specs/2026-12-25-accurate-actions-design.md), [plan](superpowers/plans/2026-12-25-accurate-actions.md)): a test of clicking and typing (4 of 10 before, 10 of 10 after), and the fixes. Reviewed and fixed; the tries by hand were skipped. Next: prove that a whole task worked |
-| 7h | Dragging, sharing questions and done checks | in progress on `feat/drag-share-done` ([plan](superpowers/plans/2026-12-25-drag-share-and-done-checks.md)): three ideas from Freefall, rebuilt. Done so far: see the top of the log |
+| 7h | Dragging, sharing questions and done checks | built on `feat/drag-share-done` ([plan](superpowers/plans/2026-12-25-drag-share-and-done-checks.md)): three ideas from Freefall, rebuilt. All checks pass. Next: install it, run the clicking test in Background (10) and Drive (13), and the tries by hand at the end of the plan |
 | 8 | Licence check and the first Mac download | [planned](FIRST-DOWNLOAD.md), on hold until the owner has tested everything |
 
 The plans and designs of finished work were removed on 24 December 2026; they are in git history, under `docs/superpowers/` and `docs/design/`.
@@ -53,6 +53,10 @@ The plans and designs of finished work were removed on 24 December 2026; they ar
   With "Skip Allow prompts" on, still asked: sending, paying, passwords, card numbers, quitting an app and deleting for good. No longer asked
   (24 December 2026): using the mouse, closing a window or tab, and deletes that can be undone in Outlook, Mail, Gmail, Notes and Finder. Sending can be
   allowed for good per app or website with "Always allow here".
+- Handing over personal data (contacts, location, calendar, photos) and emptying a Trash always ask, also with "Skip Allow prompts" on (25 December 2026).
+  A plain "Share" and "Upload documents" don't.
+- No second AI that checks the work (25 December 2026). Jarvis says when it couldn't confirm its last step instead.
+- Dragging stays inside one window, and always needs the mouse: Background asks for it (25 December 2026).
 - The steps of a long task sit in the top-right corner and never follow the orb (24 December 2026).
 - Take over what Freefall does today, as it does it (23 December 2026). So a Live call watches the screen the whole time.
 - Gemini is recommended (free tier). Every other provider stays a real choice.
@@ -91,6 +95,9 @@ scripts/check.sh
 
 ## Known problems
 
+- **Double clicks, right clicks, dragging and done checks weren't tried in a real app (25 December).** The rules have tests and stand-ins; a helper started by hand has no Accessibility
+  permission. Try first: the clicking test in Drive, then the list at the end of the plan. Also not measured: what the extra look costs (0.15 s limit in `main.swift`, `judged`).
+  The Windows helper has none of this. A wrong result that does change the screen isn't noticed. File, Open and Cmd+O in the Finder can still start a script, as before.
 - **The camera was tried once for real (25 December):** one look, with Claude Sonnet 5.5, worked and took 6.2 s, which may include macOS asking for permission. Not tried: a barcode
   and shops, small print, and "look through my camera" in a call; those only ran with stand-ins (`JARVIS_TEST_CAMERA` puts a picture file in the camera's place). If a look
   stays slow: about 0.9 s of it is waiting for the light to settle (`SETTLE` in `camera.swift`).
@@ -190,7 +197,7 @@ scripts/check.sh
 
 ## Log
 
-### 2026-12-25: Dragging, sharing questions and done checks (in progress)
+### 2026-12-25: Dragging, sharing questions and done checks
 
 - **Asks before personal data is handed over:** "Share my contacts", "Allow access to your photos" and the like need a yes, also with "Skip Allow prompts" on. A plain "Share" or
   "Upload documents" doesn't. "Empty" as the whole label asks too, and "Reenviar" and "move to the Trash" in Spanish, French, German, Portuguese and Italian. The words are in
