@@ -1701,6 +1701,7 @@ case "--self-test":
     labelChecks(check)
     typedChecks(check)
     loadedChecks(check)
+    opensChecks(check)
     let win = { (id: Int, title: String, w: Double, h: Double) in Win(id: id, pid: 1, app: "App", title: title, x: 0, y: 0, w: w, h: h) }
     check("a small untitled button over the main window is passed over", mainWindow([win(1, "", 183, 88), win(2, "CapCut", 1800, 1066)])?.id == 2)
     check("even when the main window is untitled", mainWindow([win(1, "", 183, 88), win(2, "", 1800, 1066)])?.id == 2)
@@ -2084,6 +2085,22 @@ case "act":
         guard let e = meant[stepAt], let now = controls.first(where: { CFEqual($0.0, e) }) else { return look(s) }
         return sameControl(want: s["label"] as? String, now: now.1["label"] as? String) ? now : nil
     }
+    /// A double or right click on a thing: on its middle, scrolled into view first when it isn't.
+    func clickOn(_ e: AXUIElement, _ name: String, _ how: ClickHow, _ s: [String: Any], _ i: Int) {
+        if how == .double { checkOpens(e, name, s, w.pid) }
+        let shown = { () -> CGPoint? in
+            guard let f = frame(e), f.width > 1, f.height > 1 else { return nil }
+            let p = CGPoint(x: f.midX, y: f.midY)
+            return windows(others: true).contains { $0.pid == w.pid && CGRect(x: $0.x, y: $0.y, width: $0.w, height: $0.h).contains(p) } ? p : nil
+        }
+        var spot = shown()
+        if spot == nil { AXUIElementPerformAction(e, "AXScrollToVisible" as CFString); Thread.sleep(forTimeInterval: 0.3); spot = shown() }
+        guard let p = spot else { out(["ok": false, "error": "Step \(i + 1): \"\(qt(name))\" isn't in view, so nothing was clicked. Scroll to it first.", "done": done]) }
+        if let under = topWindow(at: p), let name = handsOff(under.pid) {
+            out(["ok": false, "error": "Blocked for safety: that spot is on \(name), and I never click in it.", "done": done])
+        }
+        click(p, how)
+    }
     // A wait right after a click or key ("click Sign in, wait 2, screenshot") is there for the page to react. It ends
     // as soon as the page has changed from how it was before that action and has held still; if nothing changes it
     // waits the full time, as before.
@@ -2138,6 +2155,8 @@ case "act":
                 out(["ok": false, "error": "Blocked for safety: that spot is on \(name), and I never click in it.", "done": done])
             }
         }
+        guard let how = ClickHow(rawValue: s["how"] as? String ?? "single") else { out(["ok": false, "error": "Step \(i + 1): I don't know that kind of click.", "done": done]) }
+        let clicked = how == .double ? "double-clicked" : how == .right ? "right-clicked" : "clicked"
         switch what {
         case "focus", "click", "set", "press_button":
             guard let (e, info) = el(s) else { out(["ok": false, "error": "Step \(i + 1): no control with id \(s["id"] ?? "?"). Call read_window again.", "done": done]) }
@@ -2157,6 +2176,9 @@ case "act":
                 AXUIElementSetAttributeValue(e, kAXFocusedAttribute as CFString, kCFBooleanTrue)
                 if !(inBackground && (attr(e, kAXFocusedAttribute) as? Bool) == true), let f = frame(e) { click(CGPoint(x: f.midX, y: f.midY)) }
                 done.append("focused \(info["label"] ?? "field")")
+            } else if what == "click", how != .single {
+                clickOn(e, (info["label"] as? String) ?? "", how, s, i)
+                done.append("\(clicked) \(info["label"] ?? "control")")
             } else if ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"].contains(str(e, kAXRoleAttribute) ?? "") {
                 // "Pressing" a text box doesn't put the cursor in it; focus and click so typing lands there.
                 AXUIElementSetAttributeValue(e, kAXFocusedAttribute as CFString, kCFBooleanTrue)
@@ -2228,7 +2250,7 @@ case "act":
             }
             checkPress((info["text"] as? String) ?? q, s, at: e)
             emitStep(i, "click_text", e, label: (info["text"] as? String) ?? q)
-            if !pressText(e) {
+            if how != .single { clickOn(e, (info["text"] as? String) ?? q, how, s, i) } else if !pressText(e) {
                 guard let f = frame(e) else { out(["ok": false, "error": "Step \(i + 1): couldn't click \"\(qt(q))\".", "done": done]) }
                 let p = CGPoint(x: f.midX, y: f.midY)
                 if let under = topWindow(at: p), let name = handsOff(under.pid) {
@@ -2236,7 +2258,7 @@ case "act":
                 }
                 click(p)
             }
-            done.append("clicked \"\(info["text"] ?? q)\"\(opened)")
+            done.append("\(clicked) \"\(info["text"] ?? q)\"\(opened)")
             Thread.sleep(forTimeInterval: 0.15)
             controls = walk(app, w)
         case "type":
@@ -2518,7 +2540,6 @@ case "act":
         case "click_at":
             // Points relative to the window's top-left, or global screen points when "global" is set.
             let mouse = (s["pointer"] as? Bool) == true ? CGEvent(source: nil)?.location : nil // where the user points
-            guard let how = ClickHow(rawValue: s["how"] as? String ?? "single") else { out(["ok": false, "error": "Step \(i + 1): I don't know that kind of click.", "done": done]) }
             pointedAt = mouse // kept until the next step, for driveNeeded
             guard let x = mouse.map({ Double($0.x) }) ?? (s["x"] as? Double), let y = mouse.map({ Double($0.y) }) ?? (s["y"] as? Double) else { out(["ok": false, "error": "Step \(i + 1): click_at needs x and y", "done": done]) }
             if let mouse, let under = topWindow(at: mouse) {
@@ -2530,12 +2551,14 @@ case "act":
             // A spot on the whole screen (the phone's tap, the user's pointer) can be on an app Private mode leaves out.
             if global, offLimits(p) { out(["ok": false, "error": "Step \(i + 1): \(OFF_LIMITS)", "done": done]) }
             if let b = buttonAt(w.pid, p) { checkPress(b.name, s, at: b.el) }
+            // Where the user points themselves, they see what they open.
+            if how == .double, mouse == nil { let e = chainAt(w.pid, p).first; checkOpens(e, e.flatMap { str($0, kAXTitleAttribute) ?? str($0, kAXValueAttribute) } ?? "", s, w.pid) }
             emitStep(i, "click_at", nil, at: p)
             // "real": that exact spot with the real cursor (words read off a canvas, like a Google Doc's page): a click
             // without it presses the element there, which on a canvas isn't the spot.
             if (s["real"] as? Bool) == true, inBackground { _ = withRealCursor { click(p, how) } } else { click(p, how) }
             if pauseAfterClick(next: i + 1 < steps.count ? steps[i + 1]["do"] as? String : nil) { Thread.sleep(forTimeInterval: 0.3) }
-            done.append("\(how == .double ? "double-clicked" : how == .right ? "right-clicked" : "clicked") at \(Int(x)),\(Int(y))")
+            done.append("\(clicked) at \(Int(x)),\(Int(y))")
             clickedSpot = how == .single
         case "wait":
             let secs = min(5, (s["seconds"] as? Double) ?? 0.5)

@@ -195,6 +195,8 @@ scripts/check.sh
 - **Asks before personal data is handed over:** "Share my contacts", "Allow access to your photos" and the like need a yes, also with "Skip Allow prompts" on. A plain "Share" or
   "Upload documents" doesn't. "Empty" as the whole label asks too, and "Reenviar" and "move to the Trash" in Spanish, French, German, Portuguese and Italian. The words are in
   `safety/riskwords.mjs` (`SHARES`), which also has the names of a Trash (`BINS`) and the endings of files that run (`RUNS`).
+- **Double-click and right-click** (`how` on the three clicks): the helper could do them already, but the AI's `how` was thrown away. In the Finder a double click never starts a
+  script, installer or app from outside Applications, as with `open`; when the file can't be told it asks, for each one (`hands/opens.swift`). Mac only: refused elsewhere.
 
 ### 2026-12-25: Tasks with only Gemini, in a call and in Classic
 

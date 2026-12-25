@@ -149,4 +149,14 @@ assert.equal(fs.readFileSync(file, 'utf8'), '{ broken');
   assert.deepEqual(t.calls[0].steps, [{ do: 'wait_for', text: 'Newsletter', seconds: 10 }, { do: 'wait', seconds: 5 }, { do: 'click_text', text: 'Newest' }]);
   assert.deepEqual(wordsOf(t), ['wait for “Newsletter”', 'wait', 'click “Newest”']);
 }
+{ // A right click stays a right click, also after saving and loading.
+  const r = createRecorder(); r.begin('Open the menu of Newest');
+  r.did({ do: 'act', app: 'Mail', steps: [{ do: 'click_text', text: 'Newest', how: 'right' }, { do: 'click', id: 3, label: 'Open', how: 'double' }] });
+  const t = r.end({ ok: true }), kept = [{ do: 'click_text', text: 'Newest', how: 'right' }, { do: 'click_text', text: 'Open', how: 'double' }];
+  assert.deepEqual(t.calls[0].steps, kept);
+  assert.deepEqual(wordsOf(t), ['right-click “Newest”', 'double-click “Open”']);
+  const f = path.join(path.dirname(file), 'how.json');
+  await createMacros(f).save(t, 'Menu');
+  assert.deepEqual(createMacros(f).all()[0].calls[0].steps, kept);
+}
 console.log('macros ok');

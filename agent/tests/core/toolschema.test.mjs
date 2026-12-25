@@ -1,7 +1,7 @@
 // Tool schemas every provider accepts. Run: npm test
 import assert from 'node:assert/strict';
 import { resolveToolSchema } from '@kenkaiiii/gg-ai';
-import { createTools, shellFor } from '../../src/core/tools.mjs';
+import { createTools, shellFor, stepsOnlyMac } from '../../src/core/tools.mjs';
 
 const noop = async () => {};
 const { tools } = createTools({ allowActions: false, ui: () => {}, ask: async () => false, openUrl: noop, onCommitments: noop, showList: noop, fmtWhen: String, commitmentsText: () => '', userName: 'Test', focus: { start: () => 'ok', stop: () => 'ok' }, jobs: { changed: () => {}, run: async () => ({ id: 'a1' }) }, skills: { changed: () => {} } });
@@ -138,6 +138,15 @@ if (process.platform === 'darwin') {
   assert.equal((await launch('/no/such/launcher', [])).err.code, 'ENOENT');
   console.log('launch tests: passed');
 }
+// Double clicks, right clicks and dragging are the Mac helper's: refused elsewhere, never done as a plain click.
+{
+  const right = [{ do: 'click_text', text: 'a', how: 'right' }], NO = 'Double clicks, right clicks and dragging only work on a Mac for now, so nothing was done.';
+  assert.equal(stepsOnlyMac(right, 'win32'), NO); assert.equal(stepsOnlyMac(right, 'linux'), NO);
+  assert.equal(stepsOnlyMac(right, 'darwin'), '');
+  assert.equal(stepsOnlyMac([{ do: 'click_text', text: 'a' }, { do: 'click_text', text: 'b', how: 'single' }], 'win32'), '');
+  console.log('mac-only steps tests: passed');
+}
+
 // Regression: on Windows a command with quotes in it (node -e "…") reached cmd with Node's \" escapes and broke.
 {
   const cmd = `node -e "require('fs').writeFileSync('a b.txt', 'x')"`;

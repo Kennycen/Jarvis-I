@@ -12,6 +12,7 @@ assert.equal(changesApp(undefined), false);
 assert.equal(stepWords({ target: 'Outlook', steps: [{ do: 'click_text', text: 'New mail' }, { do: 'fill', field: 'Password', text: 'hunter2' }, { do: 'wait' }, { do: 'type', text: 'secret words' }, { do: 'choose', field: 'Font', option: 'Arial' }, { do: 'key', key: 'cmd+s' }] }),
   'Outlook: clicked "New mail", filled in "Password", typed text, picked "Arial", pressed cmd+s');
 
+assert.equal(stepWords({ target: 'Finder', steps: [{ do: 'click_text', text: 'Notes', how: 'double' }, { do: 'click', id: 4, how: 'right' }, { do: 'click_at', x: 1, y: 2, how: 'right' }] }), 'Finder: double-clicked "Notes", right-clicked a control, right-clicked a spot');
 {
   let req = 1, call = true, worker = { name: 'Claude' }, busyWorker = false, fail = false;
   const ran = [], logs = [];

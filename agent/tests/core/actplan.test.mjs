@@ -115,6 +115,8 @@ const sending = (h, o = {}) => ({ send: h.send, mode: () => 'background', askDri
   assert.deepEqual(cutRepeats(few), { steps: few, note: '' });
   const r = cutRepeats([send, ...Array(39).fill(plus)]);
   assert.equal(r.steps.length, 1 + SAME_CLICKS); assert.match(r.note, /did not run/);
+  const open = { do: 'click_text', text: 'Open' };
+  assert.equal(cutRepeats([...Array(SAME_CLICKS).fill(open), { ...open, how: 'double' }]).note, '', 'a double click is another click');
   const other = [...Array(9).fill({ do: 'key', key: 'down' }), ...Array(9).fill({ do: 'scroll' }), ...Array(9).fill(0).map((_, i) => ({ do: 'click', id: i }))];
   assert.equal(cutRepeats(other).steps.length, 27, 'keys, scrolls and other places are left alone');
 }
@@ -143,4 +145,9 @@ const text = dryRunText({ window: { app: 'Mail' }, plan: [
 assert.match(text, /Nothing was clicked or typed/);
 assert.match(text, /1\. fill "To"/); assert.match(text, /2\. click "Send" \(would ask first\)/); assert.match(text, /3\. click "Done" \(shows up after an earlier step\)/); assert.match(text, /4\. click "Nope" \(not found/); assert.match(text, /5\. press return/);
 assert.ok(!/[67]\./.test(text), 'waits are left out');
+{ // Double and right clicks: what a dry run and the question for a file that may be a program say.
+  const said = dryRunText({ window: { app: 'Finder' }, plan: [{ i: 0, do: 'click_text', label: 'Setup', how: 'double', bounds: [1, 2, 3, 4] }, { i: 1, do: 'click_text', label: 'Setup', how: 'right', bounds: [1, 2, 3, 4] }, { i: 2, do: 'click_at', label: '', how: 'right', bounds: [1, 2, 3, 4] }] });
+  assert.match(said, /1\. double-click "Setup"/); assert.match(said, /2\. right-click "Setup"/); assert.match(said, /3\. right-click the marked spot/);
+  assert.equal(riskQuestion({ kind: 'run', label: 'Setup', app: 'Finder', step: { do: 'click_text', text: 'Setup', how: 'double' } }), 'Open "Setup" in Finder? I can\'t tell whether it\'s a program.');
+}
 console.log('act plan tests: passed');

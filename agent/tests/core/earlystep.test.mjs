@@ -35,7 +35,7 @@ assert.equal(read('nonsense'), null);
 const may = (step, target = 'Mail') => mayStartEarly({ target, step });
 assert.ok(may({ do: 'click_text', text: 'Compose' }) && may({ do: 'fill', field: 'Subject', text: 'Hi' }) && may({ do: 'click_text', text: 'Details', near: 'Sam' }));
 for (const step of [{ do: 'key', key: 'return' }, { do: 'type', text: 'hi' }, { do: 'click', id: 4 }, { do: 'click_at', x: 1, y: 2 }, { do: 'fill', id: 3, text: 'x' }, { do: 'fill', field: '3', text: 'x' }, { do: 'fill', field: '', text: 'x' },
-  { do: 'choose', field: 'Size', option: 'L' }, { do: 'scroll' }, { do: 'click_text', text: ' ' }, { do: 'click_text' }]) assert.ok(!may(step), JSON.stringify(step));
+  { do: 'choose', field: 'Size', option: 'L' }, { do: 'scroll' }, { do: 'click_text', text: ' ' }, { do: 'click_text' }, { do: 'click_text', text: 'Notes', how: 'double' }, { do: 'click_text', text: 'Notes', how: 'right' }]) assert.ok(!may(step), JSON.stringify(step));
 // A click that could delete, send, pay, quit… is asked about, so it's never started early; nor are secrets.
 for (const text of ['Reply', 'Send', 'Delete account', 'Buy now', 'Bhej do', 'Log out']) assert.ok(!may({ do: 'click_text', text }), text);
 for (const field of ['Password', 'CVV', 'Card number']) assert.ok(!may({ do: 'fill', field, text: '1' }), field);

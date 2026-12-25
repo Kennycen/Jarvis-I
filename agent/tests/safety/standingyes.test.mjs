@@ -44,7 +44,7 @@ for (const label of ['Mover a la papelera', 'Mettre à la corbeille', 'In den Pa
 assert.equal(standingKind({ kind: 'reenviar', label: 'Reenviar' }), 'send');
 // Never without asking, and never with "Always allow here".
 for (const [kind, label] of [['pay', 'Pay now'], ['buy', 'Buy'], ['transfer', 'Transfer'], ['password', 'Password'], ['card', 'CVV'], ['quit', ''], ['sign out', 'Sign out'], ['submit', 'Submit'], ['publish', 'Publish'],
-  ['unsubscribe', 'Unsubscribe'], ['send', 'Send money'], ['send', 'Send $50'], ['send', 'Send payment'], ['close account', 'Close account'], ['constructor', 'x']]) {
+  ['unsubscribe', 'Unsubscribe'], ['send', 'Send money'], ['send', 'Send $50'], ['send', 'Send payment'], ['close account', 'Close account'], ['constructor', 'x'], ['run', 'Setup']]) {
   for (const o of [all(gmail), all(gmail, 'send')]) assert.deepEqual(standingYes({ risk: { kind, label, where: gmail } }, o), { yes: '', offer: null }, `${kind}: ${label}`);
 }
 

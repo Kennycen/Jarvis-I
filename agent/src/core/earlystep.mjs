@@ -65,6 +65,7 @@ const BAR = /address|search field|smart search|url|location|new tab|omnibox/i; /
 
 /** Whether a plan's first step may start before the plan is whole. @param {{ target: string, step: Step }} p */
 export function mayStartEarly({ step }) {
+  if (step.how) return false; // a double or right click opens something: with the rest of the plan
   if (step.do === 'click_text') return typeof step.text === 'string' && !!step.text.trim() && !BAR.test(step.text) && !riskyWord(step.text);
   if (step.do !== 'fill' || step.id != null || typeof step.field !== 'string' || typeof step.text !== 'string') return false;
   return !!step.field.trim() && !/^\s*\d+\s*$/.test(step.field) && !/[\r\n]/.test(step.text) && !readings(step.field).some((r) => SECRET.test(r));

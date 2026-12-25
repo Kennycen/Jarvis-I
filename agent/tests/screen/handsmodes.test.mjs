@@ -15,6 +15,7 @@ fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(a) + '\\n');
 const window = { id: 7, app: 'Mail', title: 'Draft', bounds: [0, 0, 800, 600] };
 const say = (o) => { console.log(JSON.stringify(o)); process.exit(0); };
 if (a[0] === 'calendar') { fs.appendFileSync(${JSON.stringify(log)}, '["waiting"]\\n'); await new Promise((r) => setTimeout(r, 20000)); fs.appendFileSync(${JSON.stringify(log)}, '["wrote"]\\n'); }
+if (a[0] === 'ocr-find') say({ ok: true, matches: a[2] === 'Canvas' ? [{ text: 'Canvas', role: 'text', bounds: [100, 200, 40, 20] }] : [] });
 if (a[0] !== 'act') say({ ok: true, window, controls: [], texts: [], note: 'Nothing.' });
 const p = JSON.parse(a[1]), done = [];
 if (p.mode === 'dry-run') say({ ok: true, dry: true, window, plan: p.steps.map((s, i) => ({ i, do: s.do, label: s.text ?? s.key ?? '', ...(s.do === 'key' ? {} : { bounds: [10 * i, 20, 30, 40] }), ...(s.text === 'Send' ? { asks: true } : {}) })) });
@@ -23,6 +24,8 @@ for (const [at, s] of p.steps.entries()) {
   // As the real one: the words asked for can be part of a longer label.
   const label = s.text === 'Delete' ? 'Delete account' : s.text;
   if (s.do === 'click_text' && /^(Delete|Send)/.test(label) && !yes(s, label.split(' ')[0].toLowerCase(), label)) say({ ok: false, needs: 'yes', kind: label.split(' ')[0].toLowerCase(), label, at, done, error: 'Stopped before clicking' });
+  if (s.text === 'Canvas') say({ ok: false, at, done, error: 'Step ' + (at + 1) + ': no visible text "Canvas" in Mail. Check the exact words.' });
+  if (s.text === 'Setup' && s.how === 'double' && !yes(s, 'run', 'Setup')) say({ ok: false, needs: 'yes', kind: 'run', label: 'Setup', at, done, error: 'Stopped before opening' });
   if (s.key === 'cmd+s' && p.mode === 'background' && !p.borrow) say({ ok: false, needs: 'drive', at, done, error: 'Step needs the mouse' });
   if (s.key === 'return' && !yes(s, 'send', 'Message')) say({ ok: false, needs: 'yes', kind: 'send', label: 'Message', at, done, ...(process.env.FAKE_WHERE ? { where: JSON.parse(process.env.FAKE_WHERE) } : {}), error: 'Stopped before pressing return' });
   if (s.field === 'Password' && !yes(s, 'password', 'Password')) say({ ok: false, needs: 'yes', kind: 'password', label: 'Password', at, done, error: 'Stopped before a password' });
@@ -47,6 +50,18 @@ function make({ answer = 'yes', mode = 'background', ...more } = {}) {
 }
 const plans = () => fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((c) => c[0] === 'act').map((c) => JSON.parse(c[1]));
 
+if (process.platform === 'darwin') { // The model's double and right clicks reach the helper; on other steps, and any other word, how is dropped.
+  const t = make();
+  await t.act([{ do: 'click_text', text: 'A', how: 'right' }, { do: 'click_text', text: 'B', how: 'single' }, { do: 'type', text: 'x', how: 'double' }]);
+  assert.deepEqual(plans().at(-1).steps.map((s) => s.how ?? null), ['right', null, null]);
+  // Words only the pixels have: the click on them is the same kind of click.
+  assert.match(await t.act([{ do: 'click_text', text: 'Canvas', how: 'right' }]), /right-clicked "Canvas" \(read off the screen\)/);
+  assert.deepEqual(plans().at(-1).steps, [{ do: 'click_at', x: 120, y: 210, global: true, real: true, how: 'right' }]);
+  // Opening something that may be a program: each one is asked about, a yes to one is no yes to the next.
+  const u = make();
+  await u.act([{ do: 'click_text', text: 'Setup', how: 'double' }]); await u.act([{ do: 'click_text', text: 'Setup', how: 'double' }]);
+  assert.equal(u.asked.length, 2); assert.match(u.asked[0], /^Open "Setup" in Mail\? I can't tell whether it's a program\.$/);
+}
 { // Background: asks for the pointer once, carries on, and keeps that yes for the request but not for the next one.
   const t = make();
   assert.match(await t.act([{ do: 'type', text: 'hi' }, { do: 'key', key: 'cmd+s' }]), /type hi, key cmd\+s/);
