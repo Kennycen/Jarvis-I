@@ -30,4 +30,6 @@ if (found) {
   assert.deepEqual([...new Set([...prompt.matchAll(/\bs\.(\w+)\(/g)].map((m) => m[1]))].filter((n) => !kit.scene.includes(n)), []);
   for (const [thing, names] of Object.entries(kit)) if (!['k', 'scene'].includes(thing)) for (const n of names) assert.match(prompt, new RegExp(`\\.${n}\\b`), `${thing}.${n}`);
 } else console.log('no Chrome: the kit was not compared');
+assert.match(prompt, /what moves or comes later needs a free place/i);
+assert.match(prompt, /turn in degrees: 360 is once round/, 'gemini-3.8-flash counted turns, and its gears stood still');
 console.log('visual prompt tests: passed');

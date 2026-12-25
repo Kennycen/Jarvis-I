@@ -188,7 +188,11 @@ scripts/check.sh
   It's in every list a tool belongs in (modes, macros, activity, who gets what, the Features page). Background agents and other AI apps don't get it.
 - **Task 8, started:** `agent/bench/visuals.mjs` asks an AI the design's ten questions as Jarvis does, 20 requests at most, and saves a picture of each. The owner said yes to
   Gemini, but Jarvis has no Gemini key now (it runs on Claude): the first ten requests went out without one and were refused. The tool now stops before it sends
-  without a key, and after the first refusal. Still open: the ten questions on an AI that is connected, then the install.
+  without a key, and after the first refusal. Then with a key, Gemini 3.8 Flash: binary search,
+  jet engine, supply and demand, the internet and gears right on the first try, in 5 to 8 s each. Photosynthesis failed through a fault in the kit: the check also
+  measured what wasn't on the page yet. Fixed, with three more: a list stays in one row, a turning circle shows it (and `turn` is in degrees), and signs and words
+  that don't fit a small circle get their own place. Its last two tries had no answer in 100 s. The family tree hit the free limit, and the three worked
+  examples weren't asked. The AI library retries by itself, up to ten times; the tool counts those now. Still open: the install.
 - `cp14-connections` failed by chance: without a voice key Live goes back to Classic once the keys are read. It has a pretend key now.
 
 ### 2026-12-24: Jarvis says why words weren't found on a page

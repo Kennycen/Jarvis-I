@@ -28,7 +28,8 @@ export function sideThinking(provider, model, cap) {
   return LEVELS.indexOf(cap) < LEVELS.indexOf(lowest) ? cap : lowest;
 }
 
-async function once({ system, text, provider, model, cc, credsFor, cwd, signal, chatThinking }) {
+// onRetry: called before the library sends the request again by itself (a busy or silent service); throwing there stops it.
+async function once({ system, text, provider, model, cc, credsFor, cwd, signal, chatThinking, onRetry }) {
   const thinking = sideThinking(provider, model, chatThinking);
   const common = { model, system, tools: [], maxTurns: 1, thinking, signal };
   const agent = cc
@@ -41,6 +42,7 @@ async function once({ system, text, provider, model, cc, credsFor, cwd, signal, 
   let out = '';
   for await (const e of agentEvents(agent.prompt(text))) {
     if (e.type === 'text_delta') out += e.text;
+    else if (e.type === 'retry') onRetry?.();
     else if (e.type === 'error') throw e.error;
   }
   if (!out.trim()) throw new Error('empty reply');

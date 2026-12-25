@@ -19,7 +19,7 @@ import { EXAMPLES } from '../src/visuals/examples.mjs';
 import { CHROME, pageFor, runInChrome } from '../tests/visuals/chrome.mjs';
 
 /** @typedef {{ id: string, what: string, goal: string }} Question
- *  @typedef {(o: { system: string, text: string, signal: AbortSignal }) => Promise<string>} Ask
+ *  @typedef {(o: { system: string, text: string, signal: AbortSignal, onRetry?: () => void }) => Promise<string>} Ask
  *  @typedef {{ id: string, result: string, requests: number, seconds: number, steps: number, title: string, problems: string[], error: string }} Row */
 
 /** The ten of the design (docs/superpowers/specs/2026-12-24-visuals-on-the-spot-design.md). @type {Question[]} */
@@ -36,14 +36,14 @@ export const QUESTIONS = [
   { id: 'family-tree', what: 'A family tree of three generations: grandparents Ann and Bo, their children Cleo and Dan, and Cleo\'s children Eva and Finn', goal: 'Who is whose child, and who are cousins or siblings' },
 ];
 
-/** The same ask, which refuses after so many requests, and after the AI turned one away (no key, or one it won't take). @param {Ask} ask @param {number} max @returns {Ask} */
+/** The same ask, which refuses after so many requests (the library's own retries count: onRetry, before each), and after the AI turned one away (no key, or one it won't take). @param {Ask} ask @param {number} max @returns {Ask} */
 export function limited(ask, max) {
   let n = 0, away = false;
   return async (o) => {
     if (away) throw new Error('not sent: the AI turned away an earlier request');
-    if (n >= max) throw new Error(`the limit of ${max} requests is reached`);
-    n++;
-    try { return await ask(o); } catch (e) { away ||= /\b40[13]\b/.test(String(e)); throw e; }
+    const count = () => { if (n >= max) throw new Error(`the limit of ${max} requests is reached`); n++; };
+    count();
+    try { return await ask({ ...o, onRetry: count }); } catch (e) { away ||= /\b40[13]\b/.test(String(e)); throw e; }
   };
 }
 

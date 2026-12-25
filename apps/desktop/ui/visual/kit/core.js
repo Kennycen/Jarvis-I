@@ -105,15 +105,15 @@
     const { states } = K.shots[n];
     K.things.forEach((t, i) => { t.el.toggleAttribute('hidden', !states[i]); if (states[i]) t.draw(states[i], { still: !move || still(), ms }); });
   }
-  const over = () => fit.scrollWidth > fit.clientWidth + 1 || fit.offsetHeight > board.clientHeight - 23; // the board's own edge, 12 above and below
+  const over = () => K.things.some((t) => t.over?.()) || fit.scrollWidth > fit.clientWidth + 1 || fit.offsetHeight > board.clientHeight - 23; // the board's own edge, 12 above and below
   /** The biggest text size at which every step fits, so nothing changes size between steps. At the smallest, it scrolls.
    *  A thing that can be laid out in more ways (t.shapes) is tried the way it was asked for first, down to READS, then the
    *  others, then smaller. */
   function resize(at = K.at ?? 0) {
     const ways = Math.max(1, ...K.things.map((t) => t.shapes ?? 1)), all = Array.from({ length: ways }, (_, i) => i);
     const tries = [SIZES.filter((s) => s >= READS), SIZES.filter((s) => s < READS)].flatMap((sizes) => all.flatMap((way) => sizes.map((size) => [size, way])));
-    const fits = ([size, way]) => { fit.style.fontSize = `${size}px`; K.way = way; return !K.shots.some((_, n) => { show(n); return over(); }); };
-    if (!tries.some(fits)) fits([SIZES.at(-1), K.things.find((t) => t.narrow)?.narrow() ?? 0]);
+    const fits = ([size, way]) => { fit.style.fontSize = `${size}px`; K.way = way; for (const t of K.things) t.lay?.(way); return !K.shots.some((_, n) => { show(n); return over(); }); };
+    if (!tries.some(fits)) fits([SIZES.at(-1), K.things.find((t) => t.narrow)?.narrow() ?? ways - 1]);
     K.go(at);
   }
 

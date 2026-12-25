@@ -20,6 +20,8 @@
       });
       was?.forEach((a, c) => { const b = c.getBoundingClientRect(), dx = a.x - b.x, dy = a.y - b.y; if (Math.abs(dx) + Math.abs(dy) > 1) c.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: ms, easing: 'ease-in-out' }); });
     }, list.length);
+    // A list reads as one row: it only takes more when it would get too small (core.js, resize).
+    if (!columns) { t.shapes = 2; t.lay = (way) => row.classList.toggle('one', !way); t.over = () => row.offsetWidth > root.parentElement.clientWidth + 1; }
     const known = (i) => { if (!(Number.isInteger(i) && i >= 0 && i < list.length)) throw new Error(`There is no cell ${i}: this one has ${list.length}, counted from 0.`); };
     return {
       mark(i, m) { setMarks(t.state.marks, i, m, known); },

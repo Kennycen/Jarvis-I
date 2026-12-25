@@ -19,6 +19,12 @@ assert.equal(await ask({}), 'x');
 await assert.rejects(ask({}), /limit of 2 requests/);
 assert.equal(asked, 2);
 
+// The AI library tries again by itself when a service is busy: those are requests too.
+let tried = 0;
+const busy = limited(async ({ onRetry }) => { for (;;) { tried++; onRetry(); } }, 3);
+await assert.rejects(busy({}), /limit of 3 requests/);
+assert.equal(tried, 3);
+
 // Turned away once: the rest isn't sent.
 let sent = 0;
 const refused = limited(async () => { sent++; throw new Error('Gemini API error (403): Permission denied'); }, 20);

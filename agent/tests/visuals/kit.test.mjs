@@ -34,6 +34,8 @@ const cases = {
   controls: { program: "const n = k.slider('Numbers', { min: 3, max: 12, step: 1, value: 5 }); const way = k.choice('Way', ['Up', 'Down']); const on = k.switch('Squares', false); const p = k.button('Again'); k.cells(Array.from({ length: n }, (_, i) => on ? i * i : i)); k.text(way + ' ' + p);",
     probe: `async () => { const s = document.querySelector('input[type=range]'), cells = () => document.querySelectorAll('.cell').length, out = { before: cells(), name: s.labels[0].textContent }; s.focus(); s.value = 10; s.dispatchEvent(new Event('input', { bubbles: true })); out.after = cells(); out.focus = document.activeElement === s && s.isConnected; const c = document.querySelector('select'); c.value = 'Down'; c.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('input[type=checkbox]').click(); [...document.querySelectorAll('button')].find((b) => b.textContent === 'Again').click(); out.last = [...document.querySelectorAll('.cell .value')].at(-1).textContent; out.text = document.querySelector('.words').textContent; out.bar = !!document.querySelector('.bar:not([hidden])'); return out; }` },
   sides: { program: "k.side(() => k.cells([1, 2]), () => k.cells([3, 4]));", probe: "async () => { const r = [...document.querySelectorAll('.cells')].map((e) => e.getBoundingClientRect()); return r[0].right <= r[1].left && Math.abs(r[0].top - r[1].top) < 2; }" },
+  oneRow: { program: "const c = k.cells([7, 13, 20, 29, 35, 42, 58, 67, 81]); k.text('Find: 42'); k.step('One.', () => c.mark(4, 'look'));", probe: `async () => ({ problems: await ${problems}, rows: new Set([...document.querySelectorAll('.value')].map((e) => Math.round(e.getBoundingClientRect().top))).size })` },
+  manyRows: { program: "k.cells(Array.from({ length: 30 }, (_, i) => i));", probe: `async () => ({ problems: await ${problems}, rows: new Set([...document.querySelectorAll('.value')].map((e) => Math.round(e.getBoundingClientRect().top))).size, small: ${small} })` },
   hardSmall: { width: 420, height: 230, lang: 'de', program: hard, probe: `async () => ({ problems: await ${problems}, small: ${small} })` },
   hardBig: { width: 1000, height: 600, lang: 'de', program: hard, probe: `async () => ({ problems: await ${problems}, small: ${small} })` },
   late: { program: "k.step('One.'); let c; k.step('Two.', () => { c = k.cells([7]); });", probe: `async () => { JarvisKit.go(0); const a = document.querySelector('.cells')?.offsetParent; JarvisKit.go(1); return [!!a, !!document.querySelector('.cells').offsetParent]; }` },
@@ -43,7 +45,7 @@ const BAD = {
   nothing: ['', /nothing/i], error: ["k.cells([1]); k.step('One.', () => { missing(); });", /step 1.*missing/i], many: ["for (let i = 0; i < 100; i++) k.step('Step ' + i + '.');", /60 steps/],
   long: [`k.cells([1]); k.step('${'very '.repeat(40)}long.');`, /step 1.*140/i], much: ["k.cells(Array.from({ length: 500 }, (_, i) => i));", /400/],
   tall: ["for (let i = 0; i < 14; i++) k.cells([1, 2, 3]);", /too much|doesn't fit/i], range: ["k.cells([1, 2]).swap(0, 5);", /no cell 5/i], meaning: ["k.cells([1]).mark(0, 'red');", /look, change, done, warn or off/],
-  over: ["k.text('On top'); k.text('Of this'); document.querySelectorAll('.words').forEach((e) => { e.style.position = 'absolute'; e.style.top = 0; });", /“On top” and “Of this”/],
+  over: ["k.text('On top'); k.text('Of this'); document.querySelectorAll('.words').forEach((e) => { e.style.position = 'absolute'; e.style.top = 0; });", /“On top” and “Of this” are on top of each other: give one a free place/],
 };
 for (const [name, [program]] of Object.entries(BAD)) cases[`bad_${name}`] = { program, probe: `async () => await ${problems}` };
 
@@ -52,6 +54,8 @@ if (!found) { console.log('visual kit tests: skipped, no Chrome'); process.exit(
 const r = Object.fromEntries(names.map((n, i) => [n, found[i]]));
 
 assert.deepEqual(r.sort.problems, []);
+assert.deepEqual(r.oneRow, { problems: [], rows: 1 }, 'a list stays in one row while it can be read');
+assert.ok(r.manyRows.rows > 1 && !r.manyRows.problems.length, JSON.stringify(r.manyRows));
 assert.deepEqual(r.sort.first, ['5', '2', '8', '1', '9']); assert.deepEqual(r.sort.last, ['1', '2', '5', '8', '9']);
 assert.deepEqual(r.sort.back, r.sort.two, 'Back restores the step before');
 assert.equal(r.sort.line, '5 and 8 are in order.'); assert.equal(r.sort.live, 'polite'); assert.equal(r.sort.count, `3 of ${r.sort.n}`);

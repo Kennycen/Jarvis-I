@@ -46,6 +46,11 @@ const cases = {
   scene: { program: "const s = k.scene({ width: 100, height: 60 }); const sun = s.circle({ x: 50, y: 30, r: 8, text: 'Sun' }); const p = s.circle({ x: 80, y: 30, r: 3 }); s.arrow({ from: [60, 30], to: [75, 30] }); s.label('Light', { x: 67, y: 24 }); s.box({ x: 14, y: 50, width: 24, height: 12, text: 'Space' }); s.svg('<g><rect x=\"-3\" y=\"-3\" width=\"6\" height=\"6\" fill=\"#fff\"/></g>', { x: 10, y: 10 }); k.step('One.', () => sun.mark('look')); k.step('Two.', () => p.move({ x: 20, y: 30, turn: 90 }));",
     probe: `async () => { ${R} const at = () => { const v = R(document.querySelector('.scene svg')), c = R(all('.scene circle')[1]); return [((c.x + c.r) / 2 - v.x) / v.w * 100, ((c.y + c.b) / 2 - v.y) / v.h * 60]; }; JarvisKit.go(0); const a = at(), mark = document.querySelector('.scene [data-mark]')?.dataset.mark; JarvisKit.go(1); const b = at(); JarvisKit.go(0); JarvisKit.go(1, true); return { a, b, mark, moving: document.getAnimations().length, rects: all('.scene rect').length, problems: ${problems} }; }` },
   sceneLate: { program: "const s = k.scene({}); k.step('One.', () => s.circle({ x: 20, y: 20, r: 5 })); k.step('Two.', () => s.circle({ x: 60, y: 20, r: 5 }));", probe: `async () => { ${R} const n = () => all('.scene circle').filter((e) => R(e).w > 0).length; JarvisKit.go(0); const a = n(); JarvisKit.go(1); return [a, n()]; }` },
+  // Two that come later, and each in a small circle: what isn't there yet can't be in the way.
+  later: { program: "const s = k.scene({}); s.circle({ x: 20, y: 30, r: 8, text: 'Sun' }); k.step('One.'); k.step('Two.', () => s.circle({ x: 50, y: 30, r: 8, text: 'Sugar' }).mark('done')); k.step('Three.', () => s.circle({ x: 80, y: 30, r: 8, text: 'O₂' }).mark('done'));", probe: `async () => ${problems}` },
+  tiny: { program: "const s = k.scene({}); const a = s.circle({ x: 30, y: 20, r: 4.5, text: 'H₂O' }); s.circle({ x: 70, y: 20, r: 3, text: 'Carbon dioxide' }); k.step('One.', () => a.mark('change')); k.step('Two.');", probe: `async () => { ${R} JarvisKit.go(0); const c = all('.scene circle').map(R), t = all('.scene text').map(R); return { below: t.at(-1).y >= c[1].b - 4, sign: document.querySelector('.scene .sign')?.textContent, problems: ${problems} }; }` },
+  signs: { program: "const s = k.scene({}), a = s.box({ x: 30, y: 30, width: 13, height: 7, text: 'Sugar' }), b = s.box({ x: 70, y: 30, width: 30, height: 18 }); k.step('One.', () => { a.mark('done'); b.mark('done'); });", probe: `async () => { ${R} const [a, b] = all('.scene rect').map(R), t = R(all('.scene text')[0]), q = R(all('.scene .sign').at(-1)); return { room: Math.min(t.x - a.x, a.r - t.r), corner: q.r < b.x + b.w / 4 && q.b < b.y + b.h / 2 }; }` },
+  wheel: { program: "const s = k.scene({}), w = s.circle({ x: 50, y: 30, r: 15, text: 'Wheel' }); s.circle({ x: 10, y: 10, r: 5 }); k.step('One.'); k.step('Two.', () => w.move({ turn: 90 }));", probe: `async () => { ${R} const at = () => { const c = R(all('.scene circle')[0]), m = R(document.querySelector('.scene .spoke')), t = R(document.querySelector('.scene text')); return { x: Math.round((m.x + m.r - c.x - c.r) / c.w * 10), y: Math.round((m.y + m.b - c.y - c.b) / c.h * 10), flat: t.w > t.h }; }; JarvisKit.go(0); const a = at(); JarvisKit.go(1); return { a, b: at(), spokes: all('.scene .spoke').length }; }` },
   both: { width: 760, height: 520, program: "const n = k.slider('Years', { min: 1, max: 30, value: 10 }); k.chart({ kind: 'line', x: Array.from({ length: n + 1 }, (_, i) => i), series: [{ name: 'Money', values: Array.from({ length: n + 1 }, (_, i) => 1000 * 1.05 ** i) }], unit: '€' }); k.formula('A = P(1 + r)^t');", probe: `async () => ${problems}` },
 };
 // At any width of the window, as big as fits and still clear of its edge.
@@ -97,7 +102,12 @@ assert.deepEqual(r.timeline, { items: [['1903', 'First powered flight', ''], ['1
   const close = (p, q) => p.every((v, i) => Math.abs(v - q[i]) < 0.6);
   assert.ok(close(r.scene.a, [80, 30]), String(r.scene.a)); assert.ok(close(r.scene.b, [20, 30]), String(r.scene.b));
   assert.equal(r.scene.mark, 'look'); assert.ok(r.scene.moving > 0); assert.ok(r.scene.rects >= 2); assert.deepEqual(r.scene.problems, []);
-  assert.deepEqual(r.sceneLate, [1, 2]); assert.deepEqual(r.both, []);
+  assert.deepEqual(r.later, [], 'only what is on the page is checked');
+assert.deepEqual(r.tiny, { below: true, sign: '⇄', problems: [] }, 'a word too big for its circle goes under it');
+assert.ok(r.signs.room >= 5, `a sign and a word touch the frame: ${r.signs.room}`); assert.ok(r.signs.corner, 'the sign of a box without words sits in its corner');
+assert.equal(r.wheel.spokes, 1, 'only what turns has a spoke'); assert.ok(r.wheel.a.y < -5 && r.wheel.a.x === 0, JSON.stringify(r.wheel)); assert.ok(r.wheel.b.x > 5 && r.wheel.b.y === 0, 'a turn can be seen');
+assert.ok(r.wheel.a.flat && r.wheel.b.flat, 'its words stay level');
+assert.deepEqual(r.sceneLate, [1, 2]); assert.deepEqual(r.both, []);
 }
 for (const [name, [, words]] of Object.entries(BAD)) assert.match(r[`bad_${name}`].join(' '), words, name);
 console.log('visual things tests: passed');
