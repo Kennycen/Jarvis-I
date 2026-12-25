@@ -43,7 +43,7 @@ const ACTS = new Map(Object.entries({
   draw_open: (/** @type {any} */ a) => `opened ${cut(a.url)}`,
 }));
 // Tools that only look, talk, draw, or change Jarvis' own notes and settings. draw's typing and links are checked inside it.
-const FREE = new Set(['take_screenshot', 'list_windows', 'read_window', 'draw', 'show_visual', 'see_photo', 'read_file', 'list_files', 'search_files', 'web_search', 'web_fetch',
+const FREE = new Set(['take_screenshot', 'list_windows', 'read_window', 'draw', 'show_visual', 'see_photo', 'look_through_camera', 'read_file', 'list_files', 'search_files', 'web_search', 'web_fetch',
   'remember_commitment', 'update_commitment', 'snooze_reminder', 'list_commitments', 'show_list', 'forget_fact', 'plan_steps', 'about_jarvis', 'set_mode',
   'schedule_job', 'update_job', 'list_jobs', 'use_skill', 'install_skill', 'save_skill', 'forget_skill', 'start_focus', 'stop_focus',
   'connection_tools', 'app_note', 'macro', 'tell_agent', 'stop_agent', 'answer_agent', 'agent_report', 'plan', 'finish']);

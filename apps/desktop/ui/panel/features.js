@@ -19,6 +19,8 @@
       { id: 'screen', label: 'On screen', items: [
         ask({ id: 'explain', name: 'Explain what you see', text: 'I look at your screen when you ask about it.', say: 'What does this error mean?', words: 'see screen picture read understand error' }),
         ask({ id: 'visual', name: 'Explain it with a visual', text: 'I make a moving picture for your question, with steps or a slider.', say: 'Show me how bubble sort works', words: 'diagram animation chart how works teach learn picture slider' }),
+        state.camera != null ? ask({ id: 'camera', name: 'Look at what you hold up', text: 'I look through the camera, say what it is, and find where to buy it.', say: 'What am I holding?', words: 'camera webcam photo see object shop price barcode label friend glasses',
+          ...(state.camera ? {} : { say: undefined, missing: 'The camera is off for me', page: 'general' }) }) : null,
         ask({ id: 'show', name: 'Show you where to click', text: 'I point at the button and draw on the screen.', say: 'Show me where to change my wallpaper', words: 'guide point draw teach how learn' }),
         ask({ id: 'act', name: 'Do it for you', text: 'I click and type in your apps.', say: 'Open Notes and start a shopping list', words: 'click type app control automate', ...acts }),
         state.snap ?? mac ? { id: 'area', name: 'Ask about one area', text: 'Draw a box round something, then ask about it.', act: 'snap', go: 'Pick an area', words: 'snip crop part region box' } : null,

@@ -55,6 +55,7 @@ Live calls (Gemini or OpenAI) skip steps 1 and 3: `live.mjs`, `livebrain.mjs` an
   change gets a case in `tests/safety/safety.test.mjs`. Never loosen a rule to make something work; ask the owner.
 - **Pictures of the screen** are taken only in `native/macos/shared/shot.swift`: it hides password fields and keeps to
   Private mode's app. Anything new that sends data out goes into `safety/whogets.mjs`.
+- **The camera** is opened only in `native/macos/hands/camera.swift`, only when the user asks, and its pictures are never written to a file.
 - **Other AI apps** never get a tool that changes the mode, answers a question or reaches the user's own conversation.
 - **No secrets in this folder.** Keys live in the macOS keychain (`secrets.mjs`), other data in `~/Jarvis/Data`.
 - **Tests stay green** after every change. Write the failing test first.

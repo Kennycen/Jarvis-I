@@ -10,7 +10,7 @@ a log entry at the top of the log, and correct anything that is no longer true. 
 Mac, Windows and Linux, for people who aren't technical.
 
 **Branch:** `main`, in the public repo (`Kennycen/Jarvis-I`). `feat/freefall-merge` was merged on 22 December 2026 and
-`feat/visuals` on 24 December 2026; both branches are gone.
+`feat/visuals` on 24 December 2026; both branches are gone. `feat/camera` was merged on 25 December 2026.
 
 | Phase | What | State |
 |---|---|---|
@@ -26,6 +26,7 @@ Mac, Windows and Linux, for people who aren't technical.
 | 7c | Live calls that finish the job | parts 1 to 3 (voice, clicking, Drive's pointer) built, installed and tested with stand-ins; the owner tried them, which led to 2b and 2c; part 4 (calls and chats share; a worker does the longer tasks) built; part 5 (proof) next: about 12 tasks (Outlook, browser, clicking in apps, reading the screen), 5 times each, before and after, with both accounts, only Gemini, and only Claude; at least 9 in 10 must work |
 | 7d | Visuals made on the spot | done: the owner asked for bubble sort and understood it without help |
 | 7e | Smarter Jarvis | built and installed (24 December): listening (smart pause, tap setting, stray talk), common sense, one hands-free switch, the last 10 minutes, clearer rules for cards, and the before-and-after test. Next: the owner tries it with their own voice; the same test with Gemini, a few requests a day (its free tier allows about 20) |
+| 7f | The camera | built and installed (25 December); the owner tried it and says it works (the log shows one look with the real camera). Still to try: a barcode, small print, and looking through it in a call |
 | 8 | Licence check and the first Mac download | [planned](FIRST-DOWNLOAD.md), on hold until the owner has tested everything |
 
 The plans and designs of finished work were removed on 24 December 2026; they are in git history, under `docs/superpowers/` and `docs/design/`.
@@ -59,6 +60,8 @@ The plans and designs of finished work were removed on 24 December 2026; they ar
 
 Technical decisions and their reasons are in [decisions/](decisions/).
 
+- The camera (25 December 2026): only when the owner asks, with a switch on the General page; pictures aren't saved to disk; Jarvis never works out who someone is from their
+  face; not for other AI apps, background agents or scheduled jobs, and not in Private mode; it opens shops but never buys.
 - Calls and chats share what was said, on by default, with a switch (24 December 2026). The owner knows a call's AI gets the latest of the chat.
 - One AI talks, another does tasks with more than one step (23 December 2026), by role and never by brand: Jarvis must work
   fully with only a Gemini key, only Claude, or any other single account.
@@ -86,6 +89,11 @@ scripts/check.sh
 
 ## Known problems
 
+- **The camera was tried once for real (25 December):** one look, with Claude Sonnet 5.5, worked and took 6.2 s, which may include macOS asking for permission. Not tried: a barcode
+  and shops, small print, and "look through my camera" in a call; those only ran with stand-ins (`JARVIS_TEST_CAMERA` puts a picture file in the camera's place). If a look
+  stays slow: about 0.9 s of it is waiting for the light to settle (`SETTLE` in `camera.swift`).
+  Mac only, and not from the phone. The AI decides when it is meant; if words from a page or window were read in the same request, Jarvis asks first
+  (not with "Skip Allow prompts" on). Shops and prices are as good as the web search of the AI in use.
 - **After an install macOS can ask again for Jarvis's saved keys (seen twice, 24 December).** `jarvis-hands` waits 15 s for the answer, then the log says "keychain unavailable"
   and the link for other AI apps stays off until Jarvis is opened again. Next: say so in the panel, and try again by itself.
 - **The last 10 minutes (24 December):** a private window in Safari can't be told from a normal one, so its title is kept; Chrome, Edge and Firefox say it in the title. With a
@@ -179,6 +187,15 @@ scripts/check.sh
   critical one, `cross-spawn`, only affects Windows. Update them in a commit of their own, before phase 8 at the latest.
 
 ## Log
+
+### 2026-12-25: Jarvis can look through the camera
+
+- **Why:** the owner wants to hold something up and hear what it is, find where to buy it, or introduce a friend.
+- **One tool,** `look_through_camera` (`screen/camera.mjs`): the hands helper (`camera.swift`) switches the camera on, waits for the light, keeps the sharpest of five pictures
+  and reads shop barcodes on the Mac. The picture goes to the AI and on a card (the ordinary `photo` card), never into a file. Finding shops is the ordinary web search and table card.
+- **In a call** the camera takes the screen's place in `livewatch.mjs` (`use('camera')`) until they say stop, hang up, press Esc twice or turn on Private mode. If the camera stops
+  working, the call goes back to the screen and says so.
+- **Safety:** `checkCamera` in `safety.mjs`; the helper refuses in Private mode by itself too. "Who gets what" has a line for it.
 
 ### 2026-12-24: Hands-free in one switch, the last 10 minutes, and better cards
 

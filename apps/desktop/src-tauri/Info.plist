@@ -5,6 +5,8 @@
   <!-- Menu bar only: no Dock icon, no app switcher entry, even during launch. -->
   <key>LSUIElement</key>
   <true/>
+  <key>NSCameraUsageDescription</key>
+  <string>Jarvis looks at what you hold up when you ask it to.</string>
   <key>NSMicrophoneUsageDescription</key>
   <string>Jarvis listens while you hold your talk shortcut.</string>
   <key>NSSpeechRecognitionUsageDescription</key>

@@ -21,7 +21,7 @@ const ANY_LANGUAGE = `Reply in the language they're speaking and keep that one l
 
 // What looks at the screen or changes it: one at a time, in the order asked. A click must not start while another runs,
 // and a picture asked for after a click must show what the click did.
-const IN_ORDER = new Set(['open', 'act_in_app', 'take_screenshot', 'read_window']);
+const IN_ORDER = new Set(['open', 'act_in_app', 'take_screenshot', 'read_window', 'look_through_camera']);
 // The steps of a task wait for each other, so the call waits for them (BLOCKING), as Google advises for whatever changes
 // something. When it doesn't, she talks before, during and after every step, and says the same thing three times.
 const LIVE_SLOW = new Set([...SLOW_TOOLS].filter((n) => !IN_ORDER.has(n) && n !== 'list_windows' && n !== 'show_visual')); // a visual answers a call at once (visuals/tool.mjs)

@@ -1,7 +1,8 @@
 // @ts-check
 // Watching the screen during a Live call: when to look, and what to do with what comes back. The looking itself is the
 // hands helper's `watch` command (native/macos/hands/watch.swift): it answers one question at a time, with a picture
-// only when the screen has changed, passwords blacked out, and only Private mode's app when that is on.
+// only when the screen has changed, passwords blacked out, and only Private mode's app when that is on. When they ask for it,
+// it looks through the camera instead (`camera-watch`, hands/camera.swift), until they say stop or hang up.
 // The pace comes from Freefall's live/agent.py (https://github.com/walidboulanouar/freefall), under this licence:
 //
 // MIT License. Copyright (c) 2026 Freefall contributors
@@ -17,6 +18,7 @@
 import { spawn } from 'node:child_process';
 
 /** @typedef {{ jpg?: string, same?: boolean, held?: string, unsupported?: boolean, ended?: boolean }} Answer  jpg: base64
+ *  @typedef {'screen' | 'camera'} Source
  *  @typedef {{ look: (fresh: boolean) => void, close: () => void }} Helper
  *  @typedef {{ fastMs: number, burstMs: number }} Pace  the shortest time between pictures, and right after acting */
 
@@ -35,20 +37,27 @@ export function frameGap({ now, voiceAt, toolAt, actAt, running }, pace) {
 }
 
 /**
- * open(on): starts the helper, which answers through on(). pace(): whose call it is. onSees(yes): whether it can see the
+ * open(on, source): starts the helper for the screen or the camera, which answers through on(). onCameraLost(): the camera
+ * stopped working, and it looks at the screen again. pace(): whose call it is. onSees(yes): whether it can see the
  * screen, when that changes.
- * @param {{ open: (on: (a: Answer) => void) => Helper, pace?: () => Pace, onSees?: (sees: boolean) => void, now?: () => number,
+ * @param {{ open: (on: (a: Answer) => void, source: Source) => Helper, onCameraLost?: () => void, pace?: () => Pace, onSees?: (sees: boolean) => void, now?: () => number,
  *   setTimer?: (fn: () => void, ms: number) => any, clearTimer?: (t: any) => void }} o
  */
-export function createLiveWatch({ open, pace = () => PACE.gemini, onSees = () => {}, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }) {
+export function createLiveWatch({ open, pace = () => PACE.gemini, onSees = () => {}, onCameraLost = () => {}, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }) {
   /** @type {((jpg: string) => boolean) | null} */ let push = null; // null: no call to watch for
   /** @type {Helper | null} */ let helper = null;
   /** @type {any} */ let timer = null, /** @type {any} */ late = null;
+  /** @type {Source} */ let source = 'screen';
   let gen = 0, asked = false, fresh = true, tries = 0, sees = true;
   let speaking = false; // her voice is being made: no pictures then, unless a tool is at work
   let sentAt = -Infinity, lookAt = -Infinity, voiceAt = -Infinity, toolAt = -Infinity, actAt = -Infinity, running = 0;
 
   const see = (/** @type {boolean} */ v) => { if (v !== sees) { sees = v; onSees(v); } };
+  // Nothing more comes from what it looks at. The camera: back to the screen.
+  const blind = () => {
+    if (source !== 'camera') return see(false);
+    source = 'screen'; relaunch(); onCameraLost();
+  };
   function plan() {
     clearTimer(timer); timer = null;
     if (!helper || asked || (speaking && !running)) return;
@@ -66,10 +75,10 @@ export function createLiveWatch({ open, pace = () => PACE.gemini, onSees = () =>
   function hear(g, a) {
     if (g !== gen || !push) return;
     asked = false; clearTimer(late);
-    if (a.unsupported) { shut(); return see(false); }
+    if (a.unsupported) { shut(); return blind(); }
     if (a.ended) {
       shut();
-      if (++tries > RETRIES) return see(false);
+      if (++tries > RETRIES) return blind();
       timer = setTimer(launch, RETRY_MS);
       return;
     }
@@ -79,20 +88,29 @@ export function createLiveWatch({ open, pace = () => PACE.gemini, onSees = () =>
       // Not sent (the call is reconnecting): ask for the whole picture again, or "nothing changed" would hide it for good.
       fresh = !push(a.jpg);
       if (!fresh) sentAt = now();
-    } else if (a.held) see(false);
+    } else if (a.held) blind();
     plan();
   }
   function shut() { clearTimer(timer); clearTimer(late); timer = null; gen++; helper?.close(); helper = null; asked = false; }
   function launch() {
     const g = ++gen;
     fresh = true; asked = false; lookAt = -Infinity;
-    helper = open((a) => hear(g, a));
+    helper = open((a) => hear(g, a), source);
     plan();
   }
+  function relaunch() { shut(); tries = 0; sentAt = -Infinity; launch(); }
 
   return {
     /** Whether it can see the screen, as far as it knows. */
     get sees() { return sees; },
+    /** What it looks at. */
+    get source() { return source; },
+    /** Looks at something else from here on. False: there is no call to look for. @param {Source} next */
+    use(next) {
+      if (!push) return false;
+      if (next !== source) { source = next; relaunch(); }
+      return true;
+    },
     /** Watches until stop(). give(jpg): puts a picture in the call; false: it couldn't. @param {(jpg: string) => boolean} give */
     start(give) {
       shut();
@@ -100,9 +118,9 @@ export function createLiveWatch({ open, pace = () => PACE.gemini, onSees = () =>
       sentAt = voiceAt = toolAt = actAt = -Infinity;
       launch();
     },
-    stop() { push = null; shut(); },
+    stop() { push = null; source = 'screen'; shut(); },
     /** What may be seen has changed: from here on only a helper that knows it is listened to. */
-    restart() { if (!push) return; shut(); tries = 0; sentAt = -Infinity; launch(); },
+    restart() { if (push) relaunch(); },
     talking() { voiceAt = now(); plan(); },
     /** Her voice is being made, or it ended. Gemini's 3.8 voice turns into another one far more often in replies made while
      *  pictures come in (Google's bug), so they wait. @param {boolean} on */
@@ -113,9 +131,9 @@ export function createLiveWatch({ open, pace = () => PACE.gemini, onSees = () =>
 }
 
 /** open() for the real helper at this path (a .mjs one, a test's, runs on this Node). It reads Private mode's app from
- *  the environment when it starts, so a switch needs a new one. @param {string} file @returns {(on: (a: Answer) => void) => Helper} */
-export const watchHelper = (file) => (on) => {
-  const [cmd, args] = file.endsWith('.mjs') ? [process.execPath, [file, 'watch']] : [file, ['watch']];
+ *  the environment when it starts, so a switch needs a new one. @param {string} file @returns {(on: (a: Answer) => void, source?: Source) => Helper} */
+export const watchHelper = (file) => (on, source = 'screen') => {
+  const what = source === 'camera' ? 'camera-watch' : 'watch', [cmd, args] = file.endsWith('.mjs') ? [process.execPath, [file, what]] : [file, [what]];
   const child = spawn(cmd, args, { stdio: ['pipe', 'pipe', 'ignore'] });
   let rest = '', over = false;
   const end = () => { if (!over) { over = true; on({ ended: true }); } };

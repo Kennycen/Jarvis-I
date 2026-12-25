@@ -540,6 +540,14 @@ const setup = ({ tools = [], key = 'k', answer = null, newTurn, now, log, watch 
   call.hangUp('tap'); const m = uis.length; call.seesChanged(); assert.equal(uis.length, m);
 }
 
+{ // While the camera is on in a call, the bubble says so.
+  const watch = { sees: true, source: 'camera', start() {}, stop() {}, talking() {}, toolStart() {}, toolEnd() {} }, { t, call, uis } = setup({ watch });
+  await call.toggle(); await until(() => t.calls.length === 1);
+  assert.match(uis.find((m) => m.state === 'listening').hint, /looking through your camera/i);
+  watch.source = 'screen'; call.seesChanged(); assert.match(uis.at(-1).hint, /I can see your screen/);
+  call.hangUp('tap');
+}
+
 { // How long her answer took goes in the log: numbers only, never a word that was said.
   let at = 0;
   const lines = [], { t, call } = setup({ now: () => at, log: (k, d) => lines.push([k, d]) });

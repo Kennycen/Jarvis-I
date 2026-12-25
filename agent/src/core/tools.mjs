@@ -29,7 +29,7 @@ import { deleteSkill, fetchSkills, installSkill, listSkills, readSkill, readSkil
 
 /** Tools slow enough to want a spoken beat first ("One sec."). In a Live call they also don't block it: she says the
  *  beat and stays free (livebrain.mjs). */
-export const SLOW_TOOLS = new Set(['web_search', 'web_fetch', 'see_photo', 'take_screenshot', 'read_window', 'act_in_app', 'run_command', 'search_files', 'list_windows',
+export const SLOW_TOOLS = new Set(['web_search', 'web_fetch', 'see_photo', 'look_through_camera', 'take_screenshot', 'read_window', 'act_in_app', 'run_command', 'search_files', 'list_windows',
   'send_message', 'calendar', 'work_on_file', 'computer_health', 'weather', 'youtube', 'show_visual']);
 
 const HOME = os.homedir();
@@ -857,6 +857,10 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
       },
     };
   }
+  /** One card Jarvis puts up itself, beside what the model draws. False when it didn't come up in time. */
+  const showCard = (mark, ctx) => Promise.race([draw({ beats: [{ say: '', marks: [mark] }] }, { ...ctx, toolCallId: `${ctx?.toolCallId ?? 'card'}-card` }).then((r) => r !== 'Stopped.', () => false), new Promise((r) => { setTimeout(r, 5000, false).unref?.(); })]);
+  /** A picture taken here (the camera's) on a card. Kept in memory under this name, so a photo mark can name its parts. */
+  const showPicture = (name, src, text, ctx) => { photos.keep(name, { src }); return showCard({ kind: 'photo', query: name, text }, ctx); };
   // Fills in what cards fetch (photos, favicons) and does the actions, all checked by safety.mjs first.
   async function prepare(beats, t, notes, ctx) {
     const marks = beats.flatMap((b) => b.marks);
@@ -1484,7 +1488,7 @@ A drawing stays until the user clears it or the window changes; your next drawin
       return tool('act_in_app').execute({ target, steps }, own);
     },
     // Not for a background agent, which has no screen of its own. A card that doesn't come up never holds up the answer.
-    ...(cards() ? { show: (mark) => Promise.race([draw({ beats: [{ say: '', marks: [mark] }] }, { ...ctx, toolCallId: `${ctx?.toolCallId ?? 'card'}-card` }).then((r) => r !== 'Stopped.', () => false), new Promise((r) => { setTimeout(r, 5000, false).unref?.(); })]) } : {}),
+    ...(cards() ? { show: (mark) => showCard(mark, ctx) } : {}),
     look: (target) => tool('read_window').execute({ target }, ctx),
     confirm: (question) => confirm(question, ctx, true), checkRead: (p) => allowed(checkRead(at(p), HOME)),
     mayWrite: (p) => mayWrite(p, ctx), hands: (...args) => hands(...args, ...(ctx?.signal ? [ctx.signal] : [])), home: HOME, platform: process.platform, userName, now: () => Date.now(), signal: ctx?.signal,
@@ -1522,5 +1526,5 @@ A drawing stays until the user clears it or the window changes; your next drawin
     return Array.isArray(b) && b.length === 4 && b.every(Number.isFinite) ? b : null;
   }
   gateTools(tools, mode);
-  return { tools, hands, quickAct, startEarly, earlyNote, stopHands, stopCommands, whereNow, frontNow, usualApps, frontBounds, ink: inkEvents, nextTurn: () => { ran.clear(); return ++turn; } };
+  return { tools, hands, quickAct, startEarly, earlyNote, stopHands, stopCommands, whereNow, frontNow, usualApps, frontBounds, showPicture, forgetPicture: (name) => photos.drop(name), ink: inkEvents, nextTurn: () => { ran.clear(); return ++turn; } };
 }
