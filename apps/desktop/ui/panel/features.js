@@ -23,6 +23,7 @@
           ...(state.camera ? {} : { say: undefined, missing: 'The camera is off for me', page: 'general' }) }) : null,
         ask({ id: 'show', name: 'Show you where to click', text: 'I point at the button and draw on the screen.', say: 'Show me where to change my wallpaper', words: 'guide point draw teach how learn' }),
         ask({ id: 'act', name: 'Do it for you', text: 'I click and type in your apps.', say: 'Open Notes and start a shopping list', words: 'click type app control automate', ...acts }),
+        mac ? ask({ id: 'drag', name: 'Drag things', text: 'I drag a card, a file or a slider inside a window, with your mouse.', say: 'Drag the first card to Done', words: 'move drop card file slider mouse', ...acts }) : null,
         state.snap ?? mac ? { id: 'area', name: 'Ask about one area', text: 'Draw a box round something, then ask about it.', act: 'snap', go: 'Pick an area', words: 'snip crop part region box' } : null,
         ask({ id: 'quick', name: 'Quick commands', text: 'Scroll, click, double click, right click, change tabs, zoom, open apps. Done at once, without the AI.', say: 'Open Safari', words: 'fast scroll tab zoom instant pointer menu', ...acts }),
         ask({ id: 'agents', name: 'Work in the background', text: 'An agent does a longer job while you carry on.', say: 'Send an agent to compare three standing desks', words: 'subagent research long task job' }),

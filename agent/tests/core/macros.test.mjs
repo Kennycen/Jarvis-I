@@ -35,7 +35,7 @@ const open = (target, app) => ({ do: 'open', target, ...(app ? { app } : {}) });
   assert.deepEqual(wordsOf(t), ['open Mail', 'click “Search”', 'fill in “Search”', 'press return', 'click “Newest”', 'choose “Date” in “Sort”', 'scroll down', 'wait']);
 }
 // A spot, an unnamed control, and words the user never said: the AI finishes from there. Nothing after it is kept.
-for (const s of [{ do: 'click_at', x: 10, y: 20 }, { do: 'click', id: 3, label: '' }, { do: 'fill', field: 'Subject', text: 'Hello there' }, { do: 'type', text: 'something else' }, { do: 'key', key: 'x' }, { do: 'key', key: 'cmd+delete' },
+for (const s of [{ do: 'drag', text: 'Card', to: { text: 'Done' } }, { do: 'click_at', x: 10, y: 20 }, { do: 'click', id: 3, label: '' }, { do: 'fill', field: 'Subject', text: 'Hello there' }, { do: 'type', text: 'something else' }, { do: 'key', key: 'x' }, { do: 'key', key: 'cmd+delete' },
   { do: 'fill', field: 'Search', text: 'cat' }, { do: 'fill', id: 4, text: 'cats' }, { do: 'focus', id: 2, label: 'Notes' }, { do: 'scroll', id: 4 }]) {
   const t = task('look for cats', [act('Safari', { do: 'click_text', text: 'Find' }, s, { do: 'click_text', text: 'After' }), open('Notes')]);
   assert.deepEqual(t.calls, [{ do: 'act', app: 'Safari', steps: [{ do: 'click_text', text: 'Find' }] }], JSON.stringify(s));
@@ -148,5 +148,15 @@ assert.equal(fs.readFileSync(file, 'utf8'), '{ broken');
   const t = r.end({ ok: true });
   assert.deepEqual(t.calls[0].steps, [{ do: 'wait_for', text: 'Newsletter', seconds: 10 }, { do: 'wait', seconds: 5 }, { do: 'click_text', text: 'Newest' }]);
   assert.deepEqual(wordsOf(t), ['wait for “Newsletter”', 'wait', 'click “Newest”']);
+}
+{ // A right click stays a right click, also after saving and loading.
+  const r = createRecorder(); r.begin('Open the menu of Newest');
+  r.did({ do: 'act', app: 'Mail', steps: [{ do: 'click_text', text: 'Newest', how: 'right' }, { do: 'click', id: 3, label: 'Open', how: 'double' }] });
+  const t = r.end({ ok: true }), kept = [{ do: 'click_text', text: 'Newest', how: 'right' }, { do: 'click_text', text: 'Open', how: 'double' }];
+  assert.deepEqual(t.calls[0].steps, kept);
+  assert.deepEqual(wordsOf(t), ['right-click “Newest”', 'double-click “Open”']);
+  const f = path.join(path.dirname(file), 'how.json');
+  await createMacros(f).save(t, 'Menu');
+  assert.deepEqual(createMacros(f).all()[0].calls[0].steps, kept);
 }
 console.log('macros ok');

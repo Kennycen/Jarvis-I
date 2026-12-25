@@ -15,14 +15,20 @@ fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(a) + '\\n');
 const window = { id: 7, app: 'Mail', title: 'Draft', bounds: [0, 0, 800, 600] };
 const say = (o) => { console.log(JSON.stringify(o)); process.exit(0); };
 if (a[0] === 'calendar') { fs.appendFileSync(${JSON.stringify(log)}, '["waiting"]\\n'); await new Promise((r) => setTimeout(r, 20000)); fs.appendFileSync(${JSON.stringify(log)}, '["wrote"]\\n'); }
+if (a[0] === 'locate') say({ ok: true, window });
+if (a[0] === 'capture') { fs.writeFileSync(a[1], 'x'); say({ ok: true, window, pixels: [400, 300] }); }
+if (a[0] === 'ui' && process.env.FAKE_CONTROLS) say({ ok: true, window, controls: JSON.parse(process.env.FAKE_CONTROLS), texts: [] });
+if (a[0] === 'ocr-find') say({ ok: true, matches: a[2] === 'Canvas' ? [{ text: 'Canvas', role: 'text', bounds: [100, 200, 40, 20] }] : [] });
 if (a[0] !== 'act') say({ ok: true, window, controls: [], texts: [], note: 'Nothing.' });
 const p = JSON.parse(a[1]), done = [];
-if (p.mode === 'dry-run') say({ ok: true, dry: true, window, plan: p.steps.map((s, i) => ({ i, do: s.do, label: s.text ?? s.key ?? '', ...(s.do === 'key' ? {} : { bounds: [10 * i, 20, 30, 40] }), ...(s.text === 'Send' ? { asks: true } : {}) })) });
+if (p.mode === 'dry-run') say({ ok: true, dry: true, window, plan: p.steps.map((s, i) => ({ i, do: s.do, label: s.text ?? s.key ?? '', ...(s.do === 'drag' ? { to: { label: s.to.text, bounds: [500, 20, 30, 40] } } : {}), ...(s.do === 'key' ? {} : { bounds: [10 * i, 20, 30, 40] }), ...(s.text === 'Send' ? { asks: true } : {}) })) });
 const yes = (s, kind, label) => (s.said ?? []).some((y) => y.kind === kind && y.label === label);
 for (const [at, s] of p.steps.entries()) {
   // As the real one: the words asked for can be part of a longer label.
   const label = s.text === 'Delete' ? 'Delete account' : s.text;
   if (s.do === 'click_text' && /^(Delete|Send)/.test(label) && !yes(s, label.split(' ')[0].toLowerCase(), label)) say({ ok: false, needs: 'yes', kind: label.split(' ')[0].toLowerCase(), label, at, done, error: 'Stopped before clicking' });
+  if (s.text === 'Canvas') say({ ok: false, at, done, error: 'Step ' + (at + 1) + ': no visible text "Canvas" in Mail. Check the exact words.' });
+  if (s.text === 'Setup' && s.how === 'double' && !yes(s, 'run', 'Setup')) say({ ok: false, needs: 'yes', kind: 'run', label: 'Setup', at, done, error: 'Stopped before opening' });
   if (s.key === 'cmd+s' && p.mode === 'background' && !p.borrow) say({ ok: false, needs: 'drive', at, done, error: 'Step needs the mouse' });
   if (s.key === 'return' && !yes(s, 'send', 'Message')) say({ ok: false, needs: 'yes', kind: 'send', label: 'Message', at, done, ...(process.env.FAKE_WHERE ? { where: JSON.parse(process.env.FAKE_WHERE) } : {}), error: 'Stopped before pressing return' });
   if (s.field === 'Password' && !yes(s, 'password', 'Password')) say({ ok: false, needs: 'yes', kind: 'password', label: 'Password', at, done, error: 'Stopped before a password' });
@@ -47,6 +53,42 @@ function make({ answer = 'yes', mode = 'background', ...more } = {}) {
 }
 const plans = () => fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((c) => c[0] === 'act').map((c) => JSON.parse(c[1]));
 
+if (process.platform === 'darwin') { // The model's double and right clicks reach the helper; on other steps, and any other word, how is dropped.
+  const t = make();
+  await t.act([{ do: 'click_text', text: 'A', how: 'right' }, { do: 'click_text', text: 'B', how: 'single' }, { do: 'type', text: 'x', how: 'double' }]);
+  assert.deepEqual(plans().at(-1).steps.map((s) => s.how ?? null), ['right', null, null]);
+  // Words only the pixels have: the click on them is the same kind of click.
+  assert.match(await t.act([{ do: 'click_text', text: 'Canvas', how: 'right' }]), /right-clicked "Canvas" \(read off the screen\)/);
+  assert.deepEqual(plans().at(-1).steps, [{ do: 'click_at', x: 120, y: 210, global: true, real: true, how: 'right' }]);
+  // Opening something that may be a program: each one is asked about, a yes to one is no yes to the next.
+  const u = make();
+  await u.act([{ do: 'click_text', text: 'Setup', how: 'double' }]); await u.act([{ do: 'click_text', text: 'Setup', how: 'double' }]);
+  assert.equal(u.asked.length, 2); assert.match(u.asked[0], /^Open "Setup" in Mail\? I can't tell whether it's a program\.$/);
+}
+if (process.platform === 'darwin') { // Dragging: both ends reach the helper as points of the screen, or as the controls that were read.
+  const t = make({ mode: 'drive' }), run = (name, args) => t.tools.find((x) => x.name === name).execute(args, { toolCallId: 't2' });
+  await run('take_screenshot', { target: 'Mail' });
+  await t.act([{ do: 'drag', x: 10, y: 20, to: { x: 100, y: 50, label: 'sneaky' } }]);
+  assert.deepEqual(plans().at(-1).steps, [{ do: 'drag', x: 20, y: 40, global: true, to: { x: 200, y: 100 } }], 'only the fields a place has');
+  await t.act([{ do: 'drag', text: 'Invoice', x: 1, y: 1, to: { text: 'Done', x: 5, y: 5 } }]);
+  assert.deepEqual(plans().at(-1).steps, [{ do: 'drag', text: 'Invoice', to: { text: 'Done' } }], 'words win over a guess in pixels');
+  process.env.FAKE_CONTROLS = JSON.stringify([{ id: 1, role: 'button', label: 'Card', bounds: [1, 1, 50, 20] }, { id: 2, role: 'button', label: 'Slot', bounds: [1, 90, 50, 20] }]);
+  await run('read_window', { target: 'Mail' });
+  // Its words aren't there: the AI and the log hear why, as with click_text.
+  const missed = await t.act([{ do: 'drag', text: 'Canvas', to: { text: 'Done' } }]).then(() => null, (e) => e);
+  assert.match(missed.message, /no visible text "Canvas" in Mail/); assert.ok(missed.why, 'the reason goes in the log');
+  await t.act([{ do: 'drag', id: 1, to: { id: 2 } }]);
+  delete process.env.FAKE_CONTROLS;
+  const s = plans().at(-1).steps[0];
+  assert.deepEqual([s.id, s.label, s.to.id, s.to.label], [1, 'Card', 2, 'Slot']);
+  const n = plans().length;
+  await assert.rejects(t.act([{ do: 'click_text', text: 'A' }, { do: 'drag', text: 'Invoice' }]), /drag needs to: where to drop it\./);
+  assert.equal(plans().length, n, 'nothing ran');
+  // A dry run marks both ends with the step's number.
+  const d = make({ mode: 'dry-run' });
+  assert.match(await d.act([{ do: 'drag', text: 'Invoice', to: { text: 'Done' } }]), /1\. drag "Invoice" to "Done"/);
+  assert.deepEqual(d.ui.find((m) => m.e?.type === 'draw').e.beats[0].marks.map((m) => [m.kind, m.n, m.at.rect]), [['num', 1, [0, 20, 30, 40]], ['num', 1, [500, 20, 30, 40]]]);
+}
 { // Background: asks for the pointer once, carries on, and keeps that yes for the request but not for the next one.
   const t = make();
   assert.match(await t.act([{ do: 'type', text: 'hi' }, { do: 'key', key: 'cmd+s' }]), /type hi, key cmd\+s/);

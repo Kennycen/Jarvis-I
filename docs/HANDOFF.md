@@ -10,7 +10,7 @@ a log entry at the top of the log, and correct anything that is no longer true. 
 Mac, Windows and Linux, for people who aren't technical.
 
 **Branch:** `main`, in the public repo (`Kennycen/Jarvis-I`). `feat/freefall-merge` was merged on 22 December 2026 and
-`feat/visuals` on 24 December 2026; both branches are gone. `feat/camera` was merged on 25 December 2026.
+`feat/visuals` on 24 December 2026; both branches are gone. `feat/camera` and `feat/drag-share-done` were merged on 25 December 2026.
 
 | Phase | What | State |
 |---|---|---|
@@ -28,6 +28,7 @@ Mac, Windows and Linux, for people who aren't technical.
 | 7e | Smarter Jarvis | built and installed (24 December): listening (smart pause, tap setting, stray talk), common sense, one hands-free switch, the last 10 minutes, clearer rules for cards, and the before-and-after test. Next: the owner tries it with their own voice; the same test with Gemini, a few requests a day (its free tier allows about 20) |
 | 7f | The camera | built and installed (25 December); the owner tried it and says it works (the log shows one look with the real camera). Still to try: a barcode, small print, and looking through it in a call |
 | 7g | Actions that are right | done and merged ([design](superpowers/specs/2026-12-25-accurate-actions-design.md), [plan](superpowers/plans/2026-12-25-accurate-actions.md)): a test of clicking and typing (4 of 10 before, 10 of 10 after), and the fixes. Reviewed and fixed; the tries by hand were skipped. Next: prove that a whole task worked |
+| 7h | Dragging, sharing questions and done checks | done, merged and installed ([plan](superpowers/plans/2026-12-25-drag-share-and-done-checks.md)): three ideas from Freefall, rebuilt. The clicking test in Drive gave 12 of 13; the drag has a likely fix that wasn't tried, because the owner chose to stop testing here |
 | 8 | Licence check and the first Mac download | [planned](FIRST-DOWNLOAD.md), on hold until the owner has tested everything |
 
 The plans and designs of finished work were removed on 24 December 2026; they are in git history, under `docs/superpowers/` and `docs/design/`.
@@ -52,6 +53,10 @@ The plans and designs of finished work were removed on 24 December 2026; they ar
   With "Skip Allow prompts" on, still asked: sending, paying, passwords, card numbers, quitting an app and deleting for good. No longer asked
   (24 December 2026): using the mouse, closing a window or tab, and deletes that can be undone in Outlook, Mail, Gmail, Notes and Finder. Sending can be
   allowed for good per app or website with "Always allow here".
+- Handing over personal data (contacts, location, calendar, photos) and emptying a Trash always ask, also with "Skip Allow prompts" on (25 December 2026).
+  A plain "Share" and "Upload documents" don't.
+- No second AI that checks the work (25 December 2026). Jarvis says when it couldn't confirm its last step instead.
+- Dragging stays inside one window, and always needs the mouse: Background asks for it (25 December 2026).
 - The steps of a long task sit in the top-right corner and never follow the orb (24 December 2026).
 - Take over what Freefall does today, as it does it (23 December 2026). So a Live call watches the screen the whole time.
 - Gemini is recommended (free tier). Every other provider stays a real choice.
@@ -90,12 +95,18 @@ scripts/check.sh
 
 ## Known problems
 
+- **Dragging hasn't worked in a real app yet (25 December).** The clicking test in Drive, installed app, Chrome: 12 of 13. Double-click and right-click worked. The drag gave up after
+  0.1 s with "no visible text", just after the page changed. Likely, not proven: Chrome hadn't told of its new words yet; `click_text` gets past that by reading a picture, a drag
+  doesn't. It now looks again for 1.5 s, and the log says `why` if it still misses. The owner chose not to test further; if someone does: the test in Drive, then in Background (10), then the list at the end of the plan.
+- **A press that changes nothing visible costs about 1.5 s more** (first two exercises: 1.2 and 0.8 s before, 2.3 and 2.4 s now), because Jarvis looks again before it doubts. The limit is in
+  `main.swift` (`changedLater`). If apps give odd answers about what is at a spot, `sameSpot` refuses clicks that would have been fine.
+- **Done checks and dragging:** the Windows helper has none of this. A wrong result that does change the screen isn't noticed. File, Open and Cmd+O in the Finder can still start a script, as before.
 - **The camera was tried once for real (25 December):** one look, with Claude Sonnet 5.5, worked and took 6.2 s, which may include macOS asking for permission. Not tried: a barcode
   and shops, small print, and "look through my camera" in a call; those only ran with stand-ins (`JARVIS_TEST_CAMERA` puts a picture file in the camera's place). If a look
   stays slow: about 0.9 s of it is waiting for the light to settle (`SETTLE` in `camera.swift`).
   Mac only, and not from the phone. The AI decides when it is meant; if words from a page or window were read in the same request, Jarvis asks first
   (not with "Skip Allow prompts" on). Shops and prices are as good as the web search of the AI in use.
-- **After an install macOS can ask again for Jarvis's saved keys (seen twice, 24 December).** `jarvis-hands` waits 15 s for the answer, then the log says "keychain unavailable"
+- **After an install macOS can ask again for Jarvis's saved keys (seen four times, 24 and 25 December; twice in a row on the 25th, so opening it again isn't always enough).** `jarvis-hands` waits 15 s for the answer, then the log says "keychain unavailable"
   and the link for other AI apps stays off until Jarvis is opened again. Next: say so in the panel, and try again by itself.
 - **The last 10 minutes (24 December):** a private window in Safari can't be told from a normal one, so its title is kept; Chrome, Edge and Firefox say it in the title. With a
   Claude sign-in, Claude Code keeps its own copy of what is sent, in `~/.gg/claude-code/config/projects`; "Who gets what" says so. Mac only.
@@ -188,6 +199,27 @@ scripts/check.sh
   critical one, `cross-spawn`, only affects Windows. Update them in a commit of their own, before phase 8 at the latest.
 
 ## Log
+
+### 2026-12-25: Dragging, sharing questions and done checks
+
+- **Asks before personal data is handed over:** "Share my contacts", "Allow access to your photos" and the like need a yes, also with "Skip Allow prompts" on. A plain "Share" or
+  "Upload documents" doesn't. "Empty" as the whole label asks too, and "Reenviar" and "move to the Trash" in Spanish, French, German, Portuguese and Italian. The words are in
+  `safety/riskwords.mjs` (`SHARES`), which also has the names of a Trash (`BINS`) and the endings of files that run (`RUNS`).
+- **Double-click and right-click** (`how` on the three clicks): the helper could do them already, but the AI's `how` was thrown away. In the Finder a double click never starts a
+  script, installer or app from outside Applications, as with `open`; when the file can't be told it asks, for each one (`hands/opens.swift`). Mac only: refused elsewhere.
+- **Dragging** (`{do:'drag', text|id|x,y, to}`, `hands/drag.swift`): one thing onto another in the same window, always with the real mouse, so Background asks for it. If the user takes the
+  mouse or presses Stop on the way, it goes back to where it was, at once. Dropping on a Trash asks like a delete; dropping a file on a downloaded app in the Finder is refused. Macros don't keep a drag.
+- **Reviewed by a fresh agent; what mattered is fixed.** A right click in the Finder follows the same rule, because its menu has "Open" in it; so do all files selected with the one
+  clicked, and an alias that leads nowhere. A double or right click by name, and both ends of a drag, are only done when the app itself says that thing is at that spot
+  (`sameSpot` in `hands/press.swift`): not when a toolbar or a banner lies over it. A drag isn't started when macOS doesn't let the helper notice the user's mouse.
+- The clicking and typing test has three more exercises in Drive (double-click, right-click menu, drag): 13 there, 10 in Background, where they would need the mouse.
+- **The helper says whether the last press did anything** (`changed` in the answer of `act`, `hands/changed.swift`): the window's controls and words before and after, and whether another
+  window, menu, app or selection came up. Left out when it can't be told: a click into a field, a page that shares no words, or a page slow to read (over 0.15 s).
+  Before it says "nothing", it looks again for up to 1.5 s, because web pages answer late.
+- **The AI hears when its last step seems to have done nothing**, or when it typed the same text twice in a row (`core/donecheck.mjs`): a note with the result, until it looks
+  (`take_screenshot`, `read_window`), opens something, or a later step works. No second AI, as the owner decided. "Copy", "Save", "Play" and the like are left out: they often show nothing.
+- **No bare "Done."**: when it never looked, the reply ends with "I couldn't check that the last step worked.", and a worker's `finish` is refused once; after that its row says
+  "Check it: I couldn't confirm the last step." In a Live call only the note goes out, because the call's AI does the talking.
 
 ### 2026-12-25: Tasks with only Gemini, in a call and in Classic
 

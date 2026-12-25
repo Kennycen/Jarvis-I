@@ -2,7 +2,7 @@
 // Run after changing that list: node scripts/risk-words.mjs   (tests/safety/riskwords.test.mjs checks they match)
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { INSIDE, LOOKALIKES, SECRET_FIELDS, SECRET_INSIDE, WHOLE, WORDS } from '../agent/src/safety/riskwords.mjs';
+import { BINS, INSIDE, LOOKALIKES, RUNS, SECRET_FIELDS, SECRET_INSIDE, WHOLE, WORDS } from '../agent/src/safety/riskwords.mjs';
 
 const native = (p) => fileURLToPath(new URL(`../apps/desktop/native/${p}`, import.meta.url));
 export const FILES = { swift: native('macos/hands/riskwords.swift'), rust: native('windows/hands/src/riskwords.rs') };
@@ -25,6 +25,12 @@ ${rows(WHOLE, q)}
 ]
 let RISK_INSIDE: [String] = [
 ${rows(INSIDE, q)}
+]
+let RISK_BINS: Set<String> = [
+${rows(BINS, q)}
+]
+let RUNS_WHEN_OPENED: Set<String> = [
+${rows(RUNS, q)}
 ]
 let SECRET_FIELDS: [String] = [
 ${rows(SECRET_FIELDS, q)}

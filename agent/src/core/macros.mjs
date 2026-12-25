@@ -22,7 +22,7 @@ import { skillRisk } from '../skills/builtin.mjs';
 
 export const MAX_MACROS = 40, MAX_STEPS = 40, MAX_NAME = 60, MAX_REQUEST = 600, MAX_LABEL = 200, MAX_SEEN = 100;
 
-/** @typedef {{ do: string, text?: string, near?: string, field?: string, option?: string, words?: [number, number], key?: string, direction?: string, amount?: number, to_end?: boolean, seconds?: number }} MacroStep
+/** @typedef {{ do: string, text?: string, how?: string, near?: string, field?: string, option?: string, words?: [number, number], key?: string, direction?: string, amount?: number, to_end?: boolean, seconds?: number }} MacroStep
  *  @typedef {{ do: 'open', target: string, app?: string } | { do: 'act', app: string, steps: MacroStep[] }} Call
  *  @typedef {{ request: string, calls: Call[], finish: 'ai' | null, why?: string }} Task  why: it can't be a macro
  *  @typedef {{ id: string, name: string, request: string, calls: Call[], finish: 'ai' | null, runs: number, at: number }} Macro */
@@ -87,7 +87,7 @@ function keepStep(s, request) {
   switch (s.do) {
     case 'click_text': case 'click': {
       const text = label(s.do === 'click' ? s.label : s.text);
-      return text ? { do: 'click_text', text, ...near } : null;
+      return text ? { do: 'click_text', text, ...near, ...(s.how === 'double' || s.how === 'right' ? { how: s.how } : {}) } : null;
     }
     case 'fill': case 'set': {
       const field = label(s.do === 'set' || s.id != null ? s.label : s.field);
@@ -194,7 +194,7 @@ export function cantSave(t) {
 export const stepsOf = (call, request) => call.steps.map(({ words, ...s }) => (words ? { ...s, text: request.slice(words[0], words[0] + words[1]) } : s));
 /** @param {MacroStep} s */
 export function wordOf(s) {
-  if (s.do === 'click_text') return `click “${s.text}”`;
+  if (s.do === 'click_text') return `${s.how ? `${s.how}-` : ''}click “${s.text}”`;
   if (s.do === 'fill') return `fill in “${s.field}”`;
   if (s.do === 'choose') return `choose “${s.option}” in “${s.field}”`;
   if (s.do === 'key') return `press ${s.key}`;

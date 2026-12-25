@@ -18,9 +18,9 @@ export function whyNot({ mac, hands, mode, privateApp, busy }) {
 }
 
 /** @param {{ server?: typeof startServer, open: (url: string) => void, act: (args: { target: string, steps: object[] }, signal: AbortSignal) => Promise<string>,
- *  begin: () => void, log: (kind: string, data: object) => void, changed: () => void, settle?: number }} o
+ *  begin: () => void, log: (kind: string, data: object) => void, changed: () => void, mode: () => string, settle?: number }} o
  *  begin: a new request, so the loop guard starts over with each exercise. settle: ms for the page to report the last step. */
-export function createPractice({ server = startServer, open, act, begin, log, changed, settle = 300 }) {
+export function createPractice({ server = startServer, open, act, begin, log, changed, mode, settle = 300 }) {
   /** @type {AbortController | null} */
   let ctl = null;
   let note = '';
@@ -30,7 +30,8 @@ export function createPractice({ server = startServer, open, act, begin, log, ch
   /** @param {Awaited<ReturnType<typeof startServer>>} page @param {AbortSignal} signal @returns {Promise<string>} the note */
   async function all(page, signal) {
     open(page.url);
-    for (const ex of EXERCISES) {
+    const real = mode() === 'drive';
+    for (const ex of EXERCISES.filter((e) => real || !e.drive)) {
       page.show(ex.id);
       // Only once the page itself says it shows this one: otherwise the clicks would land in whatever is in front.
       const there = await page.seen(ex.id, SEEN_MS, signal);
@@ -49,7 +50,7 @@ export function createPractice({ server = startServer, open, act, begin, log, ch
     }
     const n = (/** @type {Row['result']} */ r) => rows.filter((x) => x.result === r).length;
     log('practice', { worked: n('worked'), failed: n('failed'), false: n('false'), ids: rows.filter((r) => r.result !== 'worked').map((r) => r.id) });
-    return `${n('worked')} of ${rows.length} worked.`;
+    return `${n('worked')} of ${rows.length} worked.${real ? '' : ' Switch to Drive and run it again to test dragging, double clicks and right clicks.'}`;
   }
 
   return {

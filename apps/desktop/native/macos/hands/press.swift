@@ -81,6 +81,46 @@ func landsOn(_ target: Int, up: [SpotEl], within: [Int]) -> Bool {
     return false
 }
 
+/// A thing or what is round it, for telling whether two things are at one spot. part: how much of the window it covers.
+struct SpotBox { let id: Int; let role: String; let part: Double }
+/// Whether what a click would hit is the thing meant: itself, something in it, or beside it in the same row or card. Both
+/// lists go outwards. Sharing a list, a page or a big group says nothing.
+func sameSpot(hit: [SpotBox], target: [SpotBox]) -> Bool {
+    let near = Set(target.prefix(4).enumerated().filter { i, b in i == 0 || (b.part <= 0.25 && !FAR_ROLES.contains(b.role)) }.map { $0.element.id })
+    return hit.contains { near.contains($0.id) }
+}
+private let FAR_ROLES: Set<String> = ["AXOutline", "AXList", "AXTable", "AXBrowser", "AXScrollArea", "AXSplitGroup", "AXToolbar", "AXWebArea", "AXWindow", "AXApplication"]
+/// Whether a click at this spot would reach this thing, as the app itself tells it: another app's window over it is dealt
+/// with by the click.
+func isAt(_ e: AXUIElement, _ p: CGPoint, _ w: Win) -> Bool {
+    var known: [AXUIElement] = []
+    let boxes = { (first: AXUIElement?) -> [SpotBox] in
+        var out: [SpotBox] = [], cur = first
+        while let c = cur, out.count < 10 {
+            let id = known.firstIndex { CFEqual($0, c) } ?? { known.append(c); return known.count - 1 }()
+            out.append(SpotBox(id: id, role: axRole(c), part: frame(c).map { Double($0.width * $0.height) / max(1, w.w * w.h) } ?? 1))
+            cur = attr(c, kAXParentAttribute).map { $0 as! AXUIElement }
+        }
+        return out
+    }
+    let target = boxes(e)
+    for _ in 0..<4 { // Chromium answers late: the first answer can be about the spot before
+        var hit: AXUIElement?
+        if AXUIElementCopyElementAtPosition(AXUIElementCreateApplication(w.pid), Float(p.x), Float(p.y), &hit) == .success, sameSpot(hit: boxes(hit), target: target) { return true }
+        Thread.sleep(forTimeInterval: 0.08)
+    }
+    return false
+}
+func spotChecks(_ check: (String, Bool) -> Void) {
+    let row = SpotBox(id: 2, role: "AXRow", part: 0.05), list = SpotBox(id: 3, role: "AXOutline", part: 0.6), window = SpotBox(id: 4, role: "AXWindow", part: 1)
+    let words = SpotBox(id: 1, role: "AXStaticText", part: 0.01), tool = SpotBox(id: 8, role: "AXButton", part: 0.01), bar = SpotBox(id: 9, role: "AXToolbar", part: 0.05)
+    check("a click on a row lands on the words in it, whichever of the two is at the spot", sameSpot(hit: [words, row, list], target: [words, row, list]) && sameSpot(hit: [row, list], target: [words, row, list]))
+    check("the picture beside the words is in the same row", sameSpot(hit: [SpotBox(id: 7, role: "AXImage", part: 0.01), row, list], target: [words, row, list]))
+    check("a toolbar over a scrolled row isn't the row", !sameSpot(hit: [tool, bar, window], target: [words, row, list, window]))
+    check("being in the same list or a big group isn't enough", !sameSpot(hit: [SpotBox(id: 6, role: "AXRow", part: 0.05), list], target: [words, row, list]) && !sameSpot(hit: [SpotBox(id: 5, role: "AXGroup", part: 0.7)], target: [words, SpotBox(id: 5, role: "AXGroup", part: 0.7)]))
+    check("nothing to be told at the spot: no click", !sameSpot(hit: [], target: [words]))
+}
+
 /// What a click at this spot would reach in the plan's app, then what is round it. Empty: something else is on top.
 private func under(_ p: CGPoint, _ w: Win) -> [AXUIElement] {
     var hit: AXUIElement?, pid: pid_t = 0

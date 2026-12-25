@@ -2,20 +2,24 @@
 // Runs an act_in_app plan through the hands helper. The helper stops *before* a step that needs the user's yes or their
 // real pointer and says which; this asks, then sends the rest of the plan. The asking itself comes from tools.mjs.
 
+import { isShare } from '../safety/riskwords.mjs';
+
 /** @typedef {{ do: string, id?: number, key?: string, text?: string, label?: string, said?: { kind: string, label: string }[], [k: string]: any }} Step */
 /** where: the app and site the button is in, as the helper read it (safety/standingyes.mjs).
  *  @typedef {{ kind: string, label: string, app?: string, step: Step, where?: any }} Risk */
 
-const CLICKS = new Set(['click', 'click_text', 'click_at']);
+const CLICKS = new Set(['click', 'click_text', 'click_at', 'drag']);
 /** Whether a step is the same click as the one written right before it. @param {Step | undefined} a @param {Step | undefined} b */
 const sameClick = (a, b) => {
-  const id = (/** @type {Step} */ s) => JSON.stringify([s.do, s.id, s.text, s.near, s.x, s.y].map((v) => (typeof v === 'string' ? v.trim().toLowerCase() : v ?? null)));
+  const id = (/** @type {Step} */ s) => JSON.stringify([s.do, s.how, s.id, s.text, s.near, s.x, s.y, s.to && JSON.stringify([s.to.text, s.to.id, s.to.x, s.to.y])].map((v) => (typeof v === 'string' ? v.trim().toLowerCase() : v ?? null)));
   return !!a && !!b && CLICKS.has(b.do) && id(a) === id(b);
 };
 // ponytail: the same click this many times in a row, then the plan ends and the model looks. A small model can write one
 // line until it runs out of room (Freefall's pull request #3019: 60 clicks on one spot). Raise it if real work (a plus
 // button) gets cut off.
 export const SAME_CLICKS = 5;
+/** What a click step did, in one word. @param {{ how?: string }} s */
+export const clickVerb = (s) => (s.how === 'double' ? 'double-clicked' : s.how === 'right' ? 'right-clicked' : 'clicked');
 /** A plan up to where one click repeats without end, and what to tell the model then. @param {Step[]} steps */
 export function cutRepeats(steps) {
   for (let i = 1, n = 1; i < steps.length; i++) {
@@ -91,6 +95,13 @@ export function riskQuestion({ kind, label, app = '', step }) {
   if (kind === 'card') return `Type card, bank or security code details${where}?${label ? ` It goes in "${label}".` : ''}`;
   if (kind === 'quit') return `Quit ${where ? app : 'the app in front'}? Anything you haven't saved there could be lost.`;
   if (kind === 'close') return `Close the window or tab${where || ' in front'}? Anything you haven't saved there could be lost.`;
+  if (kind === 'run' && step.how === 'right') return `Open the menu of "${label}"${where}? I can't tell whether it's a program, and its menu can start it.`;
+  if (kind === 'run') return `Open "${label}"${where}? I can't tell whether it's a program.`;
+  if (step.do === 'drag') {
+    const what = step.text || step.label;
+    return `Drop ${what ? `"${what}"` : 'it'} on "${label}"${where}? ${kind === 'delete' ? 'That deletes it.' : isShare(kind) ? 'It would hand over personal data.' : 'It could delete, pay, send or sign out.'}`;
+  }
+  if (isShare(kind)) return `${step.do === 'key' ? 'Press' : 'Click'} "${label}"${where}? It would hand over personal data.`;
   if (step.do === 'key' || ['type', 'fill', 'set'].includes(step.do)) {
     if (kind === 'send') return `Send this message${where}?`;
     if (kind === 'delete' && !/^delete\b/i.test(label)) return `Delete ${label || 'this'}${where}?`;
@@ -104,7 +115,7 @@ const VERB = /** @type {Record<string, string>} */ ({ click: 'click', click_text
 export function dryRunText(res) {
   const lines = res.plan.filter((s) => s.do !== 'wait' && s.do !== 'wait_for').map((s) => {
     const name = s.label ? (s.do === 'key' || s.do === 'scroll' ? ` ${s.label}` : ` "${s.label}"`) : '';
-    return `${s.i + 1}. ${VERB[s.do] ?? s.do}${name}${s.asks ? ' (would ask first)' : ''}${s.later ? ' (shows up after an earlier step)' : ''}${s.missing ? ' (not found: check the exact words)' : ''}`;
+    return `${s.i + 1}. ${s.how ? `${s.how}-` : ''}${VERB[s.do] ?? s.do}${name}${s.to ? ` to ${s.to.label ? `"${s.to.label}"` : 'the marked spot'}` : ''}${s.asks ? ' (would ask first)' : ''}${s.later ? ' (shows up after an earlier step)' : ''}${s.missing ? ' (not found: check the exact words)' : ''}`;
   });
   return `Dry run in ${res.window.app}. Nothing was clicked or typed; the places are marked on screen. It would:\n${lines.join('\n')}`;
 }

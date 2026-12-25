@@ -23,7 +23,7 @@ if (a[0] === 'act' && fs.existsSync(process.env.HANDS_SLOW)) { fs.writeFileSync(
 if (a[0] === 'act') for (const [at, s] of JSON.parse(a[1]).steps.entries()) if (s.text === 'Send' && !s.said) { console.log(JSON.stringify({ ok: false, needs: 'yes', kind: 'send', label: 'Send', at, done: [], error: 'Stopped before Send' })); process.exit(0); }
 const win = { id: 7, app: 'Chrome', title: 'Cards', bounds: [0, 0, 800, 600] };
 let o = { ok: true, window: win };
-if (a[0] === 'act') o = { ok: true, done: JSON.parse(a[1]).steps.map((s) => s.do), window: win, controls: [{ role: 'button', label: 'Video +' }], texts: [] };
+if (a[0] === 'act') o = { ok: true, done: JSON.parse(a[1]).steps.map((s) => s.do), window: win, controls: [{ role: 'button', label: 'Video +' }], texts: [], ...(a[1].includes('"Next"') ? { changed: false } : {}) };
 if (a[0] === 'capture') { fs.writeFileSync(a[1], 'x'); o = { ok: true, file: a[1], window: win, pixels: [800, 600] }; }
 console.log(JSON.stringify(o));
 `);
@@ -120,6 +120,19 @@ if (['darwin', 'win32'].includes(process.platform)) { const look = logC.find((l)
 assert.ok(handsUi.some((m) => m.on === true) && handsUi.at(-1).on === false, 'the overlay heard it take and give back the cursor');
 assert.equal(mgr.news().find((n) => n.id === c.id).report, 'The list behind the Cards window does not scroll; open Video + first.');
 assert.equal(c.returns, 'answer');
+// Its last click changed nothing: finish is refused once. After a look it counts; without one, its row says to check.
+if (process.platform !== 'linux') {
+  const { DOUBT_ROW } = await import('../../src/core/donecheck.mjs');
+  for (const [brief, finishes, needs] of [['Press Next and look.', [true, false], null], ['Press Next only.', [true, false], DOUBT_ROW]]) {
+    process.env.FAKE_LOG = path.join(tmp, `fake-${finishes.length}-${needs ? 'never' : 'looks'}.log`);
+    const over = ended();
+    await mgr.start({ type: 'operator', title: 'Next', brief });
+    const e = await over, calls = fs.readFileSync(process.env.FAKE_LOG, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.name === 'finish');
+    assert.equal(e.type, 'done', e.agent.reason);
+    assert.deepEqual(calls.map((l) => l.isError), finishes, brief); assert.match(calls[0].result, /^Not finished yet: /);
+    assert.equal(e.agent.result.needs_you ?? null, needs, brief);
+  }
+}
 // One operator at a time: two would fight over the same mouse and keys.
 {
   const doneD = ended();

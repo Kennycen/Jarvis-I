@@ -29,8 +29,9 @@ const set = (s) => { note(); fs.writeFileSync(state, JSON.stringify(s)); fs.writ
 set({});
 process.env.PATH = `${bin}:${process.env.PATH}`; process.env.JARVIS_HANDS = hands;
 const { createTools } = await import('../../src/core/tools.mjs');
-const noop = async () => {}, did = [];
-const { tools } = createTools({ allowActions: () => true, mode: () => 'drive', ui: () => {}, ask: noop, openUrl: noop, onCommitments: noop, showList: noop, fmtWhen: String, commitmentsText: () => '', userName: 'Test', onDid: (d) => did.push(d) });
+const { createDoubts } = await import('../../src/core/donecheck.mjs');
+const noop = async () => {}, did = [], doubts = createDoubts();
+const { tools } = createTools({ allowActions: () => true, mode: () => 'drive', ui: () => {}, ask: noop, openUrl: noop, onCommitments: noop, showList: noop, fmtWhen: String, commitmentsText: () => '', userName: 'Test', onDid: (d) => did.push(d), doubts });
 const call = (n, a, c = {}) => tools.find((t) => t.name === n).execute(a, { toolCallId: 'x', ...c });
 
 { // Part of its name opens it, under its real name, and the answer waits for the window.
@@ -53,6 +54,13 @@ const call = (n, a, c = {}) => tools.find((t) => t.name === n).execute(a, { tool
   set({});
   assert.equal(await call('open', { target: 'https://example.com', app: 'zorblat' }), 'Opened https://example.com in Zorblat Mailroom.');
   await assert.rejects(call('open', { target: 'Qwertyuiop' }), /There's no app called "Qwertyuiop"/);
+}
+{ // Something opened after a step that seemed to do nothing: that is the last step now, and it worked.
+  const doubt = () => doubts.acted({ steps: [{ do: 'click_text', text: 'Next' }], changed: false });
+  set({}); doubt();
+  await assert.rejects(call('open', { target: 'Qwertyuiop' })); assert.equal(doubts.open(), 'still', 'nothing opened, so the doubt stays');
+  await call('open', { target: 'https://example.com' }); assert.equal(doubts.open(), null);
+  doubt(); await call('open', { target: 'YouTube' }); assert.equal(doubts.open(), null, 'also when the website opens instead');
 }
 { // "Open YouTube" with no such app: the website, in the browser they're using now, else their own default one.
   set({});

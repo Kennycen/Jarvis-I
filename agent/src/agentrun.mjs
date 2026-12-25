@@ -14,6 +14,7 @@ import { CodexAgent } from './models/codex.mjs';
 import { providerRegistry } from '@kenkaiiii/gg-ai';
 import { agentEvents, retryWatch } from './core/agentstream.mjs';
 import { createPace, paceGemini } from './models/geminipace.mjs';
+import { createDoubts, gateFinish } from './core/donecheck.mjs';
 import { createTools } from './core/tools.mjs';
 import { guardTools } from './core/loopguard.mjs';
 import { DEFAULT_MODE, cleanMode, isStronger } from './safety/modes.mjs';
@@ -92,12 +93,13 @@ async function run({ agent: a, model: md, content }) {
   if (a.privateApp) setPrivateApp(a.privateApp);
   route = steersAfterTurn(md.route) ? md.route : 'api';
   let result = null;
+  const doubts = createDoubts(), gate = gateFinish(doubts);
   const { tools: all, stopHands: stopIt, stopCommands: stopThem } = createTools({
     // The overlay hears an operator take the cursor (and where each step lands), as it does for the chat's own act_in_app.
     allowActions: () => allow, mode: () => mode, leaving: () => leaving, ui: (m) => { if (m?.kind === 'hands') send({ t: 'ui', m }); }, openUrl: () => {}, onCommitments: () => {}, showList: () => {}, fmtWhen: (ms) => new Date(ms).toLocaleString(),
     commitmentsText: () => '', userName: a.userName || 'The user', workdir: a.dir, own: a.dir, readOnly: () => a.readOnly ?? [], pointScale: () => scaleFor(md.model),
     // Its whole job is one request (nothing here starts a new one), so a yes covers one risky click, never the rest of the run.
-    rememberAllow: false, cards: () => false, outside: a.outside === true,
+    rememberAllow: false, cards: () => false, outside: a.outside === true, doubts,
     ask: (opts, signal) => request({ t: 'ask', question: String(opts?.placeholder ?? '').slice(0, 300), ...(opts?.always ? { always: true } : {}), ...(opts?.risk ? { risk: opts.risk } : {}), ...(opts?.pointer ? { pointer: true } : {}) }, signal).then((yes) => (yes ? 'yes' : null)),
     // web_search's side search runs on the same Anthropic sign-in as this agent; other providers use the keyless engines.
     sideSearch: async () => {
@@ -121,7 +123,9 @@ async function run({ agent: a, model: md, content }) {
       execute: async (args) => {
         const r = checkFinish(args, { dir: a.dir, deliverTo: a.deliverTo, returns: a.returns });
         if (r.error) throw new Error(r.error);
-        result = r.result;
+        const early = gate.refuse();
+        if (early) throw new Error(early);
+        result = gate.mark(r.result);
         send({ t: 'finish', result });
         return 'Saved: that is what they see. You are done; stop now and write nothing more.';
       },

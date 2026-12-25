@@ -422,7 +422,7 @@ const setup = ({ tools = [], key = 'k', answer = null, newTurn, now, log, watch 
   assert.match(lp, /\$\{live \? LIVE_VOICE_LINE\(\) : VOICE_OK \? `- Voice: /, 'Live has its own Voice line');
   assert.match(src, /toClassic: \(\) => switchVoiceMode\('classic'\),/, "the error card's Switch to Classic is the same switch");
   // One path starts a request in both modes: Classic per message, Live per turn of theirs in the call.
-  assert.match(src, /const startRequest = \(\) => \{ offering\?\.abort\(\); return \(requestNo = nextTurn\(\)\); \};/);
+  assert.match(src, /const startRequest = \(\) => \{ offering\?\.abort\(\); doubts\.start\(\); return \(requestNo = nextTurn\(\)\); \};/);
   assert.match(src, /const turn = startRequest\(\);/, 'Classic starts its request through it');
   assert.match(src.slice(src.indexOf('const liveCall = createLiveCall(')), /^[^]{0,1300}newTurn: startRequest,/, 'Live starts each turn through it');
 }

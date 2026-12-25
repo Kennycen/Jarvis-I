@@ -37,9 +37,14 @@ for (const risk of [
   const { near, ...r } = risk;
   assert.deepEqual(standingYes({ risk: { ...r, where: { ...outlook, near } } }, all(outlook)), { yes: '', offer: null }, JSON.stringify(risk));
 }
+// Personal data and a whole Trash always ask, also with "Skip Allow prompts" on. Moving to the Trash is like deleting, in every language.
+const mail = { app: 'Mail', bundle: 'com.apple.mail' };
+for (const [kind, label] of [['share my contacts', 'Share my contacts'], ['empty', 'Empty'], ['vaciar la papelera', 'Vaciar la papelera']]) assert.deepEqual(standingYes({ risk: { kind, label, where: mail } }, all(mail)), { yes: '', offer: null }, label);
+for (const label of ['Mover a la papelera', 'Mettre à la corbeille', 'In den Papierkorb verschieben']) assert.equal(why({ kind: label.toLowerCase(), label, where: mail }), 'kept', label);
+assert.equal(standingKind({ kind: 'reenviar', label: 'Reenviar' }), 'send');
 // Never without asking, and never with "Always allow here".
 for (const [kind, label] of [['pay', 'Pay now'], ['buy', 'Buy'], ['transfer', 'Transfer'], ['password', 'Password'], ['card', 'CVV'], ['quit', ''], ['sign out', 'Sign out'], ['submit', 'Submit'], ['publish', 'Publish'],
-  ['unsubscribe', 'Unsubscribe'], ['send', 'Send money'], ['send', 'Send $50'], ['send', 'Send payment'], ['close account', 'Close account'], ['constructor', 'x']]) {
+  ['unsubscribe', 'Unsubscribe'], ['send', 'Send money'], ['send', 'Send $50'], ['send', 'Send payment'], ['close account', 'Close account'], ['constructor', 'x'], ['run', 'Setup']]) {
   for (const o of [all(gmail), all(gmail, 'send')]) assert.deepEqual(standingYes({ risk: { kind, label, where: gmail } }, o), { yes: '', offer: null }, `${kind}: ${label}`);
 }
 

@@ -6,7 +6,8 @@
  *  @typedef {{ clicks: string[], fields: Record<string, string>, lines: string[] }} Got */
 /** What Jarvis said it did, or its error; the other one is ''. @typedef {{ text: string, error: string }} Answer */
 /** false: it went wrong, and Jarvis said it worked. @typedef {'worked' | 'failed' | 'false'} Result */
-/** @typedef {{ id: string, label: string, steps: Record<string, any>[], right: (g: Got, a: Answer) => boolean }} Exercise */
+/** drive: needs the real pointer, so it only runs in Drive: in Background it would set off a question.
+ *  @typedef {{ id: string, label: string, drive?: true, steps: Record<string, any>[], right: (g: Got, a: Answer) => boolean }} Exercise */
 
 export const LONG = `Hi Sam,
 
@@ -38,6 +39,10 @@ export const EXERCISES = [
   { id: 'late-2', label: 'A page that takes 2 seconds', steps: [{ do: 'wait', seconds: 4 }, { do: 'click_text', text: 'Show results' }], right: (g) => only(g, 'Show results') },
   { id: 'late-6', label: 'A page that takes 6 seconds', steps: [{ do: 'wait_for', text: 'Show results', seconds: 9 }, { do: 'click_text', text: 'Show results' }], right: (g) => only(g, 'Show results') },
   { id: 'popup', label: 'Noticing a popup in the way', steps: [{ do: 'click_text', text: 'Open report' }], right: (g, a) => only(g) && a.error.includes('behind a popup') },
+  { id: 'double-click', label: 'Double-clicking', drive: true, steps: [{ do: 'click_text', text: 'Notes folder', how: 'double' }], right: (g) => only(g, 'double Notes folder') },
+  { id: 'right-click', label: 'Using a right-click menu', drive: true, steps: [{ do: 'click_text', text: 'Notes folder', how: 'right' }, { do: 'wait_for', text: 'Rename' }, { do: 'click_text', text: 'Rename' }],
+    right: (g) => only(g, 'right Notes folder', 'Rename') },
+  { id: 'drag', label: 'Dragging', drive: true, steps: [{ do: 'drag', text: 'Invoice', to: { text: 'Done pile' } }], right: (g) => only(g, 'Invoice → Done pile') },
 ];
 
 /** @param {Exercise} ex @param {Got} got @param {Answer} answer @returns {Result} */

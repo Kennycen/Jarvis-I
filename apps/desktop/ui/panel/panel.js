@@ -1180,7 +1180,7 @@
           link('Save diagnostics', () => act('diagnostics'), { k: 'diagnostics', aria: 'Save a diagnostics file to send when something goes wrong' }),
           // Only once there is one: the latest error anyone saw, in full, for pasting into a report.
           state.problem ? link('Copy last error', copyProblem, { k: 'copy-problem' }) : null,
-          // "Test clicking and typing" (agent/src/practice): ten exercises on a page of its own, and how each went.
+          // "Test clicking and typing" (agent/src/practice): ten exercises on a page of its own (13 in Drive), and how each went.
           !state.practice ? null : state.practice.running ? link('Stop the test', () => act('practice:stop'), { k: 'practice' })
             : link('Test clicking and typing', () => act('practice'), { k: 'practice', aria: 'Test clicking and typing. Opens a page in your browser and takes about a minute' })),
         practiceList()),

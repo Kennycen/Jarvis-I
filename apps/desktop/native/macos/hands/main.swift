@@ -791,7 +791,7 @@ func scrollToText(_ app: AXUIElement, _ w: Win, _ q: String) -> Bool {
 /// kept (headings up top, contact details and footers at the bottom), with a note for what's in between.
 /// Every text and heading in the window, in one pass (role, text, place and children in one round trip each):
 /// on-screen texts as (y, x, text) for pageText, and scrolled-out-of-view ones for offscreenText.
-struct TextScan { var on: [(CGFloat, CGFloat, String)] = []; var off: [(CGFloat, String)] = [] }
+struct TextScan { var on: [(CGFloat, CGFloat, String)] = []; var off: [(CGFloat, String)] = []; var tiny: [String] = [] /* one character: a count of 1 */ }
 func scanText(_ app: AXUIElement, _ w: Win, wantOn: Bool = true, wantOff: Bool = true) -> TextScan {
     var scan = TextScan()
     guard let root = axWindow(app, w) else { return scan }
@@ -811,6 +811,7 @@ func scanText(_ app: AXUIElement, _ w: Win, wantOn: Bool = true, wantOff: Bool =
             if win.intersects(f) {
                 if wantOn, visited <= 8000, let t = strOf(a[1]) ?? strOf(a[2]) ?? strOf(a[3]) {
                     let line = norm(t)
+                    if line.count == 1 { scan.tiny.append(line) }
                     if line.count >= 2, seenOn.insert(line).inserted { scan.on.append((f.minY, f.minX, String(line.prefix(160)))) }
                 }
             } else if wantOff, f.height > 1, let t = strOf(a[1]) ?? strOf(a[2]) {
@@ -1027,7 +1028,7 @@ func ocrFind(_ win: Win?, _ needle: String, all: Bool) -> [[String: Any]] {
 
 /// The waits (by index) that come right after a click or key, so they can end once the page has reacted.
 func reactWaits(_ dos: [String]) -> Set<Int> {
-    let reacts: Set<String> = ["click", "click_text", "press_button", "key", "click_at", "choose"]
+    let reacts: Set<String> = ["drag", "click", "click_text", "press_button", "key", "click_at", "choose"]
     return Set(dos.indices.filter { $0 >= 1 && dos[$0] == "wait" && reacts.contains(dos[$0 - 1]) })
 }
 
@@ -1701,6 +1702,10 @@ case "--self-test":
     labelChecks(check)
     typedChecks(check)
     loadedChecks(check)
+    opensChecks(check)
+    dragChecks(check)
+    spotChecks(check)
+    changedChecks(check)
     let win = { (id: Int, title: String, w: Double, h: Double) in Win(id: id, pid: 1, app: "App", title: title, x: 0, y: 0, w: w, h: h) }
     check("a small untitled button over the main window is passed over", mainWindow([win(1, "", 183, 88), win(2, "CapCut", 1800, 1066)])?.id == 2)
     check("even when the main window is untitled", mainWindow([win(1, "", 183, 88), win(2, "", 1800, 1066)])?.id == 2)
@@ -2053,7 +2058,16 @@ case "act":
         Thread.sleep(forTimeInterval: 0.15)
     }
     let quick = isQuick(plan, steps)
+    let readFrom = Date()
     var controls = quick ? [] : walk(app, w)
+    // How the window was right before the last press, to tell afterwards whether it did anything. Not on a page so big that
+    // one more look would be felt.
+    let judged = quick || (plan["more"] as? Bool) == true || Date().timeIntervalSince(readFrom) > 0.15 ? nil : lastPress(steps)
+    var lookBefore: (WindowLook, Around)?
+    var clickedPoint: CGPoint? // where the last click went
+    func windowLook(_ app: AXUIElement, _ w: Win, _ controls: [(AXUIElement, [String: Any])], _ scan: TextScan) -> WindowLook {
+        WindowLook(win: w.id, title: w.title, controls: controls.map { controlLine($0.1) }, texts: pageText(app, w, cap: .max, scan: scan) + scan.tiny)
+    }
     var done: [String] = []
     progress(["ev": "start", "window": winInfo(w), "steps": steps.count])
     // What a step is about to touch (global points) and what it types. Password fields only send dots.
@@ -2067,6 +2081,7 @@ case "act":
             if secure { d["secure"] = true }
         }
         progress(d)
+        clickedPoint = ["click", "click_text", "click_at", "press_button"].contains(what) ? at ?? e.flatMap(frame).map { CGPoint(x: $0.midX, y: $0.midY) } : nil
         // Drive: the pointer goes along to every step, also to a field or a list that is typed in or scrolled.
         if !quick, let p = at ?? e.flatMap(frame).map({ CGPoint(x: $0.midX, y: $0.midY) }), topWindow(at: p)?.pid == w.pid { glide(to: p) }
     }
@@ -2079,10 +2094,29 @@ case "act":
     }
     var meant: [Int: AXUIElement] = [:]
     for (i, s) in steps.enumerated() where s["label"] != nil { meant[i] = look(s)?.0 }
+    var meantTo: [Int: AXUIElement] = [:] // where a drag ends
+    for (i, s) in steps.enumerated() { if let to = s["to"] as? [String: Any], to["label"] != nil { meantTo[i] = look(to)?.0 } }
     func el(_ s: [String: Any]) -> (AXUIElement, [String: Any])? {
         // Still in the window: that one, if its name hasn't changed. Drawn anew by the page: looked for again.
         guard let e = meant[stepAt], let now = controls.first(where: { CFEqual($0.0, e) }) else { return look(s) }
         return sameControl(want: s["label"] as? String, now: now.1["label"] as? String) ? now : nil
+    }
+    /// A double or right click on a thing: on its middle, scrolled into view first when it isn't.
+    func clickOn(_ e: AXUIElement, _ name: String, _ how: ClickHow, _ s: [String: Any], _ i: Int) {
+        checkOpens(e, name, how, s, w.pid)
+        let shown = { () -> CGPoint? in
+            guard let f = frame(e), f.width > 1, f.height > 1 else { return nil }
+            let p = CGPoint(x: f.midX, y: f.midY)
+            return windows(others: true).contains { $0.pid == w.pid && CGRect(x: $0.x, y: $0.y, width: $0.w, height: $0.h).contains(p) } && isAt(e, p, w) ? p : nil
+        }
+        var spot = shown()
+        if spot == nil { AXUIElementPerformAction(e, "AXScrollToVisible" as CFString); Thread.sleep(forTimeInterval: 0.3); spot = shown() }
+        guard let p = spot else { out(["ok": false, "error": "Step \(i + 1): \"\(qt(name))\" is out of view or covered, so nothing was clicked. Scroll until it shows, then try again.", "done": done]) }
+        if let under = topWindow(at: p), let name = handsOff(under.pid) {
+            out(["ok": false, "error": "Blocked for safety: that spot is on \(name), and I never click in it.", "done": done])
+        }
+        if let b = buttonAt(w.pid, p) { checkPress(b.name, s, at: b.el) } // what is really there, should it be something else after all
+        click(p, how)
     }
     // A wait right after a click or key ("click Sign in, wait 2, screenshot") is there for the page to react. It ends
     // as soon as the page has changed from how it was before that action and has held still; if nothing changes it
@@ -2138,6 +2172,9 @@ case "act":
                 out(["ok": false, "error": "Blocked for safety: that spot is on \(name), and I never click in it.", "done": done])
             }
         }
+        guard let how = ClickHow(rawValue: s["how"] as? String ?? "single") else { out(["ok": false, "error": "Step \(i + 1): I don't know that kind of click.", "done": done]) }
+        let clicked = how == .double ? "double-clicked" : how == .right ? "right-clicked" : "clicked"
+        if judged == i { lookBefore = (windowLook(app, w, walk(app, w), scanText(app, w, wantOff: false)), lookAround(app)) }
         switch what {
         case "focus", "click", "set", "press_button":
             guard let (e, info) = el(s) else { out(["ok": false, "error": "Step \(i + 1): no control with id \(s["id"] ?? "?"). Call read_window again.", "done": done]) }
@@ -2157,6 +2194,9 @@ case "act":
                 AXUIElementSetAttributeValue(e, kAXFocusedAttribute as CFString, kCFBooleanTrue)
                 if !(inBackground && (attr(e, kAXFocusedAttribute) as? Bool) == true), let f = frame(e) { click(CGPoint(x: f.midX, y: f.midY)) }
                 done.append("focused \(info["label"] ?? "field")")
+            } else if what == "click", how != .single {
+                clickOn(e, (info["label"] as? String) ?? "", how, s, i)
+                done.append("\(clicked) \(info["label"] ?? "control")")
             } else if ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"].contains(str(e, kAXRoleAttribute) ?? "") {
                 // "Pressing" a text box doesn't put the cursor in it; focus and click so typing lands there.
                 AXUIElementSetAttributeValue(e, kAXFocusedAttribute as CFString, kCFBooleanTrue)
@@ -2228,7 +2268,7 @@ case "act":
             }
             checkPress((info["text"] as? String) ?? q, s, at: e)
             emitStep(i, "click_text", e, label: (info["text"] as? String) ?? q)
-            if !pressText(e) {
+            if how != .single { clickOn(e, (info["text"] as? String) ?? q, how, s, i) } else if !pressText(e) {
                 guard let f = frame(e) else { out(["ok": false, "error": "Step \(i + 1): couldn't click \"\(qt(q))\".", "done": done]) }
                 let p = CGPoint(x: f.midX, y: f.midY)
                 if let under = topWindow(at: p), let name = handsOff(under.pid) {
@@ -2236,7 +2276,7 @@ case "act":
                 }
                 click(p)
             }
-            done.append("clicked \"\(info["text"] ?? q)\"\(opened)")
+            done.append("\(clicked) \"\(info["text"] ?? q)\"\(opened)")
             Thread.sleep(forTimeInterval: 0.15)
             controls = walk(app, w)
         case "type":
@@ -2518,7 +2558,6 @@ case "act":
         case "click_at":
             // Points relative to the window's top-left, or global screen points when "global" is set.
             let mouse = (s["pointer"] as? Bool) == true ? CGEvent(source: nil)?.location : nil // where the user points
-            guard let how = ClickHow(rawValue: s["how"] as? String ?? "single") else { out(["ok": false, "error": "Step \(i + 1): I don't know that kind of click.", "done": done]) }
             pointedAt = mouse // kept until the next step, for driveNeeded
             guard let x = mouse.map({ Double($0.x) }) ?? (s["x"] as? Double), let y = mouse.map({ Double($0.y) }) ?? (s["y"] as? Double) else { out(["ok": false, "error": "Step \(i + 1): click_at needs x and y", "done": done]) }
             if let mouse, let under = topWindow(at: mouse) {
@@ -2530,13 +2569,71 @@ case "act":
             // A spot on the whole screen (the phone's tap, the user's pointer) can be on an app Private mode leaves out.
             if global, offLimits(p) { out(["ok": false, "error": "Step \(i + 1): \(OFF_LIMITS)", "done": done]) }
             if let b = buttonAt(w.pid, p) { checkPress(b.name, s, at: b.el) }
+            // Where the user points themselves, they see what they open.
+            if how != .single, mouse == nil {
+                var e: AXUIElement?
+                _ = AXUIElementCopyElementAtPosition(AXUIElementCreateApplication(w.pid), Float(p.x), Float(p.y), &e)
+                checkOpens(e, e.flatMap { str($0, kAXTitleAttribute) ?? str($0, kAXValueAttribute) } ?? "", how, s, w.pid)
+            }
             emitStep(i, "click_at", nil, at: p)
             // "real": that exact spot with the real cursor (words read off a canvas, like a Google Doc's page): a click
             // without it presses the element there, which on a canvas isn't the spot.
             if (s["real"] as? Bool) == true, inBackground { _ = withRealCursor { click(p, how) } } else { click(p, how) }
             if pauseAfterClick(next: i + 1 < steps.count ? steps[i + 1]["do"] as? String : nil) { Thread.sleep(forTimeInterval: 0.3) }
-            done.append("\(how == .double ? "double-clicked" : how == .right ? "right-clicked" : "clicked") at \(Int(x)),\(Int(y))")
+            done.append("\(clicked) at \(Int(x)),\(Int(y))")
             clickedSpot = how == .single
+        case "drag":
+            let to = s["to"] as? [String: Any] ?? [:], page = CGRect(x: w.x, y: w.y, width: w.w, height: w.h)
+            let mid = { (e: AXUIElement) -> CGPoint? in frame(e).flatMap { $0.width > 0 && $0.height > 0 ? CGPoint(x: $0.midX, y: $0.midY) : nil } }
+            // One end: the thing itself with its name, or a spot. Found as click_text and click find theirs.
+            func end(_ t: [String: Any], _ given: AXUIElement?) -> (el: AXUIElement?, name: String, spot: CGPoint?) {
+                if let q = t["text"] as? String, !q.isEmpty {
+                    let find = { frontHits(findTextHits(app, w, q, behind: true, limit: 40).filter { clickMatch($0.info) }, w.pid) }
+                    var (hits, hid) = find()
+                    if hits.isEmpty, !hid, scrollToText(app, w, q) { (hits, hid) = find() }
+                    // Right after a page changes, Chrome tells of its new words a moment later.
+                    if hits.isEmpty, !hid {
+                        _ = changedLater(within: 1.5, every: 0.1) { (hits, hid) = find(); return !hits.isEmpty || hid }
+                        if hits.isEmpty, !hid, scrollToText(app, w, q) { (hits, hid) = find() }
+                    }
+                    if hits.isEmpty, hid { out(["ok": false, "error": "Step \(i + 1): \"\(qt(q))\" is there, but behind a popup, so nothing was dragged. Close the popup first, then try again.", "done": done]) }
+                    guard let h = hits.first else { out(["ok": false, "error": "Step \(i + 1): no visible text \"\(qt(q))\" in \(w.app). Check the exact words with a screenshot or read_window.", "done": done]) }
+                    if let (a, b) = tie(rivals(hits)) { out(["ok": false, "error": "Step \(i + 1): two things fit \"\(qt(q))\" equally well: \"\(qt(a))\" and \"\(qt(b))\". Nothing was dragged. Use the full words of the one you mean.", "done": done]) }
+                    return (h.el, (h.info["text"] as? String) ?? q, nil)
+                }
+                if t["id"] != nil {
+                    let now = given.flatMap { e in controls.first { CFEqual($0.0, e) } }.flatMap { sameControl(want: t["label"] as? String, now: $0.1["label"] as? String) ? $0 : nil } ?? look(t)
+                    guard let (e, info) = now else { out(["ok": false, "error": "Step \(i + 1): no control with id \(t["id"] ?? "?"). Call read_window again.", "done": done]) }
+                    if (info["offscreen"] as? Bool) == true { AXUIElementPerformAction(e, "AXScrollToVisible" as CFString); Thread.sleep(forTimeInterval: 0.3) }
+                    return (e, (info["label"] as? String) ?? "", nil)
+                }
+                guard let x = t["x"] as? Double, let y = t["y"] as? Double else { out(["ok": false, "error": "Step \(i + 1): a drag needs both ends: what to drag, and to: where to drop it.", "done": done]) }
+                let p = (s["global"] as? Bool) == true ? CGPoint(x: x, y: y) : CGPoint(x: w.x + x, y: w.y + y)
+                guard page.contains(p) else { out(["ok": false, "error": "Step \(i + 1): \(ONE_WINDOW)", "done": done]) }
+                return (nil, "", p)
+            }
+            let a = end(s, meant[i]), b = end(to, meantTo[i])
+            let said = { (e: (el: AXUIElement?, name: String, spot: CGPoint?)) in e.name.isEmpty ? "that spot" : "\"\(qt(e.name))\"" }
+            // Finding the second end can have scrolled the first one away: where both are now.
+            guard let from = a.spot ?? a.el.flatMap(mid), let drop = b.spot ?? b.el.flatMap(mid), page.contains(from), page.contains(drop) else {
+                out(["ok": false, "error": "Step \(i + 1): \(said(a)) and \(said(b)) aren't both visible, so nothing was dragged. Scroll until both show, or make the window bigger.", "done": done])
+            }
+            for (e, at, name) in [(a.el, from, a.name), (b.el, drop, b.name)] {
+                if let e, !isAt(e, at, w) { out(["ok": false, "error": "Step \(i + 1): \"\(qt(name))\" is out of view or covered, so nothing was dragged. Scroll until both ends show, then try again.", "done": done]) }
+            }
+            // A named place counts by its name; a Trash that is really there counts in any case.
+            for name in (b.name.isEmpty ? [] : [b.name]) + namesAt(w.pid, drop).filter({ b.name.isEmpty || isBin($0) }) {
+                guard let kind = dropRisk(name), !saidYes(s, kind: kind, label: name) else { continue }
+                askFirst(kind: kind, label: name, at: b.el ?? chainAt(w.pid, drop).first, "Stopped before dropping something on \"\(qt(name))\": it could delete, pay, send, share personal data or sign out, and the user hasn't said yes to that. Tell them, and let them drop it themselves.")
+            }
+            checkDropRuns(b.el ?? chainAt(w.pid, drop).first, w.pid)
+            emitStep(i, "drag", a.el, at: from, label: a.name)
+            // nil: it may not take the pointer, or the user is busy; the step ends with that.
+            guard let how = withRealCursor({ drag(from: from, to: drop) }), how != .notStarted else { break }
+            if how == .putBack { out(["ok": false, "error": "Step \(i + 1): the user took the mouse in the middle of the drag, so it was put back. Tell them, and offer to finish when they're free.", "done": done]) }
+            done.append("dragged \(said(a)) to \(said(b))")
+            Thread.sleep(forTimeInterval: 0.3)
+            controls = walk(app, w)
         case "wait":
             let secs = min(5, (s["seconds"] as? Double) ?? 0.5)
             if let before = sigBefore, earlyWaits.contains(i) {
@@ -2579,8 +2676,22 @@ case "act":
         // After a switch to a window the plan opened, show that one while it is still open.
         let w2 = (switched ? windows().first { $0.id == w.id } : nil) ?? resolve(target) ?? w
         let app2 = w2.pid == w.pid ? app : axApp(w2)
-        let now = settle(app2, w2).map { $0.1 }
-        out(["ok": true, "done": done, "window": winInfo(w2), "controls": now, "texts": pageText(app2, w2, cap: 2000)])
+        var now = settle(app2, w2), scan = scanText(app2, w2, wantOff: false)
+        var changed: Bool?
+        if let (before, around) = lookBefore {
+            let judge = { () -> Bool? in
+                let after = lookAround(app2), newFocus = after.focus.map { f in around.focus.map { !CFEqual($0, f) } ?? true } ?? false, field = isEditable(after.focus)
+                if aroundChanged(around, after, borrowed: borrowed != nil) { return true }
+                return didChange(before, windowLook(app2, w2, now, scan), inField: (newFocus && field) || clickedInto(after.focus.flatMap(frame), editable: field, at: clickedPoint))
+            }
+            changed = judge()
+            if changed == false, changedLater(within: 1.5, every: 0.25, { now = walk(app2, w2); scan = scanText(app2, w2, wantOff: false); return judge() != false }) {
+                now = settle(app2, w2); scan = scanText(app2, w2, wantOff: false); changed = judge()
+            }
+        }
+        var answer: [String: Any] = ["ok": true, "done": done, "window": winInfo(w2), "controls": now.map { $0.1 }, "texts": pageText(app2, w2, cap: 2000, scan: scan)]
+        if let changed { answer["changed"] = changed }
+        out(answer)
     }
     out(["ok": true, "done": done, "window": winInfo(w)])
 

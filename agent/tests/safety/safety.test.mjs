@@ -671,3 +671,15 @@ console.log('safety loophole tests: passed');
   for (const [o, want] of [[{}, SAFE], [{ on: true }, SAFE], [{ on: false }, BLOCK], [{ onlyApp: 'Safari' }, BLOCK], [{ phone: true }, BLOCK], [{ outside: true }, ASK], [{ outside: true, on: false }, BLOCK], [{ outside: true, onlyApp: 'Safari' }, BLOCK]]) assert.equal(checkCamera(o).level, want, JSON.stringify(o));
   console.log('safety (camera) tests: passed');
 }
+{
+  const { isRiskyClick, riskyKind } = await import('../../src/safety/safety.mjs');
+  for (const l of ['Share my contacts', 'Empty', 'Reenviar']) assert.ok(isRiskyClick(l), `"${l}" needs a yes`);
+  assert.equal(riskyKind('Share my contacts'), 'share my contacts');
+  for (const t of ['~/Downloads/x.command', '~/Downloads/x.PKG', '~/Downloads/x.app', '~/x.prefPane']) assert.equal(checkOpen(t, HOME).level, BLOCK, t);
+  assert.equal(checkOpen('/Applications/Notes.app', HOME).level, SAFE);
+  // The same in the Finder: double and right clicks (its menu has "Open" in it) go past checkOpens, by name and by x, y.
+  const hands = await (await import('node:fs/promises')).readFile(new URL('../../../apps/desktop/native/macos/hands/main.swift', import.meta.url), 'utf8');
+  assert.match(hands, /func clickOn\([^\n]*\n\s*checkOpens\(e, name, how, s, w\.pid\)/);
+  assert.match(hands, /if how != \.single, mouse == nil \{[^}]*?checkOpens\(/s);
+  console.log('safety (sharing, emptying) tests: passed');
+}

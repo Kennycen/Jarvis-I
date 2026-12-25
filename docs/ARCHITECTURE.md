@@ -73,6 +73,9 @@ checks that nothing overlaps or is cut off. What's wrong goes back to the AI onc
 | `platform/sites.mjs`, `platform/usualapps.mjs` | "open YouTube" without such an app is the website; and the line that tells the AI which browser, email app and other apps this person has |
 | `platform/macapps.mjs` | the Mac app meant by part of its name ("Outlook"), when macOS doesn't know it |
 | `native/macos/hands/press.swift` | presses a thing once and never twice; in Drive with the real pointer, which glides there in view |
+| `native/macos/hands/drag.swift` | dragging inside one window with the real pointer, and taking it back when the user takes the mouse or presses Stop |
+| `native/macos/hands/opens.swift` | whether a double click, the menu of a right click or a drop in the Finder would start a program: refused, or asked when it can't be told |
+| `native/macos/hands/changed.swift`, `core/donecheck.mjs` | whether the last press changed anything, and what follows when it didn't: a note for the AI, a line for the user, a refused `finish` |
 | `agents/handover.mjs` | who does what in a Live call: after two steps in an app `act_in_app` stops and the rest goes to an operator agent, when that is another AI than the call's (else the call does it all); what that agent is told about the call; the line on Home |
 | `voice/sharedtalk.mjs` | what Live calls and the chat know of each other: a call's summary (from the pass that runs after it) and the latest of today's chat. Kept on the session, put into the prompt's memory section |
 | `voice/livewatch.mjs` | when a Live call gets a new picture of the screen: none while Jarvis talks, unless a tool is running. The pictures come from `jarvis-hands watch`: one question a line, one answer a line |

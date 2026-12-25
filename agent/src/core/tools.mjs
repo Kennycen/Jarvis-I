@@ -14,7 +14,8 @@ import { createSkillTools } from '../skills/builtin.mjs';
 import { privateTurn } from '../safety/privateapp.mjs';
 import { killTree } from './proctree.mjs';
 import { missHint } from './misshint.mjs';
-import { cutRepeats, dryRunText, riskQuestion, runPlan } from './actplan.mjs';
+import { clickVerb, cutRepeats, dryRunText, riskQuestion, runPlan } from './actplan.mjs';
+import { createDoubts } from './donecheck.mjs';
 import { mayStartEarly, sameStep } from './earlystep.mjs';
 import { CARDS, DrawArgs, LIMITS, checkDraw, createLists, createParts, createPhotos, describeParts, faviconFor, pickTextMatch, quizNote, resolveTargets, wholeLines } from '../screen/draw.mjs';
 import { plain } from '../memory/intro.mjs';
@@ -233,11 +234,24 @@ export const imageBlock = async (file, mediaType) => {
 const ActStep = z.object({
   // read_window and take_screenshot aren't steps (the result already shows the window), but models put them
   // in anyway; they're dropped instead of failing the whole call.
-  do: z.enum(['click_text', 'fill', 'choose', 'scroll', 'set', 'focus', 'click', 'type', 'key', 'click_at', 'wait', 'wait_for', 'read_window', 'take_screenshot', 'screenshot']),
+  do: z.enum(['click_text', 'fill', 'choose', 'scroll', 'set', 'focus', 'click', 'type', 'key', 'click_at', 'drag', 'wait', 'wait_for', 'read_window', 'take_screenshot', 'screenshot']),
   id: z.number().int().optional(), field: z.string().optional(), text: z.string().optional(), option: z.string().optional(), near: z.string().optional(),
   key: z.string().optional(), direction: z.enum(['down', 'up', 'left', 'right']).optional(), amount: z.number().int().optional(), to_end: z.boolean().optional(),
   x: z.number().optional(), y: z.number().optional(), seconds: z.number().optional(),
+  how: z.enum(['single', 'double', 'right']).optional(),
+  to: z.object({ text: z.string().optional(), id: z.number().int().optional(), x: z.number().optional(), y: z.number().optional() }).optional(),
 });
+const CLICK_STEPS = new Set(['click', 'click_text', 'click_at']);
+/** One end of a drag, as the model gave it: by words, else by id, else a place in the picture. null: none of them. */
+const dragEnd = (p) => (String(p?.text ?? '').trim() ? { text: p.text } : p?.id != null ? { id: p.id } : p?.x != null && p?.y != null ? { x: p.x, y: p.y } : null);
+/** What a drag in these steps is missing, or ''. */
+export const dragProblem = (steps) => {
+  for (const s of steps) if (s.do === 'drag') { if (!dragEnd(s)) return 'drag needs text, id or x and y: what to drag.'; if (!dragEnd(s.to)) return 'drag needs to: where to drop it.'; }
+  return '';
+};
+/** Why these steps can't run on this computer, or ''. Only the Mac's helper has these clicks; as a plain click they would do something else. */
+export const stepsOnlyMac = (steps, platform = process.platform) => (platform !== 'darwin' && steps.some((s) => s.do === 'drag' || s.how === 'double' || s.how === 'right')
+  ? 'Double clicks, right clicks and dragging only work on a Mac for now, so nothing was done.' : '');
 
 // deps: what the tools need from the app (settings, overlay, input bubble, menu). State lives per instance.
 const BROWSERS = /^(browser|safari|google chrome|chrome|arc|firefox|microsoft edge|edge|brave browser|brave|opera|vivaldi)$/i;
@@ -312,7 +326,8 @@ export function oneYesNoAtATime(ask) {
   };
 }
 
-export function createTools({ builtins = null, allowActions, leaving = () => false, notesFor = () => '', ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, rememberAllow = true, cards = () => true, jobs = null, skills = null, mode = () => DEFAULT_MODE, onDid = () => {}, outside = false }) {
+export function createTools({ builtins = null, allowActions, leaving = () => false, notesFor = () => '', ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, rememberAllow = true, cards = () => true, jobs = null, skills = null, mode = () => DEFAULT_MODE, onDid = () => {}, outside = false, doubts = createDoubts() }) {
+  // doubts: whether the last step in an app may not have worked (donecheck.mjs).
   // builtins: the built-in abilities, when not the usual ones (tests).
   // outside: these tools are for another AI app's task (connections/outside.mjs): open takes apps and web pages only.
   // cards: whether an ability may put a card of its own on the screen (the weather); a background agent may not, nor a request from the phone, whose user isn't at this screen.
@@ -448,6 +463,7 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
       return read();
     });
     lastRead = { win: res.window.id, app: res.window.app, controls: res.controls, turn };
+    doubts.looked();
     const others = (all?.windows ?? []).filter((w) => w.app === res.window.app && w.id !== res.window.id).length;
     const head = `${res.window.app}${res.window.title ? ` — ${res.window.title}` : ''}${others ? ` (front window; ${res.window.app} has ${others} more, which draw with text also searches)` : ''}`;
     const notes = noted(res.window.app);
@@ -487,7 +503,8 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
     if (ctx && preapproved.get(ctx) === kind) return true;
     // In a browser a yes is for the site it was given on, where the helper could tell which.
     const place = where?.site ? `${app}|${where.site}` : app;
-    const key = !rememberAllow || !app || /^(front|browser)$/i.test(app) ? null : `${place.toLowerCase()}|${kind}`;
+    // Each file that may be a program is a question of its own.
+    const key = !rememberAllow || kind === 'run' || !app || /^(front|browser)$/i.test(app) ? null : `${place.toLowerCase()}|${kind}`;
     if (key && allowedClicks.keys.has(key)) return true;
     const covers = !key ? '' : kind === 'password' ? ' Allow covers the passwords it types there for the rest of this request.' : kind === 'card' ? ' Allow covers those details there for the rest of this request.' : kind === 'quit' ? '' : kind === 'close' ? ' Allow covers every window and tab closed there for the rest of this request.' : ` Allow covers every "${kind}" there for the rest of this request.`;
     if (!(await confirm(riskQuestion({ kind, label, app, step }) + covers, ctx, true, { kind, label, ...(step?.do === 'key' ? { key: String(step.key ?? '') } : {}), where }))) return false;
@@ -667,7 +684,7 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
     ink.watch.unref?.();
   }
   // Steps that change what a window shows: the agent doing one is the screen changing under a drawing.
-  const CHANGING = new Set(['click', 'click_text', 'press_button', 'key', 'click_at', 'choose']);
+  const CHANGING = new Set(['click', 'click_text', 'press_button', 'key', 'click_at', 'choose', 'drag']);
   const agentChangesScreen = () => { if (windowBound() && !ink.active) screenChanged('agent'); };
   const toClipboard = (text) => copyText(text, askShell);
   // Words read off a window's pixels (ocr-find): text in canvases and images too, which accessibility never sees.
@@ -691,8 +708,13 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
     try { return await send(plan, start); } catch (err) {
       const i = +(/^Step (\d+): no visible text "/.exec(String(err?.message ?? err))?.[1] ?? 0) - 1; // counted in the whole plan
       const s = plan.steps[i - start.from];
-      if (s?.do !== 'click_text' || s.near || !String(s.text ?? '').trim()) throw err;
       const where = plan.window != null ? `window:${plan.window}` : plan.app ? `app:${plan.app}` : 'front';
+      if (s?.do === 'drag') { // not read off a picture: both ends have to be things the app itself tells of
+        const m = await whyMissed(where, /no visible text "(.*?)" in /.exec(String(err.message))?.[1] ?? '', ctx?.signal);
+        err.message += m.text; err.why = m.why;
+        throw err;
+      }
+      if (s?.do !== 'click_text' || s.near || !String(s.text ?? '').trim()) throw err;
       const q = String(s.text).trim(), bare = q.replace(/[\s.:?!,;\u2026]+$/, '');
       let hits = await ocrFind(where, q);
       if (!hits.length && bare && bare !== q) hits = await ocrFind(where, bare); // reading can drop a trailing "?" or ":"
@@ -708,9 +730,9 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
       }
       const before = err.done ?? plan.steps.slice(0, i - start.from).map((x) => x.do);
       let res;
-      try { res = await send({ ...plan, steps: [{ do: 'click_at', x: b[0] + b[2] / 2, y: b[1] + b[3] / 2, global: true, real: true, ...(risk ? { said: [risk] } : {}) }, ...plan.steps.slice(i + 1 - start.from)] }); }
+      try { res = await send({ ...plan, steps: [{ do: 'click_at', x: b[0] + b[2] / 2, y: b[1] + b[3] / 2, global: true, real: true, ...(s.how ? { how: s.how } : {}), ...(risk ? { said: [risk] } : {}) }, ...plan.steps.slice(i + 1 - start.from)] }); }
       catch (e) { throw Object.assign(e, { partial: true }); }
-      return { ...res, done: [...before, `clicked "${q}" (read off the screen)`, ...(res.done ?? []).slice(1)] };
+      return { ...res, done: [...before, `${clickVerb(s)} "${q}" (read off the screen)`, ...(res.done ?? []).slice(1)] };
     }
   }
   // The first step of an act_in_app plan the model is still writing (earlystep.mjs): it goes to the helper by itself, and
@@ -721,7 +743,7 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
   const ran = new Set(); // `turn|target|step`
   const ranKey = (target, step) => JSON.stringify([turn, String(target).toLowerCase(), Object.entries(step ?? {}).sort()]);
   // confirmed, said, label, real, global and pointer are ours to set (what the user allowed, what was read), never the model's.
-  const ownStep = ({ confirmed: _c, said: _s, label: _l, real: _r, global: _g, pointer: _p, how: _h, ...s }) => s;
+  const ownStep = ({ confirmed: _c, said: _s, label: _l, real: _r, global: _g, pointer: _p, how, to, ...s }) => (s.do === 'drag' ? { do: 'drag', ...dragEnd(s), ...(dragEnd(to) ? { to: dragEnd(to) } : {}) } : (how === 'double' || how === 'right') && CLICK_STEPS.has(s.do) ? { ...s, how } : s);
   /** Where a plan goes: the exact window read for this request when it's that app, as an app can have several. */
   function planPlace(asked) {
     const sameApp = lastRead?.turn === turn && (asked === 'front' || (lastRead.app ?? '').toLowerCase().includes(asked.toLowerCase()) || (asked.toLowerCase() === 'browser'));
@@ -1053,7 +1075,7 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
     {
       name: 'take_screenshot',
       description: "Look at the user's screen. target: 'front' = just the window they're working in (best default when they say 'this' or 'here'), an app name like 'browser', 'Safari', 'Figma' or 'Notes' (works even if it's hidden behind other windows), 'window:<id>' from list_windows, or 'screen' for everything.",
-      parameters: z.object({ target: z.string().optional() }), execute: screenshot,
+      parameters: z.object({ target: z.string().optional() }), execute: async (args, ctx) => { const shot = await screenshot(args, ctx); doubts.looked(); return shot; },
     },
     // The hands helper's tools: on macOS always (they explain what's missing), elsewhere when the helper is there.
     ...(process.platform === 'darwin' || HANDS ? [
@@ -1073,7 +1095,7 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
       },
       {
         name: 'act_in_app',
-        description: "Do things in another app for the user: click, fill in forms, pick from dropdowns and date pickers, scroll, press keys. Steps run in order; put a whole task in one call. {do:'click_text', text} clicks a link, button or tab by its visible words (no read_window needed). {do:'fill', field, text} fills one text field: field is its label or placeholder as shown (or id), it replaces the text and checks it took; use one fill per field, never click a label and type. {do:'choose', field, option} picks an option in a dropdown, select menu, type-to-search box or picker: it opens it, types or scrolls through the list (hundreds of options, even lists that only load rows as they scroll) and picks; field is its label or id. Never scroll a dropdown list yourself. To go to a web address, use the open tool (instant), not the address bar. To search a site that has a search page (YouTube, Google, Amazon, Wikipedia…), open its search URL (e.g. https://www.youtube.com/results?search_query=…) instead of typing into its search box, unless the user asks you to use the box: then fill it (fill replaces any old search) and press return. Many identical buttons or fields (a Reply under every post): add near, words from that item (author or first words of the post), to click_text or fill and it uses the one belonging to that item, scrolling to it. {do:'scroll', direction:'down'|'up'|'left'|'right', amount, text or id} scrolls the page, or the list or panel under that text or control; needed only for content that loads as you scroll: {do:'scroll', direction:'down', to_end:true} keeps going until the feed stops loading more, in one step; then read_window lists everything that loaded. Things already on the page don't need scrolling: click_text, fill and draw find them anywhere on it and scroll there themselves. {do:'click', id}; {do:'key', key} e.g. 'return', 'tab', 'escape'; {do:'type', text} only when the cursor is already in a text field: the result names the line before and after what was typed, so check that it landed in the right place; {do:'click_at', x, y} pixels in your latest screenshot, last resort; {do:'wait_for', text, seconds} waits until those words show (5 seconds, 10 at most): use it for something that comes later (results after a search, the page after signing in), never a fixed wait and a guess; {do:'wait', seconds} only when no words tell you. A plan that only waits gives you the window as it is then. Dates: fill the date field with the date as the page shows dates (e.g. 10/30/2026); if a calendar opens instead, choose the month and year, then click_text the day (its label often reads like 'Choose Friday, October 30th, 2026'). After the steps the result lists the window's controls and text as they are now (after scrolls too), with fresh ids and field values, so check them there instead of calling read_window again. Every item on a long page ('reply to each post'): scroll with to_end if it loads more, one read_window, then one act_in_app call doing every item with near. Never survey a page by scrolling and screenshotting, and never stop at the first screenful. Never submit payments, send messages or delete things unless the user clearly asked for exactly that; showing or pointing at a button is not a request to click it. Clicks on delete, pay, send or sign-out buttons always ask the user first, so when they asked you to click one, call act_in_app right away instead of asking in your reply; the app asks them. After a click that sends (Reply, Send, Post, Comment, Submit), take_screenshot to check it went through before saying so.",
+        description: "Do things in another app for the user: click, fill in forms, pick from dropdowns and date pickers, scroll, press keys. Steps run in order; put a whole task in one call. {do:'click_text', text} clicks a link, button or tab by its visible words (no read_window needed). Add how:'double' to a click to open something (a file in a list), or how:'right' for its menu, then click_text the menu item. {do:'drag', text, to:{text}} drags one thing onto another in the same window (a card, a file, a slider); each end can be text, id or x, y. It needs the real mouse. {do:'fill', field, text} fills one text field: field is its label or placeholder as shown (or id), it replaces the text and checks it took; use one fill per field, never click a label and type. {do:'choose', field, option} picks an option in a dropdown, select menu, type-to-search box or picker: it opens it, types or scrolls through the list (hundreds of options, even lists that only load rows as they scroll) and picks; field is its label or id. Never scroll a dropdown list yourself. To go to a web address, use the open tool (instant), not the address bar. To search a site that has a search page (YouTube, Google, Amazon, Wikipedia…), open its search URL (e.g. https://www.youtube.com/results?search_query=…) instead of typing into its search box, unless the user asks you to use the box: then fill it (fill replaces any old search) and press return. Many identical buttons or fields (a Reply under every post): add near, words from that item (author or first words of the post), to click_text or fill and it uses the one belonging to that item, scrolling to it. {do:'scroll', direction:'down'|'up'|'left'|'right', amount, text or id} scrolls the page, or the list or panel under that text or control; needed only for content that loads as you scroll: {do:'scroll', direction:'down', to_end:true} keeps going until the feed stops loading more, in one step; then read_window lists everything that loaded. Things already on the page don't need scrolling: click_text, fill and draw find them anywhere on it and scroll there themselves. {do:'click', id}; {do:'key', key} e.g. 'return', 'tab', 'escape'; {do:'type', text} only when the cursor is already in a text field: the result names the line before and after what was typed, so check that it landed in the right place; {do:'click_at', x, y} pixels in your latest screenshot, last resort; {do:'wait_for', text, seconds} waits until those words show (5 seconds, 10 at most): use it for something that comes later (results after a search, the page after signing in), never a fixed wait and a guess; {do:'wait', seconds} only when no words tell you. A plan that only waits gives you the window as it is then. Dates: fill the date field with the date as the page shows dates (e.g. 10/30/2026); if a calendar opens instead, choose the month and year, then click_text the day (its label often reads like 'Choose Friday, October 30th, 2026'). After the steps the result lists the window's controls and text as they are now (after scrolls too), with fresh ids and field values, so check them there instead of calling read_window again. Every item on a long page ('reply to each post'): scroll with to_end if it loads more, one read_window, then one act_in_app call doing every item with near. Never survey a page by scrolling and screenshotting, and never stop at the first screenful. Never submit payments, send messages or delete things unless the user clearly asked for exactly that; showing or pointing at a button is not a request to click it. Clicks on delete, pay, send or sign-out buttons always ask the user first, so when they asked you to click one, call act_in_app right away instead of asking in your reply; the app asks them. After a click that sends (Reply, Send, Post, Comment, Submit), take_screenshot to check it went through before saying so.",
         parameters: z.object({
           target: z.string().optional(),
           steps: z.array(ActStep).min(1).max(40),
@@ -1086,6 +1108,8 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
           const { steps, note: cut } = ctx?.saved ? { steps: whole, note: '' } : cutRepeats(whole);
           // Only reading steps (models sometimes send read_window here): read the window instead of failing the call.
           if (!steps.length) return readWindow(asked);
+          const cant = stepsOnlyMac(steps) || dragProblem(steps);
+          if (cant) throw new Error(cant);
           const dry = mode() === 'dry-run';
           if (!dry && steps.some((s) => CHANGING.has(s.do))) agentChangesScreen();
           // "Type a web address into the browser's bar and press Return" is just opening a link: do that directly
@@ -1102,15 +1126,22 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
           // Stay on the exact window read for this request: keystrokes must land in this one.
           const { t, sameApp, target0 } = planPlace(asked);
           // Ids up to the first click come from read_window; after a click the helper re-reads the page itself.
-          const firstClick = steps.findIndex((s) => s.do === 'click' || s.do === 'click_text');
+          const firstClick = steps.findIndex((s) => s.do === 'click' || s.do === 'click_text' || s.do === 'drag');
           const upTo = firstClick < 0 ? steps.length : firstClick + 1;
           const spec = t === 'front' || t.startsWith('window:') ? t : `app:${t}`;
           const mapped = [];
           let live = null;
           try {
-            live = steps.slice(0, upTo).some((s) => s.id != null) ? await liveControls(spec) : null;
+            live = steps.slice(0, upTo).some((s) => s.id != null || s.to?.id != null) ? await liveControls(spec) : null;
+            const place = async (p, i) => {
+              if (p.x != null) { const [x, y] = await shotPoint(p.x, p.y); return { x, y }; }
+              if (!live || i >= upTo || p.id == null) return p;
+              const c = live(p.id);
+              return { id: c.id, label: c.label, role: c.role, bounds: c.bounds };
+            };
             for (const [i, s] of steps.entries()) {
-              if (s.do === 'click_at' && s.x != null && s.y != null) { const [x, y] = await shotPoint(s.x, s.y); mapped.push({ ...s, x, y, global: true }); }
+              if (s.do === 'drag') { const { to, ...from } = s; mapped.push({ ...from, ...await place(from, i), ...(from.x != null || to.x != null ? { global: true } : {}), to: await place(to, i) }); }
+              else if (s.do === 'click_at' && s.x != null && s.y != null) { const [x, y] = await shotPoint(s.x, s.y); mapped.push({ ...s, x, y, global: true }); }
               else if (live && i < upTo && s.id != null) { const c = live(s.id); mapped.push({ ...s, id: c.id, label: c.label, role: c.role, bounds: c.bounds }); }
               else if (s.do === 'wait_for' && process.platform === 'win32') mapped.push({ do: 'wait', seconds: s.seconds ?? 5 }); // the Windows helper has no such step
               else mapped.push(s);
@@ -1125,7 +1156,7 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
           // Dry run: the helper finds each place and touches nothing; the places are numbered on screen.
           if (dry) {
             const res = await hands('act', JSON.stringify({ steps: mapped, ...target0, mode: 'dry-run' }));
-            const marks = res.plan.filter((p) => p.bounds).map((p) => ({ kind: 'num', n: p.i + 1, at: { rect: p.bounds }, tone: p.asks ? 'amber' : 'accent' }));
+            const marks = res.plan.filter((p) => p.bounds).flatMap((p) => [p.bounds, ...(p.to?.bounds ? [p.to.bounds] : [])].map((rect) => ({ kind: 'num', n: p.i + 1, at: { rect }, tone: p.asks ? 'amber' : 'accent' })));
             if (marks.length) await draw({ beats: [{ say: "Here's where I would click and type.", marks }] }, ctx).catch(() => {});
             return dryRunText(res) + cut;
           }
@@ -1160,7 +1191,7 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
             // Typing the helper couldn't read back (a field with no value to check, hands/main.swift TYPED_UNCONFIRMED):
             // it may not have landed, so the model looks before saying anything was sent.
             const note = ((res.done ?? []).some((d) => /couldn't confirm the field took it/.test(d))
-              ? '\nNot confirmed: the typed text couldn\'t be read back, so it may not be there. take_screenshot and check the text is in the field (or posted, with the box cleared) before telling the user it was done, sent or replied; if it isn\'t, say so.' : '') + cut;
+              ? '\nNot confirmed: the typed text couldn\'t be read back, so it may not be there. take_screenshot and check the text is in the field (or posted, with the box cleared) before telling the user it was done, sent or replied; if it isn\'t, say so.' : '') + doubts.acted({ steps: mapped, changed: res.changed }) + cut;
             if (!res.controls) return `In ${res.window.app}: ${res.done.join(', ')}.${note}`;
             lastRead = { win: res.window.id, app: res.window.app, controls: res.controls, turn };
             return `In ${res.window.app}: ${res.done.join(', ')}.${note}\nNow showing: ${res.window.title || res.window.app}\n${controlList(res.controls, res.texts)}`;
@@ -1304,6 +1335,7 @@ A drawing stays until the user clears it or the window changes; your next drawin
         if (r.err && /Unable to find application/i.test(r.stderr)) throw new Error(`There's no app called "${inApp ? app : t}" on ${THIS_COMPUTER} (not installed, or it has another name). ${inApp ? "Don't" : "If it's a website or online service, open its web address with this tool. Otherwise don't"} look for it another way; tell ${userName} and carry on with the rest.`);
         if (r.err) throw new Error(r.stderr.trim() || `Couldn't open ${t}.`);
         if (lastShot) lastShot.used = true;
+        doubts.acted({ steps: [{ do: 'open' }], changed: true }); // the last step now, and it worked
         onDid({ do: 'open', target: t, ...(inApp && named ? { app: String(app) } : {}) });
         const done = `Opened ${t}${inApp ? ` in ${app}` : ''}.`;
         if (waits) {
