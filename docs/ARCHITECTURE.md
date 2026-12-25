@@ -84,6 +84,8 @@ checks that nothing overlaps or is cut off. What's wrong goes back to the AI onc
 | `core/turnclock.mjs` | where a request's time went (pictures, tools, the AI), for the `timing` lines |
 | `bench/everyday.mjs` | 25 everyday requests to a real AI, scored, with tools that only pretend; `--old=` puts an older copy beside it |
 | `bench/speed.mjs` | how fast Jarvis was, from the `timing` lines in its log |
+| `bench/accuracy.mjs` | how often an action in an app failed, and why, from the same log |
+| `src/practice/` | "Test clicking and typing" in General, Help: ten exercises on a page this Mac serves to itself. The page says what it really received. No AI is asked |
 | `phone/quick.mjs` | the quick buttons (play/pause, volume, mute, lock) |
 
 Every phone action is checked by `checkPhoneAction` in `safety.mjs`; a tap also goes through the hands helper's `HANDS_OFF` list. Masked asks (keys) never reach a phone.
@@ -107,6 +109,12 @@ A plan (`act_in_app`) can stop halfway. The helper answers `{ok:false, needs, at
 that sends, deletes, pays, quits, closes or types a password or card number, `needs:'drive'` before a step that needs the pointer. `actplan.mjs` asks
 the user and sends the remaining steps with `borrow`, or with `said`: exactly which buttons and fields the user said yes
 to. If the helper finds another one, it stops again. The model can't set either itself.
+
+An action counts as done only when the helper can see that it is (all in `native/macos/hands`): typed text has to be in the field in full (`typed.swift`), of two buttons that fit
+equally well none is clicked (`labels.swift`), and a button behind a popup isn't pressed (`missing.swift`). When a plan stops halfway, the AI is told which steps already ran (`core/ranalready.mjs`).
+
+Pages take time. `open` asks the helper (`page-ready`, in `loaded.swift`) and answers once the page has loaded, after 8 seconds at most. The step `wait_for` waits until given words
+show. Instant commands never wait for a page. All of this is macOS only; on Windows `wait_for` is a plain wait.
 
 The helper also says `where` it stopped: the app, the website, the words of a dialog. `safety/standingyes.mjs` decides from that
 whether a question is needed at all: with "Skip Allow prompts" on, not for the pointer, closing, or a delete that can be undone;

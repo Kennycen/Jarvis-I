@@ -27,7 +27,7 @@ Mac, Windows and Linux, for people who aren't technical.
 | 7d | Visuals made on the spot | done: the owner asked for bubble sort and understood it without help |
 | 7e | Smarter Jarvis | built and installed (24 December): listening (smart pause, tap setting, stray talk), common sense, one hands-free switch, the last 10 minutes, clearer rules for cards, and the before-and-after test. Next: the owner tries it with their own voice; the same test with Gemini, a few requests a day (its free tier allows about 20) |
 | 7f | The camera | built and installed (25 December); the owner tried it and says it works (the log shows one look with the real camera). Still to try: a barcode, small print, and looking through it in a call |
-| 7g | Actions that are right | being built on `feat/accurate-actions` ([design](superpowers/specs/2026-12-25-accurate-actions-design.md), [plan](superpowers/plans/2026-12-25-accurate-actions.md)): a test of clicking and typing first, then the fixes |
+| 7g | Actions that are right | being built on `feat/accurate-actions` ([design](superpowers/specs/2026-12-25-accurate-actions-design.md), [plan](superpowers/plans/2026-12-25-accurate-actions.md)): a test of clicking and typing (4 of 10 before, 10 of 10 after), and the fixes. Left: tries by hand and a review |
 | 8 | Licence check and the first Mac download | [planned](FIRST-DOWNLOAD.md), on hold until the owner has tested everything |
 
 The plans and designs of finished work were removed on 24 December 2026; they are in git history, under `docs/superpowers/` and `docs/design/`.
@@ -213,6 +213,9 @@ scripts/check.sh
 - **Lost text, the cause of the garbled Outlook draft:** text goes out in pieces of 16 characters, and macOS takes a piece that starts with a line break (or a tab) for that key alone and drops the rest.
   In that draft it was exactly "⏎- Large languag". `keyChunks` now starts such a piece one character earlier; a break at the very start of a text is a real Return, checked like one. A text can't start with a tab.
 - **A popup in the way:** while a dialog is open, a button outside it is only pressed when the app says it is really at that spot (`isCovered` in `hands/missing.swift`). Else nothing is clicked, and the AI is told which popup to close.
+- **Practice test after that** (same Mac, 2026-12-25, one run): 10 of 10. The log shows the popup exercise stopped for the popup, and the new line arrived whole.
+- **Not tried yet:** two more runs of the practice test, and by hand a long Outlook draft (not sent), 2 + 2 in Calculator, a line in Overleaf, and one Gmail message to the owner's own address.
+  The numbers from daily use (`accuracy.mjs`) need a few days with this version. The Windows helper has none of this.
 
 ### 2026-12-25: Jarvis can look through the camera
 
