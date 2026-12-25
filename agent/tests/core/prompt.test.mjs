@@ -48,7 +48,7 @@ for (const [ask, card] of [['How something works or happens', /step by step[^.]*
   assert.match(show.slice(at, at + 260), card, `${ask}: names its card`);
 }
 assert.match(show, /show it without being asked/, 'explaining shows by itself');
-assert.match(show, /what changes when a number changes[^.]*show_visual/i); assert.match(show, /Never both for one answer/); assert.match(show, /Before you call draw or show_visual, write one short line/);
+assert.match(show, /what changes when a number changes[^.]*show_visual/i); assert.match(show, /Never both for one answer/); assert.match(show, /3D[^.]*draw/); assert.match(show, /Before you call draw or show_visual, write one short line/);
 { // draw leaves "how does this work" to show_visual, and says so without growing: it's sent with every request.
   const d = tools.slice(tools.indexOf("name: 'draw',"), tools.indexOf("name: 'see_photo'"));
   assert.match(d, /flow \([^\n]*step by step[^\n]*show_visual/); assert.ok(d.length <= 8232, `${d.length} letters, it was 8232`);

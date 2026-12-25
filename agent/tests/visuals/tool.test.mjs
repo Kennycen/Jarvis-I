@@ -38,6 +38,7 @@ assert.match(await go({}, { op: 'show' }), /what/i); assert.equal(ran.length, 0)
 }
 const t = tool();
 assert.equal(t.name, 'show_visual');
+assert.match(t.description, /3D[^.]*\(draw\)/, 'an Iron Man hologram to turn round went here, and nothing came of it for 100 s');
 const size = t.description.length + JSON.stringify(z.toJSONSchema(t.parameters)).length; assert.ok(size < 1200, `${size} letters: a call already carries 34 tools`);
 assert.ok(t.parameters.safeParse({ what: 'x' }).success, 'op can be left out');
 console.log('visual tool tests: passed');

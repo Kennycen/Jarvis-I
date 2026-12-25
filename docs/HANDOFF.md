@@ -197,8 +197,10 @@ scripts/check.sh
   typing and in a Live call, "use ten numbers", closing it while it's being drawn, covering the window for a minute, sleep and wake, Esc twice.
 - **The review of the whole branch** found nothing critical and six things to fix, all fixed with a test each: short words in narrow places looped for ever; the window
   didn't show over full-screen apps (`above.rs`, shared with the overlay); a failed change after a hang left an empty window; grids and bar names cut numbers up; and
-  a slider value the program can't draw was silent. The check now also tries each control at its ends. **The installed app doesn't have these fixes yet.** Left for
+  a slider value the program can't draw was silent. The check now also tries each control at its ends. Installed the same day. Left for
   later: a window that opens hidden doesn't say it's asleep, and a rejected program's hidden frame runs on until the next one.
+- **The owner's first tries in the app:** bubble sort came right at once, in 11 s. A turning Iron Man hologram went to `show_visual` too, which draws flat pictures
+  only, and failed after 100 s; the AI is now told that 3D is `draw`'s (not in the installed app yet).
 - `cp14-connections` failed by chance: without a voice key Live goes back to Classic once the keys are read. It has a pretend key now.
 
 ### 2026-12-24: Jarvis says why words weren't found on a page

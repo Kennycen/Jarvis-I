@@ -11,7 +11,7 @@ export function visualTool({ desk, here, ready, call = () => null }) {
   return {
     name: 'show_visual',
     description: 'Makes a new moving picture for this one question, in its own window: numbers being sorted, a chart with a slider, a scene, a process step by step. For how something works or happens, or what changes when a number changes. It takes 10 to 40 seconds: say so first. '
-      + 'Not for marks on their screen or a quick list, table or map (draw). op change alters the one that is up, close closes it.',
+      + 'Not for marks on their screen or a quick list, table or map, or anything in 3D or to turn round, like a hologram (draw). op change alters the one that is up, close closes it.',
     parameters: z.object({
       op: z.enum(['show', 'change', 'close']).default('show'),
       what: z.string().max(400).optional().describe('What to show, in their language, with a small example'),
