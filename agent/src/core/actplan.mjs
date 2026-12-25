@@ -95,6 +95,7 @@ export function riskQuestion({ kind, label, app = '', step }) {
   if (kind === 'card') return `Type card, bank or security code details${where}?${label ? ` It goes in "${label}".` : ''}`;
   if (kind === 'quit') return `Quit ${where ? app : 'the app in front'}? Anything you haven't saved there could be lost.`;
   if (kind === 'close') return `Close the window or tab${where || ' in front'}? Anything you haven't saved there could be lost.`;
+  if (kind === 'run' && step.how === 'right') return `Open the menu of "${label}"${where}? I can't tell whether it's a program, and its menu can start it.`;
   if (kind === 'run') return `Open "${label}"${where}? I can't tell whether it's a program.`;
   if (step.do === 'drag') {
     const what = step.text || step.label;

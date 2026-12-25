@@ -791,7 +791,7 @@ func scrollToText(_ app: AXUIElement, _ w: Win, _ q: String) -> Bool {
 /// kept (headings up top, contact details and footers at the bottom), with a note for what's in between.
 /// Every text and heading in the window, in one pass (role, text, place and children in one round trip each):
 /// on-screen texts as (y, x, text) for pageText, and scrolled-out-of-view ones for offscreenText.
-struct TextScan { var on: [(CGFloat, CGFloat, String)] = []; var off: [(CGFloat, String)] = [] }
+struct TextScan { var on: [(CGFloat, CGFloat, String)] = []; var off: [(CGFloat, String)] = []; var tiny: [String] = [] /* one character: a count of 1 */ }
 func scanText(_ app: AXUIElement, _ w: Win, wantOn: Bool = true, wantOff: Bool = true) -> TextScan {
     var scan = TextScan()
     guard let root = axWindow(app, w) else { return scan }
@@ -811,6 +811,7 @@ func scanText(_ app: AXUIElement, _ w: Win, wantOn: Bool = true, wantOff: Bool =
             if win.intersects(f) {
                 if wantOn, visited <= 8000, let t = strOf(a[1]) ?? strOf(a[2]) ?? strOf(a[3]) {
                     let line = norm(t)
+                    if line.count == 1 { scan.tiny.append(line) }
                     if line.count >= 2, seenOn.insert(line).inserted { scan.on.append((f.minY, f.minX, String(line.prefix(160)))) }
                 }
             } else if wantOff, f.height > 1, let t = strOf(a[1]) ?? strOf(a[2]) {
@@ -1703,6 +1704,7 @@ case "--self-test":
     loadedChecks(check)
     opensChecks(check)
     dragChecks(check)
+    spotChecks(check)
     changedChecks(check)
     let win = { (id: Int, title: String, w: Double, h: Double) in Win(id: id, pid: 1, app: "App", title: title, x: 0, y: 0, w: w, h: h) }
     check("a small untitled button over the main window is passed over", mainWindow([win(1, "", 183, 88), win(2, "CapCut", 1800, 1066)])?.id == 2)
@@ -2062,8 +2064,9 @@ case "act":
     // one more look would be felt.
     let judged = quick || (plan["more"] as? Bool) == true || Date().timeIntervalSince(readFrom) > 0.15 ? nil : lastPress(steps)
     var lookBefore: (WindowLook, Around)?
+    var clickedPoint: CGPoint? // where the last click went
     func windowLook(_ app: AXUIElement, _ w: Win, _ controls: [(AXUIElement, [String: Any])], _ scan: TextScan) -> WindowLook {
-        WindowLook(win: w.id, title: w.title, controls: controls.map { controlLine($0.1) }, texts: pageText(app, w, cap: .max, scan: scan))
+        WindowLook(win: w.id, title: w.title, controls: controls.map { controlLine($0.1) }, texts: pageText(app, w, cap: .max, scan: scan) + scan.tiny)
     }
     var done: [String] = []
     progress(["ev": "start", "window": winInfo(w), "steps": steps.count])
@@ -2078,6 +2081,7 @@ case "act":
             if secure { d["secure"] = true }
         }
         progress(d)
+        clickedPoint = ["click", "click_text", "click_at", "press_button"].contains(what) ? at ?? e.flatMap(frame).map { CGPoint(x: $0.midX, y: $0.midY) } : nil
         // Drive: the pointer goes along to every step, also to a field or a list that is typed in or scrolled.
         if !quick, let p = at ?? e.flatMap(frame).map({ CGPoint(x: $0.midX, y: $0.midY) }), topWindow(at: p)?.pid == w.pid { glide(to: p) }
     }
@@ -2099,18 +2103,19 @@ case "act":
     }
     /// A double or right click on a thing: on its middle, scrolled into view first when it isn't.
     func clickOn(_ e: AXUIElement, _ name: String, _ how: ClickHow, _ s: [String: Any], _ i: Int) {
-        if how == .double { checkOpens(e, name, s, w.pid) }
+        checkOpens(e, name, how, s, w.pid)
         let shown = { () -> CGPoint? in
             guard let f = frame(e), f.width > 1, f.height > 1 else { return nil }
             let p = CGPoint(x: f.midX, y: f.midY)
-            return windows(others: true).contains { $0.pid == w.pid && CGRect(x: $0.x, y: $0.y, width: $0.w, height: $0.h).contains(p) } ? p : nil
+            return windows(others: true).contains { $0.pid == w.pid && CGRect(x: $0.x, y: $0.y, width: $0.w, height: $0.h).contains(p) } && isAt(e, p, w) ? p : nil
         }
         var spot = shown()
         if spot == nil { AXUIElementPerformAction(e, "AXScrollToVisible" as CFString); Thread.sleep(forTimeInterval: 0.3); spot = shown() }
-        guard let p = spot else { out(["ok": false, "error": "Step \(i + 1): \"\(qt(name))\" isn't in view, so nothing was clicked. Scroll to it first.", "done": done]) }
+        guard let p = spot else { out(["ok": false, "error": "Step \(i + 1): \"\(qt(name))\" is out of view or covered, so nothing was clicked. Scroll until it shows, then try again.", "done": done]) }
         if let under = topWindow(at: p), let name = handsOff(under.pid) {
             out(["ok": false, "error": "Blocked for safety: that spot is on \(name), and I never click in it.", "done": done])
         }
+        if let b = buttonAt(w.pid, p) { checkPress(b.name, s, at: b.el) } // what is really there, should it be something else after all
         click(p, how)
     }
     // A wait right after a click or key ("click Sign in, wait 2, screenshot") is there for the page to react. It ends
@@ -2565,7 +2570,11 @@ case "act":
             if global, offLimits(p) { out(["ok": false, "error": "Step \(i + 1): \(OFF_LIMITS)", "done": done]) }
             if let b = buttonAt(w.pid, p) { checkPress(b.name, s, at: b.el) }
             // Where the user points themselves, they see what they open.
-            if how == .double, mouse == nil { let e = chainAt(w.pid, p).first; checkOpens(e, e.flatMap { str($0, kAXTitleAttribute) ?? str($0, kAXValueAttribute) } ?? "", s, w.pid) }
+            if how != .single, mouse == nil {
+                var e: AXUIElement?
+                _ = AXUIElementCopyElementAtPosition(AXUIElementCreateApplication(w.pid), Float(p.x), Float(p.y), &e)
+                checkOpens(e, e.flatMap { str($0, kAXTitleAttribute) ?? str($0, kAXValueAttribute) } ?? "", how, s, w.pid)
+            }
             emitStep(i, "click_at", nil, at: p)
             // "real": that exact spot with the real cursor (words read off a canvas, like a Google Doc's page): a click
             // without it presses the element there, which on a canvas isn't the spot.
@@ -2604,7 +2613,11 @@ case "act":
             guard let from = a.spot ?? a.el.flatMap(mid), let drop = b.spot ?? b.el.flatMap(mid), page.contains(from), page.contains(drop) else {
                 out(["ok": false, "error": "Step \(i + 1): \(said(a)) and \(said(b)) aren't both visible, so nothing was dragged. Scroll until both show, or make the window bigger.", "done": done])
             }
-            for name in (b.name.isEmpty ? namesAt(w.pid, drop) : [b.name]) {
+            for (e, at, name) in [(a.el, from, a.name), (b.el, drop, b.name)] {
+                if let e, !isAt(e, at, w) { out(["ok": false, "error": "Step \(i + 1): \"\(qt(name))\" is out of view or covered, so nothing was dragged. Scroll until both ends show, then try again.", "done": done]) }
+            }
+            // A named place counts by its name; a Trash that is really there counts in any case.
+            for name in (b.name.isEmpty ? [] : [b.name]) + namesAt(w.pid, drop).filter({ b.name.isEmpty || isBin($0) }) {
                 guard let kind = dropRisk(name), !saidYes(s, kind: kind, label: name) else { continue }
                 askFirst(kind: kind, label: name, at: b.el ?? chainAt(w.pid, drop).first, "Stopped before dropping something on \"\(qt(name))\": it could delete, pay, send, share personal data or sign out, and the user hasn't said yes to that. Tell them, and let them drop it themselves.")
             }
@@ -2658,13 +2671,21 @@ case "act":
         // After a switch to a window the plan opened, show that one while it is still open.
         let w2 = (switched ? windows().first { $0.id == w.id } : nil) ?? resolve(target) ?? w
         let app2 = w2.pid == w.pid ? app : axApp(w2)
-        let now = settle(app2, w2), scan = scanText(app2, w2, wantOff: false)
-        var answer: [String: Any] = ["ok": true, "done": done, "window": winInfo(w2), "controls": now.map { $0.1 }, "texts": pageText(app2, w2, cap: 2000, scan: scan)]
+        var now = settle(app2, w2), scan = scanText(app2, w2, wantOff: false)
+        var changed: Bool?
         if let (before, around) = lookBefore {
-            let after = lookAround(app2), newFocus = after.focus.map { f in around.focus.map { !CFEqual($0, f) } ?? true } ?? false
-            if aroundChanged(around, after, borrowed: borrowed != nil) { answer["changed"] = true }
-            else if let c = didChange(before, windowLook(app2, w2, now, scan), inField: newFocus && isEditable(after.focus)) { answer["changed"] = c }
+            let judge = { () -> Bool? in
+                let after = lookAround(app2), newFocus = after.focus.map { f in around.focus.map { !CFEqual($0, f) } ?? true } ?? false, field = isEditable(after.focus)
+                if aroundChanged(around, after, borrowed: borrowed != nil) { return true }
+                return didChange(before, windowLook(app2, w2, now, scan), inField: (newFocus && field) || clickedInto(after.focus.flatMap(frame), editable: field, at: clickedPoint))
+            }
+            changed = judge()
+            if changed == false, changedLater(within: 1.5, every: 0.25, { now = walk(app2, w2); scan = scanText(app2, w2, wantOff: false); return judge() != false }) {
+                now = settle(app2, w2); scan = scanText(app2, w2, wantOff: false); changed = judge()
+            }
         }
+        var answer: [String: Any] = ["ok": true, "done": done, "window": winInfo(w2), "controls": now.map { $0.1 }, "texts": pageText(app2, w2, cap: 2000, scan: scan)]
+        if let changed { answer["changed"] = changed }
         out(answer)
     }
     out(["ok": true, "done": done, "window": winInfo(w)])

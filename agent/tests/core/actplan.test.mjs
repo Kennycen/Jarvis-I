@@ -149,6 +149,7 @@ assert.ok(!/[67]\./.test(text), 'waits are left out');
   const said = dryRunText({ window: { app: 'Finder' }, plan: [{ i: 0, do: 'click_text', label: 'Setup', how: 'double', bounds: [1, 2, 3, 4] }, { i: 1, do: 'click_text', label: 'Setup', how: 'right', bounds: [1, 2, 3, 4] }, { i: 2, do: 'click_at', label: '', how: 'right', bounds: [1, 2, 3, 4] }] });
   assert.match(said, /1\. double-click "Setup"/); assert.match(said, /2\. right-click "Setup"/); assert.match(said, /3\. right-click the marked spot/);
   assert.equal(riskQuestion({ kind: 'run', label: 'Setup', app: 'Finder', step: { do: 'click_text', text: 'Setup', how: 'double' } }), 'Open "Setup" in Finder? I can\'t tell whether it\'s a program.');
+  assert.equal(riskQuestion({ kind: 'run', label: 'Setup', app: 'Finder', step: { do: 'click_text', text: 'Setup', how: 'right' } }), 'Open the menu of "Setup" in Finder? I can\'t tell whether it\'s a program, and its menu can start it.');
 }
 { // Dragging.
   const q = (more) => riskQuestion({ kind: 'delete', label: 'Trash', app: 'Mail', step: { do: 'drag', text: 'Invoice' }, ...more });

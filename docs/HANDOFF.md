@@ -96,7 +96,8 @@ scripts/check.sh
 ## Known problems
 
 - **Double clicks, right clicks, dragging and done checks weren't tried in a real app (25 December).** The rules have tests and stand-ins; a helper started by hand has no Accessibility
-  permission. Try first: the clicking test in Drive, then the list at the end of the plan. Also not measured: what the extra look costs (0.15 s limit in `main.swift`, `judged`).
+  permission. Try first: the clicking test in Drive, then the list at the end of the plan. Also not measured: what the extra looks cost (0.15 s limit in `main.swift`, `judged`; up to 1.5 s more when nothing seems to change).
+  If apps give odd answers about what is at a spot, `sameSpot` refuses clicks that would have been fine.
   The Windows helper has none of this. A wrong result that does change the screen isn't noticed. File, Open and Cmd+O in the Finder can still start a script, as before.
 - **The camera was tried once for real (25 December):** one look, with Claude Sonnet 5.5, worked and took 6.2 s, which may include macOS asking for permission. Not tried: a barcode
   and shops, small print, and "look through my camera" in a call; those only ran with stand-ins (`JARVIS_TEST_CAMERA` puts a picture file in the camera's place). If a look
@@ -205,12 +206,16 @@ scripts/check.sh
 - **Double-click and right-click** (`how` on the three clicks): the helper could do them already, but the AI's `how` was thrown away. In the Finder a double click never starts a
   script, installer or app from outside Applications, as with `open`; when the file can't be told it asks, for each one (`hands/opens.swift`). Mac only: refused elsewhere.
 - **Dragging** (`{do:'drag', text|id|x,y, to}`, `hands/drag.swift`): one thing onto another in the same window, always with the real mouse, so Background asks for it. If the user takes the
-  mouse or presses Stop on the way, it goes back to where it was. Dropping on a Trash asks like a delete; dropping a file on a downloaded app in the Finder is refused. Macros don't keep a drag.
+  mouse or presses Stop on the way, it goes back to where it was, at once. Dropping on a Trash asks like a delete; dropping a file on a downloaded app in the Finder is refused. Macros don't keep a drag.
+- **Reviewed by a fresh agent; what mattered is fixed.** A right click in the Finder follows the same rule, because its menu has "Open" in it; so do all files selected with the one
+  clicked, and an alias that leads nowhere. A double or right click by name, and both ends of a drag, are only done when the app itself says that thing is at that spot
+  (`sameSpot` in `hands/press.swift`): not when a toolbar or a banner lies over it. A drag isn't started when macOS doesn't let the helper notice the user's mouse.
 - The clicking and typing test has three more exercises in Drive (double-click, right-click menu, drag): 13 there, 10 in Background, where they would need the mouse.
 - **The helper says whether the last press did anything** (`changed` in the answer of `act`, `hands/changed.swift`): the window's controls and words before and after, and whether another
   window, menu, app or selection came up. Left out when it can't be told: a click into a field, a page that shares no words, or a page slow to read (over 0.15 s).
+  Before it says "nothing", it looks again for up to 1.5 s, because web pages answer late.
 - **The AI hears when its last step seems to have done nothing**, or when it typed the same text twice in a row (`core/donecheck.mjs`): a note with the result, until it looks
-  (`take_screenshot`, `read_window`) or a later step works. No second AI, as the owner decided. "Copy", "Save", "Play" and the like are left out: they often show nothing.
+  (`take_screenshot`, `read_window`), opens something, or a later step works. No second AI, as the owner decided. "Copy", "Save", "Play" and the like are left out: they often show nothing.
 - **No bare "Done."**: when it never looked, the reply ends with "I couldn't check that the last step worked.", and a worker's `finish` is refused once; after that its row says
   "Check it: I couldn't confirm the last step." In a Live call only the note goes out, because the call's AI does the talking.
 

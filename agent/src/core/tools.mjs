@@ -1330,6 +1330,7 @@ A drawing stays until the user clears it or the window changes; your next drawin
         if (r.err && /Unable to find application/i.test(r.stderr)) throw new Error(`There's no app called "${inApp ? app : t}" on ${THIS_COMPUTER} (not installed, or it has another name). ${inApp ? "Don't" : "If it's a website or online service, open its web address with this tool. Otherwise don't"} look for it another way; tell ${userName} and carry on with the rest.`);
         if (r.err) throw new Error(r.stderr.trim() || `Couldn't open ${t}.`);
         if (lastShot) lastShot.used = true;
+        doubts.acted({ steps: [{ do: 'open' }], changed: true }); // the last step now, and it worked
         onDid({ do: 'open', target: t, ...(inApp && named ? { app: String(app) } : {}) });
         const done = `Opened ${t}${inApp ? ` in ${app}` : ''}.`;
         if (waits) {
