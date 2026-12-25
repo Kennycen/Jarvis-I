@@ -22,6 +22,7 @@ const plan = (o) => JSON.stringify(o);
 }
 for (const [why, o] of [
   ['a single step: the whole plan is there by then', { target: 'Mail', steps: [{ do: 'click_text', text: 'A' }] }],
+  ['a wait for words after it', { target: 'Mail', steps: [{ do: 'click_text', text: 'A' }, { do: 'wait_for', text: 'B' }] }],
   ['a wait after it ends early only in one run', { target: 'Mail', steps: [{ do: 'click_text', text: 'A' }, { do: 'wait', seconds: 2 }] }],
   ['a look after it', { target: 'Mail', steps: [{ do: 'click_text', text: 'A' }, { do: 'take_screenshot' }] }],
   ['no app named yet', { steps: [{ do: 'click_text', text: 'A' }, { do: 'click_text', text: 'B' }], target: 'Mail' }],

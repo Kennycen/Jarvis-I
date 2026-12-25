@@ -142,4 +142,11 @@ fs.writeFileSync(file, '{ broken');
 assert.deepEqual(createMacros(file).all(), []);
 await assert.rejects(createMacros(file).save(good('x'), 'New'), /can't read/);
 assert.equal(fs.readFileSync(file, 'utf8'), '{ broken');
+{ // Waiting for words: kept when they said them; words that only stood on the screen become a plain wait.
+  const r = createRecorder(); r.begin('Open Mail, wait for Newsletter and click Newest');
+  r.did({ do: 'act', app: 'Mail', steps: [{ do: 'wait_for', text: 'Newsletter', seconds: 60 }, { do: 'wait_for', text: 'Hello Ken Private', seconds: 9 }, { do: 'click_text', text: 'Newest' }] });
+  const t = r.end({ ok: true });
+  assert.deepEqual(t.calls[0].steps, [{ do: 'wait_for', text: 'Newsletter', seconds: 10 }, { do: 'wait', seconds: 5 }, { do: 'click_text', text: 'Newest' }]);
+  assert.deepEqual(wordsOf(t), ['wait for “Newsletter”', 'wait', 'click “Newest”']);
+}
 console.log('macros ok');

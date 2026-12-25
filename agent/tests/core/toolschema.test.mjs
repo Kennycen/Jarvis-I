@@ -69,6 +69,7 @@ console.log('tool schema ok');
   const { typedAddress } = await import('../../src/core/tools.mjs');
   const go = (t) => [{ do: 'type', text: t }, { do: 'key', key: 'return' }];
   assert.equal(typedAddress('Safari', [{ do: 'key', key: 'cmd+l' }, ...go('example.com'), { do: 'wait', seconds: 2 }]), 'example.com');
+  assert.equal(typedAddress('Safari', [...go('example.com'), { do: 'wait_for', text: 'Welcome' }]), null, 'the words still have to be waited for');
   assert.equal(typedAddress('Safari', [{ do: 'click_text', text: 'smart search field' }, ...go('example.com')]), 'example.com');
   assert.equal(typedAddress('Google Chrome', [{ do: 'key', key: 'cmd+t' }, ...go('https://bbc.co.uk/news')]), 'https://bbc.co.uk/news');
   assert.equal(typedAddress('browser', [{ do: 'click_text', text: 'New Tab' }, ...go('example.com')]), 'example.com');

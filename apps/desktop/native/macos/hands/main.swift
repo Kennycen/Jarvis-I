@@ -1681,6 +1681,7 @@ case "--self-test":
     missingChecks(check)
     labelChecks(check)
     typedChecks(check)
+    loadedChecks(check)
     let win = { (id: Int, title: String, w: Double, h: Double) in Win(id: id, pid: 1, app: "App", title: title, x: 0, y: 0, w: w, h: h) }
     check("a small untitled button over the main window is passed over", mainWindow([win(1, "", 183, 88), win(2, "CapCut", 1800, 1066)])?.id == 2)
     check("even when the main window is untitled", mainWindow([win(1, "", 183, 88), win(2, "", 1800, 1066)])?.id == 2)
@@ -1825,20 +1826,17 @@ case "front":
         // Browsers put the address on the window (Safari) or on the web area inside it (Chromium browsers).
         if BROWSERS.contains(app.localizedName ?? "") {
             var url = str(win, "AXURL") ?? (attr(win, "AXURL") as? URL)?.absoluteString
-            if url == nil {
-                var queue: [AXUIElement] = [win], seen = 0
-                while url == nil, !queue.isEmpty, seen < 400 {
-                    let el = queue.removeFirst(); seen += 1
-                    if str(el, kAXRoleAttribute) == "AXWebArea" { url = (attr(el, "AXURL") as? URL)?.absoluteString ?? str(el, "AXURL"); if url != nil { break } }
-                    if let kids = attr(el, kAXChildrenAttribute) as? [AXUIElement] { queue.append(contentsOf: kids.prefix(40)) }
-                }
-            }
+            if url == nil { url = webArea(win).flatMap(addressOf) }
             if let u = url { o["url"] = u }
         }
     }
     if Vaults.matches(bundle: app.bundleIdentifier, app: app.localizedName, title: title) { o["vault"] = true }
     if !title.isEmpty { o["title"] = title }
     out(o)
+
+case "page-ready":
+    // page-ready <json>: whether the page that was just opened is there (loaded.swift).
+    out(pageReady((args.count >= 2 ? args[1].data(using: .utf8) : nil).flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] } ?? [:]))
 
 case "calendar":
     calendarCommand(Array(args.dropFirst()))
@@ -2077,7 +2075,7 @@ case "act":
     var sigBefore: String?
     var clickedSpot = false
     for (i, s) in steps.enumerated() {
-        let what = s["do"] as? String ?? ""
+        let what = s["do"] as? String ?? "", waits = what == "wait" || what == "wait_for" // only looks, so nothing comes to the front
         usedRealCursor = false
         userBusy = false
         wrongFront = nil
@@ -2085,7 +2083,7 @@ case "act":
         pointedAt = nil
         stepAt = i; stepDone = done; noteDone(done)
         // In Drive, or after taking the pointer: not while the user has the mouse. The minute is up: stop here.
-        if what != "wait", !waitForUser() { out(["ok": false, "error": "Step \(i + 1): the user kept using the mouse or keyboard, so I stopped. Nothing after it ran. Tell them, and offer to finish when they're free.", "done": stepDone]) }
+        if !waits, !waitForUser() { out(["ok": false, "error": "Step \(i + 1): the user kept using the mouse or keyboard, so I stopped. Nothing after it ran. Tell them, and offer to finish when they're free.", "done": stepDone]) }
         defer { if needsDrive { out(driveNeeded()) } }
         defer { if usedRealCursor, !done.isEmpty { done[done.count - 1] += " (needed the real cursor)" } }
         defer {
@@ -2096,7 +2094,7 @@ case "act":
         defer { if let why = wrongFront { out(["ok": false, "error": "Step \(i + 1): \(why)", "done": stepDone]) } }
         // Earlier steps may have moved the plan's window, or closed it and opened another (cmd+n over an Open panel).
         // Text was looked for inside the old window's rectangle, so a dialog's sentence won over its Delete button.
-        if what != "wait", let cur = currentWindow(windows(), pinned: w) {
+        if !waits, let cur = currentWindow(windows(), pinned: w) {
             let moved = cur.id != w.id
             w = cur; bgWin = cur
             if moved { switched = true; if !quick { controls = walk(app, w) } }
@@ -2104,13 +2102,13 @@ case "act":
         if earlyWaits.contains(i + 1) { sigBefore = pageSig() }
         // A click at a spot only vouches for the typing that follows it (keys like cmd+a and waits in between are fine);
         // any step that moves focus elsewhere ends it.
-        if !["click_at", "key", "wait", "type"].contains(what) { clickedSpot = false }
+        if !["click_at", "key", "wait", "wait_for", "type"].contains(what) { clickedSpot = false }
         // An earlier step may have switched apps (a click, cmd+tab, Spotlight); check before every action.
-        if what != "wait", let front = NSWorkspace.shared.frontmostApplication, let name = handsOff(front.processIdentifier) {
+        if !waits, let front = NSWorkspace.shared.frontmostApplication, let name = handsOff(front.processIdentifier) {
             out(["ok": false, "error": "Blocked for safety: \(name) came to the front, and I never type or click in it.", "done": done])
         }
         // Real keys and clicks land in the front app: if another app took over, stop instead of typing into it.
-        if what != "wait", frontPid() != w.pid, !bringToFront(w, app) {
+        if !waits, frontPid() != w.pid, !bringToFront(w, app) {
             let other = NSWorkspace.shared.frontmostApplication?.localizedName ?? "another app"
             out(["ok": false, "error": "Step \(i + 1): \(other) is in front instead of \(w.app), so I stopped before typing into the wrong app.", "done": done])
         }
@@ -2517,12 +2515,27 @@ case "act":
                 Thread.sleep(forTimeInterval: secs)
             }
             done.append("waited")
+        case "wait_for":
+            // Until the words show, in the plan's window as it is by then or one that opened over it.
+            let words = (s["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines), secs = min(10, max(1, (s["seconds"] as? Double) ?? 5))
+            guard !words.isEmpty else { out(["ok": false, "error": "Step \(i + 1): wait_for needs text, the words to wait for.", "done": done]) }
+            let end = Date().addingTimeInterval(secs)
+            var there = false
+            while !there {
+                let all = windows(), cur = currentWindow(all, pinned: w) ?? w
+                there = ([cur] + newerWindows(all, pinned: cur)).contains { win in findTextEls(app, win, words).contains { clickMatch($0.1) } }
+                if there || Date() >= end { break }
+                Thread.sleep(forTimeInterval: 0.3)
+            }
+            guard there else { out(["ok": false, "error": "Step \(i + 1): \"\(qt(words))\" didn't show within \(Int(secs)) seconds.", "done": done]) }
+            done.append("\"\(qt(words))\" is there")
+            controls = walk(app, w)
         default:
             out(["ok": false, "error": "Step \(i + 1): unknown action \(what)", "done": done])
         }
     }
     // A click or key may have changed the page: hand back what's there now, so no read_window round trip is needed.
-    let changing = steps.contains { ["click", "click_text", "press_button", "key", "click_at", "fill", "choose", "scroll", "set"].contains($0["do"] as? String ?? "") }
+    let changing = showsAfter(steps.map { $0["do"] as? String ?? "" })
     // more: the rest of the plan is on its way, so nothing is read yet (core/earlystep.mjs in the agent).
     if changing, !quick, (plan["more"] as? Bool) != true {
         // After a switch to a window the plan opened, show that one while it is still open.

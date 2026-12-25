@@ -20,11 +20,12 @@ if (a[0] === 'ocr-find') o = { ok: true, matches: [] };
 if (a[0] === 'find-text') { if (s.slow) await new Promise((r) => setTimeout(r, 20000)); o = { ok: true, matches: s.found ?? [] }; }
 if (a[0] === 'front') o = s.front ? { ok: true, ...s.front } : { ok: true };
 if (a[0] === 'why-missing') o = s.miss ? { ok: true, window: win, miss: s.miss } : { ok: false, error: 'unknown command' };
+if (a[0] === 'page-ready') { const q = JSON.parse(a[1]); if (!s.ready) o = { ok: false, error: 'unknown command' }; else o = q.url ? { ok: true, state: s.ready } : { ok: true, pages: ['https://old.example/'] }; if (q.url) fs.appendFileSync(${JSON.stringify(log)}, 'ready-asked ' + a[1] + '\\n'); }
 if (a[0] === 'ui') o = { ok: true, window: win, controls: s.controls ?? [], texts: [] };
 console.log(JSON.stringify(o));
 `);
 const lines = () => fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean), asked = new Set();
-const set = (s) => { note(); fs.writeFileSync(state, JSON.stringify(s)); fs.writeFileSync(log, ''); }, note = () => { for (const l of lines()) if (!l.startsWith('open ')) asked.add(l.split(' ')[0]); };
+const set = (s) => { note(); fs.writeFileSync(state, JSON.stringify(s)); fs.writeFileSync(log, ''); }, note = () => { for (const l of lines()) if (!/^(open|ready-asked) /.test(l)) asked.add(l.split(' ')[0]); };
 set({});
 process.env.PATH = `${bin}:${process.env.PATH}`; process.env.JARVIS_HANDS = hands;
 const { createTools } = await import('../../src/core/tools.mjs');
@@ -65,6 +66,24 @@ const call = (n, a, c = {}) => tools.find((t) => t.name === n).execute(a, { tool
   assert.deepEqual(did.at(-1), { do: 'open', target: 'https://example.com' }, 'a macro keeps only a browser they named');
   assert.equal(await call('open', { target: 'https://example.com', app: 'Google Chrome' }), 'Opened https://example.com in Google Chrome.', 'the one they named wins');
   for (const front of [{ app: 'Notes' }, { app: 'Firefox', hidden: true }]) { set({ front }); assert.equal(await call('open', { target: 'https://example.com' }), 'Opened https://example.com.'); }
+}
+{ // A web page: the answer waits until it is there, and says so. It never holds the page's title or words.
+  const readyAsked = () => JSON.parse(lines().find((l) => l.startsWith('ready-asked')).slice(12));
+  set({ ready: 'loaded' });
+  assert.equal(await call('open', { target: 'https://example.com', app: 'zorblat' }), 'Opened https://example.com in Zorblat Mailroom. The page has loaded.');
+  assert.deepEqual(readyAsked(), { url: 'https://example.com', app: 'Zorblat Mailroom', before: ['https://old.example/'], seconds: 8 });
+  assert.ok(lines().findIndex((l) => l.startsWith('page-ready')) < lines().findIndex((l) => l.startsWith('open')), 'what was open is asked before the page opens');
+  set({ ready: 'loading' });
+  assert.match(await call('open', { target: 'https://example.com' }), /still loading: use wait_for with words you expect/);
+  set({ ready: 'none' });
+  assert.match(await call('open', { target: 'https://example.com' }), /no window of it yet: take_screenshot before you act/);
+  for (const ready of ['unknown', undefined]) { set({ ready }); assert.equal(await call('open', { target: 'https://example.com' }), 'Opened https://example.com.', 'nothing known: as before'); }
+  set({ ready: 'loaded' });
+  assert.equal(await call('open', { target: 'https://example.com' }, { quick: true }), 'Opened https://example.com.');
+  assert.ok(!lines().some((l) => l.startsWith('page-ready')), 'an instant command never waits');
+  set({ ready: 'loaded' });
+  await call('open', { target: 'mailto:someone@example.com' });
+  assert.ok(!lines().some((l) => l.startsWith('page-ready')), 'mail has no page');
 }
 { // An app that only shares the name isn't it: "YouTube" doesn't start YouTube Music.
   fs.mkdirSync(path.join(os.homedir(), 'Applications', 'YouTube Music.app'), { recursive: true }); set({});

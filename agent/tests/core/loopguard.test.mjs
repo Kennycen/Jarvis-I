@@ -147,6 +147,7 @@ assert.equal(LOOP_LIMIT, 3);
     ['timed out', 'timeout'],
     ['Blocked for safety: that spot is on 1Password, and I never click in it.', 'blocked'],
     ['Stopped before clicking "Delete secret": it could delete, pay, send or sign out, and the user hasn\'t said yes to that.', 'needs_yes'],
+    ['Step 2: "secret" didn\'t show within 6 seconds.', 'never_showed'],
     ['Step 1: no control with id 7. Call read_window again.', 'stale_id'],
     ['The page changed since read_window, so that id is out of date. Call read_window again and use the new ids.', 'stale_id'],
     ['Step 1: Safari is in front instead of Google Chrome, so I stopped before typing into the wrong app.', 'wrong_app'],
@@ -333,6 +334,7 @@ assert.equal(LOOP_LIMIT, 3);
   for (const t of ['a', 'b', 'c']) await go([{ do: 'click_text', text: t }]);
   assert.equal(await go([{ do: 'key', key: 'escape' }]), 'ok', 'escape runs once stuck');
   assert.equal(await go([{ do: 'key', key: 'Esc' }, { do: 'wait', seconds: 1 }]), 'ok', 'esc and a wait too');
+  assert.equal(await go([{ do: 'key', key: 'Esc' }, { do: 'wait_for', text: 'Done' }]), 'ok', 'and a wait for words');
   assert.equal(await go([{ do: 'key', key: 'escape' }, { do: 'key', key: 'return' }]), 'stuck', 'not with another key');
   assert.equal(await go([{ do: 'click_text', text: 'd' }]), 'stuck', 'and app steps stay refused');
 }

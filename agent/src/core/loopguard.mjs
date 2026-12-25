@@ -67,6 +67,7 @@ const REASONS = [
   [/^"[^"]*" was clicked once, not twice/, 'repeated'],
   [/timed out/i, 'timeout'],
   [/No matching window/i, 'no_window'],
+  [/didn't show within \d+ seconds/, 'never_showed'],
   [/no visible text|no text "/, 'no_visible_text'],
   [/no control with id|id is out of date|No control \d+/, 'stale_id'],
   [/appears \d+ times on screen|two buttons fit "/, 'ambiguous'],
@@ -100,7 +101,7 @@ export const errorText = (msg) => String(msg)
   .replace(/\s+/g, ' ').trim().slice(0, 200);
 // Escape (closing a menu or popup that came up) is never what got stuck: a plan of just that, and waits, always runs.
 const harmless = (args) => Array.isArray(args?.steps) && args.steps.length > 0 && args.steps.some((x) => x?.do === 'key')
-  && args.steps.every((x) => x?.do === 'wait' || (x?.do === 'key' && /^(escape|esc)$/i.test(String(x.key ?? '').trim())));
+  && args.steps.every((x) => x?.do === 'wait' || x?.do === 'wait_for' || (x?.do === 'key' && /^(escape|esc)$/i.test(String(x.key ?? '').trim())));
 
 /** Wraps each tool's execute in place (tools added later aren't wrapped) and returns the same array. request: the
  *  current request's number (a Classic message or a Live turn); the repeat count starts over with each new one.

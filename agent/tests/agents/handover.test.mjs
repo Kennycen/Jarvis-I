@@ -5,7 +5,7 @@ import { IN_CALL_STEPS, callContext, changesApp, createHandover, stepWords, whoD
 
 // What counts as a step: changing something. Looking around, waiting and closing a menu don't.
 for (const steps of [[{ do: 'click_text', text: 'Send' }], [{ do: 'fill', field: 'To', text: 'x' }], [{ do: 'scroll' }, { do: 'key', key: 'Return' }], [{ do: 'click_at', x: 1, y: 2 }]]) assert.equal(changesApp({ steps }), true, JSON.stringify(steps));
-for (const steps of [[{ do: 'scroll', direction: 'down' }], [{ do: 'wait', seconds: 1 }, { do: 'read_window' }], [{ do: 'key', key: 'Escape' }], [{ do: 'focus', id: 3 }], []]) assert.equal(changesApp({ steps }), false, JSON.stringify(steps));
+for (const steps of [[{ do: 'wait_for', text: 'Inbox' }], [{ do: 'scroll', direction: 'down' }], [{ do: 'wait', seconds: 1 }, { do: 'read_window' }], [{ do: 'key', key: 'Escape' }], [{ do: 'focus', id: 3 }], []]) assert.equal(changesApp({ steps }), false, JSON.stringify(steps));
 assert.equal(changesApp(undefined), false);
 
 // What was done, without what was typed.

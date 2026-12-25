@@ -102,7 +102,7 @@ export function riskQuestion({ kind, label, app = '', step }) {
 const VERB = /** @type {Record<string, string>} */ ({ click: 'click', click_text: 'click', press_button: 'click', click_at: 'click the marked spot', fill: 'fill', set: 'fill', type: 'type', choose: 'choose from', focus: 'click into', key: 'press', scroll: 'scroll' });
 /** A dry run's result in words, for the model. @param {{ window: { app: string }, plan: any[] }} res */
 export function dryRunText(res) {
-  const lines = res.plan.filter((s) => s.do !== 'wait').map((s) => {
+  const lines = res.plan.filter((s) => s.do !== 'wait' && s.do !== 'wait_for').map((s) => {
     const name = s.label ? (s.do === 'key' || s.do === 'scroll' ? ` ${s.label}` : ` "${s.label}"`) : '';
     return `${s.i + 1}. ${VERB[s.do] ?? s.do}${name}${s.asks ? ' (would ask first)' : ''}${s.later ? ' (shows up after an earlier step)' : ''}${s.missing ? ' (not found: check the exact words)' : ''}`;
   });

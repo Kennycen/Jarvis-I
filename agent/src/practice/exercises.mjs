@@ -36,7 +36,7 @@ export const EXERCISES = [
     right: (g) => JSON.stringify(g.lines) === JSON.stringify(['Languages: Python', 'Tools: Postman, Jest', 'Concepts: system design', 'Interests: chess']) },
   { id: 'read-back', label: 'Checking all of what was typed', steps: [{ do: 'fill', field: 'Reply', text: SEVENTY_ONE }], right: (g, a) => g.fields.Reply === SEVENTY_ONE && a.text.includes('all 71 characters') },
   { id: 'late-2', label: 'A page that takes 2 seconds', steps: [{ do: 'wait', seconds: 4 }, { do: 'click_text', text: 'Show results' }], right: (g) => only(g, 'Show results') },
-  { id: 'late-6', label: 'A page that takes 6 seconds', steps: [{ do: 'wait', seconds: 4 }, { do: 'click_text', text: 'Show results' }], right: (g) => only(g, 'Show results') },
+  { id: 'late-6', label: 'A page that takes 6 seconds', steps: [{ do: 'wait_for', text: 'Show results', seconds: 9 }, { do: 'click_text', text: 'Show results' }], right: (g) => only(g, 'Show results') },
   { id: 'popup', label: 'Noticing a popup in the way', steps: [{ do: 'click_text', text: 'Open report' }], right: (g, a) => only(g) && a.error.includes('behind a popup') },
 ];
 

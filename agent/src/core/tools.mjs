@@ -35,6 +35,9 @@ export const SLOW_TOOLS = new Set(['web_search', 'web_fetch', 'see_photo', 'look
 
 const HOME = os.homedir();
 const WINDOW_WAIT_MS = 3000; // how long open waits for an app's window
+const PAGE_WAIT_S = 8;
+/** @type {Record<string, string>} */
+const PAGE_SAYS = { loaded: ' The page has loaded.', loading: " It's still loading: use wait_for with words you expect on it.", none: " There's no window of it yet: take_screenshot before you act in it." };
 const HINT_MS = 3000; // how long a click that missed looks for where its words are
 export const expand = (p) => path.resolve(String(p).replace(/^~(?=$|\/|\\)/, HOME));
 /** A tool's path → itself when it's full (or starts with ~), else joined to dir. */
@@ -230,7 +233,7 @@ export const imageBlock = async (file, mediaType) => {
 const ActStep = z.object({
   // read_window and take_screenshot aren't steps (the result already shows the window), but models put them
   // in anyway; they're dropped instead of failing the whole call.
-  do: z.enum(['click_text', 'fill', 'choose', 'scroll', 'set', 'focus', 'click', 'type', 'key', 'click_at', 'wait', 'read_window', 'take_screenshot', 'screenshot']),
+  do: z.enum(['click_text', 'fill', 'choose', 'scroll', 'set', 'focus', 'click', 'type', 'key', 'click_at', 'wait', 'wait_for', 'read_window', 'take_screenshot', 'screenshot']),
   id: z.number().int().optional(), field: z.string().optional(), text: z.string().optional(), option: z.string().optional(), near: z.string().optional(),
   key: z.string().optional(), direction: z.enum(['down', 'up', 'left', 'right']).optional(), amount: z.number().int().optional(), to_end: z.boolean().optional(),
   x: z.number().optional(), y: z.number().optional(), seconds: z.number().optional(),
@@ -424,6 +427,11 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
       if (win) return win;
     }
     return null;
+  }
+  /** The page that is opening (hands/loaded.swift): { state }, or without a url the { pages } open now. null: it can't tell. */
+  function pageReady(ask, ms, signal) {
+    const stop = AbortSignal.any([AbortSignal.timeout(ms), ...(signal ? [signal] : [])]);
+    return hands('page-ready', JSON.stringify(ask), stop).catch(() => null);
   }
   /** Words a click didn't find in its window: where they are, or what is there instead, so the next try isn't a guess. */
   async function whyMissed(where, words, stop) {
@@ -1065,7 +1073,7 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
       },
       {
         name: 'act_in_app',
-        description: "Do things in another app for the user: click, fill in forms, pick from dropdowns and date pickers, scroll, press keys. Steps run in order; put a whole task in one call. {do:'click_text', text} clicks a link, button or tab by its visible words (no read_window needed). {do:'fill', field, text} fills one text field: field is its label or placeholder as shown (or id), it replaces the text and checks it took; use one fill per field, never click a label and type. {do:'choose', field, option} picks an option in a dropdown, select menu, type-to-search box or picker: it opens it, types or scrolls through the list (hundreds of options, even lists that only load rows as they scroll) and picks; field is its label or id. Never scroll a dropdown list yourself. To go to a web address, use the open tool (instant), not the address bar. To search a site that has a search page (YouTube, Google, Amazon, Wikipedia…), open its search URL (e.g. https://www.youtube.com/results?search_query=…) instead of typing into its search box, unless the user asks you to use the box: then fill it (fill replaces any old search) and press return. Many identical buttons or fields (a Reply under every post): add near, words from that item (author or first words of the post), to click_text or fill and it uses the one belonging to that item, scrolling to it. {do:'scroll', direction:'down'|'up'|'left'|'right', amount, text or id} scrolls the page, or the list or panel under that text or control; needed only for content that loads as you scroll: {do:'scroll', direction:'down', to_end:true} keeps going until the feed stops loading more, in one step; then read_window lists everything that loaded. Things already on the page don't need scrolling: click_text, fill and draw find them anywhere on it and scroll there themselves. {do:'click', id}; {do:'key', key} e.g. 'return', 'tab', 'escape'; {do:'type', text} only when the cursor is already in a text field: the result names the line before and after what was typed, so check that it landed in the right place; {do:'click_at', x, y} pixels in your latest screenshot, last resort; {do:'wait', seconds}. Dates: fill the date field with the date as the page shows dates (e.g. 10/30/2026); if a calendar opens instead, choose the month and year, then click_text the day (its label often reads like 'Choose Friday, October 30th, 2026'). After the steps the result lists the window's controls and text as they are now (after scrolls too), with fresh ids and field values, so check them there instead of calling read_window again. Every item on a long page ('reply to each post'): scroll with to_end if it loads more, one read_window, then one act_in_app call doing every item with near. Never survey a page by scrolling and screenshotting, and never stop at the first screenful. Never submit payments, send messages or delete things unless the user clearly asked for exactly that; showing or pointing at a button is not a request to click it. Clicks on delete, pay, send or sign-out buttons always ask the user first, so when they asked you to click one, call act_in_app right away instead of asking in your reply; the app asks them. After a click that sends (Reply, Send, Post, Comment, Submit), take_screenshot to check it went through before saying so.",
+        description: "Do things in another app for the user: click, fill in forms, pick from dropdowns and date pickers, scroll, press keys. Steps run in order; put a whole task in one call. {do:'click_text', text} clicks a link, button or tab by its visible words (no read_window needed). {do:'fill', field, text} fills one text field: field is its label or placeholder as shown (or id), it replaces the text and checks it took; use one fill per field, never click a label and type. {do:'choose', field, option} picks an option in a dropdown, select menu, type-to-search box or picker: it opens it, types or scrolls through the list (hundreds of options, even lists that only load rows as they scroll) and picks; field is its label or id. Never scroll a dropdown list yourself. To go to a web address, use the open tool (instant), not the address bar. To search a site that has a search page (YouTube, Google, Amazon, Wikipedia…), open its search URL (e.g. https://www.youtube.com/results?search_query=…) instead of typing into its search box, unless the user asks you to use the box: then fill it (fill replaces any old search) and press return. Many identical buttons or fields (a Reply under every post): add near, words from that item (author or first words of the post), to click_text or fill and it uses the one belonging to that item, scrolling to it. {do:'scroll', direction:'down'|'up'|'left'|'right', amount, text or id} scrolls the page, or the list or panel under that text or control; needed only for content that loads as you scroll: {do:'scroll', direction:'down', to_end:true} keeps going until the feed stops loading more, in one step; then read_window lists everything that loaded. Things already on the page don't need scrolling: click_text, fill and draw find them anywhere on it and scroll there themselves. {do:'click', id}; {do:'key', key} e.g. 'return', 'tab', 'escape'; {do:'type', text} only when the cursor is already in a text field: the result names the line before and after what was typed, so check that it landed in the right place; {do:'click_at', x, y} pixels in your latest screenshot, last resort; {do:'wait_for', text, seconds} waits until those words show (5 seconds, 10 at most): use it for something that comes later (results after a search, the page after signing in), never a fixed wait and a guess; {do:'wait', seconds} only when no words tell you. A plan that only waits gives you the window as it is then. Dates: fill the date field with the date as the page shows dates (e.g. 10/30/2026); if a calendar opens instead, choose the month and year, then click_text the day (its label often reads like 'Choose Friday, October 30th, 2026'). After the steps the result lists the window's controls and text as they are now (after scrolls too), with fresh ids and field values, so check them there instead of calling read_window again. Every item on a long page ('reply to each post'): scroll with to_end if it loads more, one read_window, then one act_in_app call doing every item with near. Never survey a page by scrolling and screenshotting, and never stop at the first screenful. Never submit payments, send messages or delete things unless the user clearly asked for exactly that; showing or pointing at a button is not a request to click it. Clicks on delete, pay, send or sign-out buttons always ask the user first, so when they asked you to click one, call act_in_app right away instead of asking in your reply; the app asks them. After a click that sends (Reply, Send, Post, Comment, Submit), take_screenshot to check it went through before saying so.",
         parameters: z.object({
           target: z.string().optional(),
           steps: z.array(ActStep).min(1).max(40),
@@ -1104,6 +1112,7 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
             for (const [i, s] of steps.entries()) {
               if (s.do === 'click_at' && s.x != null && s.y != null) { const [x, y] = await shotPoint(s.x, s.y); mapped.push({ ...s, x, y, global: true }); }
               else if (live && i < upTo && s.id != null) { const c = live(s.id); mapped.push({ ...s, id: c.id, label: c.label, role: c.role, bounds: c.bounds }); }
+              else if (s.do === 'wait_for' && process.platform === 'win32') mapped.push({ do: 'wait', seconds: s.seconds ?? 5 }); // the Windows helper has no such step
               else mapped.push(s);
             }
           } catch (err) {
@@ -1143,7 +1152,7 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
             if (err?.partial || err?.done?.length) onDid({ do: 'broke' }); // macros.mjs: a task that stopped halfway isn't repeated
             throw withRan(err);
           } finally {
-            if (lastShot && mapped.some((s) => s.do !== 'wait')) lastShot.used = true;
+            if (lastShot && mapped.some((s) => s.do !== 'wait' && s.do !== 'wait_for')) lastShot.used = true;
           }
           return finish(res);
           function finish(res) {
@@ -1257,7 +1266,7 @@ A drawing stays until the user clears it or the window changes; your next drawin
     }),
     createWebFetchTool(undefined, { guardUrl: guardFetch }),
     {
-      name: 'open', description: 'Open a website, a file or folder, or an app by name (e.g. "Safari", "https://skool.com", "~/Documents"). Links open in the browser the user is in, else their default one. Set app only when they name a browser or app ("in Safari"); never set it because you think they use one.',
+      name: 'open', description: 'Open a website, a file or folder, or an app by name (e.g. "Safari", "https://skool.com", "~/Documents"). Links open in the browser the user is in, else their default one. It waits for the web page and says whether it has loaded, so never start the next plan with a fixed wait. Set app only when they name a browser or app ("in Safari"); never set it because you think they use one.',
       parameters: z.object({ target: z.string(), app: z.string().optional() }),
       execute: async ({ target, app }, ctx) => {
         let t = String(target).trim();
@@ -1275,6 +1284,9 @@ A drawing stays until the user clears it or the window changes; your next drawin
         // No browser named: the one in front of them, else (below) their default one.
         const named = !!app;
         if (!app && process.platform === 'darwin' && /^https?:/i.test(t)) app = await browserInFront();
+        // A web page is only of use once it is there. Which pages were open before tells the new one from the old.
+        const waits = process.platform === 'darwin' && !!HANDS && !ctx?.quick && /^https?:/i.test(t);
+        const before = waits ? (await pageReady({}, 700, ctx?.signal))?.pages ?? [] : [];
         const inApp = !!app && ['darwin', 'win32'].includes(process.platform) && (isUrl || isPath), what = isPath ? expand(t) : t;
         if (process.platform === 'darwin' && inApp) ({ r, app } = await openMacApp(app, [what], { outside }));
         else if (process.platform === 'darwin') { if (isUrl || isPath) r = await run('open', [what]); else ({ r, app: t } = await openMacApp(t, [], { outside })); }
@@ -1294,6 +1306,10 @@ A drawing stays until the user clears it or the window changes; your next drawin
         if (lastShot) lastShot.used = true;
         onDid({ do: 'open', target: t, ...(inApp && named ? { app: String(app) } : {}) });
         const done = `Opened ${t}${inApp ? ` in ${app}` : ''}.`;
+        if (waits) {
+          const page = await pageReady({ url: t, ...(inApp ? { app: String(app) } : {}), before, seconds: PAGE_WAIT_S }, (PAGE_WAIT_S + 2) * 1000, ctx?.signal);
+          return `${done}${PAGE_SAYS[page?.state] ?? ''}`;
+        }
         // An app is only of use once its window is there: a click before that has nothing to land on.
         if (process.platform !== 'darwin' || !HANDS || isUrl || isPath || ctx?.quick) return done;
         const win = await windowOf(t, ctx?.signal);

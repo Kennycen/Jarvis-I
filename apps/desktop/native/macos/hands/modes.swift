@@ -533,7 +533,7 @@ func dryPlan(_ app: AXUIElement, _ w: Win, _ steps: [[String: Any]]) -> [[String
         let option = what == "choose" ? (s["option"] as? String ?? s["text"] as? String ?? "") : label
         if ["click", "press_button", "click_text", "choose"].contains(what), risky(option) || (what == "choose" && risky(label) && !(found.map { FIELD_ROLES.contains(axRole($0)) } ?? false)) { o["asks"] = true }
         if let e = found, ["fill", "set", "type"].contains(what), isSecure(e) || (axRole(e) != "AXSearchField" && isSecretField(focusOf(e).label + " " + label)) { o["asks"] = true }
-        if o["bounds"] == nil, !["key", "scroll", "wait"].contains(what) { o[changed ? "later" : "missing"] = true }
+        if o["bounds"] == nil, !["key", "scroll", "wait", "wait_for"].contains(what) { o[changed ? "later" : "missing"] = true }
         if ["click", "press_button", "click_text", "key", "click_at", "choose"].contains(what) { changed = true }
         return o
     }

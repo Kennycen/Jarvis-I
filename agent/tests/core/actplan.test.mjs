@@ -138,8 +138,8 @@ assert.match(card, /^Type card, bank or security code details in Safari\? It goe
 
 // A dry run in words: every step, what it would ask first, and what it couldn't place yet.
 const text = dryRunText({ window: { app: 'Mail' }, plan: [
-  { i: 0, do: 'fill', label: 'To', bounds: [1, 2, 3, 4] }, { i: 1, do: 'click_text', label: 'Send', bounds: [1, 2, 3, 4], asks: true }, { i: 2, do: 'click_text', label: 'Done', later: true }, { i: 3, do: 'click', label: 'Nope', missing: true }, { i: 4, do: 'key', label: 'return' }, { i: 5, do: 'wait', label: '' }] });
+  { i: 0, do: 'fill', label: 'To', bounds: [1, 2, 3, 4] }, { i: 1, do: 'click_text', label: 'Send', bounds: [1, 2, 3, 4], asks: true }, { i: 2, do: 'click_text', label: 'Done', later: true }, { i: 3, do: 'click', label: 'Nope', missing: true }, { i: 4, do: 'key', label: 'return' }, { i: 5, do: 'wait', label: '' }, { i: 6, do: 'wait_for', label: '' }] });
 assert.match(text, /Nothing was clicked or typed/);
 assert.match(text, /1\. fill "To"/); assert.match(text, /2\. click "Send" \(would ask first\)/); assert.match(text, /3\. click "Done" \(shows up after an earlier step\)/); assert.match(text, /4\. click "Nope" \(not found/); assert.match(text, /5\. press return/);
-assert.ok(!/6\./.test(text), 'waits are left out');
+assert.ok(!/[67]\./.test(text), 'waits are left out');
 console.log('act plan tests: passed');
