@@ -24,7 +24,7 @@ function setup({ got = {}, seen = async () => true, act = null } = {}) {
 }
 
 { // All of them, one goes wrong and Jarvis doesn't notice.
-  const w = setup({ got: { 'new-line': none } });
+  const w = setup({ got: { 'new-line': { ...none, fields: { X: 'left' }, lines: ['Languages: Python', 'something they typed here'] } } });
   assert.deepEqual(w.p.state(), { running: false, note: '', rows: [] });
   await w.p.start();
   const s = w.p.state();
@@ -33,7 +33,7 @@ function setup({ got = {}, seen = async () => true, act = null } = {}) {
   assert.equal(s.running, false); assert.equal(s.note, '9 of 10 worked.');
   assert.equal(w.begins, EXERCISES.length); assert.equal(w.closed, 1, 'the server is closed');
   assert.deepEqual(w.opened, ['http://127.0.0.1:1/x/'], 'one tab');
-  assert.deepEqual(w.logged, [['practice', { worked: 9, failed: 0, false: 1, ids: ['new-line'] }]], 'counts and names only');
+  assert.deepEqual(w.logged, [['practice_miss', { id: 'new-line', clicks: 0, fields: [4], lines: [17, 25] }], ['practice', { worked: 9, failed: 0, false: 1, ids: ['new-line'] }]], 'counts, names and lengths only');
   assert.deepEqual(w.acted[0], ['longer-label', { target: 'browser', steps: EXERCISES[0].steps }]);
   assert.ok(w.changes > EXERCISES.length, 'the panel hears of each');
 }

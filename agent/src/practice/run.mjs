@@ -41,7 +41,10 @@ export function createPractice({ server = startServer, open, act, begin, log, ch
       try { answer.text = String(await act({ target: 'browser', steps: ex.steps }, signal)); } catch (e) { answer.error = String(/** @type {any} */ (e)?.message || e); }
       await new Promise((r) => { setTimeout(r, settle); });
       if (signal.aborted) return 'Stopped.';
-      rows.push({ id: ex.id, label: ex.label, result: judge(ex, page.got(ex.id), answer) });
+      const got = page.got(ex.id), result = judge(ex, got, answer);
+      // Lengths say where text went wrong (a lost line break, a split line); the text itself stays out of the log.
+      if (result !== 'worked') log('practice_miss', { id: ex.id, clicks: got.clicks.length, fields: Object.values(got.fields).map((v) => v.length), lines: got.lines.map((v) => v.length) });
+      rows.push({ id: ex.id, label: ex.label, result });
       changed();
     }
     const n = (/** @type {Row['result']} */ r) => rows.filter((x) => x.result === r).length;
