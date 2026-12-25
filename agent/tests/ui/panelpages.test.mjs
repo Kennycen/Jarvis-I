@@ -30,10 +30,12 @@ for (const f of ['../../src/sidekick.mjs', '../../../apps/desktop/src-tauri/src/
 }
 // Its help links moved to General, and the manual says so.
 assert.match(js, /group\('Help', null, null,[^]*Save diagnostics/);
+assert.match(js, /group\('Help', null, null,[^]*Test clicking and typing/, 'the practice test'); assert.match(js, /className: 'practice', role: 'status'/);
 const { aboutJarvis } = await import('../../src/core/about.mjs');
 const man = aboutJarvis({ name: 'R', looks: ['A', 'B'], mac: true, linux: false, snap: true, pointer: true, voice: true, hotkeys: true, wake: true });
 assert.ok(!/and About \(|in About/.test(man), 'the manual has no About page');
 assert.match(man, /Second brain \(/);
+assert.match(man, /Test Clicking and Typing/, 'the manual knows the practice test');
 assert.match(man, /What I can do/); assert.ok(!/Settings button|Back returns/.test(man), 'the manual describes the one window');
 assert.ok(navPages.includes('phone') && /function phonePage\(\)/.test(js), 'the Phone page');
 assert.match(man, /Phone \(Phone remote, off until/, 'and the manual knows it');

@@ -54,6 +54,7 @@ import { downloadModel, isReady, modelDir, sizeLabel, totalBytes } from './voice
 import { createInstant } from './core/instantrun.mjs';
 import { createToolClock } from './core/turnclock.mjs';
 import { createAsks } from './core/asks.mjs';
+import { createPractice, whyNot } from './practice/run.mjs';
 import { DEFAULT_MODE, MODES, checkMode, cleanMode, gateTools, isStronger, modeLine, modeOf } from './safety/modes.mjs';
 import { askUnlessStanding, cleanStanding, standingYes } from './safety/standingyes.mjs';
 import { cleanHiddenApps, cleanPrivateApp, hiddenApps, hideApps, privateApp, setPrivateApp, steadyPointer } from './safety/privateapp.mjs';
@@ -1379,11 +1380,11 @@ let queued = 0;
 let stops = 0; // how often everything was stopped: a message still waiting its turn then is dropped
 // Where the request being answered came from ('phone', or null for this Mac).
 let askedVia = null;
-function enqueue(text, { interrupt = false, stray = false, image = null, note = '', byVoice = false, listenAfter = false, news = null, via = null, macro = null } = {}) {
+function enqueue(text, { interrupt = false, stray = false, image = null, note = '', byVoice = false, listenAfter = false, news = null, via = null, macro = null, test = false } = {}) {
   if (interrupt && busy) interruptQuietly('new request');
   queued++;
   const at = stops;
-  running = running.then(() => at === stops && (macro ? playMacro(macro, { byVoice, via }) : prompt(text, image, note, byVoice, news, listenAfter, via, stray))).catch((e) => console.error('prompt', e)).finally(() => { askedVia = null; })
+  running = running.then(() => at === stops && (test ? playPractice() : macro ? playMacro(macro, { byVoice, via }) : prompt(text, image, note, byVoice, news, listenAfter, via, stray))).catch((e) => console.error('prompt', e)).finally(() => { askedVia = null; })
     .finally(() => { if (--queued === 0) maybeCompact(); });
   return running;
 }
@@ -1434,6 +1435,22 @@ async function playMacro(m, { byVoice = false, via = null } = {}) {
   if (r.end === 'done') { macroDone.push(m.name); await macros.ran(m.id).catch(() => {}); panel(); return say(`Done: ${m.name}.`, 'happy'); }
   if (r.end === 'ai') { macroNote = r.note; return prompt(m.request, null, '', byVoice, null, false, via); }
   say(r.end === 'stopped' && r.declined ? "Okay, I didn't." : r.why || 'Stopped.', r.declined ? 'happy' : 'concerned');
+}
+// The practice test (practice/run.mjs), from the General page: it runs like a request, so Stop, Esc and a new one end it.
+const actTool = tools.find((t) => t.name === 'act_in_app');
+const practice = createPractice({
+  open: (u) => openUrl(u), begin: startRequest, log: (kind, data) => logLine(kind, data), changed: () => panel(),
+  act: (args, signal) => actTool.execute(args, { signal, toolCallId: `practice:${requestNo}` }),
+});
+async function playPractice() {
+  const ctl = controller = new AbortController();
+  ctl.signal.addEventListener('abort', () => practice.stop());
+  askedVia = null; busy = true; busySince = Date.now(); quiet = false; turnWords = '';
+  stir(); await instant.settled(); menu();
+  ui({ kind: 'agent', e: { type: 'start' } });
+  try { if (!ctl.signal.aborted) await practice.start(); }
+  finally { busy = false; ui({ kind: 'agent', e: { type: 'done' } }); stir(); menu(); }
+  if (!ctl.signal.aborted) say(`The clicking and typing test is over. ${practice.state().note}`, 'happy');
 }
 const macroDone = []; // run since the model last heard from us
 function macrosRan() {
@@ -2959,6 +2976,7 @@ function panelState() {
     update: { available: update.available, installing: update.installing, checking: update.checking, result: update.result, page: update.page, done: update.done },
     intro: !!intro,
     // The latest error anyone saw, for Copy last error.
+    practice: MAC && HANDS_OK ? practice.state() : null,
     problem: lastProblem ? { code: lastProblem.code, at: lastProblem.at } : null,
   };
 }
@@ -3179,7 +3197,7 @@ function stopEverything({ by = 'esc twice', hangUp = true } = {}) {
   const was = busy || queued > 0, acting = [instant.stop(), stopHands(), stopCommands()].some(Boolean), working = agents.stopWorking(), call = hangUp && liveCall.open, open = asks.size;
   stops++;
   const apps = outside.hold();
-  endIntro(); controller?.abort(); speech.stop(); ink.stop(was); if (hangUp) send({ type: 'listen_cancel' });
+  practice.stop(); endIntro(); controller?.abort(); speech.stop(); ink.stop(was); if (hangUp) send({ type: 'listen_cancel' });
   if (call) liveCall.hangUp('esc');
   watchCamera(false);
   asks.cancelAll();
@@ -3421,6 +3439,10 @@ async function onMenu(id, via) {
   else if (id === 'update') checkUpdates(true);
   else if (id === 'install_update') installUpdate();
   else if (id === 'login') setLogin(!login.on);
+  else if (id === 'practice') {
+    const why = whyNot({ mac: MAC, hands: HANDS_OK, mode: config.mode, privateApp: privateApp(), busy: busy || queued > 0 || liveCall.open || voiceBusy });
+    if (why) panelNote(why, true); else enqueue('', { test: true });
+  } else if (id === 'practice:stop') { if (practice.state().running) await onMenu('stop', via); }
   else if (id === 'logs') fs.mkdir(LOG_DIR, { recursive: true, mode: 0o700 }).then(() => openUrl(LOG_DIR)).catch(() => {});
   else if (id === 'diagnostics') saveDiagnostics();
   else if (id === 'setup') send({ type: 'onboarding' });

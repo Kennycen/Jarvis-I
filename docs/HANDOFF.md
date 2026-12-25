@@ -197,6 +197,8 @@ scripts/check.sh
   2 stopped as a loop, 2 not typed, 1 old number, 1 needed a new look, 1 without permission. 7 requests needed another try; 5 times a tool wasn't found. It only counts what Jarvis noticed.
 - **Practice page** (`agent/src/practice/`): ten small exercises made from what went wrong, on a page this Mac serves to itself. The page reports what it really received, so a wrong
   click that Jarvis calls a success counts as wrong. Nothing on it sends, pays or deletes, and no AI is asked.
+- **The button:** General, Help, "Test clicking and typing" (`practice/run.mjs`). It runs like a request, so Stop and Esc end it, behind the same mode and safety rules, and only while the
+  page says it is in front. Not in Private mode, Guide or Dry run. The log gets counts and exercise names; `accuracy.mjs` leaves these clicks out.
 
 ### 2026-12-25: Jarvis can look through the camera
 

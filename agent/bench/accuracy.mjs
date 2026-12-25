@@ -27,7 +27,7 @@ export function count(text) {
     try { o = JSON.parse(m[2]); } catch { continue; }
     if (m[1] === 'request') { n.requests++; went = 'ok'; continue; }
     if (m[1] === 'tool_error') { if (/No such tool available/.test(String(o.result))) n.noTool++; continue; }
-    if (o.name !== 'act_in_app') continue;
+    if (o.name !== 'act_in_app' || String(o.id).startsWith('practice:')) continue; // the practice test isn't real use
     n.tried++;
     if (went === 'failed') { n.again++; went = 'again'; }
     if (o.ok) continue;

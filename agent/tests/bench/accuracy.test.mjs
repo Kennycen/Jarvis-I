@@ -11,4 +11,6 @@ assert.deepEqual(count(log), { tried: 5, failed: 2, onPurpose: 1, reasons: { no_
 assert.deepEqual(count(''), { tried: 0, failed: 0, onPurpose: 0, reasons: {}, requests: 0, again: 0, noTool: 0 });
 // Two failures and two more tries in one request are one request that needed another try.
 assert.equal(count([line('request', {}), act(false, 'error'), act(false, 'error'), act(true)].join('\n')).again, 1);
+// The practice test's own clicks don't count: they aren't what anyone asked for.
+assert.equal(count(line('tool_outcome', { id: 'practice:1', name: 'act_in_app', ok: false, reason: 'error' })).tried, 0);
 console.log('accuracy tests: passed');

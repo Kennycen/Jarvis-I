@@ -54,7 +54,7 @@ function inPage(scenes, late) {
     for (;;) {
       try {
         const r = await fetch(here + 'next'), next = /** @type {any} */ (await r.json()).id;
-        if (next && next !== id) show(next);
+        if (next && next !== id && document.visibilityState === 'visible') show(next); // not while another tab is in front
       } catch { box.innerHTML = '<p>The test is over. You can close this tab.</p>'; return; }
       await new Promise((r) => { setTimeout(r, 100); });
     }
