@@ -27,7 +27,7 @@ Mac, Windows and Linux, for people who aren't technical.
 | 7d | Visuals made on the spot | done: the owner asked for bubble sort and understood it without help |
 | 7e | Smarter Jarvis | built and installed (24 December): listening (smart pause, tap setting, stray talk), common sense, one hands-free switch, the last 10 minutes, clearer rules for cards, and the before-and-after test. Next: the owner tries it with their own voice; the same test with Gemini, a few requests a day (its free tier allows about 20) |
 | 7f | The camera | built and installed (25 December); the owner tried it and says it works (the log shows one look with the real camera). Still to try: a barcode, small print, and looking through it in a call |
-| 7g | Actions that are right | being built on `feat/accurate-actions` ([design](superpowers/specs/2026-12-25-accurate-actions-design.md), [plan](superpowers/plans/2026-12-25-accurate-actions.md)): a test of clicking and typing (4 of 10 before, 10 of 10 after), and the fixes. Left: a review; the tries by hand were skipped |
+| 7g | Actions that are right | being built on `feat/accurate-actions` ([design](superpowers/specs/2026-12-25-accurate-actions-design.md), [plan](superpowers/plans/2026-12-25-accurate-actions.md)): a test of clicking and typing (4 of 10 before, 10 of 10 after), and the fixes. Reviewed and fixed; the tries by hand were skipped. Next: prove that a whole task worked |
 | 8 | Licence check and the first Mac download | [planned](FIRST-DOWNLOAD.md), on hold until the owner has tested everything |
 
 The plans and designs of finished work were removed on 24 December 2026; they are in git history, under `docs/superpowers/` and `docs/design/`.
@@ -212,9 +212,20 @@ scripts/check.sh
 - **Practice test after these** (same Mac, 2026-12-25): 8 of 10. Still wrong: adding a line (Jarvis noticed), and a popup in the way (it didn't).
 - **Lost text, the cause of the garbled Outlook draft:** text goes out in pieces of 16 characters, and macOS takes a piece that starts with a line break (or a tab) for that key alone and drops the rest.
   In that draft it was exactly "⏎- Large languag". `keyChunks` now starts such a piece one character earlier; a break at the very start of a text is a real Return, checked like one. A text can't start with a tab.
-- **A popup in the way:** while a dialog is open, a button outside it is only pressed when the app says it is really at that spot (`isCovered` in `hands/missing.swift`). Else nothing is clicked, and the AI is told which popup to close.
+- **A popup in the way:** while a dialog is open, `click_text` asks the app what is really at a button's place (`whatIsThere` in `hands/missing.swift`) before it presses one outside the dialog. When something else is there,
+  nothing is clicked and the AI is told which popup to close. A menu the dialog itself opened can still be clicked. Clicks by number or with `near` don't look yet.
 - **Practice test after that** (same Mac, 2026-12-25, one run): 10 of 10. The log shows the popup exercise stopped for the popup, and the new line arrived whole.
 - **Not tried** (the owner chose to stop testing here): two more runs of the practice test, and by hand a long Outlook draft (not sent), 2 + 2 in Calculator, a line in Overleaf, and one Gmail message to the owner's own address.
+  The review's fixes below changed clicking and typing again, so the 10 of 10 is from before them.
+  The last full check on them passed except `core/instant.test.mjs`, a 100 ms speed limit that failed twice in the full run and passes alone (another program was using most of the processor the second time).
+  The owner chose to install and merge without another run.
+- **Final review** (a fresh reviewer over the whole branch): nothing critical, ten things fixed, each with a check that failed first. Text that was already in the field, a field that wasn't cleared and a number with
+  another sign or other decimals no longer count as typed. In apps that hide their fields, every line break is a real Return and is checked like one. `fill` stops when an editor changed the text, instead of typing it again.
+  `open` no longer waits 8 seconds when a link leads back to a page that was open. An exact label wins over two longer ones that tie. The practice test no longer sets off a question.
+- **The log** kept the first 400 characters of what a screen tool answered, words on the screen included (older than this branch). Now it keeps only the length, or the error without them (`resultForLog` in `core/loopguard.mjs`).
+  Logs written before this still have them.
+- **Small things left:** a covered button is still pressed by number, `near` or as a checkbox; Windows is told that `open` waits; links to `#` count as the same link; "Image (alt-text)" loses its brackets;
+  the Arabic letter mark isn't taken out of labels; a practice tab closed halfway lets that one exercise finish; no automatic test has a real popup, tie or redirect; filling in a long text takes about 4.7 seconds.
   The numbers from daily use (`accuracy.mjs`) need a few days with this version. The Windows helper has none of this.
 
 ### 2026-12-25: Jarvis can look through the camera

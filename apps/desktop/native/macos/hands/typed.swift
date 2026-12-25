@@ -9,36 +9,64 @@ func loose(_ s: String) -> String {
     }
     return fold(t)
 }
-/// A number the field writes its own way: "5550102030" as "(555) 010-2030".
+/// Nothing to see: only spaces, breaks and zero-width characters.
+func isBlank(_ s: String) -> Bool { onlyInvisible(s) || s.allSatisfy(\.isWhitespace) }
+/// A number the field writes its own way: "5550102030" as "(555) 010-2030", "1234.50" as "$1,234.50". The same digits aren't
+/// enough: the sign, the number of decimals and the parts of a date have to be the same too.
 private func holdsNumber(_ shows: String, _ text: String) -> Bool {
     let digits = { (s: String) in s.filter { $0.isNumber } }
-    return !text.contains { $0.isLetter } && digits(text).count > 2 && !shows.contains { $0.isLetter } && digits(shows) == digits(text)
+    guard !text.contains(where: \.isLetter), digits(text).count > 2, !shows.contains(where: \.isLetter), digits(shows) == digits(text) else { return false }
+    let minus: Set<Character> = ["-", "\u{2212}"]
+    // In front of the first digit, right behind the last, or all of it in brackets, as in bookkeeping.
+    let negative = { (s: String) -> Bool in
+        let t = s.filter { !$0.isWhitespace }
+        return t.prefix { !$0.isNumber }.contains(where: minus.contains) || t.last.map(minus.contains) == true || (t.hasPrefix("(") && t.hasSuffix(")"))
+    }
+    // Digits after the last point or comma. Three behind a comma, or behind a mark that is there twice, are thousands.
+    let decimals = { (s: String) -> Int in
+        guard let at = s.lastIndex(where: { $0 == "." || $0 == "," }) else { return 0 }
+        let n = digits(String(s[at...])).count
+        return n == 3 && (s[at] == "," || s.filter { $0 == s[at] }.count > 1) ? 0 : n
+    }
+    let parts = { (s: String) in s.split { $0 == "/" || $0 == ":" }.map { digits(String($0)) } }
+    return negative(shows) == negative(text) && decimals(shows) == decimals(text) && (parts(text).count < 2 || parts(text) == parts(shows))
 }
-/// Whether a field that was filled in shows all of the text.
-func fillTook(_ shows: String, _ text: String) -> Bool {
+/// Whether a field that was filled in shows all of the text, or nothing when it was to be cleared. hint: the grey words some
+/// empty fields give as what they hold.
+func fillTook(_ shows: String, _ text: String, hint: String = "") -> Bool {
+    if isBlank(text) { return isBlank(shows) || shows == hint }
     let t = loose(text)
-    return t.isEmpty || loose(shows).contains(t) || holdsNumber(shows, text)
+    return t.isEmpty ? shows.contains(text.trimmingCharacters(in: .whitespacesAndNewlines)) : loose(shows).contains(t) || holdsNumber(shows, text)
 }
 
 /// took: the text is there. changed: something else is there now. dropped: the field didn't change. unconfirmed: nothing to
 /// read back, so it is never reported as plain success.
 enum TypeVerdict { case took, changed, dropped, unconfirmed }
+/// The same for a field that was filled in. Empty counts as dropped: filling it again repeats nothing.
+func fillVerdict(before: String, shows: String, text: String, hint: String = "") -> TypeVerdict {
+    fillTook(shows, text, hint: hint) ? .took : shows.isEmpty || loose(shows) == loose(before) ? .dropped : .changed
+}
 /// Whether typing reached the field, from its value before and after: the text is there once more, or it was typed over
-/// itself, or it's a web document's hidden input (nothing to read back there; the result shows on screen).
-func typingTook(before: String, now: String, text: String) -> Bool {
+/// itself (selected: what was selected before), or it's a web document's hidden input (nothing to read back there; the
+/// result shows on screen).
+func typingTook(before: String, now: String, text: String, selected: String? = nil) -> Bool {
+    if onlyInvisible(before) && onlyInvisible(now) { return true }
     let t = loose(text), was = loose(before), shows = loose(now)
-    if t.isEmpty || (onlyInvisible(before) && onlyInvisible(now)) { return true }
+    if now == before { return !t.isEmpty && selected.map { loose($0) == t || holdsNumber($0, text) } == true }
     let times = { (s: String) in s.components(separatedBy: t).count - 1 }
-    return times(shows) > times(was) || shows == t || (now == before && times(shows) > 0) || holdsNumber(now, text)
+    return t.isEmpty || times(shows) > times(was) || shows == t || holdsNumber(now, text)
 }
 /// The focused field's value before and after typing (nil: it gives none to read). A field that still shows what it held
 /// (an app that dropped keys sent in the background) is a stop: a following Return would submit that.
-func typeVerdict(before: String?, now: String?, text: String) -> TypeVerdict {
+func typeVerdict(before: String?, now: String?, text: String, selected: String? = nil) -> TypeVerdict {
     guard let now else { return .unconfirmed }
+    let was = before ?? "", t = loose(text)
     // A chat box empties itself when the Return at the end sends the message.
-    if text.hasSuffix("\n"), !loose(text).isEmpty, now.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .unconfirmed }
-    if typingTook(before: before ?? "", now: now, text: text) { return .took }
-    return now == (before ?? "") ? .dropped : .changed
+    if text.hasSuffix("\n"), !t.isEmpty, now.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .unconfirmed }
+    if typingTook(before: was, now: now, text: text, selected: selected) { return .took }
+    guard now == was else { return .changed }
+    // Nothing changed. The words may have been typed over themselves, if the field doesn't tell what was selected.
+    return t.isEmpty || (selected == nil && (loose(now).contains(t) || holdsNumber(now, text))) ? .unconfirmed : .dropped
 }
 /// Reads the field again until the text is there, for about a second: a page shows long text a moment after the last key.
 func reread(_ read: () -> String?, until done: (String?) -> Bool) -> String? {
@@ -82,7 +110,19 @@ func typedChecks(_ check: (String, Bool) -> Void) {
     check("words that were there before don't count", typeVerdict(before: "ok thanks", now: "ok thanks x", text: "thanks") == .changed)
     check("typed a second time they do", typeVerdict(before: "ok thanks", now: "ok thanks thanks", text: "thanks") == .took)
     check("typed over a longer text that held them, they do", typeVerdict(before: "many thanks Sam", now: "thanks", text: "thanks") == .took)
-    check("typed over the same words, they do", typeVerdict(before: "thanks", now: "thanks", text: "thanks") == .took)
+    check("typed over the same words, they do", typeVerdict(before: "thanks", now: "thanks", text: "thanks", selected: "thanks") == .took)
+    // The final review of 2026-12-25: typing the app dropped, or got wrong, still counted as typed.
+    let letter = "Dear Sam, see you on Friday. Bye"
+    check("words that were there, with nothing selected and nothing changed, weren't typed", typeVerdict(before: letter, now: letter, text: "Friday", selected: "") == .dropped)
+    check("without a selection to read, that is unconfirmed", typeVerdict(before: letter, now: letter, text: "Friday") == .unconfirmed)
+    check("nor was a number that was there", typeVerdict(before: "(555) 010-2030", now: "(555) 010-2030", text: "5550102030", selected: "") == .dropped)
+    check("only a break or a space counts when the field changed", typeVerdict(before: "a", now: "a", text: "\n") == .unconfirmed && typeVerdict(before: "a", now: "a b", text: " ") == .took)
+    check("a field is cleared only when it is empty", fillTook("", "") && fillTook("\u{200B}\n", "") && !fillTook("old text", "") && !fillTook("old text", " ") && fillTook("Add a title", "", hint: "Add a title"))
+    check("a mark on its own has to be there", fillTook("a * b", "*") && !fillTook("ab", "*"))
+    check("an amount keeps its decimals", !fillTook("123.450", "1234.50") && !fillTook("$12,345.0", "1234.50") && !fillTook("12,34", "1234") && fillTook("1.234,50 \u{20AC}", "1234.50") && fillTook("$1,234", "1234"))
+    check("and its sign", !fillTook("500", "-500") && !fillTook("($1,500)", "1500") && !fillTook("-$1,500", "1500") && fillTook("-$1,500", "-1500") && fillTook("($1,500)", "-1500"))
+    check("a date may get its slashes, not other parts", fillTook("12/25/2026", "12252026") && !fillTook("12/34", "1/234"))
+    check("a filled field that shows something else isn't filled again", fillVerdict(before: "", shows: "Hi \u{2022} one", text: "Hi - one") == .changed && fillVerdict(before: "old", shows: "old", text: "new") == .dropped && fillVerdict(before: "old", shows: "", text: "new") == .dropped && fillVerdict(before: "", shows: "new", text: "new") == .took)
     check("a number the field writes its own way is there", typeVerdict(before: "", now: "(555) 010-2030", text: "5550102030") == .took && fillTook("1,234.50", "1234.50"))
     check("but not another number", typeVerdict(before: "", now: "(555) 010-203", text: "5550102030") == .changed)
     check("a box that is empty after a Return may have sent it", typeVerdict(before: "", now: "", text: "on my way\n") == .unconfirmed)

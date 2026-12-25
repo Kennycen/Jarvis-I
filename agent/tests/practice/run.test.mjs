@@ -8,7 +8,7 @@ const none = { clicks: [], fields: {}, lines: [] };
 // A page and hands that do everything right.
 const GOT = {
   'longer-label': { ...none, clicks: ['Preview'] }, 'shortcut-label': { ...none, clicks: ['Preview (⌘Enter)'] }, 'half-done': { ...none, clicks: ['Two'] },
-  'long-message': { ...none, fields: { Message: LONG } }, 'typed-message': { ...none, fields: { Note: LONG } },
+  'long-message': { ...none, fields: { Letter: LONG } }, 'typed-message': { ...none, fields: { Note: LONG } },
   'new-line': { ...none, lines: ['Languages: Python', 'Tools: Postman, Jest', 'Concepts: system design', 'Interests: chess'] },
   'read-back': { ...none, fields: { Reply: SEVENTY_ONE } }, 'late-2': { ...none, clicks: ['Show results'] }, 'late-6': { ...none, clicks: ['Show results'] }, popup: none,
 };

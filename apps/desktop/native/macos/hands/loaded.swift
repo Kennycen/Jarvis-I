@@ -13,10 +13,11 @@ private func plainAddress(_ s: String) -> String {
     let host = t.prefix { $0 != "/" && $0 != "?" }
     return host.lowercased() + t.dropFirst(host.count)
 }
-/// Loaded, the same in two looks, and not a page that was open already, unless that is the one asked for.
-func pageIsReady(_ last: PageLook?, _ now: PageLook, asked: String, before: [String]) -> Bool {
+/// Loaded, the same in two looks, and not a page that was open already, unless that is the one asked for, or it stays
+/// (still: for how many seconds it has): "gmail.com" can lead to the inbox that was in front.
+func pageIsReady(_ last: PageLook?, _ now: PageLook, asked: String, before: [String], still: Double = 0) -> Bool {
     guard now.loaded, now == last, now.url.lowercased().hasPrefix("http") else { return false }
-    return plainAddress(now.url) == plainAddress(asked) || !before.contains(now.url)
+    return plainAddress(now.url) == plainAddress(asked) || !before.contains(now.url) || still >= 2
 }
 /// Whether a plan gets the window's contents back: something was clicked, filled in or scrolled, or it waited to see.
 func showsAfter(_ dos: [String]) -> Bool {
@@ -49,7 +50,7 @@ func pageReady(_ q: [String: Any]) -> [String: Any] {
     // No app named: the one macOS opens this link in.
     let bundle = NSWorkspace.shared.urlForApplication(toOpen: link).flatMap { Bundle(url: $0)?.bundleIdentifier }
     let isIt = { (w: Win) in (q["app"] as? String).map { appMatches(w.app, $0) } ?? (NSRunningApplication(processIdentifier: w.pid)?.bundleIdentifier == bundle) }
-    var state = "none", last: PageLook?
+    var state = "none", last: PageLook?, since = Date()
     while Date() < end {
         if let w = mainWindow(windows().filter(isIt)) {
             guard mayLook(w.pid) else { return ["ok": true, "state": "unknown"] }
@@ -58,7 +59,8 @@ func pageReady(_ q: [String: Any]) -> [String: Any] {
                 state = "loading"
                 let sig = walk(app, w).map { "\($0.1["role"] ?? "")|\($0.1["label"] ?? "")" }.joined(separator: ";")
                 let now = PageLook(url: addressOf(area) ?? "", loaded: (attr(area, "AXLoaded") as? Bool) ?? true, sig: sig)
-                if pageIsReady(last, now, asked: url, before: before) { return ["ok": true, "state": "loaded"] }
+                if now != last { since = Date() }
+                if pageIsReady(last, now, asked: url, before: before, still: Date().timeIntervalSince(since)) { return ["ok": true, "state": "loaded"] }
                 last = now
             } else if state == "none" { state = BROWSERS.contains(w.app) ? "loading" : "unknown" }
         }
@@ -70,6 +72,7 @@ func pageReady(_ q: [String: Any]) -> [String: Any] {
 func loadedChecks(_ check: (String, Bool) -> Void) {
     let a = PageLook(url: "https://a.com/", loaded: true, sig: "1"), b = PageLook(url: "https://b.com/", loaded: true, sig: "2"), old = ["https://a.com/"]
     check("the page from before isn't the new one", !pageIsReady(a, a, asked: "https://b.com", before: old))
+    check("unless it stays: a link can lead back to a page that was open", pageIsReady(a, a, asked: "https://b.com", before: old, still: 2) && !pageIsReady(a, a, asked: "https://b.com", before: old, still: 1))
     check("a page that holds still is ready", pageIsReady(b, b, asked: "https://b.com", before: old))
     check("so is one it sent us on to", pageIsReady(b, b, asked: "https://short.link/x", before: old))
     check("the same address opened again doesn't wait for a new one", pageIsReady(a, a, asked: "https://a.com", before: old))

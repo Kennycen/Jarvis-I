@@ -111,7 +111,7 @@ the user and sends the remaining steps with `borrow`, or with `said`: exactly wh
 to. If the helper finds another one, it stops again. The model can't set either itself.
 
 An action counts as done only when the helper can see that it is (all in `native/macos/hands`): typed text has to be in the field in full (`typed.swift`), of two buttons that fit
-equally well none is clicked (`labels.swift`), and a button behind a popup isn't pressed (`missing.swift`). When a plan stops halfway, the AI is told which steps already ran (`core/ranalready.mjs`).
+equally well none is clicked (`labels.swift`), and `click_text` doesn't press a button behind a popup (`missing.swift`). When a plan stops halfway, the AI is told which steps already ran (`core/ranalready.mjs`).
 
 Pages take time. `open` asks the helper (`page-ready`, in `loaded.swift`) and answers once the page has loaded, after 8 seconds at most. The step `wait_for` waits until given words
 show. Instant commands never wait for a page. All of this is macOS only; on Windows `wait_for` is a plain wait.

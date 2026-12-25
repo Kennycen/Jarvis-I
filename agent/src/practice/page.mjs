@@ -8,7 +8,7 @@ const SCENES = {
   'longer-label': '<button class="big">Preview</button> <button>More preview options</button>',
   'shortcut-label': '<button class="big">Preview \u202a(⌘Enter)\u202c</button> <button>More preview options</button>',
   'half-done': '<button>Two</button> <button>Equals</button>',
-  'long-message': '<label>Message<textarea aria-label="Message" rows="16"></textarea></label>',
+  'long-message': '<label>Letter<textarea aria-label="Letter" rows="16"></textarea></label>',
   'typed-message': '<label>Note<textarea aria-label="Note" rows="16"></textarea></label>',
   'new-line': '<div contenteditable="true" role="textbox" aria-multiline="true" aria-label="Page"><div>Languages: Python</div><div>Tools: Postman, Jest</div><div>Interests: chess</div></div>',
   'read-back': '<label>Reply<input aria-label="Reply"></label>',

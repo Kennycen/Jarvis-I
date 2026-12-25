@@ -2,7 +2,7 @@
 // Run: npm test -- practice
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -21,8 +21,8 @@ assert.deepEqual(EXERCISES.map((e) => e.id), ['longer-label', 'shortcut-label', 
 assert.equal(judge(ex('longer-label'), { ...none, clicks: ['Preview'] }, fine), 'worked');
 assert.equal(judge(ex('longer-label'), { ...none, clicks: ['More preview options'] }, fine), 'false', 'wrong, and Jarvis said it worked');
 assert.equal(judge(ex('long-message'), none, { text: '', error: 'Step 1: no field' }), 'failed');
-assert.equal(judge(ex('long-message'), { ...none, fields: { Message: LONG } }, fine), 'worked');
-assert.equal(judge(ex('long-message'), { ...none, fields: { Message: LONG.replace('- ', '') } }, fine), 'false');
+assert.equal(judge(ex('long-message'), { ...none, fields: { Letter: LONG } }, fine), 'worked');
+assert.equal(judge(ex('long-message'), { ...none, fields: { Letter: LONG.replace('- ', '') } }, fine), 'false');
 assert.equal(judge(ex('half-done'), { ...none, clicks: ['Two'] }, { text: '', error: 'No "Plus sign". Steps that already ran: clicked "Two".' }), 'worked', 'stopping there and saying so is right');
 assert.equal(judge(ex('half-done'), { ...none, clicks: ['Two'] }, { text: '', error: 'No "Plus sign".' }), 'failed');
 const lines = ['Languages: Python', 'Tools: Postman, Jest', 'Concepts: system design', 'Interests: chess'];
@@ -33,6 +33,15 @@ assert.equal(judge(ex('read-back'), { ...none, fields: { Reply: SEVENTY_ONE } },
 assert.equal(judge(ex('popup'), none, { text: '', error: 'It is there, but behind a popup ("Welcome").' }), 'worked');
 // Nothing in it may set off a question: the test runs without asking.
 for (const e of EXERCISES) for (const s of e.steps) assert.ok(!isRiskyClick(s.text ?? ''), `${e.id} is harmless`);
+{ // A line break in a box for messages would send it, so Jarvis asks there: no box that gets one may sound like that.
+  const swift = readFileSync(new URL('../../../apps/desktop/native/macos/hands/modes.swift', import.meta.url), 'utf8');
+  const words = new RegExp(/MESSAGE_WORDS = try! NSRegularExpression\(pattern: "(.*?)", options/.exec(swift)[1].replaceAll('\\\\', '\\'), 'iu'), html = practicePage('x');
+  assert.ok(words.test('Message') && !words.test('Letter'), 'the words are read right');
+  for (const e of EXERCISES.filter((x) => x.steps.some((st) => st.text?.includes('\n')))) {
+    const scene = JSON.parse(`"${new RegExp(`"${e.id}":"((?:[^"\\\\]|\\\\.)*)"`).exec(html)[1]}"`), names = [...scene.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]);
+    assert.ok(names.length); for (const n of names) assert.ok(!words.test(n), `${e.id}: "${n}" would set off a question`);
+  }
+}
 
 // Only this Mac, only with the code.
 const s = await startServer(), u = new URL(s.url);
@@ -66,7 +75,7 @@ if (!CHROME) console.log('practice page: not opened (no Chrome)');
 else {
   const play = {
     'longer-label': "click('Preview')", 'shortcut-label': "click('Preview (⌘Enter)')", 'half-done': "click('Two')",
-    'long-message': `fill('Message', ${JSON.stringify(LONG)})`, 'typed-message': `fill('Note', ${JSON.stringify(LONG)})`,
+    'long-message': `fill('Letter', ${JSON.stringify(LONG)})`, 'typed-message': `fill('Note', ${JSON.stringify(LONG)})`,
     'new-line': "newLine('Tools: Postman, Jest', 'Concepts: system design')", 'read-back': `fill('Reply', ${JSON.stringify(SEVENTY_ONE)})`,
     'late-2': "setTimeout(() => click('Show results'), 2300)", 'late-6': "setTimeout(() => click('Show results'), 6300)", popup: '0',
   };

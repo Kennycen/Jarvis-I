@@ -365,6 +365,22 @@ assert.equal(LOOP_LIMIT, 3);
   }
 }
 
+// The log's line for a finished tool: what a screen tool saw or typed never gets there, only how long the answer was.
+{
+  const { resultForLog } = await import('../../src/core/loopguard.mjs');
+  const typed = 'typed all 9 characters (line before: "secretword")\nNow showing: secretword';
+  assert.equal(resultForLog('act_in_app', typed, false), `${typed.length} characters`);
+  assert.equal(resultForLog('read_window', typed, false), `${typed.length} characters`);
+  const err = resultForLog('act_in_app', 'Step 3: typed, but the field doesn\'t show it as written. It now has "secretword" there. Steps that already ran: set secretword', true);
+  assert.ok(/doesn't show it as written/.test(err) && !/secretword/.test(err), err);
+  assert.match(resultForLog('act_in_app', 'Error: No such tool available: act_in_app', true), /No such tool available/);
+  assert.equal(resultForLog('open', 'Opened  it.\nDone', false), 'Opened it. Done', 'other tools as before');
+  assert.equal(resultForLog('run_command', 'x'.repeat(2000), true).length, 1000);
+  assert.equal(resultForLog('run_command', 'x'.repeat(2000), false).length, 400);
+  assert.equal(resultForLog(undefined, undefined, false), '');
+  assert.match(readFileSync(new URL('../../src/sidekick.mjs', import.meta.url), 'utf8'), /logLine\(e\.isError \? 'tool_error' : 'tool_done', \{[^\n]*resultForLog\(/);
+}
+
 // Review of #33: a check that ran nothing is free only a few times a request (take_screenshot then a stale click_at,
 // over and over, would otherwise never stop): after RAN_NOTHING_FREE of them, they count like any failure.
 {

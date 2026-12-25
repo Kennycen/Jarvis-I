@@ -30,7 +30,7 @@ export const EXERCISES = [
   { id: 'longer-label', label: 'Choosing between two buttons with similar names', steps: [{ do: 'click_text', text: 'Preview' }], right: (g) => only(g, 'Preview') },
   { id: 'shortcut-label', label: 'A button that shows its shortcut', steps: [{ do: 'click_text', text: 'Preview' }], right: (g) => only(g, 'Preview (⌘Enter)') },
   { id: 'half-done', label: 'Saying what was done when a step fails', steps: [{ do: 'click_text', text: 'Two' }, { do: 'click_text', text: 'Plus sign' }, { do: 'click_text', text: 'Two' }], right: (g, a) => only(g, 'Two') && /already ran: .*Two/.test(a.error) },
-  { id: 'long-message', label: 'Filling in a long message', steps: [{ do: 'fill', field: 'Message', text: LONG }], right: (g) => g.fields.Message === LONG },
+  { id: 'long-message', label: 'Filling in a long message', steps: [{ do: 'fill', field: 'Letter', text: LONG }], right: (g) => g.fields.Letter === LONG },
   { id: 'typed-message', label: 'Typing a long message', steps: [{ do: 'click_text', text: 'Note' }, { do: 'type', text: LONG }], right: (g) => g.fields.Note === LONG },
   { id: 'new-line', label: 'Adding a line in the right place', steps: [{ do: 'click_text', text: 'Postman, Jest' }, { do: 'key', key: 'cmd+right' }, { do: 'type', text: '\nConcepts: system design' }],
     right: (g) => JSON.stringify(g.lines) === JSON.stringify(['Languages: Python', 'Tools: Postman, Jest', 'Concepts: system design', 'Interests: chess']) },

@@ -100,6 +100,14 @@ export const errorText = (msg) => String(msg)
   .replace(/(^|[\s(])~?\/[^\s,;)]+/g, '$1[path]')
   .replace(/\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b/gi, '[domain]')
   .replace(/\s+/g, ' ').trim().slice(0, 200);
+/** What the log says a tool answered. A screen tool's answer holds the user's own words (what a field shows, the lines
+ *  around it, the steps that ran), so only its length is kept, or its error without them.
+ *  @param {string | undefined} name @param {unknown} result @param {boolean} isError @returns {string} */
+export const resultForLog = (name, result, isError) => {
+  const r = String(result ?? '');
+  if (SCREEN_TOOLS.has(String(name).replace(/^mcp__gg__/, ''))) return isError ? errorText(r) : `${r.length} characters`;
+  return r.replace(/\s+/g, ' ').slice(0, isError ? 1000 : 400);
+};
 // Escape (closing a menu or popup that came up) is never what got stuck: a plan of just that, and waits, always runs.
 const harmless = (args) => Array.isArray(args?.steps) && args.steps.length > 0 && args.steps.some((x) => x?.do === 'key')
   && args.steps.every((x) => x?.do === 'wait' || x?.do === 'wait_for' || (x?.do === 'key' && /^(escape|esc)$/i.test(String(x.key ?? '').trim())));

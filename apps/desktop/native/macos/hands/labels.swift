@@ -31,11 +31,12 @@ struct Rival { let label: String; let frame: CGRect; let rank: TextRank }
 func tie(_ hits: [Rival]) -> (String, String)? {
     guard let a = hits.first, a.rank.score > 0 else { return nil }
     let other = hits.dropFirst().first { b in
-        a.rank.score == b.rank.score && a.rank.dialog == b.rank.dialog && a.rank.web == b.rank.web && a.rank.leads == b.rank.leads
-            && bareLabel(textFold(a.label)) != bareLabel(textFold(b.label)) && !a.frame.contains(b.frame) && !b.frame.contains(a.frame)
+        sameRank(a.rank, b.rank) && bareLabel(textFold(a.label)) != bareLabel(textFold(b.label)) && !a.frame.contains(b.frame) && !b.frame.contains(a.frame)
     }
     return other.map { (a.label, $0.label) }
 }
+/// Two hits that fit the words equally well, but for their size.
+func sameRank(_ a: TextRank, _ b: TextRank) -> Bool { a.score == b.score && a.dialog == b.dialog && a.web == b.web && a.leads == b.leads }
 /// The hits that are, or sit inside, something that can be pressed. Two links to the same page (a video's picture and its
 /// title) are one choice, and so are two texts in one button.
 func rivals(_ hits: [TextHit]) -> [Rival] {
@@ -70,5 +71,7 @@ func labelChecks(_ check: (String, Bool) -> Void) {
     check("a button and the words in it aren't", tie([rival("Save file", "save", 0, 80), rival("Save file", "save", 0, 80)]) == nil)
     check("nor is a card and the button on it", tie([rival("Save this recipe", "save", 10, 50), rival("Save it for later", "save", 0, 400)]) == nil)
     check("an exact match is never a tie", tie([rival("Copy", "copy", 0, 80), rival("Copy text", "copy", 200, 80)]) == nil)
+    // Words that can be clicked but aren't a button: "Copy" is the full words, so "Copy link" and "Copy text" don't make a tie.
+    check("only hits as good as the first can tie with it", sameRank(rank("copy link", "copy", 900), rank("copy text", "copy", 400)) && !sameRank(rank("copy", "copy", 900), rank("copy link", "copy", 400)))
     check("nor is one that fits better than the rest", tie([rival("Copy link", "copy", 0, 80), rival("Don't copy", "copy", 200, 80)]) == nil)
 }

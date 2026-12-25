@@ -389,24 +389,30 @@ func inDialog(_ e: AXUIElement) -> Bool {
 }
 
 /// A piece of text on screen that holds the words.
-typealias TextHit = (el: AXUIElement, info: [String: Any], rank: TextRank, frame: CGRect, popup: Bool)
+typealias TextHit = (el: AXUIElement, info: [String: Any], rank: TextRank, frame: CGRect, over: Over)
 func findTextEls(_ app: AXUIElement, _ w: Win, _ query: String, hidden: Bool = false, limit: Int = 8) -> [(AXUIElement, [String: Any])] {
     findTextHits(app, w, query, hidden: hidden, limit: limit).map { ($0.el, $0.info) }
 }
-func findTextHits(_ app: AXUIElement, _ w: Win, _ query: String, hidden: Bool = false, limit: Int = 8) -> [TextHit] {
+/// behind: also those a dialog lies over, for frontHits to look at.
+func findTextHits(_ app: AXUIElement, _ w: Win, _ query: String, hidden: Bool = false, behind: Bool = false, limit: Int = 8) -> [TextHit] {
     guard let root = axWindow(app, w) else { return [] }
     let q = textFold(query.trimmingCharacters(in: .whitespacesAndNewlines))
     guard !q.isEmpty else { return [] }
     let win = CGRect(x: w.x, y: w.y, width: w.w, height: w.h)
     var hits: [(rank: TextRank, frame: CGRect, el: TextHit)] = []
     var dialogs: [CGRect] = [] // what each dialog covers: a modal one (a sheet, aria-modal) the whole window
+    var sheets: [CGRect] = []
     var stack: [(AXUIElement, Int, Bool)] = [(root, 0, false)]
     var visited = 0
     while let (el, depth, inside) = stack.popLast(), visited < 12000 {
         visited += 1
         let a = attrs(el, [kAXValueAttribute, kAXTitleAttribute, kAXDescriptionAttribute, "AXPlaceholderValue", kAXChildrenAttribute, kAXPositionAttribute, kAXSizeAttribute, kAXRoleAttribute, kAXSubroleAttribute, "AXModal"])
         let own = isModal(strOf(a[7]) ?? "", strOf(a[8]) ?? ""), dialog = inside || own
-        if own, let f = frameOf(a[5], a[6]) { dialogs.append(strOf(a[7]) == "AXSheet" || strOf(a[8]) == "AXDialog" || (a[9] as? Bool) == true ? win : f) }
+        if own, let f = frameOf(a[5], a[6]) {
+            let sheet = strOf(a[7]) == "AXSheet" || strOf(a[8]) == "AXDialog"
+            if sheet { sheets.append(win) }
+            dialogs.append(sheet || (a[9] as? Bool) == true ? win : f)
+        }
         let texts = a[0..<4].compactMap { strOf($0) }
         if let t = texts.first(where: { textFold($0).contains(q) }), let f = frameOf(a[5], a[6]), f.width > 1, f.height > 1, hidden || win.intersects(f) {
             let low = textFold(t.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -415,14 +421,13 @@ func findTextHits(_ app: AXUIElement, _ w: Win, _ query: String, hidden: Bool = 
             let role = strOf(a[7]) ?? ""
             let rank = TextRank(score: score, dialog: dialog, web: inWebPage(el), area: f.width * f.height, leads: leads(low, q))
             hits.append((rank, f, (el, ["text": String(t.prefix(80)), "match": ["exact", "word", "partial"][score], "role": ROLE_NAME[role] ?? role.replacingOccurrences(of: "AX", with: "").lowercased(),
-                                   "bounds": [Int(f.minX), Int(f.minY), Int(f.width), Int(f.height)]], rank, f, false)))
+                                   "bounds": [Int(f.minX), Int(f.minY), Int(f.width), Int(f.height)]], rank, f, .no)))
         }
         if depth < 60, let kids = a[4] as? [AXUIElement] {
             for k in kids.reversed() { stack.append((k, depth + 1, dialog)) }
         }
     }
-    // popup: a dialog is open and this isn't in it.
-    return rankTextHits(hits, dialogs: dialogs).prefix(limit).map { h in (h.el, h.info, h.rank, h.frame, !dialogs.isEmpty && !h.rank.dialog) }
+    return rankTextHits(hits, dialogs: behind ? [] : dialogs).prefix(limit).map { h in (h.el, h.info, h.rank, h.frame, overOf(h.rank.dialog, h.frame, dialogs: dialogs, sheets: sheets)) }
 }
 
 /// Activates what a piece of text belongs to: focuses a text field, else presses the element or the nearest
@@ -624,10 +629,12 @@ func typeInto(_ app: AXUIElement, _ e: AXUIElement, _ text: String) -> (ok: Bool
         }
         return (true, segs.compactMap { str($0.0, kAXValueAttribute) }.joined(separator: "/"))
     } else {
-        _ = pressKey("cmd+a"); typeText(String(text.drop { $0.isNewline || $0 == "\t" })) // as keys those would send the form or leave the field
+        let body = String(text.drop { $0.isNewline || $0 == "\t" }) // as keys those would send the form or leave the field
+        _ = pressKey("cmd+a")
+        if body.isEmpty { _ = pressKey("delete") } else { typeText(body) }
     }
     Thread.sleep(forTimeInterval: 0.12)
-    return (true, reread({ str(e, kAXValueAttribute) }, until: { $0 == nil || userBusy || isSecure(e) || fillTook($0!, text) }) ?? "")
+    return (true, reread({ str(e, kAXValueAttribute) }, until: { $0 == nil || userBusy || isSecure(e) || fillTook($0!, text, hint: str(e, "AXPlaceholderValue") ?? "") }) ?? "")
 }
 
 /// A menu item or list option with this text anywhere in the app: open dropdown menus and pickers often
@@ -1308,6 +1315,8 @@ func keyChunks(_ s: String, each: Bool) -> [String] {
         out.append(tail)
     }
 }
+/// Whether typing this presses Return for real somewhere (typeText): then it is checked like that key.
+func pressesReturn(_ text: String, each: Bool) -> Bool { keyChunks(text, each: each).contains { $0.count == 1 && $0.first!.isNewline } }
 /// each: the app shows no text field, so its keys go one by one.
 func typeText(_ s: String, each: Bool = false) {
     // The user took the mouse or keyboard: wait, then go on only if the text would still land in the same field.
@@ -1719,6 +1728,7 @@ case "--self-test":
     // Same session: click_text "Add a reply..." has to find the words when the page writes "Add a reply…".
     check("click_text \"Add a reply...\" finds \"Add a reply…\"", textFold("Add a reply\u{2026}").contains(textFold("Add a reply...")) && matchScore(textFold("Add a reply\u{2026}"), textFold("Add a reply...")) == 0)
     check("reading the screen tries both spellings of …", dotSpellings("Add a reply...").contains("Add a reply\u{2026}") && dotSpellings("Add a reply\u{2026}").contains("Add a reply...") && dotSpellings("Upload") == ["Upload"])
+    check("text whose break goes in as a real Return is checked like one", pressesReturn("\nab", each: false) && pressesReturn("name\n", each: true) && !pressesReturn("name\n", each: false) && !pressesReturn("name", each: true))
     check("a field that kept its old text still stops", !typingTook(before: "old search", now: "old search", text: "new"))
     check("a field that shows the typing counts", typingTook(before: "", now: "Eric Tech", text: "Eric Tech"))
     // Review of #33: the pause before keys after a click_at was only for the OCR fallback's click; the model's own
@@ -2165,8 +2175,10 @@ case "act":
             var hit: (AXUIElement, [String: Any])?
             var opened = ""
             var two: (String, String)? // two buttons the words fit equally well: neither is clicked
+            var behind = false // the words are there, with a popup over them
             let look = { (win: Win) -> (AXUIElement, [String: Any])? in
-                let hits = findTextHits(app, win, q).filter { clickMatch($0.info) && !($0.popup && isCovered($0.el, win.pid)) }
+                let (hits, hid) = frontHits(findTextHits(app, win, q, behind: true, limit: 40).filter { clickMatch($0.info) }, win.pid)
+                behind = behind || hid
                 two = tie(rivals(hits))
                 return hits.first.map { ($0.el, $0.info) }
             }
@@ -2203,13 +2215,10 @@ case "act":
                     }
                 }
             }
-            if hit == nil, !q.isEmpty, s["near"] == nil {
-                // Behind a popup: said, or the agent would find the words in a picture and click the popup.
-                let m = missing(app, w, q), behind = findTextHits(app, w, q).contains { $0.popup && clickMatch($0.info) }
-                if behind || (m["covered"] as? Bool) == true {
-                    let name = (m["popup"] as? String).flatMap { $0.isEmpty ? nil : " (\"\(qt($0))\")" } ?? ""
-                    out(["ok": false, "error": "Step \(i + 1): \"\(qt(q))\" is there, but behind a popup\(name), so nothing was clicked. Close the popup first, then try again.", "done": done])
-                }
+            if hit == nil, behind {
+                // Said, or the agent would find the words in a picture and click the popup.
+                let name = (missing(app, w, q)["popup"] as? String).flatMap { $0.isEmpty ? nil : " (\"\(qt($0))\")" } ?? ""
+                out(["ok": false, "error": "Step \(i + 1): \"\(qt(q))\" is there, but behind a popup\(name), so nothing was clicked. Close the popup first, then try again.", "done": done])
             }
             guard !q.isEmpty, let (e, info) = hit else {
                 out(["ok": false, "error": "Step \(i + 1): no visible text \"\(qt(s["text"] ?? ""))\" in \(w.app). Check the exact words with a screenshot or read_window.", "done": done])
@@ -2239,10 +2248,11 @@ case "act":
                 out(["ok": false, "error": "Step \(i + 1): the cursor isn't in a text field, so typing would go nowhere. \(tip)", "done": done])
             }
             let text = s["text"] as? String ?? "", into = focusedEl(app), before = into.flatMap { str($0, kAXValueAttribute) }
+            let selected = into.flatMap { attr($0, kAXSelectedTextAttribute) as? String } // "" when nothing is, nil when the field doesn't tell
             if text.hasPrefix("\t") { out(["ok": false, "error": "Step \(i + 1): a text can't start with a tab, so nothing was typed. Use {do:'key', key:'tab'} for that, then type the rest.", "done": done]) }
             checkTyping(text, into: into, label: "", s, w.pid)
-            // A break at the start is a real Return: it may press what Return presses there, like a dialog's button.
-            if text.first?.isNewline == true, !isMessageBox(focusOf(into), app: NSRunningApplication(processIdentifier: w.pid)?.bundleIdentifier) { checkKey("return", s, app, w.pid) }
+            // A break that goes in as a real Return may press what Return presses there, like a dialog's button.
+            if pressesReturn(text, each: hidden), !isMessageBox(focusOf(into), app: NSRunningApplication(processIdentifier: w.pid)?.bundleIdentifier) { checkKey("return", s, app, w.pid) }
             emitStep(i, "type", into, text: text)
             typeText(text, each: hidden)
             if userBusy || wrongFront != nil { break }
@@ -2252,8 +2262,9 @@ case "act":
             var unconfirmed = false, line = "typed text"
             if !hidden, !text.isEmpty, into.map({ axRole($0) != "AXSecureTextField" && str($0, kAXSubroleAttribute) != "AXSecureTextField" }) ?? true {
                 Thread.sleep(forTimeInterval: 0.12)
-                let verdict = { (now: String?) in typeVerdict(before: before, now: now, text: text) }
-                let now = reread({ into.flatMap { str($0, kAXValueAttribute) } }, until: { ![.changed, .dropped].contains(verdict($0)) })
+                let verdict = { (now: String?) in typeVerdict(before: before, now: now, text: text, selected: selected) }
+                // Unconfirmed and still as it was: a page that shows the text late.
+                let now = reread({ into.flatMap { str($0, kAXValueAttribute) } }, until: { v in verdict(v) == .took || (verdict(v) == .unconfirmed && (v == nil || v == "" || v != before)) })
                 switch verdict(now) {
                 case .dropped:
                     out(["ok": false, "error": "Step \(i + 1): typed, but the text field still shows \"\(qt(told(focusOf(into).label, now ?? "")))\", so I stopped before the next step. Use {do:'fill', field, text} instead, or the open tool for a web address or a site's search results page.", "done": done])
@@ -2291,16 +2302,19 @@ case "act":
             checkTyping(text, into: e, label: label, s, w.pid)
             emitStep(i, "fill", e, label: label, text: text)
             let isDate = ["AXDateField", "AXTimeField", "AXDateTimeArea"].contains(axRole(e))
+            let was = str(e, kAXValueAttribute) ?? "", hint = str(e, "AXPlaceholderValue") ?? "", readable = ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"].contains(axRole(e)) && !isSecure(e)
+            // Something else is there now (an editor that made bullets of it): typing it all again would do the same.
+            func rewritten(_ r: (ok: Bool, shows: String)) -> Bool { r.ok && readable && fillVerdict(before: was, shows: r.shows.trimmingCharacters(in: .whitespacesAndNewlines), text: text, hint: hint) == .changed }
             func took(_ r: (ok: Bool, shows: String)) -> Bool {
                 guard r.ok else { return false }
                 let sh = r.shows.trimmingCharacters(in: .whitespacesAndNewlines)
                 if axRole(e) == "AXSecureTextField" || str(e, kAXSubroleAttribute) == "AXSecureTextField" { return sh.isEmpty || sh.count == text.count }
-                if ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"].contains(axRole(e)) { return fillTook(sh, text) }
+                if ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"].contains(axRole(e)) { return fillTook(sh, text, hint: hint) }
                 return true
             }
             let busy = (ok: false, shows: "")
             var r = inBackground && isDate ? withRealCursor { typeInto(app, e, text) } ?? busy : typeInto(app, e, text)
-            if inBackground, !userBusy, !took(r) { r = withRealCursor { typeInto(app, e, text) } ?? busy }
+            if inBackground, !userBusy, !took(r), !rewritten(r) { r = withRealCursor { typeInto(app, e, text) } ?? busy }
             if userBusy || needsDrive || wrongFront != nil { break }
             if !r.ok { out(["ok": false, "error": "Step \(i + 1): couldn't put the cursor in \"\(qt(label))\", so nothing was typed.", "done": done]) }
             let shows = r.shows.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2311,7 +2325,10 @@ case "act":
                 out(["ok": false, "error": "Step \(i + 1): the password field shows \(shows.count) characters, not \(text.count). Fill it again.", "done": done])
             }
             let plain = !secure && ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"].contains(axRole(e))
-            if plain, !fillTook(shows, text) {
+            if rewritten(r) {
+                out(["ok": false, "error": "Step \(i + 1): filled in \"\(qt(label))\", but the field doesn't show it as written. It now has \"\(qt(told(label, shows)))\" there. Don't type it again: look at what is there and fix only what's wrong.", "done": done + ["filled in \(label) (not as written)"]])
+            }
+            if plain, !fillTook(shows, text, hint: hint) {
                 var settable: DarwinBoolean = true
                 AXUIElementIsAttributeSettable(e, kAXValueAttribute as CFString, &settable)
                 if shows.isEmpty, !settable.boolValue || ((attr(e, "AXReadOnly") as? Bool) == true) {
