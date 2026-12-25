@@ -2591,6 +2591,11 @@ case "act":
                     let find = { frontHits(findTextHits(app, w, q, behind: true, limit: 40).filter { clickMatch($0.info) }, w.pid) }
                     var (hits, hid) = find()
                     if hits.isEmpty, !hid, scrollToText(app, w, q) { (hits, hid) = find() }
+                    // Right after a page changes, Chrome tells of its new words a moment later.
+                    if hits.isEmpty, !hid {
+                        _ = changedLater(within: 1.5, every: 0.1) { (hits, hid) = find(); return !hits.isEmpty || hid }
+                        if hits.isEmpty, !hid, scrollToText(app, w, q) { (hits, hid) = find() }
+                    }
                     if hits.isEmpty, hid { out(["ok": false, "error": "Step \(i + 1): \"\(qt(q))\" is there, but behind a popup, so nothing was dragged. Close the popup first, then try again.", "done": done]) }
                     guard let h = hits.first else { out(["ok": false, "error": "Step \(i + 1): no visible text \"\(qt(q))\" in \(w.app). Check the exact words with a screenshot or read_window.", "done": done]) }
                     if let (a, b) = tie(rivals(hits)) { out(["ok": false, "error": "Step \(i + 1): two things fit \"\(qt(q))\" equally well: \"\(qt(a))\" and \"\(qt(b))\". Nothing was dragged. Use the full words of the one you mean.", "done": done]) }

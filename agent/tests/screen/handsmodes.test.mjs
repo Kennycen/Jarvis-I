@@ -74,6 +74,9 @@ if (process.platform === 'darwin') { // Dragging: both ends reach the helper as 
   assert.deepEqual(plans().at(-1).steps, [{ do: 'drag', text: 'Invoice', to: { text: 'Done' } }], 'words win over a guess in pixels');
   process.env.FAKE_CONTROLS = JSON.stringify([{ id: 1, role: 'button', label: 'Card', bounds: [1, 1, 50, 20] }, { id: 2, role: 'button', label: 'Slot', bounds: [1, 90, 50, 20] }]);
   await run('read_window', { target: 'Mail' });
+  // Its words aren't there: the AI and the log hear why, as with click_text.
+  const missed = await t.act([{ do: 'drag', text: 'Canvas', to: { text: 'Done' } }]).then(() => null, (e) => e);
+  assert.match(missed.message, /no visible text "Canvas" in Mail/); assert.ok(missed.why, 'the reason goes in the log');
   await t.act([{ do: 'drag', id: 1, to: { id: 2 } }]);
   delete process.env.FAKE_CONTROLS;
   const s = plans().at(-1).steps[0];

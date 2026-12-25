@@ -31,6 +31,8 @@ for (const name of ["a label's … matches three typed dots", 'a field with no v
   assert.match(shot, /guard let img = direct\(id, maxPx: maxPx\) \?\? viaFile\(/);
   assert.match(shot, /guard tool\(.+limit: TOOL_LIMIT\) else \{ return nil \}/);
 }
+// Right after a page changes, Chrome tells of its new words a moment later: both ends of a drag are looked for again.
+assert.match(src, /if hits\.isEmpty, !hid \{\s*_ = changedLater\(within: 1\.5, every: 0\.1\) \{[^}]*find\(\)/);
 // Password managers are off limits like the terminal: every click, key and scroll asks handsOff first.
 assert.match(src, /return HANDS_OFF\[id\] \?\? \(Vaults\.matches\(bundle: id,/);
 if (process.platform !== 'darwin' || spawnSync('swiftc', ['--version']).status !== 0) {

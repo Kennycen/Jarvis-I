@@ -28,7 +28,7 @@ Mac, Windows and Linux, for people who aren't technical.
 | 7e | Smarter Jarvis | built and installed (24 December): listening (smart pause, tap setting, stray talk), common sense, one hands-free switch, the last 10 minutes, clearer rules for cards, and the before-and-after test. Next: the owner tries it with their own voice; the same test with Gemini, a few requests a day (its free tier allows about 20) |
 | 7f | The camera | built and installed (25 December); the owner tried it and says it works (the log shows one look with the real camera). Still to try: a barcode, small print, and looking through it in a call |
 | 7g | Actions that are right | done and merged ([design](superpowers/specs/2026-12-25-accurate-actions-design.md), [plan](superpowers/plans/2026-12-25-accurate-actions.md)): a test of clicking and typing (4 of 10 before, 10 of 10 after), and the fixes. Reviewed and fixed; the tries by hand were skipped. Next: prove that a whole task worked |
-| 7h | Dragging, sharing questions and done checks | built on `feat/drag-share-done` ([plan](superpowers/plans/2026-12-25-drag-share-and-done-checks.md)): three ideas from Freefall, rebuilt. All checks pass. Next: install it, run the clicking test in Background (10) and Drive (13), and the tries by hand at the end of the plan |
+| 7h | Dragging, sharing questions and done checks | built on `feat/drag-share-done` ([plan](superpowers/plans/2026-12-25-drag-share-and-done-checks.md)): three ideas from Freefall, rebuilt. Installed (25 December); the clicking test in Drive gave 12 of 13, and the drag is fixed but not tried again. Next: that, the test in Background (10), and the tries by hand at the end of the plan |
 | 8 | Licence check and the first Mac download | [planned](FIRST-DOWNLOAD.md), on hold until the owner has tested everything |
 
 The plans and designs of finished work were removed on 24 December 2026; they are in git history, under `docs/superpowers/` and `docs/design/`.
@@ -95,16 +95,18 @@ scripts/check.sh
 
 ## Known problems
 
-- **Double clicks, right clicks, dragging and done checks weren't tried in a real app (25 December).** The rules have tests and stand-ins; a helper started by hand has no Accessibility
-  permission. Try first: the clicking test in Drive, then the list at the end of the plan. Also not measured: what the extra looks cost (0.15 s limit in `main.swift`, `judged`; up to 1.5 s more when nothing seems to change).
-  If apps give odd answers about what is at a spot, `sameSpot` refuses clicks that would have been fine.
-  The Windows helper has none of this. A wrong result that does change the screen isn't noticed. File, Open and Cmd+O in the Finder can still start a script, as before.
+- **Dragging hasn't worked in a real app yet (25 December).** The clicking test in Drive, installed app, Chrome: 12 of 13. Double-click and right-click worked. The drag gave up after
+  0.1 s with "no visible text", just after the page changed. Likely, not proven: Chrome hadn't told of its new words yet; `click_text` gets past that by reading a picture, a drag
+  doesn't. It now looks again for 1.5 s, and the log says `why` if it still misses. Next: run the test again, then in Background (10), then the list at the end of the plan.
+- **A press that changes nothing visible costs about 1.5 s more** (first two exercises: 1.2 and 0.8 s before, 2.3 and 2.4 s now), because Jarvis looks again before it doubts. The limit is in
+  `main.swift` (`changedLater`). If apps give odd answers about what is at a spot, `sameSpot` refuses clicks that would have been fine.
+- **Done checks and dragging:** the Windows helper has none of this. A wrong result that does change the screen isn't noticed. File, Open and Cmd+O in the Finder can still start a script, as before.
 - **The camera was tried once for real (25 December):** one look, with Claude Sonnet 5.5, worked and took 6.2 s, which may include macOS asking for permission. Not tried: a barcode
   and shops, small print, and "look through my camera" in a call; those only ran with stand-ins (`JARVIS_TEST_CAMERA` puts a picture file in the camera's place). If a look
   stays slow: about 0.9 s of it is waiting for the light to settle (`SETTLE` in `camera.swift`).
   Mac only, and not from the phone. The AI decides when it is meant; if words from a page or window were read in the same request, Jarvis asks first
   (not with "Skip Allow prompts" on). Shops and prices are as good as the web search of the AI in use.
-- **After an install macOS can ask again for Jarvis's saved keys (seen twice, 24 December).** `jarvis-hands` waits 15 s for the answer, then the log says "keychain unavailable"
+- **After an install macOS can ask again for Jarvis's saved keys (seen three times, 24 and 25 December).** `jarvis-hands` waits 15 s for the answer, then the log says "keychain unavailable"
   and the link for other AI apps stays off until Jarvis is opened again. Next: say so in the panel, and try again by itself.
 - **The last 10 minutes (24 December):** a private window in Safari can't be told from a normal one, so its title is kept; Chrome, Edge and Firefox say it in the title. With a
   Claude sign-in, Claude Code keeps its own copy of what is sent, in `~/.gg/claude-code/config/projects`; "Who gets what" says so. Mac only.

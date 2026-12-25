@@ -708,8 +708,13 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
     try { return await send(plan, start); } catch (err) {
       const i = +(/^Step (\d+): no visible text "/.exec(String(err?.message ?? err))?.[1] ?? 0) - 1; // counted in the whole plan
       const s = plan.steps[i - start.from];
-      if (s?.do !== 'click_text' || s.near || !String(s.text ?? '').trim()) throw err;
       const where = plan.window != null ? `window:${plan.window}` : plan.app ? `app:${plan.app}` : 'front';
+      if (s?.do === 'drag') { // not read off a picture: both ends have to be things the app itself tells of
+        const m = await whyMissed(where, /no visible text "(.*?)" in /.exec(String(err.message))?.[1] ?? '', ctx?.signal);
+        err.message += m.text; err.why = m.why;
+        throw err;
+      }
+      if (s?.do !== 'click_text' || s.near || !String(s.text ?? '').trim()) throw err;
       const q = String(s.text).trim(), bare = q.replace(/[\s.:?!,;\u2026]+$/, '');
       let hits = await ocrFind(where, q);
       if (!hits.length && bare && bare !== q) hits = await ocrFind(where, bare); // reading can drop a trailing "?" or ":"
