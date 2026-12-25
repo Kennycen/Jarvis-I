@@ -208,6 +208,7 @@ scripts/check.sh
   When something else is there, it stops and says what, and not to type it again. The field is read again for up to a second first, because a page shows long text late.
 - **Waiting for the page** (`hands/loaded.swift`): `open` waits for a web page, 8 seconds at most, and says whether it has loaded, is still loading or has no window. Instant commands don't wait.
   A new step, `wait_for`, waits until given words show (5 seconds, 10 at most). A plan that only waits gives the AI the window's contents. macOS only: on Windows `wait_for` is a plain wait.
+- **"No such tool available: open"** (5 times in 3 requests, only when signed in with Claude): Claude called the tool by the short name our instructions use. They now end with how the real names start (`models/claudecode.mjs`).
 
 ### 2026-12-25: Jarvis can look through the camera
 
