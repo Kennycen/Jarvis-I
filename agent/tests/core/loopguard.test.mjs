@@ -154,6 +154,7 @@ assert.equal(LOOP_LIMIT, 3);
     ['Ken said no, so I didn\'t click "secret" (nothing after it ran either).', 'declined'],
     ['Step 1: two buttons fit "copy" equally well: "Copy link" and "Copy text". Nothing was clicked. Use the full words of the one you mean, or add near.', 'ambiguous'],
     ['Step 1: "secret" appears 3 times on screen, so I didn\'t guess which. Take a screenshot and use click_at on the one you mean.', 'ambiguous'],
+    ['Step 2: typed, but the field doesn\'t show it as written. It now has "secret" there. Don\'t type it again: look at what is there and fix only what\'s wrong. Steps that already ran: clicked secret, typed text (not as written). Don\'t repeat them; go on from there.', 'changed_text'],
     ['Step 4: typed, but the text field still shows "secret", so I stopped before the next step.', 'not_typed'],
     ['Step 2: the cursor isn\'t in a text field, so typing would go nowhere.', 'not_typed'],
     ['Something was clicked or opened since that screenshot, so it may be out of date. Take a new screenshot.', 'needs_look'],

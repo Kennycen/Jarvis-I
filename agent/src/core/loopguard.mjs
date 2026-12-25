@@ -70,6 +70,7 @@ const REASONS = [
   [/no visible text|no text "/, 'no_visible_text'],
   [/no control with id|id is out of date|No control \d+/, 'stale_id'],
   [/appears \d+ times on screen|two buttons fit "/, 'ambiguous'],
+  [/doesn't show it as written/, 'changed_text'],
   [/typed, but the text field still shows|cursor isn't in a text field/, 'not_typed'],
   [/Take a (new )?screenshot( first)?[.,]|Look again first|Call read_window on this window first/, 'needs_look'],
   [/is in front instead of|came to the front|Couldn't bring/, 'wrong_app'],

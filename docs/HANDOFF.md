@@ -204,6 +204,8 @@ scripts/check.sh
 - **The right button** (`hands/labels.swift`): a shortcut in brackets and invisible direction marks no longer count as part of a label, so "Send" is Gmail's "Send (⌘Enter)" and not the smaller "More send options".
   Words at the start of a label beat words later on. When two buttons fit equally well, nothing is clicked and the AI is told both names. The safety check still gets the full label.
 - **A plan that stops halfway** says which steps already ran (`core/ranalready.mjs`), so the AI goes on from there. After a "no" it only says what was done. The log never gets those names.
+- **Typing counts only when all of it is there** (`hands/typed.swift`): a filled field is compared in full, typed text has to be there once more than before, and the result names the line before and after it.
+  When something else is there, it stops and says what, and not to type it again. The field is read again for up to a second first, because a page shows long text late.
 
 ### 2026-12-25: Jarvis can look through the camera
 

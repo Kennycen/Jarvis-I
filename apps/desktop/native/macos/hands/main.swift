@@ -556,20 +556,6 @@ func onlyInvisible(_ s: String) -> Bool {
     let zw: Set<Unicode.Scalar> = ["\u{200B}", "\u{200C}", "\u{200D}", "\u{2060}", "\u{FEFF}"]
     return s.unicodeScalars.contains { zw.contains($0) } && s.unicodeScalars.allSatisfy { zw.contains($0) || CharacterSet.whitespacesAndNewlines.contains($0) }
 }
-/// Whether typing reached the field, from its value before and after: it changed, or shows the text, or it's a web
-/// document's hidden input (nothing to read back there; the result shows on screen). A real field that still shows
-/// what it held (an app that dropped keys sent in the background) is a stop: a following Return would submit that.
-func typingTook(before: String, now: String, text: String) -> Bool {
-    now != before || fold(now).contains(fold(text).prefix(40)) || (onlyInvisible(before) && onlyInvisible(now))
-}
-
-enum TypeVerdict { case took, dropped, unconfirmed }
-/// Whether typed text landed, from the focused field's value before and after (nil: the field gives none to read).
-/// With nothing to read back it's unconfirmed: never reported as plain success.
-func typeVerdict(before: String?, now: String?, text: String) -> TypeVerdict {
-    guard let now else { return .unconfirmed }
-    return typingTook(before: before ?? "", now: now, text: text) ? .took : .dropped
-}
 /// The done line for typing that couldn't be read back; the sidecar keys its "check the screen" note on it.
 let TYPED_UNCONFIRMED = "typed text, but couldn't confirm the field took it (check the screen)"
 
@@ -640,7 +626,7 @@ func typeInto(_ app: AXUIElement, _ e: AXUIElement, _ text: String) -> (ok: Bool
         _ = pressKey("cmd+a"); typeText(text)
     }
     Thread.sleep(forTimeInterval: 0.12)
-    return (true, str(e, kAXValueAttribute) ?? "")
+    return (true, reread({ str(e, kAXValueAttribute) }, until: { $0 == nil || userBusy || isSecure(e) || fillTook($0!, text) }) ?? "")
 }
 
 /// A menu item or list option with this text anywhere in the app: open dropdown menus and pickers often
@@ -1694,6 +1680,7 @@ case "--self-test":
     func check(_ name: String, _ ok: Bool) { print("\(ok ? "ok" : "FAIL") \(name)"); if !ok { bad += 1 } }
     missingChecks(check)
     labelChecks(check)
+    typedChecks(check)
     let win = { (id: Int, title: String, w: Double, h: Double) in Win(id: id, pid: 1, app: "App", title: title, x: 0, y: 0, w: w, h: h) }
     check("a small untitled button over the main window is passed over", mainWindow([win(1, "", 183, 88), win(2, "CapCut", 1800, 1066)])?.id == 2)
     check("even when the main window is untitled", mainWindow([win(1, "", 183, 88), win(2, "", 1800, 1066)])?.id == 2)
@@ -2243,19 +2230,23 @@ case "act":
             // Typing the app dropped (some ignore keys sent in the background) must stop here: a following
             // Return would submit whatever the field held before. A field with no value to read back can't be
             // checked, so it's reported as unconfirmed instead of typed.
-            var unconfirmed = false
+            var unconfirmed = false, line = "typed text"
             if !hidden, !text.isEmpty, into.map({ axRole($0) != "AXSecureTextField" && str($0, kAXSubroleAttribute) != "AXSecureTextField" }) ?? true {
                 Thread.sleep(forTimeInterval: 0.12)
-                let now = into.flatMap { str($0, kAXValueAttribute) }
-                switch typeVerdict(before: before, now: now, text: text) {
+                let verdict = { (now: String?) in typeVerdict(before: before, now: now, text: text) }
+                let now = reread({ into.flatMap { str($0, kAXValueAttribute) } }, until: { ![.changed, .dropped].contains(verdict($0)) })
+                switch verdict(now) {
                 case .dropped:
                     out(["ok": false, "error": "Step \(i + 1): typed, but the text field still shows \"\(qt(told(focusOf(into).label, now ?? "")))\", so I stopped before the next step. Use {do:'fill', field, text} instead, or the open tool for a web address or a site's search results page.", "done": done])
+                case .changed:
+                    let there = told(focusOf(into).label, changedPart(before ?? "", now ?? ""))
+                    out(["ok": false, "error": "Step \(i + 1): typed, but the field doesn't show it as written. It now has \"\(qt(there))\" there. Don't type it again: look at what is there and fix only what's wrong.", "done": done + ["typed text (not as written)"]])
                 case .unconfirmed: unconfirmed = true
-                case .took: break
+                case .took: line = typedLine(text, now: now ?? "", label: focusOf(into).label)
                 }
             }
             let canvas = into.flatMap { str($0, kAXValueAttribute) }.map(onlyInvisible) ?? false
-            done.append(hidden ? "typed text (the app doesn't show its fields, so check the result on screen)" : canvas ? "typed text (a page drawn without readable text, so check the result on screen)" : unconfirmed ? TYPED_UNCONFIRMED : "typed text")
+            done.append(hidden ? "typed text (the app doesn't show its fields, so check the result on screen)" : canvas ? "typed text (a page drawn without readable text, so check the result on screen)" : unconfirmed ? TYPED_UNCONFIRMED : line)
         case "fill":
             // A form field by its label, placeholder or id: put the cursor in it, replace its text, check it took.
             let text = s["text"] as? String ?? ""
@@ -2285,7 +2276,7 @@ case "act":
                 guard r.ok else { return false }
                 let sh = r.shows.trimmingCharacters(in: .whitespacesAndNewlines)
                 if axRole(e) == "AXSecureTextField" || str(e, kAXSubroleAttribute) == "AXSecureTextField" { return sh.isEmpty || sh.count == text.count }
-                if ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"].contains(axRole(e)) { return (sh.isEmpty && text.isEmpty) || fold(sh).contains(fold(text).prefix(40)) }
+                if ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"].contains(axRole(e)) { return fillTook(sh, text) }
                 return true
             }
             let busy = (ok: false, shows: "")
@@ -2301,7 +2292,7 @@ case "act":
                 out(["ok": false, "error": "Step \(i + 1): the password field shows \(shows.count) characters, not \(text.count). Fill it again.", "done": done])
             }
             let plain = !secure && ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"].contains(axRole(e))
-            if plain, !shows.isEmpty || !text.isEmpty, !fold(shows).contains(fold(text).prefix(40)) {
+            if plain, !fillTook(shows, text) {
                 var settable: DarwinBoolean = true
                 AXUIElementIsAttributeSettable(e, kAXValueAttribute as CFString, &settable)
                 if shows.isEmpty, !settable.boolValue || ((attr(e, "AXReadOnly") as? Bool) == true) {
@@ -2309,7 +2300,7 @@ case "act":
                 }
                 out(["ok": false, "error": "Step \(i + 1): typed into \"\(qt(label))\" but it shows \"\(qt(told(label, shows)))\". If a cookie banner or pop-up covers the page, close it first (click_text its button), then fill again; otherwise check the field with read_window.", "done": done])
             }
-            done.append("\(label) = \"\(axRole(e) == "AXSecureTextField" ? "••••" : told(label, shows, 60))\"")
+            done.append("\(label) = \"\(axRole(e) == "AXSecureTextField" ? "••••" : told(label, shows, 60))\"\(plain && !text.isEmpty ? " (all \(text.count) characters)" : "")")
             controls = walk(app, w)
         case "choose":
             // A dropdown (native, custom or a picker) by label or id: open it, find the option (scrolling the
