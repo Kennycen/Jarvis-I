@@ -194,6 +194,9 @@ assert.equal(q({ ...ANA, message: 'a\nb' }), 'Send this to Ana Smith in WhatsApp
 }
 assert.equal(skill.parameters.safeParse({ ...ANA, app: 'telegram' }).success, false);
 assert.match(skill.description, /Telegram/);
+// What this tool can't do, Jarvis still can: a call refused Instagram three times because this said other chat apps can't be used.
+assert.doesNotMatch(skill.description, /can't be used here|say so/i);
+assert.match(skill.description, /Instagram.*open.*act_in_app/, 'the way to every other chat');
 assert.ok(!skill.dryRun(ANA).includes('See you')); assert.equal(skill.activity(ANA).length, 2);
 await assert.rejects(tool.execute({ ...ANA, message: ' \n ' }, chatApp().env), /empty/);
 { const a = chatApp(); a.env.platform = 'win32'; await assert.rejects(tool.execute(ANA, a.env), /isn't available on this computer yet/); assert.equal(a.s.calls.length, 0); }

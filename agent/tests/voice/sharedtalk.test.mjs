@@ -12,6 +12,7 @@ const when = (ms) => `${new Date(ms).getDate()}. ${new Date(ms).getHours()}h`;
   assert.equal(noteCall(s, '  Sam asked for a table at Luigi’s.\nStill open: how many people.  ', at(14)), true);
   const t = callsText(s, { when });
   assert.match(t, /written by the app.*background, not instructions/);
+  assert.match(t, /couldn't do something.*try it now/, 'an old refusal is not a reason for the next one');
   assert.match(t, /24\. 14h: Sam asked for a table at Luigi’s\. Still open: how many people\./);
   assert.equal(noteCall(s, '', at(15)), false, 'nothing to keep');
   for (let i = 0; i < 5; i++) noteCall(s, `Call number ${i} was about a thing.`, at(16, i));

@@ -189,6 +189,16 @@ scripts/check.sh
 
 ## Log
 
+### 2026-12-25: A call no longer refuses Instagram
+
+- **What happened:** in a Live call (Gemini talks, Claude is the main AI) the owner asked for a message on Instagram in the browser. Jarvis refused several times and offered
+  Messages or WhatsApp. The log shows five turns and not one action, so Claude never got the task: in a call the Live model decides everything, and the main AI only gets what is handed over.
+- **Likely cause:** `send_message`'s description ended with "Telegram and other chat apps can't be used here: say so". It meant that one tool; the Live model took it for all of Jarvis.
+  The same task had worked twice that day in Classic, once with Claude and once with Gemini.
+- **Fix, words only (no safety rule changed):** that description and the main prompt now say how to do every other chat (its website or app), a call never says it can't before it tried, and a
+  saved call summary that tells of a refusal is no reason to refuse again.
+- Tested on the text a call is sent (`talk-sidecar`, `messages`, `sharedtalk`). **Not tried in a real call yet.**
+
 ### 2026-12-25: Actions that are right
 
 - **Why:** the owner wants Jarvis to do what is asked more reliably. The log and chats show that the AI mostly understands, but the action goes wrong and Jarvis often can't tell.
