@@ -1360,93 +1360,13 @@
   }
 
   // ---------------------------------------------------------------- flow diagrams
-  // The sidecar sends the layers (which nodes share a row, in what order, and the lanes long links pass through);
-  // here they get sizes from their words and places, and the links between them become pen strokes.
+  // flowlines.js says where each node goes and how the lines run; here they become pen strokes.
   const NODEF = `500 12px ${MONO}`;
-  const bez = (a, c1, c2, b, n = 14) => Array.from({ length: n + 1 }, (_, k) => { const t = k / n, u = 1 - t; return [0, 1].map((d) => u * u * u * a[d] + 3 * u * u * t * c1[d] + 3 * u * t * t * c2[d] + t * t * t * b[d]); });
-  // right: layers run left to right instead of top to bottom. wrapW: the widest a node's words may be.
-  function layoutFlow(m, right, wrapW) {
-    const { layers, via, back } = m.lay, byId = new Map(m.nodes.map((n) => [n.id, n])), box = new Map(), rank = new Map();
-    layers.forEach((ids, r) => ids.forEach((id) => {
-      rank.set(id, r);
-      const n = byId.get(id);
-      if (!n) { box.set(id, { id, w: 8, h: 8, lane: true }); return; }
-      const rows = wrapRows(n.text, wrapW, NODEF), tw = Math.max(...rows.map((q) => textW(q, NODEF)));
-      box.set(id, { id, n, rows, layer: r, w: Math.max(56, Math.ceil(tw) + (n.shape === 'diamond' ? 44 : 24)), h: rows.length * 15 + 15 });
-    }));
-    const main = (q) => (right ? q.w : q.h), cross = (q) => (right ? q.h : q.w), GAP = right ? 14 : 22;
-    // Each link as the chain of things it passes, first layer to last; a link that closes a loop runs the other way.
-    const chains = m.links.map((l, k) => { const up = back.includes(k); return { k, l, up, ids: [up ? l.to : l.from, ...(via[k] ?? []), up ? l.from : l.to], words: l.label ? wrapRows(l.label, 104, SMALL) : null }; })
-      .filter((q) => q.ids.every((id) => box.has(id)) && q.l.from !== q.l.to);
-    const segs = chains.flatMap((q) => q.ids.slice(1).map((id, j) => [q.ids[j], id]));
-    // Room between two layers: more where a link's words sit there (beside its start).
-    const gaps = layers.map(() => (right ? 46 : 38));
-    for (const q of chains) { if (!q.words) continue; const g = q.up ? rank.get(q.ids.at(-1)) - 1 : rank.get(q.ids[0]); gaps[g] = Math.max(gaps[g], right ? Math.max(...q.words.map((r) => textW(r, SMALL))) + 30 : q.words.length * 13 + 30); }
-    const at = [], thick = layers.map((ids) => Math.max(...ids.map((id) => main(box.get(id)))));
-    let u = 14; layers.forEach((_, r) => { at.push(u); u += thick[r] + (r < layers.length - 1 ? gaps[r] : 0); });
-    // Across: in order, no closer than their sizes allow, each as near as it can be to the middle of what it links to.
-    const mid = new Map();
-    const pack = (ids, want) => {
-      const xs = [];
-      ids.forEach((id, j) => xs.push(Math.max(want(id), j ? xs[j - 1] + (cross(box.get(ids[j - 1])) + cross(box.get(id))) / 2 + GAP : -Infinity)));
-      const off = ids.reduce((a, id, j) => a + xs[j] - want(id), 0) / ids.length;
-      ids.forEach((id, j) => mid.set(id, xs[j] - off));
-    };
-    for (const ids of layers) pack(ids, () => 0);
-    for (let sweep = 0; sweep < 6; sweep++) {
-      const down = sweep % 2 === 0;
-      for (let r = down ? 1 : layers.length - 2; down ? r < layers.length : r >= 0; r += down ? 1 : -1) {
-        pack(layers[r], (id) => { const ns = segs.filter(([a, b]) => (down ? b : a) === id).map(([a, b]) => mid.get(down ? a : b)); return ns.length ? ns.reduce((a, v) => a + v, 0) / ns.length : mid.get(id); });
-      }
-    }
-    const lo = Math.min(...[...box.values()].map((q) => mid.get(q.id) - cross(q) / 2));
-    for (const q of box.values()) {
-      const c = mid.get(q.id) - lo + 14, r = rank.get(q.id), a = at[r] + (thick[r] - main(q)) / 2;
-      Object.assign(q, right ? { x: a, y: c - q.h / 2 } : { x: c - q.w / 2, y: a });
-    }
-    // Where links leave and reach a node: spread along its side, in the order of where they go, so two never share a spot.
-    const spot = new Map();
-    for (const side of [0, 1]) for (const q of box.values()) {
-      const mine = segs.map((sg, i) => [sg, i]).filter(([sg]) => sg[side] === q.id).sort((a, b) => mid.get(a[0][1 - side]) - mid.get(b[0][1 - side]));
-      const span = Math.min(cross(q) * 0.6, (mine.length - 1) * 16);
-      mine.forEach(([, i], j) => { const off = mine.length > 1 ? -span / 2 + (span * j) / (mine.length - 1) : 0, cx = q.x + q.w / 2, cy = q.y + q.h / 2, e = q.lane ? 0 : 3;
-        spot.set(`${i}.${side}`, right ? [side ? q.x - e : q.x + q.w + e, cy + (q.lane ? 0 : off)] : [cx + (q.lane ? 0 : off), side ? q.y - e : q.y + q.h + e]); });
-    }
-    let si = 0, x1 = 0, y1 = 0;
-    const links = chains.map((q) => {
-      let pts = [], run = null;
-      const n = q.ids.length - 1;
-      for (let j = 0; j < n; j++, si++) {
-        const A = spot.get(`${si}.0`), B = spot.get(`${si}.1`), d = (right ? B[0] - A[0] : B[1] - A[1]) * 0.5;
-        const piece = bez(A, right ? [A[0] + d, A[1]] : [A[0], A[1] + d], right ? [B[0] - d, B[1]] : [B[0], B[1] - d], B);
-        if (j === (q.up ? n - 1 : 0)) run = piece;
-        pts.push(...piece);
-      }
-      if (q.up) pts.reverse();
-      pts = handPath(pts, 0.5);
-      const end = pts[pts.length - 1], prev = pts[Math.max(0, pts.length - 6)], ang = Math.atan2(end[1] - prev[1], end[0] - prev[0]);
-      const head = handLine([end[0] + Math.cos(ang + 2.6) * 9, end[1] + Math.sin(ang + 2.6) * 9], end, { jitter: 0.3 }).concat(handLine(end, [end[0] + Math.cos(ang - 2.6) * 9, end[1] + Math.sin(ang - 2.6) * 9], { jitter: 0.3 }));
-      return { pts, head, run, words: q.words, flow: !!q.l.flow || !!m.animate, from: q.l.from, to: q.l.to, len: len(pts) };
-    });
-    const nodes = [...box.values()].filter((q) => !q.lane), ink = links.flatMap((q) => q.pts), put = [];
-    // A link's words go beside its line near its start (either side when it runs down, above or below when it runs
-    // across), at the spot that covers the least: no node, no other words, as little of any line as can be.
-    for (const q of links) {
-      if (!q.words) continue;
-      const lw = Math.max(...q.words.map((r) => textW(r, SMALL))), lh = q.words.length * 13;
-      let best = null;
-      for (const k of [7, 4, 10]) for (const side of [1, -1]) {
-        const [px, py] = q.run[k], r = right ? [px - lw / 2, side > 0 ? py - 8 - lh : py + 8, lw, lh] : [side > 0 ? px + 9 : px - 9 - lw, py - lh / 2, lw, lh], g = grow(r, 3);
-        const cost = (r[0] < 4 ? 500 : 0) + (r[1] < 4 ? 500 : 0) + nodes.filter((nd) => overlap(g, [nd.x, nd.y, nd.w, nd.h]) > 0).length * 400 + put.filter((o) => overlap(g, o) > 0).length * 400 + ink.filter(([ix, iy]) => inside(g, ix, iy)).length;
-        if (!best || cost < best.cost) best = { cost, r };
-      }
-      put.push(best.r);
-      q.label = { rows: q.words, anchor: 'start', x: best.r[0], y: best.r[1] + 10 };
-      x1 = Math.max(x1, best.r[0] + lw); y1 = Math.max(y1, best.r[1] + lh);
-    }
-    for (const q of nodes) { x1 = Math.max(x1, q.x + q.w); y1 = Math.max(y1, q.y + q.h); }
-    return { W: Math.ceil(x1 + 14), H: Math.ceil(y1 + 14), nodes, links };
-  }
+  const layoutFlow = (m, right, wrapW) => {
+    const L = R.flowLayout(m, right, wrapW, { textW, wrapRows, node: NODEF, small: SMALL });
+    for (const q of L.links) Object.assign(q, { flow: !!q.l.flow || !!m.animate, len: len(q.pts) });
+    return L;
+  };
   function flowNode(b, nd, ox, oy, age) {
     const x = ox + nd.x, y = oy + nd.y, { w, h } = nd, u = reduced() ? 1 : clamp(age / 0.18, 0, 1);
     if (u < 1) touch(0.1);
@@ -1465,7 +1385,7 @@
     // The way it was asked for; turned the other way, or with narrower nodes, when that fits the screen and this doesn't.
     const tries = [[first, 124], [!first, 124], [first, 92], [!first, 92]].map(([r, ww]) => layoutFlow(m, r, ww));
     const L = tries.find((q) => q.W <= maxW && q.H <= maxH) ?? tries.find((q) => q.W <= maxW) ?? tries.reduce((a, q) => (q.W < a.W ? q : a));
-    const w = Math.max(220, L.W), h = 26 + L.H, ox = Math.round((w - L.W) / 2);
+    const title = String(m.title || 'flow'), w = Math.max(220, L.W, Math.min(maxW, 420, textW(title.toUpperCase(), `600 11px ${TITLE}`) + 210)), h = 26 + L.H, ox = Math.round((w - L.W) / 2);
     const shown = new Map(), ps = L.links.map(() => 0), hs = L.links.map(() => 0), born = [], moving = L.links.some((q) => q.flow);
     const c = await card(m, w, h, function (b, l, t, x, y) {
       L.links.forEach((q, i) => {
@@ -1477,7 +1397,7 @@
         if (q.flow) { const gap = q.len / Math.max(1, Math.round(q.len / 46)), d0 = reduced() ? gap / 2 : (t * 60) % gap; l.fillStyle = HOT; for (let d = d0; d < q.len; d += gap) { const [px, py] = at(q.pts, d / q.len); l.fillRect(Math.round(x + ox + px) - 2, Math.round(y + py) - 2, 4, 4); } }
       });
       for (const nd of L.nodes) { const s0 = shown.get(nd.id); if (s0 != null) flowNode(b, nd, x + ox, y, t - s0); }
-    }, { title: m.title || 'flow', live: () => moving && !reduced() && born.some((v) => v != null) });
+    }, { title, live: () => moving && !reduced() && born.some((v) => v != null) });
     const [x, y] = [markBox(c)[0] + 4 + ox, markBox(c)[1] + 4 + 26];
     const show = (id) => { if (!shown.has(id)) { shown.set(id, now()); touch(0.5); } };
     for (const nd of L.nodes) if (nd.layer === 0) show(nd.id);

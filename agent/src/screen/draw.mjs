@@ -341,7 +341,6 @@ export async function resolveTargets(beats, look) {
         if (PATHS.has(m.kind) && m.points?.length >= 2) o.points = await Promise.all(m.points.map(([x, y]) => look.pixel(x, y)));
         if (m.kind === 'molecule') o.mol = parseSmiles(m.smiles);
         // The rest arrive already worked out, like a molecule: the overlay only lays them out.
-        if (m.kind === 'flow') o.lay = flowLayers(m.nodes, m.links);
         if (m.kind === 'map') Object.assign(o, resolveRegion(m));
         if (m.kind === 'math') o.steps = m.steps.map((s) => ({ ...s, tree: parseTex(s.tex) }));
         if (m.kind === 'quiz') o.questions = m.questions.map((q) => ({ ...q, right: q.options.map(sameText).indexOf(sameText(q.answer)) }));
@@ -616,58 +615,6 @@ export function checkFlow(m) {
   });
   return out;
 }
-/** Layers for a checked flow, top to bottom (or left to right): { layers: [[id …] …], via: { link index: [id …] },
- *  back: [link index …] }. A link that closes a loop (back) is turned round for layering, so the rest still reads one
- *  way; a link that skips layers passes through a placeholder ("~3.1") in each one, listed in via, so it gets its own
- *  lane instead of running under the nodes between. Nodes in a layer are ordered to keep links from crossing. */
-export function flowLayers(nodes, links) {
-  const ids = nodes.map((n) => n.id), out = new Map(ids.map((id) => [id, []]));
-  const edges = links.map((l, k) => ({ k, a: l.from, b: l.to })).filter((e) => e.a !== e.b && out.has(e.a) && out.has(e.b));
-  for (const e of edges) out.get(e.a).push(e);
-  const state = new Map(), back = new Set();
-  const visit = (id) => {
-    state.set(id, 1);
-    for (const e of out.get(id)) { const st = state.get(e.b); if (st === 1) back.add(e.k); else if (!st) visit(e.b); }
-    state.set(id, 2);
-  };
-  const fed = new Set(edges.map((e) => e.b));
-  for (const id of [...ids.filter((x) => !fed.has(x)), ...ids]) if (!state.get(id)) visit(id);
-  const dag = edges.map((e) => (back.has(e.k) ? { k: e.k, a: e.b, b: e.a } : e));
-  // Each node as far down as its longest chain of links puts it; then a start with nothing above moves next to what it feeds.
-  const rank = new Map(ids.map((id) => [id, 0]));
-  for (let pass = 0; pass < ids.length; pass++) {
-    let moved = false;
-    for (const e of dag) if (rank.get(e.b) < rank.get(e.a) + 1) { rank.set(e.b, rank.get(e.a) + 1); moved = true; }
-    if (!moved) break;
-  }
-  const into = new Set(dag.map((e) => e.b));
-  for (const id of ids) { if (into.has(id)) continue; const kids = dag.filter((e) => e.a === id).map((e) => rank.get(e.b)); if (kids.length) rank.set(id, Math.min(...kids) - 1); }
-  const depth = Math.max(...rank.values()) + 1, layers = Array.from({ length: depth }, () => []), via = {}, segs = [];
-  for (const id of ids) layers[rank.get(id)].push(id);
-  for (const e of dag) {
-    const chain = [e.a];
-    for (let r = rank.get(e.a) + 1; r < rank.get(e.b); r++) { const d = `~${e.k}.${r}`; layers[r].push(d); chain.push(d); }
-    chain.push(e.b);
-    if (chain.length > 2) via[e.k] = chain.slice(1, -1);
-    for (let j = 1; j < chain.length; j++) segs.push([chain[j - 1], chain[j]]);
-  }
-  // Fewer crossings: each layer sorted by where its neighbours sit in the layer before, down then up, a few times.
-  const pos = new Map();
-  const index = () => layers.forEach((l) => l.forEach((id, j) => pos.set(id, j)));
-  index();
-  for (let sweep = 0; sweep < 4; sweep++) {
-    const down = sweep % 2 === 0;
-    for (let r = down ? 1 : depth - 2; down ? r < depth : r >= 0; r += down ? 1 : -1) {
-      const near = new Set(layers[r + (down ? -1 : 1)]);
-      const mid = (id) => { const ns = segs.filter(([a, b]) => (down ? b === id && near.has(a) : a === id && near.has(b))).map(([a, b]) => pos.get(down ? a : b)); return ns.length ? ns.reduce((x, y) => x + y, 0) / ns.length : pos.get(id); };
-      const want = new Map(layers[r].map((id) => [id, mid(id)]));
-      layers[r].sort((a, b) => want.get(a) - want.get(b) || pos.get(a) - pos.get(b));
-      index();
-    }
-  }
-  return { layers, via, back: [...back] };
-}
-
 // ---------------------------------------------------------------- maps: countries and regions by name
 const REGIONS = {
   world: [-169, -56, 180, 82], africa: [-20, -36, 53, 38], europe: [-25, 34, 45, 72], asia: [25, -11, 180, 78], 'north america': [-168, 7, -20, 84],

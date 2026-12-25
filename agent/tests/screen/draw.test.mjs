@@ -245,7 +245,7 @@ console.log('shape radius tests: passed');
 
 // ---- the kinds with a structure of their own: flow, table, bars, map, math, geometry, quiz, photo labels, moving parts
 {
-  const { checkFlow, findCountry, flowLayers, parseTex, resolveRegion, CARDS } = await import('../../src/screen/draw.mjs');
+  const { checkFlow, findCountry, parseTex, resolveRegion, CARDS } = await import('../../src/screen/draw.mjs');
   const one = (mark) => checkDraw({ beats: [{ say: 'x', marks: [mark] }] });
   const fine = (mark, why) => { assert.ok(ok({ beats: [{ say: 'x', marks: [mark] }] }), `${why}: fits the schema`); assert.deepEqual(one(mark), [], why); };
   for (const k of ['flow', 'table', 'bars', 'map', 'math', 'geometry', 'quiz']) assert.ok(CARDS.includes(k), `${k} is a card`);
@@ -270,20 +270,7 @@ console.log('shape radius tests: passed');
   assert.match(checkFlow({ nodes, links: [] }).join(' '), /needs links/);
   assert.match(one({ kind: 'flow', dir: 'up', nodes, links: [{ from: 'a', to: 'b' }] })[0], /dir for a flow is down or right/);
   assert.match(one({ kind: 'scroll', at: { text: 'x' }, dir: 'right' })[0], /dir for scroll is up or down/);
-  // a chain: one node per layer, in order
-  assert.deepEqual(flowLayers(nodes, [{ from: 'a', to: 'b' }, { from: 'b', to: 'c' }, { from: 'c', to: 'd' }]), { layers: [['a'], ['b'], ['c'], ['d']], via: {}, back: [] });
-  // a tree: children share a layer, in the order of their parents
-  assert.deepEqual(flowLayers(nodes, [{ from: 'a', to: 'b' }, { from: 'a', to: 'c' }, { from: 'c', to: 'd' }]).layers, [['a'], ['b', 'c'], ['d']]);
-  // a loop: the link that closes it is turned round (back) and gets a lane past the layer between
-  const loop = flowLayers(nodes.slice(0, 3), [{ from: 'a', to: 'b' }, { from: 'b', to: 'c' }, { from: 'c', to: 'a' }]);
-  assert.deepEqual(loop.back, [2], 'the closing link is the back one');
-  assert.deepEqual(loop.layers.map((l) => l.filter((id) => !id.startsWith('~'))), [['a'], ['b'], ['c']]);
-  assert.deepEqual(loop.via[2], ['~2.1'], 'and it passes beside b, not under it');
-  // nothing but a loop still gets layers, and a late start sits just above what it feeds
-  assert.equal(flowLayers(nodes.slice(0, 2), [{ from: 'a', to: 'b' }, { from: 'b', to: 'a' }]).layers.length, 2);
-  assert.deepEqual(flowLayers(nodes, [{ from: 'a', to: 'b' }, { from: 'b', to: 'c' }, { from: 'd', to: 'c' }]).layers, [['a'], ['b', 'd'], ['c']]);
-  // links cross as little as the order allows: a→d, b→c with c listed first puts d under a
-  assert.deepEqual(flowLayers([{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }], [{ from: 'a', to: 'd' }, { from: 'b', to: 'c' }]).layers, [['a', 'b'], ['d', 'c']]);
+  // Which layer each node sits in is worked out where it's drawn: tests/ui/flowlines.test.mjs.
   console.log('flow tests: passed');
 
   // table and bars
@@ -391,7 +378,7 @@ console.log('shape radius tests: passed');
     { kind: 'math', steps: [{ tex: 'x^2' }] },
     { kind: 'quiz', questions: [{ ...q, answer: ' mercury' }] },
   ] }], {});
-  assert.deepEqual(b.marks[0].lay.layers, [['a'], ['b']], 'a flow arrives with its layers');
+  assert.equal(b.marks[0].nodes.length, 2, 'a flow as it was asked for');
   assert.equal(b.marks[1].shade[0].name, 'Portugal'); assert.equal(b.marks[1].view.length, 4, 'a map with its view and countries');
   assert.equal(b.marks[2].steps[0].tree.t, 'script', 'maths as a tree');
   assert.equal(b.marks[3].questions[0].right, 1, 'a quiz with which option is right');

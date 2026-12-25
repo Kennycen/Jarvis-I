@@ -169,6 +169,10 @@ function startSidekick(home, { hands = '' } = {}) {
 }
 {
   const home = fs.mkdtempSync(path.join(TMP, 'home-'));
+  // A pretend voice key: without one Live goes back to Classic as soon as the keys are read, and this only passed when it was faster.
+  const kept = path.join(home, 'data', 'Jarvis', 'Data');
+  fs.mkdirSync(kept, { recursive: true });
+  fs.writeFileSync(path.join(kept, 'test-secrets.json'), JSON.stringify({ 'gemini-tts': 'not-a-real-key' }));
   const sk = startSidekick(home);
   const first = await sk.next((m) => m.type === 'voice_config');
   assert.equal(first.live, false, 'CP-14 starts in Classic');
