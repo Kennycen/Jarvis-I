@@ -83,6 +83,7 @@ const SCREEN_TOOLS = new Set(['act_in_app', 'read_window', 'take_screenshot', 'l
  *  last (quoted text can hold quotes of its own, 5' 11" tall), and all after a quote left open; the user's name before
  *  "said no"; a window target, password lengths and key names; web addresses, domains, emails and paths. */
 export const errorText = (msg) => String(msg)
+  .replace(/(already ran|Done before it)\b[\s\S]*$/, '$1…') // the steps name what was clicked and filled in
   .replace(/[“”]/g, '"')
   .replace(/"[\s\S]*"|"[^"]*$/, '"…"')
   .replace(/'[^'\s][^']*?'(?=[\s.,:;)]|$)/g, "'…'")

@@ -22,6 +22,7 @@ import { linuxSession, seesPointer } from '../platform/platform.mjs';
 import { findMacApp, listApps, THEIR_APPS } from '../platform/macapps.mjs';
 import { isSameApp, siteFor } from '../platform/sites.mjs';
 import { isBrowser } from './instant.mjs';
+import { withRan } from './ranalready.mjs';
 import { addCommitment, forgetFact, getCommitment, parseDue, parseRepeat, repeatLabel, updateCommitment } from '../memory/store.mjs';
 import { snoozeTarget, snoozeUntil } from '../planner/snooze.mjs';
 import { addJob, getJob, jobsText, removeJob, updateJob } from '../planner/jobs.mjs';
@@ -689,13 +690,13 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
       if (!hits.length && bare && bare !== q) hits = await ocrFind(where, bare); // reading can drop a trailing "?" or ":"
       // "What is my name?" on the line "1. What is my name?": a whole line (bar its list number) beats words inside one.
       if (hits.length > 1) { const whole = wholeLines(hits, [q, bare]); if (whole.length) hits = whole; }
-      if (hits.length > 1) throw new Error(`Step ${i + 1}: "${q.replace(/"/g, "'")}" appears ${hits.length} times on screen, so I didn't guess which. Take a screenshot and use click_at on the one you mean.`);
+      if (hits.length > 1) throw Object.assign(new Error(`Step ${i + 1}: "${q.replace(/"/g, "'")}" appears ${hits.length} times on screen, so I didn't guess which. Take a screenshot and use click_at on the one you mean.`), { done: err.done ?? [] });
       const b = hits[0]?.bounds;
       if (!Array.isArray(b) || b.length !== 4 || !b.every(Number.isFinite)) { const m = await whyMissed(where, q, ctx?.signal); err.message += m.text; err.why = m.why; throw err; }
       const words = String(hits[0].text ?? q).trim() || q;
       const risk = isRiskyClick(words) ? { kind: riskyKind(words), label: words } : null;
       if (risk && !(await allowRisk({ ...risk, app, step: s }, ctx))) {
-        throw Object.assign(new Error(`${userName} said no, so I didn't click "${words}" (nothing after it ran either).`), { partial: i > 0, declined: true });
+        throw Object.assign(new Error(`${userName} said no, so I didn't click "${words}" (nothing after it ran either).`), { partial: i > 0, declined: true, done: err.done ?? [] });
       }
       const before = err.done ?? plan.steps.slice(0, i - start.from).map((x) => x.do);
       let res;
@@ -1088,7 +1089,7 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
           }
           let head = null; // what the first step did, when it ran while the rest was still being written
           try { head = dry ? null : await claimEarly(asked, steps[0]); }
-          catch (err) { failedTurn = turn; if (err?.partial || err?.done?.length) onDid({ do: 'broke' }); throw err; }
+          catch (err) { failedTurn = turn; if (err?.partial || err?.done?.length) onDid({ do: 'broke' }); throw withRan(err); }
           if (!dry) ran.add(ranKey(asked, steps[0]));
           // Stay on the exact window read for this request: keystrokes must land in this one.
           const { t, sameApp, target0 } = planPlace(asked);
@@ -1140,7 +1141,7 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
           } catch (err) {
             failedTurn = turn;
             if (err?.partial || err?.done?.length) onDid({ do: 'broke' }); // macros.mjs: a task that stopped halfway isn't repeated
-            throw err;
+            throw withRan(err);
           } finally {
             if (lastShot && mapped.some((s) => s.do !== 'wait')) lastShot.used = true;
           }
