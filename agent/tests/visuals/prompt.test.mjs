@@ -5,7 +5,7 @@ import { visualInput, visualPrompt } from '../../src/visuals/prompt.mjs';
 import { runInChrome } from './chrome.mjs';
 
 const prompt = visualPrompt();
-// The rules, as the design has them (docs/superpowers/specs/2026-12-24-visuals-on-the-spot-design.md).
+// The rules, as they were designed.
 for (const rule of [/thing itself/i, /not a flowchart about/i, /small, real example/i, /one idea per step/i, /one short line/i, /colou?r.*only.*mean/i, /more steps or a control/i, /never.*more on screen/i, /language of the request/i, /(don't|never) (invent|make up)/i, /140 letters/, /at most 60 steps/i]) assert.match(prompt, rule);
 assert.ok(prompt.length < 9000, `${prompt.length} letters: it's sent every time`);
 

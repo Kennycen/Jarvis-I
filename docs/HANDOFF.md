@@ -10,7 +10,7 @@ a log entry at the top of the log, and correct anything that is no longer true. 
 Mac, Windows and Linux, for people who aren't technical.
 
 **Branch:** `main`, in the public repo (`Kennycen/Jarvis-I`). `feat/freefall-merge` was merged on 22 December 2026 and
-removed the day after.
+`feat/visuals` on 24 December 2026; both branches are gone.
 
 | Phase | What | State |
 |---|---|---|
@@ -23,11 +23,11 @@ removed the day after.
 | 6 | Macros, MCP server for other agents | done, tried by the owner |
 | 7 | The 10 Python skills rewritten in Node | done, tried by the owner |
 | 7b | What Freefall had and Jarvis didn't (see the log) | built and installed, checks pass, not tried in real apps, with real calls or by the owner |
-| 7c | Live calls that finish the job: [plan](superpowers/plans/2026-12-23-live-accuracy.md) | parts 1 to 3 (voice, clicking, Drive's pointer) built, installed and tested with stand-ins; the owner tried them, which led to 2b and 2c; part 4 (calls and chats share; a worker does the longer tasks) built; part 5 (proof) next |
-| 7d | Visuals made on the spot: [design](superpowers/specs/2026-12-24-visuals-on-the-spot-design.md), [plan](superpowers/plans/2026-12-24-visuals-on-the-spot.md) | done, on branch `feat/visuals` (not merged yet) and installed: the owner asked for bubble sort and understood it without help. Next: subtitles changed by voice, with a design of its own |
-| 8 | Licence check and the first Mac download | [planned](superpowers/plans/2026-12-22-phase-8-first-download.md), on hold until the owner has tested everything |
+| 7c | Live calls that finish the job | parts 1 to 3 (voice, clicking, Drive's pointer) built, installed and tested with stand-ins; the owner tried them, which led to 2b and 2c; part 4 (calls and chats share; a worker does the longer tasks) built; part 5 (proof) next: about 12 tasks (Outlook, browser, clicking in apps, reading the screen), 5 times each, before and after, with both accounts, only Gemini, and only Claude; at least 9 in 10 must work |
+| 7d | Visuals made on the spot | done: the owner asked for bubble sort and understood it without help |
+| 8 | Licence check and the first Mac download | [planned](FIRST-DOWNLOAD.md), on hold until the owner has tested everything |
 
-The full plan is in [superpowers/plans/2026-12-22-freefall-merge.md](superpowers/plans/2026-12-22-freefall-merge.md).
+The plans and designs of finished work were removed on 24 December 2026; they are in git history, under `docs/superpowers/` and `docs/design/`.
 
 ## What the owner decided
 
@@ -46,7 +46,7 @@ The full plan is in [superpowers/plans/2026-12-22-freefall-merge.md](superpowers
 - Default mode is Background: work inside apps, ask only before sending, deleting, paying or entering passwords.
   With "Skip Allow prompts" on, still asked: sending, paying, passwords, card numbers, quitting an app and deleting for good. No longer asked
   (24 December 2026): using the mouse, closing a window or tab, and deletes that can be undone in Outlook, Mail, Gmail, Notes and Finder. Sending can be
-  allowed for good per app or website with "Always allow here" ([design](superpowers/specs/2026-12-24-fewer-questions-design.md)).
+  allowed for good per app or website with "Always allow here".
 - The steps of a long task sit in the top-right corner and never follow the orb (24 December 2026).
 - Take over what Freefall does today, as it does it (23 December 2026). So a Live call watches the screen the whole time.
 - Gemini is recommended (free tier). Every other provider stays a real choice.
@@ -167,10 +167,17 @@ scripts/check.sh
 
 ## Log
 
-### 2026-12-24: Visuals made on the spot (branch `feat/visuals`)
+### 2026-12-24: Files nobody used are gone
+
+- The owner asked for it. Removed: the plans and designs of finished work (`docs/superpowers/`, `docs/design/`), four pictures no page showed
+  (`docs/art/`), and 11 icons for the Windows Store and Linux that no build uses. `scripts/icons.mjs` no longer draws those.
+- **Kept:** the plan for the first download, now [FIRST-DOWNLOAD.md](FIRST-DOWNLOAD.md), because that work is still to come; and what was left of
+  the live calls plan, in row 7c above. Every file in `agent/src` is reached from the app, and the Windows helpers stay for later.
+
+### 2026-12-24: Visuals made on the spot
 
 - **Why:** the owner asked for a new visual per question, as Claude and ChatGPT make them. "Explain bubble sort" gave a flow card with tangled lines.
-- **What the owner chose:** the AI builds each visual from a Jarvis kit of tested parts; today's cards stay for quick answers. Then: subtitles changed by voice.
+- **What the owner chose:** the AI builds each visual from a Jarvis kit of tested parts; today's cards stay for quick answers. Subtitles changed by voice were to come next; the owner dropped them (24 December 2026).
 - **Task 1, the sealed window** (`visual.rs`, `ui/visual/`): [decision 5](decisions/0005-ai-programs-in-a-sealed-window.md). `cargo run --example visual_proof` tries to
   break out; it found three ways to the network that the page's policy doesn't cover, now closed. Run it after a Tauri or macOS update.
 - **Task 2, the kit** (`ui/visual/kit/`): the program only says what happens at each step; the kit draws it, plays it, fits it to the window and
@@ -208,7 +215,7 @@ scripts/check.sh
 - **Why:** the owner asked about Freefall's #728 and #742 (reading and working a page through Chrome's developer connection). Not taken: Chrome
   refuses that connection on the normal profile, so it needs a second Chrome with its own sign-ins; and their code, tried on test pages, missed
   frames, listed covered buttons, added to a field instead of replacing it and didn't wait for the page.
-- **Instead** ([design](superpowers/specs/2026-12-24-page-hints-design.md)): a click whose words aren't found says why (behind a popup, cut-off words, another
+- **Instead**: a click whose words aren't found says why (behind a popup, cut-off words, another
   window, a page that shares nothing) and lists the page's own buttons, not Chrome's toolbar. `core/misshint.mjs` words it, `hands/missing.swift` looks.
 - **The log** has the reason as `why` in `tool_outcome`, a code only. Many `empty_page` would be the reason to build a separate Chrome after all.
 - **Not done:** the Windows helper doesn't know `why-missing`; there the hint has no reason. `click_text` with `near` gets no hint, as before.
@@ -454,7 +461,6 @@ scripts/check.sh
   whole text box and the window's name in the moment it presses the key; a yes/no question is now drawn whole (it was cut
   after 7 lines), so a message is 500 characters at most; Stop ends a helper an ability is waiting for; and a table whose
   numbers look like 1.234 gives no sums until the user says what the point means.
-- Task plan: [superpowers/plans/2026-12-22-phase-7-skills-in-node.md](superpowers/plans/2026-12-22-phase-7-skills-in-node.md).
 
 ### 2026-12-22: Phase 6
 
@@ -468,7 +474,6 @@ scripts/check.sh
 - A review by a fresh agent found 12 problems, all fixed with a test where one was possible. The worst: a sign-in could be saved
   with its password in the request, an outside task could open the user's files, and Esc twice let an outside app start again.
 - `open` now also checks the app a link is opened in, so a program can't be started by its path that way.
-- Task plan: [superpowers/plans/2026-12-22-phase-6-macros-and-mcp.md](superpowers/plans/2026-12-22-phase-6-macros-and-mcp.md).
 
 ### 2026-12-22: Phase 5
 
@@ -486,7 +491,6 @@ scripts/check.sh
   what a click would really hit, so `topWindow` and `offLimits` look at all of them; switching Private mode ends what is
   running and drops what was started before; a router is never said to pass a request to the maker of the model.
 - **Differs from the plan:** `mask.swift` is in `shared/`, because the voice helper takes pictures too. `snapshot.rs` takes none.
-- Task plan: [superpowers/plans/2026-12-22-phase-5-privacy.md](superpowers/plans/2026-12-22-phase-5-privacy.md).
 
 ### 2026-12-22: Phase 4
 
@@ -508,13 +512,11 @@ scripts/check.sh
 - Reviewed by a fresh agent; its 13 findings are fixed. Worth knowing: an early command is matched by what it does, not by its
   words, so "next tab… please" runs once; a yes to use the mouse never carries over to an instant command; in an OpenAI call
   nothing is said while they speak, since OpenAI answers their words by itself.
-- Task plan: [superpowers/plans/2026-12-22-phase-4-speed-and-voice.md](superpowers/plans/2026-12-22-phase-4-speed-and-voice.md).
 
 ### 2026-12-22: Phase 3
 
 - Four modes, checked in `safety/modes.mjs` and again in the hands helper (`modes.swift`). Changed from the panel, the tray
   menu or by asking (`set_mode`). By voice, a mode that lets it do more always asks. Drive asks once before its first use.
-  Task plan: [superpowers/plans/2026-12-22-phase-3-modes.md](superpowers/plans/2026-12-22-phase-3-modes.md).
 - **Changed behaviour:** clicking and typing go by the mode. "Allow file edits and commands" covers only those two. An
   operator agent and phone taps no longer need it either.
 - Risky words are in one list (`riskwords.mjs`, with Freefall's words) that also writes the Swift and Rust copies. Only
@@ -530,8 +532,7 @@ scripts/check.sh
 ### 2026-12-22: Phase 2
 
 - The icon opens a command centre in the middle of the screen: ask, model, output, microphone, Live voice, what's
-  running. The settings pages are behind its Settings button. Task plan:
-  [superpowers/plans/2026-12-22-phase-2-command-centre.md](superpowers/plans/2026-12-22-phase-2-command-centre.md).
+  running. The settings pages are behind its Settings button.
 - Gemini is listed first and is the automatic first pick (`models/pickorder.mjs`). A saved pick that works is never changed.
 - `output:…` is one choice for what Settings splits in three (`voice/output.mjs`). Key fields now link to the page where
   the key is made (`keypage:…`).

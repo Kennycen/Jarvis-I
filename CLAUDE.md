@@ -90,4 +90,4 @@ Live calls (Gemini or OpenAI) skip steps 1 and 3: `live.mjs`, `livebrain.mjs` an
 
 ## More
 
-[Architecture](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Decisions](docs/decisions/) · [Older design notes](docs/design/)
+[Architecture](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Decisions](docs/decisions/)

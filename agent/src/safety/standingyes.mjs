@@ -1,6 +1,6 @@
 // @ts-check
-// Which questions a risky step can go without: what the owner agreed to once and for all (docs/superpowers/specs/
-// 2026-12-24-fewer-questions-design.md), and what the user picked "Always allow here" for. The hands helper still stops at
+// Which questions a risky step can go without: what the owner agreed to once and for all
+// (docs/HANDOFF.md, "What the owner decided"), and what the user picked "Always allow here" for. The hands helper still stops at
 // every such step and says where it is; this only decides whether that needs asking. Not sure means ask.
 //
 // With "Skip Allow prompts" on, these aren't asked: using the pointer, closing a window or tab, and deleting or

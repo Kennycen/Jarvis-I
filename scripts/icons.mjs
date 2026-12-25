@@ -160,12 +160,10 @@ function writeIcns(file, png) {
 function main() {
   writeIcns(join(ICONS, 'icon.icns'), renderBoth('mac', 'macSmall', [16, 32, 64, 128, 256, 512, 1024]));
 
-  const logos = [30, 44, 71, 89, 107, 142, 150, 284, 310];
-  const tile = renderBoth('tile', 'tileSmall', [16, 24, 32, 48, 50, 64, 128, 256, 512, ...logos]);
+  const tile = renderBoth('tile', 'tileSmall', [16, 24, 32, 48, 64, 128, 256, 512]);
   // 32 first: Tauri takes the first picture for the windows and the icon by the clock.
   writeFileSync(join(ICONS, 'icon.ico'), ico([32, 16, 24, 48, 64, 256].map((s) => [s, tile[s]])));
-  const out = { '32x32': 32, '64x64': 64, '128x128': 128, '128x128@2x': 256, icon: 512, StoreLogo: 50 };
-  for (const s of logos) out[`Square${s}x${s}Logo`] = s;
+  const out = { '32x32': 32, '128x128': 128, '128x128@2x': 256, icon: 512 };
   for (const [name, s] of Object.entries(out)) writeFileSync(join(ICONS, `${name}.png`), tile[s]);
 
   writeFileSync(join(ICONS, 'tray.png'), render('tray', [36])[36]);

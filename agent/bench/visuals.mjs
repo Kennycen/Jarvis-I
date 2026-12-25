@@ -22,7 +22,7 @@ import { CHROME, pageFor, runInChrome } from '../tests/visuals/chrome.mjs';
  *  @typedef {(o: { system: string, text: string, signal: AbortSignal, onRetry?: () => void }) => Promise<string>} Ask
  *  @typedef {{ id: string, result: string, requests: number, seconds: number, steps: number, title: string, problems: string[], error: string }} Row */
 
-/** The ten of the design (docs/superpowers/specs/2026-12-24-visuals-on-the-spot-design.md). @type {Question[]} */
+/** The ten from when visuals were designed. @type {Question[]} */
 export const QUESTIONS = [
   { id: 'bubble-sort', what: 'How bubble sort works, with 5 numbers', goal: 'Why the largest number ends up last after each round' },
   { id: 'binary-search', what: 'How binary search finds a number in a sorted list', goal: 'That every look throws away half of what is left' },

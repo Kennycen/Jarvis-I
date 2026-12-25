@@ -27,7 +27,7 @@ flowchart LR
 | `apps/phone` | **Phone** page |
 | `agent/` | **Agent** (Node): `src/`, `tests/`, `scripts/` |
 | `scripts/` | Setup and build |
-| `docs/` | This page, design notes, art |
+| `docs/` | This page, the handoff, decisions, the plan for the first download, the orb's picture |
 
 `src-tauri` keeps its name because the Tauri tools expect it. Until December 2026 everything lived in `app/`: the agent was called `sidecar` and the overlay `jarvis`. Comments may still say "sidecar" for the agent.
 
