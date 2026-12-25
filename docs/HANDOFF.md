@@ -209,6 +209,10 @@ scripts/check.sh
 - **Waiting for the page** (`hands/loaded.swift`): `open` waits for a web page, 8 seconds at most, and says whether it has loaded, is still loading or has no window. Instant commands don't wait.
   A new step, `wait_for`, waits until given words show (5 seconds, 10 at most). A plan that only waits gives the AI the window's contents. macOS only: on Windows `wait_for` is a plain wait.
 - **"No such tool available: open"** (5 times in 3 requests, only when signed in with Claude): Claude called the tool by the short name our instructions use. They now end with how the real names start (`models/claudecode.mjs`).
+- **Practice test after these** (same Mac, 2026-12-25): 8 of 10. Still wrong: adding a line (Jarvis noticed), and a popup in the way (it didn't).
+- **Lost text, the cause of the garbled Outlook draft:** text goes out in pieces of 16 characters, and macOS takes a piece that starts with a line break (or a tab) for that key alone and drops the rest.
+  In that draft it was exactly "⏎- Large languag". `keyChunks` now starts such a piece one character earlier; a break at the very start of a text is a real Return, checked like one. A text can't start with a tab.
+- **A popup in the way:** while a dialog is open, a button outside it is only pressed when the app says it is really at that spot (`isCovered` in `hands/missing.swift`). Else nothing is clicked, and the AI is told which popup to close.
 
 ### 2026-12-25: Jarvis can look through the camera
 

@@ -389,7 +389,7 @@ func inDialog(_ e: AXUIElement) -> Bool {
 }
 
 /// A piece of text on screen that holds the words.
-typealias TextHit = (el: AXUIElement, info: [String: Any], rank: TextRank, frame: CGRect)
+typealias TextHit = (el: AXUIElement, info: [String: Any], rank: TextRank, frame: CGRect, popup: Bool)
 func findTextEls(_ app: AXUIElement, _ w: Win, _ query: String, hidden: Bool = false, limit: Int = 8) -> [(AXUIElement, [String: Any])] {
     findTextHits(app, w, query, hidden: hidden, limit: limit).map { ($0.el, $0.info) }
 }
@@ -415,13 +415,14 @@ func findTextHits(_ app: AXUIElement, _ w: Win, _ query: String, hidden: Bool = 
             let role = strOf(a[7]) ?? ""
             let rank = TextRank(score: score, dialog: dialog, web: inWebPage(el), area: f.width * f.height, leads: leads(low, q))
             hits.append((rank, f, (el, ["text": String(t.prefix(80)), "match": ["exact", "word", "partial"][score], "role": ROLE_NAME[role] ?? role.replacingOccurrences(of: "AX", with: "").lowercased(),
-                                   "bounds": [Int(f.minX), Int(f.minY), Int(f.width), Int(f.height)]], rank, f)))
+                                   "bounds": [Int(f.minX), Int(f.minY), Int(f.width), Int(f.height)]], rank, f, false)))
         }
         if depth < 60, let kids = a[4] as? [AXUIElement] {
             for k in kids.reversed() { stack.append((k, depth + 1, dialog)) }
         }
     }
-    return Array(rankTextHits(hits, dialogs: dialogs).prefix(limit))
+    // popup: a dialog is open and this isn't in it.
+    return rankTextHits(hits, dialogs: dialogs).prefix(limit).map { h in (h.el, h.info, h.rank, h.frame, !dialogs.isEmpty && !h.rank.dialog) }
 }
 
 /// Activates what a piece of text belongs to: focuses a text field, else presses the element or the nearest
@@ -623,7 +624,7 @@ func typeInto(_ app: AXUIElement, _ e: AXUIElement, _ text: String) -> (ok: Bool
         }
         return (true, segs.compactMap { str($0.0, kAXValueAttribute) }.joined(separator: "/"))
     } else {
-        _ = pressKey("cmd+a"); typeText(text)
+        _ = pressKey("cmd+a"); typeText(String(text.drop { $0.isNewline || $0 == "\t" })) // as keys those would send the form or leave the field
     }
     Thread.sleep(forTimeInterval: 0.12)
     return (true, reread({ str(e, kAXValueAttribute) }, until: { $0 == nil || userBusy || isSecure(e) || fillTook($0!, text) }) ?? "")
@@ -1294,9 +1295,17 @@ func pressMenuShortcut(_ app: AXUIElement, _ combo: String, press: Bool = true) 
 }
 /// The text in pieces, one key event each. each: one for every character, as a keyboard does: an app that reads the keys
 /// itself (Calculator) takes only the first character of an event (Freefall's pull request #3002).
+/// macOS takes a piece that starts with a line break or a tab for that key alone and drops the rest of it ("\n- Large languag"
+/// was missing from an email), so such a piece starts one character earlier. Only a break at the very start stands alone.
 func keyChunks(_ s: String, each: Bool) -> [String] {
-    s.reduce(into: [String]()) { out, c in
-        if !each, let last = out.last, last.utf16.count + String(c).utf16.count <= 16 { out[out.count - 1].append(c) } else { out.append(String(c)) }
+    let isKey = { (c: Character) in c.isNewline || c == "\t" }
+    return s.reduce(into: [String]()) { out, c in
+        guard !each, let last = out.last, let word = last.lastIndex(where: { !isKey($0) }) else { out.append(String(c)); return }
+        if last.utf16.count + String(c).utf16.count <= 16 { out[out.count - 1].append(c); return }
+        let tail = String(last[word...]) + String(c)
+        guard isKey(c), word > last.startIndex, tail.utf16.count <= 16 else { out.append(String(c)); return }
+        out[out.count - 1] = String(last[..<word])
+        out.append(tail)
     }
 }
 /// each: the app shows no text field, so its keys go one by one.
@@ -1306,6 +1315,7 @@ func typeText(_ s: String, each: Bool = false) {
     if outer == nil { holdsFocus = { field.flatMap { f in bgApp.flatMap(focusedEl).map { CFEqual(f, $0) } } ?? true } }
     defer { holdsFocus = outer }
     for chunk in keyChunks(s, each: each) {
+        if chunk.count == 1, chunk.first!.isNewline { _ = pressKey("return"); continue } // web pages ignore a break without its key
         guard mayPost() else { return }
         var u = Array(chunk.utf16)
         let d = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: true)!, up = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: false)!
@@ -2156,7 +2166,7 @@ case "act":
             var opened = ""
             var two: (String, String)? // two buttons the words fit equally well: neither is clicked
             let look = { (win: Win) -> (AXUIElement, [String: Any])? in
-                let hits = findTextHits(app, win, q).filter { clickMatch($0.info) }
+                let hits = findTextHits(app, win, q).filter { clickMatch($0.info) && !($0.popup && isCovered($0.el, win.pid)) }
                 two = tie(rivals(hits))
                 return hits.first.map { ($0.el, $0.info) }
             }
@@ -2193,6 +2203,14 @@ case "act":
                     }
                 }
             }
+            if hit == nil, !q.isEmpty, s["near"] == nil {
+                // Behind a popup: said, or the agent would find the words in a picture and click the popup.
+                let m = missing(app, w, q), behind = findTextHits(app, w, q).contains { $0.popup && clickMatch($0.info) }
+                if behind || (m["covered"] as? Bool) == true {
+                    let name = (m["popup"] as? String).flatMap { $0.isEmpty ? nil : " (\"\(qt($0))\")" } ?? ""
+                    out(["ok": false, "error": "Step \(i + 1): \"\(qt(q))\" is there, but behind a popup\(name), so nothing was clicked. Close the popup first, then try again.", "done": done])
+                }
+            }
             guard !q.isEmpty, let (e, info) = hit else {
                 out(["ok": false, "error": "Step \(i + 1): no visible text \"\(qt(s["text"] ?? ""))\" in \(w.app). Check the exact words with a screenshot or read_window.", "done": done])
             }
@@ -2221,7 +2239,10 @@ case "act":
                 out(["ok": false, "error": "Step \(i + 1): the cursor isn't in a text field, so typing would go nowhere. \(tip)", "done": done])
             }
             let text = s["text"] as? String ?? "", into = focusedEl(app), before = into.flatMap { str($0, kAXValueAttribute) }
+            if text.hasPrefix("\t") { out(["ok": false, "error": "Step \(i + 1): a text can't start with a tab, so nothing was typed. Use {do:'key', key:'tab'} for that, then type the rest.", "done": done]) }
             checkTyping(text, into: into, label: "", s, w.pid)
+            // A break at the start is a real Return: it may press what Return presses there, like a dialog's button.
+            if text.first?.isNewline == true, !isMessageBox(focusOf(into), app: NSRunningApplication(processIdentifier: w.pid)?.bundleIdentifier) { checkKey("return", s, app, w.pid) }
             emitStep(i, "type", into, text: text)
             typeText(text, each: hidden)
             if userBusy || wrongFront != nil { break }

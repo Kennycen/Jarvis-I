@@ -613,7 +613,11 @@ func modeChecks(_ check: (String, Bool) -> Void) {
     // #3002: Calculator takes only the first character of a key event, so "2+2=" in one event entered 2.
     check("typing: a key for each character where the app shows no text field", keyChunks("2+2=", each: true) == ["2", "+", "2", "="])
     check("typing: a text field gets a few at a time, never half an emoji", keyChunks(String(repeating: "a", count: 15) + "😀b", each: false) == [String(repeating: "a", count: 15), "😀b"] && keyChunks(String(repeating: "a", count: 33), each: false).map(\.count) == [16, 16, 1])
-    check("typing: nothing is lost", ["", "Grüße, 👨‍👩‍👧‍👦!", "a\r\nb"].allSatisfy { t in [true, false].allSatisfy { keyChunks(t, each: $0).joined() == t } })
+    let a = { String(repeating: "a", count: $0) }
+    check("typing: no piece starts with a line break or a tab, which would be taken for that key and lose the rest", keyChunks(a(16) + "\n- Large language", each: false) == [a(15), "a\n- Large langua", "ge"]
+        && keyChunks(a(15) + "\n\nHi", each: false) == [a(14), "a\n\nHi"] && keyChunks(a(16) + "\tb", each: false) == [a(15), "a\tb"])
+    check("typing: a break at the very start is a piece of its own", keyChunks("\n\nConcepts: design", each: false) == ["\n", "\n", "Concepts: design"] && keyChunks("\r\nab", each: false) == ["\r\n", "ab"])
+    check("typing: nothing is lost", ["", "Grüße, 👨‍👩‍👧‍👦!", "a\r\nb", "\n" + a(16) + String(repeating: "\n", count: 40) + "b"].allSatisfy { t in [true, false].allSatisfy { keyChunks(t, each: $0).joined() == t } })
     var hand = UserMoves()
     let drift = (0..<60).map { i in hand.counts(at: Double(i) * 0.05, CGPoint(x: 100 + (i % 2) * 9, y: 100)) }
     check("steady: a pointer that shakes in place isn't the user", !drift.contains(true))

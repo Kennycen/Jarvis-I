@@ -12,6 +12,35 @@ func whyMissing(_ hits: [(rank: TextRank, frame: CGRect, el: String)], dialogs: 
     return (covered, longer)
 }
 
+/// From looks at a few spots of a thing: is something else there every time? nil: that spot couldn't be told.
+func isUnder(_ looks: [Bool?]) -> Bool { !looks.contains(true) && looks.contains(false) }
+/// Whether something lies over a thing, asked of the app itself. Chrome doesn't always say that a dialog blocks the page,
+/// and pressing through accessibility reaches a button no mouse could. Only asked while a dialog is open: a link over two
+/// lines has nothing in its middle.
+func isCovered(_ e: AXUIElement, _ pid: pid_t) -> Bool {
+    guard let f = frame(e), f.width > 1, f.height > 1 else { return false }
+    let app = AXUIElementCreateApplication(pid), window = { (x: AXUIElement) in attr(x, kAXWindowAttribute).map { $0 as! AXUIElement } }, mine = window(e)
+    var own = [e], up = attr(e, kAXParentAttribute).map { $0 as! AXUIElement }
+    for _ in 0..<3 { guard let c = up else { break }; if PRESSABLE.contains(axRole(c)) { own.append(c) }; up = attr(c, kAXParentAttribute).map { $0 as! AXUIElement } }
+    let dx = min(8, f.width / 2), dy = min(8, f.height / 2)
+    var looks: [Bool?] = []
+    for p in [CGPoint(x: f.midX, y: f.midY), CGPoint(x: f.minX + dx, y: f.minY + dy), CGPoint(x: f.maxX - dx, y: f.maxY - dy)] {
+        var seen: Bool?
+        for _ in 0..<3 { // Chromium answers late: the first answer can be about the spot before
+            var hit: AXUIElement?
+            guard AXUIElementCopyElementAtPosition(app, Float(p.x), Float(p.y), &hit) == .success, let h = hit else { break }
+            if let a = mine, let b = window(h), !CFEqual(a, b) { break } // another window of the app lies there: that says nothing
+            var cur: AXUIElement? = h, found = false
+            for _ in 0..<10 { guard let c = cur, !found else { break }; found = own.contains { CFEqual($0, c) }; cur = attr(c, kAXParentAttribute).map { $0 as! AXUIElement } }
+            seen = found
+            if found { return false }
+            Thread.sleep(forTimeInterval: 0.08)
+        }
+        looks.append(seen)
+    }
+    return isUnder(looks)
+}
+
 /// Looks through the window once. What fields hold is left out: only words that are written there.
 func missing(_ app: AXUIElement, _ w: Win, _ words: String) -> [String: Any] {
     let q = textFold(words.trimmingCharacters(in: .whitespacesAndNewlines)), limit = 12000
@@ -50,6 +79,7 @@ func missingChecks(_ check: (String, Bool) -> Void) {
     check("missing: words under a popup are covered", whyMissing([(rank(0, false), under, "Apply")], dialogs: [over]).covered)
     check("missing: words beside a popup, or in it, aren't", !whyMissing([(rank(0, false), beside, "Apply"), (rank(0, true), under, "Apply")], dialogs: [over]).covered)
     check("missing: part of a longer word under a popup isn't called covered", !whyMissing([(rank(2, false), under, "Applying")], dialogs: [over]).covered)
+    check("covered: only when every spot that could be looked at is something else", isUnder([false, false]) && !isUnder([false, true]) && isUnder([nil, false]) && !isUnder([nil, nil]) && !isUnder([]))
     check("missing: cut-off words are part of longer ones", matchScore("new grad software engineer", "new grad software eng") == 2)
     check("missing: longer words, each once, five at most", whyMissing([(rank(2, false), beside, "Following"), (rank(2, false), beside, "Following"), (rank(1, false), beside, "Follow me")] + (0..<6).map { (rank(2, false), beside, "Followed \($0)") }, dialogs: []).longer == ["Following", "Followed 0", "Followed 1", "Followed 2", "Followed 3"])
 }

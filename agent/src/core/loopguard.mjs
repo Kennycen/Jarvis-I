@@ -69,6 +69,7 @@ const REASONS = [
   [/No matching window/i, 'no_window'],
   [/didn't show within \d+ seconds/, 'never_showed'],
   [/no visible text|no text "/, 'no_visible_text'],
+  [/is there, but behind a popup/, 'behind_popup'],
   [/no control with id|id is out of date|No control \d+/, 'stale_id'],
   [/appears \d+ times on screen|two buttons fit "/, 'ambiguous'],
   [/doesn't show it as written/, 'changed_text'],

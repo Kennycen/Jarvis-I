@@ -147,6 +147,7 @@ assert.equal(LOOP_LIMIT, 3);
     ['timed out', 'timeout'],
     ['Blocked for safety: that spot is on 1Password, and I never click in it.', 'blocked'],
     ['Stopped before clicking "Delete secret": it could delete, pay, send or sign out, and the user hasn\'t said yes to that.', 'needs_yes'],
+    ['Step 1: "secret" is there, but behind a popup ("secret"), so nothing was clicked. Close the popup first, then try again.', 'behind_popup'],
     ['Step 2: "secret" didn\'t show within 6 seconds.', 'never_showed'],
     ['Step 1: no control with id 7. Call read_window again.', 'stale_id'],
     ['The page changed since read_window, so that id is out of date. Call read_window again and use the new ids.', 'stale_id'],
