@@ -1,4 +1,4 @@
-// What a visual can show. Each thing keeps its state as plain data (core.js copies it per step) and draws one state.
+// What a visual can show in rows: cells and a timeline. Each thing keeps its state as plain data (core.js copies it per step) and draws one state.
 (() => {
   const K = window.JarvisKit, { el, thing, setMarks, MEANINGS } = K;
 
@@ -28,5 +28,13 @@
       note(i, words) { known(i); if (words == null || words === '') delete t.state.notes[i]; else t.state.notes[i] = String(words); },
       get values() { return [...list]; },
     };
+  };
+
+  /** What happened when, from top to bottom. */
+  K.api.timeline = (items) => {
+    const root = el('ol', 'timeline');
+    const rows = items.map(({ when, text }) => { const li = el('li'), sign = el('span', 'sign'); sign.setAttribute('aria-hidden', 'true'); li.append(el('span', 'when', when), sign, el('span', 'what', text)); root.append(li); return li; });
+    const t = thing(root, { marks: {} }, (s) => rows.forEach((li, i) => { const m = s.marks[i]; if (m) li.dataset.mark = m; else delete li.dataset.mark; li.children[1].textContent = m ? MEANINGS[m] : ''; }), items.length);
+    return { mark: (i, m) => setMarks(t.state.marks, i, m, (n) => { if (!rows[n]) throw new Error(`There is no moment ${n}: this timeline has ${rows.length}, counted from 0.`); }) };
   };
 })();

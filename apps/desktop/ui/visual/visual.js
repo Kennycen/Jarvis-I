@@ -2,7 +2,7 @@
 // result on. What comes out of the frame was written by an AI: only the messages below are read, and as plain data.
 // In: window.__visual({ do: open | load | show, … }). Out: visual_say({ what: ready | alive | asleep | awake | checked | closed | full }).
 (() => {
-  const KIT = ['kit/core.js', 'kit/steps.js', 'kit/things.js', 'kit/check.js'], CSS = ['kit/kit.css'];
+  const KIT = ['../overlay/flowlines.js', '../overlay/charts.js', 'kit/core.js', 'kit/steps.js', 'kit/things.js', 'kit/picture.js', 'kit/boxes.js', 'kit/chart.js', 'kit/formula.js', 'kit/scene.js', 'kit/check.js'], CSS = ['kit/kit.css'];
   const say = (msg) => window.__TAURI__?.core.invoke('visual_say', { msg }).catch(() => {});
   const read = (files) => Promise.all(files.map((f) => fetch(f).then((r) => r.text()))).then((t) => t.join('\n'));
   const files = Promise.all([read(KIT), read(CSS)]);

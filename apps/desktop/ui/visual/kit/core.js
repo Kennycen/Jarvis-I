@@ -1,5 +1,5 @@
 // The kit a visual's program is written with: it runs the program, keeps what was made, and fits it on the page. It runs
-// inside the sealed frame (frame.js), after which come steps.js, things.js and check.js.
+// inside the sealed frame (frame.js), after which come steps.js, a file for each kind of thing, and check.js.
 // The program gets `k`. It runs again from the top each time a control changes, so k.slider() simply returns a number.
 (() => {
   const K = window.JarvisKit, api = {};
@@ -11,7 +11,7 @@
   controls.hidden = true;
   board.append(fit); page.append(controls, board, foot);
 
-  const MOST_THINGS = 400, SIZES = [28, 25, 22, 20, 18, 16, 15, 14, 13];
+  const MOST_THINGS = 400, READS = 16, SIZES = [28, 25, 22, 20, 18, 16, 15, 14, 13];
   const MEANINGS = { look: '▾', change: '⇄', done: '✓', warn: '!', off: '–' };
   // What a mark means is over when the step is, except for these.
   const STAYS = new Set(['done', 'off']);
@@ -32,7 +32,8 @@
     const say = meaning(m);
     for (const p of Array.isArray(parts) ? parts : [parts]) { known(p); if (say === null) delete marks[p]; else marks[p] = say; }
   }
-  const calm = () => { for (const { state: { marks } } of K.things) for (const p of Object.keys(marks ?? {})) if (!STAYS.has(marks[p])) delete marks[p]; };
+  // once: a list a thing keeps of what happens in this step alone.
+  const calm = () => { for (const { state: { marks, once } } of K.things) { for (const p of Object.keys(marks ?? {})) if (!STAYS.has(marks[p])) delete marks[p]; if (once) once.length = 0; } };
 
   // ---------- controls: they stay on the page while the program runs again, so the keyboard stays where it was ----------
   const set = new Map(); // label → { box, value }
@@ -102,19 +103,21 @@
   /** Shows one step's picture. A thing that wasn't made yet isn't there. */
   function show(n, { move = false, ms = 450 } = {}) {
     const { states } = K.shots[n];
-    K.things.forEach((t, i) => { t.el.hidden = !states[i]; if (states[i]) t.draw(states[i], { still: !move || still(), ms }); });
+    K.things.forEach((t, i) => { t.el.toggleAttribute('hidden', !states[i]); if (states[i]) t.draw(states[i], { still: !move || still(), ms }); });
   }
-  const over = () => fit.scrollWidth > board.clientWidth + 1 || fit.offsetHeight > board.clientHeight + 1;
-  /** The biggest text size at which every step fits, so nothing changes size between steps. At the smallest, it scrolls. */
+  const over = () => fit.scrollWidth > fit.clientWidth + 1 || fit.offsetHeight > board.clientHeight - 23; // the board's own edge, 12 above and below
+  /** The biggest text size at which every step fits, so nothing changes size between steps. At the smallest, it scrolls.
+   *  A thing that can be laid out in more ways (t.shapes) is tried the way it was asked for first, down to READS, then the
+   *  others, then smaller. */
   function resize(at = K.at ?? 0) {
-    for (const size of SIZES) {
-      fit.style.fontSize = `${size}px`;
-      if (!K.shots.some((_, n) => { show(n); return over(); })) break;
-    }
+    const ways = Math.max(1, ...K.things.map((t) => t.shapes ?? 1)), all = Array.from({ length: ways }, (_, i) => i);
+    const tries = [SIZES.filter((s) => s >= READS), SIZES.filter((s) => s < READS)].flatMap((sizes) => all.flatMap((way) => sizes.map((size) => [size, way])));
+    const fits = ([size, way]) => { fit.style.fontSize = `${size}px`; K.way = way; return !K.shots.some((_, n) => { show(n); return over(); }); };
+    if (!tries.some(fits)) fits([SIZES.at(-1), K.things.find((t) => t.narrow)?.narrow() ?? 0]);
     K.go(at);
   }
 
-  Object.assign(K, { api, el, thing, page, board, fit, foot, still, show, setMarks, calm, MEANINGS, things: [], steps: [], shots: [] });
+  Object.assign(K, { api, el, thing, meaningOf: meaning, page, board, fit, foot, still, show, setMarks, calm, MEANINGS, things: [], steps: [], shots: [], way: 0 });
   K.go ??= (n) => { K.at = n; show(n); };
   K.run = (program) => {
     K.program = program;

@@ -47,3 +47,55 @@ button[aria-disabled="true"] { opacity: 0.45; cursor: default; }
 .play { min-width: 5em; background: var(--accent); border-color: var(--accent); color: #021018; }
 input { accent-color: var(--accent); } input[type="range"] { width: 120px; } input[type="checkbox"] { width: 18px; height: 18px; }
 :focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+
+.timeline { list-style: none; margin: 0; padding: 0; max-width: 100%; }
+.timeline li { display: grid; grid-template-columns: minmax(3.5em, auto) 1.6em minmax(0, 1fr); gap: 0 0.6em; padding: 0.35em 0; position: relative; }
+.timeline .when { color: var(--ink-2); font: 600 0.95em/1.5 var(--mono); text-align: end; }
+.timeline .what { overflow-wrap: anywhere; hyphens: auto; }
+/* The line down, and a dot at each moment; a marked one shows its sign instead. */
+.timeline .sign { position: relative; height: auto; text-align: center; border-radius: 50%; }
+.timeline .sign::before { content: ""; position: absolute; left: calc(50% - 1px); top: 0; height: calc(100% + 0.7em); width: 2px; background: var(--line); z-index: -1; }
+.timeline li:last-child .sign::before { height: 0.6em; }
+.timeline li:first-child .sign::before { top: 0.6em; height: 100%; }
+.timeline .sign:empty::after { content: ""; position: absolute; left: calc(50% - 5px); top: 0.42em; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+.timeline .sign:not(:empty) { background: var(--panel); height: 1.3em; }
+.timeline li[data-mark] .what { color: var(--mark); }
+.timeline { isolation: isolate; }
+
+figure { margin: 0; max-width: 100%; }
+svg { display: block; direction: ltr; font: 500 12px var(--sans); }
+svg text { fill: var(--ink-2); }
+.boxes svg { font-size: 12px; }
+.boxes text { text-anchor: middle; font-weight: 600; fill: var(--ink); }
+.boxes .said text { text-anchor: start; font-weight: 500; fill: var(--ink-2); }
+.boxes rect { fill: #071c2c; stroke: var(--line); stroke-width: 1.5; }
+.boxes [data-mark] rect { stroke: var(--mark); stroke-width: 2.5; } .boxes [data-mark="off"] rect { stroke-dasharray: 4 3; }
+.boxes [data-mark="off"] text { fill: var(--ink-3); }
+.boxes .sign { fill: var(--mark); stroke: var(--panel); stroke-width: 5; paint-order: stroke; font-size: 14px; font-weight: 700; }
+.link path { fill: none; stroke: var(--ink-3); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.link .dot { fill: var(--amber); opacity: 0; }
+.link[data-sent] path { stroke: var(--amber); stroke-width: 2.6; }
+
+.tone0 { --tone: var(--accent); } .tone1 { --tone: var(--amber); } .tone2 { --tone: #c9b3ff; } .tone3 { --tone: var(--coral); }
+.key { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 18px; }
+.key > span { display: flex; align-items: center; gap: 7px; }
+.curve { fill: none; stroke: var(--tone); stroke-width: 2.6; stroke-linejoin: round; }
+.barr, .point { fill: var(--tone); }
+.barr[data-mark], .point[data-mark] { stroke: var(--ink); stroke-width: 3; }
+.worth { fill: var(--ink); font-weight: 600; paint-order: stroke; stroke: var(--panel); stroke-width: 4; } .worth[data-mark] { fill: var(--mark); }
+.rule { stroke: #0f3550; } .zero { stroke: var(--ink-3); stroke-width: 1.5; }
+
+.formula { margin: 0; font-size: 1.35em; max-width: 100%; }
+math { font-family: "STIX Two Math", "Cambria Math", math; }
+/* Powers, and what stands over and under a line, never get too small to read. */
+math :is(msup, msub, msubsup, munder, mover, munderover) > :not(:first-child) { font-size: max(13px, 0.72em); }
+math mfrac > * { font-size: max(13px, 0.92em); }
+
+.shape { transform-box: view-box; transform-origin: 0 0; --tone: var(--accent); }
+.shape.amber { --tone: var(--amber); } .shape.lilac { --tone: #c9b3ff; } .shape.coral { --tone: var(--coral); } .shape.green { --tone: var(--lime); } .shape.white { --tone: var(--ink); } .shape.grey { --tone: var(--line); }
+.shape > :is(circle, rect, path) { fill: #0a2a40; stroke: var(--tone); stroke-width: 2px; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+.shape > path.open { fill: none; }
+.shape[data-mark] > :is(circle, rect, path) { stroke: var(--mark); stroke-width: 4px; }
+.shape[data-mark="off"] > :is(circle, rect, path) { stroke-dasharray: 5 4; }
+.scene text { text-anchor: middle; font-weight: 600; fill: var(--ink); stroke: var(--panel); paint-order: stroke; stroke-linejoin: round; } .shape[data-mark] text { fill: var(--mark); }
+.scene svg { overflow: hidden; }

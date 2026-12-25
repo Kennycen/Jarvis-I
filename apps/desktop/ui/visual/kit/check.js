@@ -20,18 +20,20 @@
     return out;
   }
   const over = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 3;
+  // The browser sets a formula itself: a power sits close to its letter.
+  const together = (a, b) => { const m = a.closest('math'); return m && m === b.closest('math'); };
 
   function look() {
     const found = [], all = texts(), b = K.board.getBoundingClientRect();
     for (const t of all) {
       if (t.size < SMALLEST - 0.2) found.push(`${short(t.words)} is too small to read: at least ${SMALLEST} px.`);
       if (t.r.left < b.left - 1 || t.r.right > b.right + 1) found.push(`${short(t.words)} is outside the picture: use fewer or shorter words.`);
-      const box = t.el.closest('[data-box]');
-      if (box && (t.r.width > box.getBoundingClientRect().width + 1)) found.push(`${short(t.words)} is cut off: use fewer words.`);
+      const box = t.el.closest('[data-box]')?.firstElementChild.getBoundingClientRect(); // a shape, then the words in it
+      if (box && (t.r.left < box.left - 1 || t.r.right > box.right + 1 || t.r.top < box.top - 3 || t.r.bottom > box.bottom + 3)) found.push(`${short(t.words)} is cut off: use fewer words.`);
     }
-    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) if (all[i].el !== all[j].el && over(all[i].r, all[j].r)) found.push(`${short(all[i].words)} and ${short(all[j].words)} are on top of each other.`);
-    for (const t of K.things) if (!t.el.hidden && t.wrong) found.push(...t.wrong());
-    if (K.fit.offsetHeight > Math.max(K.board.clientHeight, ROOM)) found.push("There is too much at once: it doesn't fit. Show less, or spread it over more steps.");
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) if (all[i].el !== all[j].el && !together(all[i].el, all[j].el) && over(all[i].r, all[j].r)) found.push(`${short(all[i].words)} and ${short(all[j].words)} are on top of each other.`);
+    for (const t of K.things) if (!t.el.hasAttribute('hidden') && t.wrong) found.push(...t.wrong());
+    if (K.fit.offsetHeight > Math.max(K.board.clientHeight - 23, ROOM)) found.push("There is too much at once: it doesn't fit. Show less, or spread it over more steps.");
     return found;
   }
 
