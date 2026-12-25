@@ -263,6 +263,9 @@ for (const { skipAllow, answer, runs, asks } of [
   brain.stop();
 }
 
+{ // A visual takes long, but in a call it answers at once, so it's a quick one here; typed or spoken in Classic it isn't.
+  const [d] = liveDeclarations([{ name: 'show_visual', description: 'x', parameters: z.object({}) }]).flatMap((g) => g.functionDeclarations); assert.equal(d.behavior, 'BLOCKING');
+}
 { // A slow call (NON_BLOCKING) never holds back a quick one's answer: Gemini waits on the quick one, so she'd go silent
   // for as long as act_in_app sits on an Allow prompt. And a call they cut off, whose tool ignores the abort, holds
   // nothing back either. toolEnd fires as its answer goes out, so a held drawing starts its wait from the answer.

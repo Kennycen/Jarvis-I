@@ -6,7 +6,8 @@ import vm from 'node:vm';
 const MOST = 40_000;
 const oneLine = (/** @type {string | undefined} */ s, /** @type {number} */ n) => { const t = (s ?? '').replace(/[*_`]+/g, '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t; };
 
-/** @param {string} text @returns {{ title: string, summary: string, program: string }} */
+/** @param {string} text @returns {{ title: string, summary: string, program: string, lang?: string }} lang: the
+ *  language of its words, for breaking them right and for right-to-left. What's thrown carries the program too, if there was one. */
 export function parseVisual(text) {
   const all = String(text ?? '');
   const blocks = [...all.matchAll(/```[ \t]*(?:js|javascript|mjs)?[ \t]*\r?\n([\s\S]*?)\r?\n?```/gi)].map((m) => m[1]);
@@ -15,8 +16,9 @@ export function parseVisual(text) {
   if (program.length > MOST) throw new Error('The program is longer than 40,000 letters: write a shorter one.');
   try { new vm.Script(`(function (k) {"use strict";\n${program}\n})`, { filename: 'visual', lineOffset: -1 }); } catch (e) {
     const err = /** @type {Error} */ (e);
-    throw new Error(`The program has a typing mistake in line ${err.stack?.match(/^visual:(\d+)/)?.[1] ?? '?'}: ${err.message}`, { cause: e });
+    throw Object.assign(new Error(`The program has a typing mistake in line ${err.stack?.match(/^visual:(\d+)/)?.[1] ?? '?'}: ${err.message}`, { cause: e }), { program });
   }
   const line = (/** @type {string} */ name) => all.match(new RegExp(`^[ \\t*#]*${name}[ \\t]*:[ \\t*]*(.+)$`, 'im'))?.[1];
-  return { title: oneLine(line('TITLE'), 60) || 'Visual', summary: oneLine(line('SUMMARY'), 500), program };
+  const lang = line('LANG')?.trim().match(/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/i)?.[0];
+  return { title: oneLine(line('TITLE'), 60) || 'Visual', summary: oneLine(line('SUMMARY'), 500), program, ...(lang ? { lang } : {}) };
 }

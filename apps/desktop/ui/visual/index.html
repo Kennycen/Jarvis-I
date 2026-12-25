@@ -3,14 +3,17 @@
 <head>
 <meta charset="utf-8">
 <title>Jarvis visual</title>
-<style>
-  html, body { margin: 0; height: 100%; background: #020810; overflow: hidden; }
-  #stage, #stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
-  #stage iframe.coming { visibility: hidden; }
-</style>
+<link rel="stylesheet" href="kit/kit.css">
+<link rel="stylesheet" href="visual.css">
 </head>
 <body>
+<header id="head">
+  <h1 id="title" dir="auto"></h1>
+  <button id="full" type="button" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></button>
+  <button id="close" type="button" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button>
+</header>
 <div id="stage"></div>
+<p id="drawing" role="status" hidden></p>
 <script src="frame.js"></script>
 <script src="visual.js"></script>
 </body>

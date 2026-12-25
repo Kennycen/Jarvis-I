@@ -35,7 +35,7 @@ import {
   addFact, applySynced, syncSnapshot, DIR as STORE_DIR, repeatLabel, startOfDay, applyFold, approxTokens, archiveFolded, clearFacts, clearFinished, compactTrigger, fitContext, flushWrites, forgetFact, isSummary, listItems, listFacts, nextDue, pickFacts, planFold,
   touchFacts, forDisk, forProvider, loadLatestSession, newSession, openCommitments, pruneSessions, readJson, saveSession, takeDueReminders, updateCommitment, writeJson,
 } from './memory/store.mjs';
-import { foldInput, foldPrompt, memoryFacts, oneAtATime, oneShot, parseBrain, parseSkill, shouldLearn, skillInput, skillPrompt, soundsWrong, transcript } from './core/brain.mjs';
+import { foldInput, foldPrompt, memoryFacts, oneAtATime, exactShot, oneShot, parseBrain, parseSkill, shouldLearn, skillInput, skillPrompt, soundsWrong, transcript } from './core/brain.mjs';
 import { briefNote } from './memory/brief.mjs';
 import { CHECK_MS, DEFAULT_DISTRACTIONS, check as focusCheck, parseDistractions, startBlock } from './planner/focus.mjs';
 import { saveCardImage } from './screen/cardimage.mjs';
@@ -60,6 +60,8 @@ import { whoGets } from './safety/whogets.mjs';
 import { createAppNotes, notesLine, openAppNamed } from './memory/appnotes.mjs';
 import { TOKEN, createOutside, setupFor, socketFor } from './connections/outside.mjs';
 import { createMacroDesk } from './core/macrodesk.mjs';
+import { createVisualDesk } from './visuals/desk.mjs';
+import { visualTool } from './visuals/tool.mjs';
 import { runMacro } from './core/macrorun.mjs';
 import { SLOW_TOOLS, copyText, createTools, expand, fitImage, imageBlock, jpegOf, oneYesNoAtATime, winOpen } from './core/tools.mjs';
 import { describeMarks } from './core/marks.mjs';
@@ -946,6 +948,15 @@ tools.push({
   },
 });
 tools.push(macros.tool);
+// A visual made for this one question (visuals/): the "Drawing" model when jobs have models of their own, else the one that
+// answers. It gets the brief only, and its program runs in a sealed window (docs/decisions/0005).
+const visualPick = () => { const h = hybridActive() ? pickHeavy(['draw'], config.heavy, runnableSpec) : null; return h ? pickOf(h.provider, h.model, 'draw') : defaultSpecPick(); };
+const visuals = createVisualDesk({
+  ask: async (o) => { const p = visualPick(); return exactShot({ ...o, provider: p.provider, model: p.model, cc: await claudeCodeRoute(p.provider), credsFor: (m) => credsFor(p.provider, m), cwd: WORKDIR, chatThinking: CHAT_THINKING }); },
+  send: (m) => send(m), log: (kind, data) => logLine(kind, data), froze: () => say('That visual froze, so I closed it.', 'concerned'),
+});
+tools.push(visualTool({ desk: visuals, here: () => askedVia !== 'phone', ready: () => { const p = visualPick(); return runnableSpec(p.provider, p.model) ? null : `${PANEL}, AI models page`; },
+  call: () => (liveCall.open && !busy ? (text) => { liveCall.news(`(System, not ${userName}: news about the visual.)\n${text}`); } : null) }));
 gateTools(tools, () => config.mode);
 // A macro uses the tools as they are here: behind the mode and the safety rules, but without the loop guard, which would
 // take waiting for a slow page (the same click again) for a model that is stuck.
@@ -1014,6 +1025,7 @@ function anim(name, args = {}) {
     case 'list_windows': return { tool: 'read', variant: 'many', label: 'checking', detail: 'your windows' };
     case 'read_window': return { tool: 'read', variant: 'search', label: 'reading', detail: String(args.target ?? 'front').slice(0, 24) };
     case 'act_in_app': return { tool: 'write', variant: 'edit', label: 'working in', detail: String(args.target ?? 'front').slice(0, 24) };
+    case 'show_visual': return null; // its window says what is being drawn
     case 'draw': return null; // the drawing is its own thing, not a tool prop
     case 'plan_steps': return null; // drawn as the step trail, not a tool prop
     case 'see_photo': return { tool: 'look', variant: 'window', label: 'looking at', detail: args.url ? host(args.url) : 'a picture' };
@@ -3121,6 +3133,7 @@ function stopEverything({ by = 'esc twice', hangUp = true } = {}) {
   endIntro(); controller?.abort(); speech.stop(); ink.stop(was); if (hangUp) send({ type: 'listen_cancel' });
   if (call) liveCall.hangUp('esc');
   asks.cancelAll();
+  if (visuals.close() && !(was || acting || working || call || open || apps)) { logLine('stopped', { by, visual: true }); return; } // only a visual was up: it's gone, which says enough
   if (!(was || acting || working || call || open || apps)) return; // Esc Esc in another app, with nothing of ours going on
   logLine('stopped', { by, agents: working });
   menu();
@@ -3751,6 +3764,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   else if (m.type === 'login_item_status') onLoginStatus(m);
   else if (m.type === 'notch_screen') { notchScreen = !!m.on; notchUi(); voiceConfig(); menu(); }
   // The agents' corner: Stop, Allow / Don't allow, a file tile, Open folder, and closing a shelf or a failed row.
+  else if (m.type === 'visual') visuals.onPage(m); // news from the visual's window (visual.rs)
   else if (m.type === 'stop_all') stopEverything();
   else if (m.type === 'agent_stop') agents.stop(String(m.id));
   else if (m.type === 'agent_answer') agents.answer(String(m.id), m.allow === true, { always: m.always === true });

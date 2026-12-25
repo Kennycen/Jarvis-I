@@ -37,6 +37,7 @@ ${RULES}
 
 Answer with exactly this and nothing else:
 TITLE: at most 5 words
+LANG: the language of its texts as a code, like en, de or ar
 SUMMARY: one to three sentences on what is on it and what its colours and signs mean, for someone who has to answer questions about it without seeing it
 then one \`\`\`js block with the whole program.
 

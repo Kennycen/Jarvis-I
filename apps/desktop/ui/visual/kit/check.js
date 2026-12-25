@@ -15,7 +15,9 @@
       const r = range.getBoundingClientRect();
       if (!r.width || !r.height) continue;
       const by = e.getScreenCTM ? Math.hypot(e.getScreenCTM().a, e.getScreenCTM().b) : 1; // a drawing's own units
-      out.push({ words: n.data, r, size: parseFloat(getComputedStyle(e).fontSize) * by, el: e });
+      const size = parseFloat(getComputedStyle(e).fontSize) * by, mid = (r.top + r.bottom) / 2, half = e.getScreenCTM ? Math.min(r.height, size * 1.15) / 2 : r.height / 2;
+      // Drawn words by the height of their letters: WebKit counts the empty space above and below them too.
+      out.push({ words: n.data, r: { left: r.left, right: r.right, width: r.width, top: mid - half, bottom: mid + half }, size, el: e });
     }
     return out;
   }

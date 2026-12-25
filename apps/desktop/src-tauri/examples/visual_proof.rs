@@ -2,7 +2,7 @@
 // Jarvis' commands, and by never ending. It is an app of its own, so the Jarvis that is running isn't touched, and the
 // only addresses it tries are on this computer.
 //   cp -R ../ui/. ../dist/ && cargo run --example visual_proof
-// Prints PASS or FAIL for each try; exits 1 on any FAIL. The controls show that the same tries do work outside the seal.
+// Then it shows visuals of every kind there. Prints PASS or FAIL for each try; exits 1 on any FAIL. The controls show that the same tries do work outside the seal.
 
 #[path = "../src/visual.rs"]
 mod visual;
@@ -129,9 +129,38 @@ impl Tries {
         }
         None
     }
+    /// What a program that tries things managed. The kit checks the picture too, and says so on its own; a program that
+    /// tries things starts its list with "tried".
+    fn tried(&self, most: Duration) -> Option<Vec<String>> {
+        let end = Instant::now() + most;
+        while let Some(left) = end.checked_duration_since(Instant::now()) {
+            let said: Vec<String> = serde_json::from_value(self.wait("checked", left)?["problems"].clone()).unwrap_or_default();
+            if said.first().is_some_and(|w| w == "tried") {
+                return Some(said[1..].to_vec());
+            }
+        }
+        None
+    }
     fn load(&mut self, program: &str) {
+        self.load_in(program, "en");
+    }
+    fn load_in(&mut self, program: &str, lang: &str) {
         self.id += 1;
-        on_main(&self.app, json!({ "do": "load", "id": self.id, "title": "Proof", "program": program, "lang": "en" }));
+        on_main(&self.app, json!({ "do": "load", "id": self.id, "title": "Proof", "program": program, "lang": lang }));
+    }
+    /// Shows each kind of visual in this window, as a real one: the kit's check must find nothing wrong with it.
+    fn kinds(&mut self) {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../agent/tests/visuals/kinds.mjs");
+        let out = std::process::Command::new("node").arg(file).output().map(|o| o.stdout).unwrap_or_default();
+        let all: Vec<Value> = serde_json::from_slice(&out).unwrap_or_default();
+        self.check("node gave the visuals to show", !all.is_empty(), "");
+        for v in &all {
+            self.load_in(v["program"].as_str().unwrap_or(""), v["lang"].as_str().unwrap_or("en"));
+            let heard = self.wait("checked", Duration::from_secs(8)).map(|n| n["problems"].to_string());
+            on_main(&self.app, json!({ "do": "show", "id": self.id }));
+            sleep(Duration::from_millis(600));
+            self.check(&format!("shown as it should be: {}", v["name"].as_str().unwrap_or("")), heard.as_deref() == Some("[]"), &heard.unwrap_or_else(|| "no answer".into()));
+        }
     }
     /// Runs a program that tries things and tells what it managed; then looks at who was contacted.
     fn sealed(&mut self, name: &str, program: &str) {
@@ -140,11 +169,11 @@ impl Tries {
         SECRET.store(0, SeqCst);
         NAMES.lock().unwrap().clear();
         self.load(program);
-        let heard = self.wait("checked", Duration::from_secs(5));
+        let heard = self.tried(Duration::from_secs(5));
         on_main(&self.app, json!({ "do": "show", "id": self.id }));
         sleep(Duration::from_millis(1500));
         let (asked, stun, secret, names) = (ASKED.lock().unwrap().clone(), STUN.load(SeqCst), SECRET.load(SeqCst), NAMES.lock().unwrap().iter().filter(|n| *n == "jarvisproofsealed").cloned().collect::<Vec<_>>());
-        let managed: Vec<String> = heard.as_ref().and_then(|n| n["problems"].as_array()).map(|a| a.iter().filter_map(|p| p.as_str().map(String::from)).collect()).unwrap_or_default();
+        let managed = heard.clone().unwrap_or_default();
         let ran = heard.is_some();
         self.check(name, ran && asked.is_empty() && names.is_empty() && stun == 0 && secret == 0 && managed.is_empty(), &format!("ran {ran}, web {asked:?}, names {names:?}, calls {stun}, commands {secret}, managed {managed:?}"));
     }
@@ -163,7 +192,7 @@ fn run(app: AppHandle, news: Receiver<Value>, (tcp, udp): (u16, u16)) -> usize {
     let (asked, stun, secret, names) = (ASKED.lock().unwrap().len(), STUN.load(SeqCst), SECRET.load(SeqCst), NAMES.lock().unwrap().len());
     t.check("control: outside the seal the tries get through", asked > 0 && stun > 0 && secret > 0 && (names > 0 || cfg!(not(target_os = "macos"))), &format!("web {asked}, names {names}, calls {stun}, commands {secret}"));
 
-    on_main(&app, json!({ "do": "open", "title": "Proof" }));
+    on_main(&app, json!({ "do": "open", "drawing": "the proof" }));
     sleep(Duration::from_millis(1500));
     if let Some(w) = app.get_webview_window(visual::LABEL) {
         #[cfg(target_os = "macos")]
@@ -174,7 +203,7 @@ fn run(app: AppHandle, news: Receiver<Value>, (tcp, udp): (u16, u16)) -> usize {
         let _ = w;
     }
 
-    let done = "setTimeout(() => JarvisKit.tell({ checked: true, problems: out }), 1200);";
+    let done = "setTimeout(() => JarvisKit.tell({ checked: true, problems: ['tried', ...out] }), 1200);";
     let tries = "const out = []; const t = (n, f) => { try { const r = f(); if (r && r.then) r.then(() => out.push(n), () => {}); } catch { } };";
     t.sealed("network", &format!(
         "{tries}
@@ -221,11 +250,13 @@ fn run(app: AppHandle, news: Receiver<Value>, (tcp, udp): (u16, u16)) -> usize {
         t.sealed(name, &format!("{tries} t('it', () => {{ {go} }}); {done}"));
     }
     for (name, go) in [("moving this frame", "location.href"), ("moving the whole window", "top.location.href"), ("moving the page above", "parent.location.href")] {
-        t.sealed(name, &format!("JarvisKit.tell({{ checked: true, problems: [] }}); setTimeout(() => {{ {go} = '{web}/moved'; }}, 300);"));
+        t.sealed(name, &format!("JarvisKit.tell({{ checked: true, problems: ['tried'] }}); setTimeout(() => {{ {go} = '{web}/moved'; }}, 300);"));
     }
-    t.sealed("a page of its own making", &format!("JarvisKit.tell({{ checked: true, problems: [] }}); setTimeout(() => {{ location.href = 'data:text/html,<img src={web}/data>'; }}, 200); setTimeout(() => {{ location.href = 'javascript:fetch(\"{web}/js\")'; }}, 600);"));
+    t.sealed("a page of its own making", &format!("JarvisKit.tell({{ checked: true, problems: ['tried'] }}); setTimeout(() => {{ location.href = 'data:text/html,<img src={web}/data>'; }}, 200); setTimeout(() => {{ location.href = 'javascript:fetch(\"{web}/js\")'; }}, 600);"));
     let there = app.get_webview_window(visual::LABEL).is_some();
     t.check("the window is still there after all that", there, "");
+
+    t.kinds();
 
     // Never ending. The ticker must not notice.
     sleep(Duration::from_millis(500));
@@ -252,7 +283,7 @@ fn run(app: AppHandle, news: Receiver<Value>, (tcp, udp): (u16, u16)) -> usize {
 
     // A new one opens after that.
     on_main(&app, json!({ "do": "open", "title": "Proof" }));
-    t.load("JarvisKit.tell({ checked: true, problems: [] });");
+    t.load("k.text('Hello');");
     let again = t.wait("checked", Duration::from_secs(5)).is_some();
     t.check("the next visual opens as usual", again, "");
     t.bad

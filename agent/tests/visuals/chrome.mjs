@@ -24,38 +24,62 @@ export function pageFor(program, { lang = 'en', reduced = false, probe = 'async 
   return html.replace('</body>', () => `${ask}</body>`);
 }
 
-/** cases: [{ program, probe, width, height, lang, reduced }] → what each probe found, in order; null without a Chrome.
+/** Opens a page in Chrome and resolves with what it posts to /found. serve(url) → { type, body }, or null for nothing there.
  *  The page comes from this process and sends its answer back to it, in real time: Chrome's own fast-forwarded clock
  *  (--virtual-time-budget) can run out before the frames have answered when the computer is busy. The pretend keychain is
  *  for the test runner's empty home folder: without it Chrome waits for one before it opens a page. */
-export async function runInChrome(cases) {
-  if (!CHROME) return null;
-  const pages = cases.map((c) => ({ html: pageFor(c.program, c), w: c.width ?? 760, h: c.height ?? 480 }));
-  const page = `<!doctype html><meta charset="utf-8"><body style="margin:0"><script>
-    const pages = ${JSON.stringify(pages).replace(/</g, '\\u003c')}, out = [], frames = [];
-    addEventListener('message', (e) => { const i = frames.findIndex((f) => f.contentWindow === e.source); if (i < 0 || !e.data.probe) return; out[i] = e.data.probe;
-      if (out.filter(Boolean).length === pages.length) fetch('/found', { method: 'POST', body: JSON.stringify(out) }); });
-    // On top of each other, so that none is out of sight and slowed down.
-    pages.forEach((p, i) => { const f = frames[i] = document.createElement('iframe'); f.width = p.w; f.height = p.h; f.style.cssText = 'border:0;position:absolute;left:0;top:0'; f.srcdoc = p.html; document.body.append(f); });
-  </script>`;
+async function openIn(serve) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'jarvis-chrome-'));
   let chrome, server, late;
   try {
-    const found = await new Promise((resolve, reject) => {
+    return await new Promise((resolve, reject) => {
       late = setTimeout(() => reject(new Error('no result: a probe never finished')), 20_000);
       server = createServer((req, res) => {
-        if (req.method !== 'POST') { res.setHeader('content-type', 'text/html'); res.end(req.url === '/' ? page : ''); return; }
-        let s = ''; req.on('data', (d) => { s += d; }).on('end', () => { res.end(); resolve(JSON.parse(s)); });
+        if (req.method === 'POST') { let s = ''; req.on('data', (d) => { s += d; }).on('end', () => { res.end(); resolve(JSON.parse(s)); }); return; }
+        const r = serve(req.url);
+        res.writeHead(r ? 200 : 404, { 'content-type': r?.type ?? 'text/plain' }); res.end(r?.body ?? '');
       }).listen(0, '127.0.0.1', () => {
         chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--use-mock-keychain', '--no-first-run', '--no-default-browser-check', '--window-size=1800,1000', `--user-data-dir=${dir}/profile`, `http://127.0.0.1:${server.address().port}/`], { stdio: 'ignore' });
         chrome.on('error', reject);
       });
     });
-    return found.map((r) => { if (r.error) throw new Error(r.error); return r.ok; });
   } finally {
     clearTimeout(late);
     if (chrome?.pid) { const gone = new Promise((r) => { chrome.on('close', r); }); chrome.kill('SIGKILL'); await gone; }
     server?.closeAllConnections(); server?.close();
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
+}
+
+/** cases: [{ program, probe, width, height, lang, reduced }] → what each probe found, in order; null without a Chrome. */
+export async function runInChrome(cases) {
+  if (!CHROME) return null;
+  const pages = cases.map((c) => ({ html: pageFor(c.program, c), w: c.width ?? 760, h: c.height ?? 480 }));
+  const body = `<!doctype html><meta charset="utf-8"><body style="margin:0"><script>
+    const pages = ${JSON.stringify(pages).replace(/</g, '\\u003c')}, out = [], frames = [];
+    addEventListener('message', (e) => { const i = frames.findIndex((f) => f.contentWindow === e.source); if (i < 0 || !e.data.probe) return; out[i] = e.data.probe;
+      if (out.filter(Boolean).length === pages.length) fetch('/found', { method: 'POST', body: JSON.stringify(out) }); });
+    // On top of each other, so that none is out of sight and slowed down.
+    pages.forEach((p, i) => { const f = frames[i] = document.createElement('iframe'); f.width = p.w; f.height = p.h; f.style.cssText = 'border:0;position:absolute;left:0;top:0'; f.srcdoc = p.html; document.body.append(f); });
+  </script>`;
+  const found = await openIn((url) => (url === '/' ? { type: 'text/html', body } : null));
+  return found.map((r) => { if (r.error) throw new Error(r.error); return r.ok; });
+}
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
+/** The window's own page (ui/visual/index.html) with a stand-in for the shell: what it says is in window.said, as
+ *  [command, arguments]. probe: the text of an async function run in it → what it found; null without a Chrome. */
+export async function openPage(probe) {
+  if (!CHROME) return null;
+  const shell = '<script>window.said = []; window.__TAURI__ = { core: { invoke: async (c, a) => { said.push([c, a]); } } };</script>';
+  const ask = `<script>addEventListener('load', async () => { let r; try { r = { ok: await (${probe})() }; } catch (e) { r = { error: String(e && e.stack || e) }; } fetch('/found', { method: 'POST', body: JSON.stringify(r) }); });</script>`;
+  const r = await openIn((url) => {
+    if (url === '/') return { type: 'text/html', body: '<meta http-equiv="refresh" content="0;url=/visual/index.html">' };
+    try {
+      const file = new URL(`../../../apps/desktop/ui${url}`, import.meta.url), body = readFileSync(file), type = TYPES[path.extname(url)];
+      return { type, body: url === '/visual/index.html' ? String(body).replace('<head>', () => `<head>${shell}`).replace('</body>', () => `${ask}</body>`) : body };
+    } catch { return null; }
+  });
+  if (r.error) throw new Error(r.error);
+  return r.ok;
 }

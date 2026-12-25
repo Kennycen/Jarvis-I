@@ -28,7 +28,7 @@ import { deleteSkill, fetchSkills, installSkill, listSkills, readSkill, readSkil
 /** Tools slow enough to want a spoken beat first ("One sec."). In a Live call they also don't block it: she says the
  *  beat and stays free (livebrain.mjs). */
 export const SLOW_TOOLS = new Set(['web_search', 'web_fetch', 'see_photo', 'take_screenshot', 'read_window', 'act_in_app', 'run_command', 'search_files', 'list_windows',
-  'send_message', 'calendar', 'work_on_file', 'computer_health', 'weather', 'youtube']);
+  'send_message', 'calendar', 'work_on_file', 'computer_health', 'weather', 'youtube', 'show_visual']);
 
 const HOME = os.homedir();
 const WINDOW_WAIT_MS = 3000; // how long open waits for an app's window

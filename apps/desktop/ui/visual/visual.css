@@ -1,0 +1,26 @@
+/* The window around a visual: a header to move it by, and "Drawing…" while it's made. The colours are the kit's
+   (kit/kit.css), which are the app's. */
+@font-face { font-family: "Saira"; src: url("../shared/fonts/saira.woff2") format("woff2"); font-weight: 100 900; font-stretch: 50% 125%; }
+@font-face { font-family: "Jarvis Arabic"; src: url("../shared/fonts/readex-pro-arabic.woff2") format("woff2"); font-weight: 160 700; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F, U+2010-2011, U+204F; }
+html { background: transparent; }
+body { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 5px; user-select: none; -webkit-user-select: none; cursor: default; }
+/* Two bright corners, as on Jarvis's cards. */
+body::before, body::after { content: ""; position: fixed; width: 26px; height: 26px; border: solid var(--accent); pointer-events: none; z-index: 2; }
+body::before { left: 0; top: 0; border-width: 2px 0 0 2px; border-top-left-radius: 5px; }
+body::after { right: 0; bottom: 0; border-width: 0 2px 2px 0; border-bottom-right-radius: 5px; }
+header { flex: none; height: 38px; display: flex; align-items: center; gap: 4px; padding: 0 6px 0 16px; background: var(--bg); border-bottom: 1px solid #0f3550; }
+h1 { flex: 1; min-width: 0; margin: 0; font: 600 15px/1.3 var(--sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+header button { width: 30px; height: 28px; min-height: 0; padding: 0; display: grid; place-items: center; border-color: transparent; background: none; color: var(--ink-3); }
+header button:hover { color: var(--ink); border-color: var(--line); }
+header svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+#stage { flex: 1; min-height: 0; position: relative; }
+#stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+#stage iframe.coming { visibility: hidden; }
+#drawing { margin: 0; position: fixed; color: var(--ink-2); overflow-wrap: anywhere; }
+#drawing::after { content: ""; display: block; height: 2px; background: linear-gradient(90deg, transparent, var(--accent), transparent) 0 0 / 40% 100% no-repeat; animation: draw 1.4s ease-in-out infinite alternate; }
+/* The first one: in the middle of the empty window. A change: a line in the header, so the old one stays in sight. */
+body.empty #drawing { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(30em, 80%); text-align: center; font-size: 18px; }
+body.empty #drawing::after { margin-top: 14px; }
+body:not(.empty) #drawing { right: 84px; top: 7px; max-width: 55%; font-size: 13px; line-height: 20px; white-space: nowrap; background: var(--bg); padding-inline-start: 12px; }
+@keyframes draw { to { background-position: 100% 0; } }
+@media (prefers-reduced-motion: reduce) { #drawing::after { animation: none; background-size: 100% 100%; } }
