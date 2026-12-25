@@ -199,6 +199,8 @@ scripts/check.sh
   click that Jarvis calls a success counts as wrong. Nothing on it sends, pays or deletes, and no AI is asked.
 - **The button:** General, Help, "Test clicking and typing" (`practice/run.mjs`). It runs like a request, so Stop and Esc end it, behind the same mode and safety rules, and only while the
   page says it is in front. Not in Private mode, Guide or Dry run. The log gets counts and exercise names; `accuracy.mjs` leaves these clicks out.
+- **Practice test before the fixes** (the owner's Mac, 2026-12-25): 4 of 10 worked. Worked: similar names, long message filled in, long message typed, 2-second page.
+  Didn't, and Jarvis said so: what was done when a step fails, 6-second page. Didn't, and Jarvis didn't notice: a button with its shortcut, adding a line, checking all of what was typed, a popup in the way.
 
 ### 2026-12-25: Jarvis can look through the camera
 
