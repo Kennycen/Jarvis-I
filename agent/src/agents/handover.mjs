@@ -11,7 +11,7 @@ const TALK_CHARS = 1500, DONE_KEPT = 8;
 
 const line = (/** @type {unknown} */ s, n = 60) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 /** Only looks, waits, or closes a menu. @param {any} s */
-const quiet = (s) => ['scroll', 'wait', 'focus', 'read_window', 'take_screenshot', 'screenshot'].includes(s?.do) || (s?.do === 'key' && /^(escape|esc)$/i.test(String(s.key ?? '').trim()));
+const quiet = (s) => ['scroll', 'wait', 'wait_for', 'focus', 'read_window', 'take_screenshot', 'screenshot'].includes(s?.do) || (s?.do === 'key' && /^(escape|esc)$/i.test(String(s.key ?? '').trim()));
 const stepsOf = (/** @type {any} */ args) => (Array.isArray(args?.steps) ? args.steps : []);
 
 /** Whether an act_in_app call changes something. @param {any} args */

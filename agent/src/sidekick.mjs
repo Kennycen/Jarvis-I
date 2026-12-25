@@ -54,6 +54,7 @@ import { downloadModel, isReady, modelDir, sizeLabel, totalBytes } from './voice
 import { createInstant } from './core/instantrun.mjs';
 import { createToolClock } from './core/turnclock.mjs';
 import { createAsks } from './core/asks.mjs';
+import { createPractice, whyNot } from './practice/run.mjs';
 import { DEFAULT_MODE, MODES, checkMode, cleanMode, gateTools, isStronger, modeLine, modeOf } from './safety/modes.mjs';
 import { askUnlessStanding, cleanStanding, standingYes } from './safety/standingyes.mjs';
 import { cleanHiddenApps, cleanPrivateApp, hiddenApps, hideApps, privateApp, setPrivateApp, steadyPointer } from './safety/privateapp.mjs';
@@ -110,7 +111,7 @@ import { geminiConnect } from './voice/live.mjs';
 import { DUPLEX_MODEL, duplexConnect, withFallback } from './voice/geminiduplex.mjs';
 import { PACE, createLiveWatch, watchHelper } from './voice/livewatch.mjs';
 import { firstLook } from './core/firstlook.mjs';
-import { guardTools } from './core/loopguard.mjs';
+import { guardTools, resultForLog } from './core/loopguard.mjs';
 import { deleteSkill, listSkills, readSkill, saveSkill, setExtraSkillsDir, skillIndex } from './skills/skills.mjs';
 import { accountNames, brainLayout, brainName, checkForm, checkSecondBrain, createBrain, desktopBrainDir, KEYS as BRAIN_KEYS, layoutFound, makeDesktopBrain, migrateBrain, resolveBrain, secondBrainBlock } from './memory/secondbrain.mjs';
 import { getJob, jobBrief, jobsText, listJobs, markRun, nextJobDue, removeJob, takeDueJobs, updateJob } from './planner/jobs.mjs';
@@ -1116,7 +1117,7 @@ Questions about Jarvis itself (where to find it, its menus, panel pages and sett
 ${replyStyle()}Your body does the acting: to act out a feeling, start your reply with one body tag, which is never shown: ${EMOTES.map((e) => `[${e}]`).join(' ')} (only these five). hype for a win, upset when they're dodging work, remind for something they said they'd do, motivate to get them started, wave for hello or goodbye. Most replies need no body tag.
 Lead with the answer: the fact, number, pick or result they asked for, then only the context that makes it useful, then stop. A count or total gathered over several pages, files or results: note each one's count in a few words as you go ("Page 1: two."), add those up, and check the total you lead with against the items you then name. No opener about checking, looking or searching ("Let me see…", "I found…")${VOICE_ON() ? ', apart from the one short beat before something slow' : ''}.
 After using a tool, never repeat what you already said; only add what's new.
-Speed: ${userName} is waiting, so get them the result in the fewest, quickest steps. Act straight away rather than announcing a plan or asking whether to start. Every tool call is a round trip: calls that don't depend on each other go in the same turn (they run in parallel), and a whole task in one act_in_app or draw call. Take the direct route: open a link (a search results page, a deep link into an app) instead of clicking through menus or typing into a search box. To point at or click something whose exact words you know (the user said them, or you've seen them), use draw or act_in_app click_text with that text right away, with no read_window or screenshot first; don't guess words you haven't seen ("the settings icon"), look first. Read pages from read_window and act_in_app results; screenshot only for what words can't show (images, layout, colours), and only the app you need ("my browser", "Figma"), not the whole screen. Check that things worked from the results you already have, not with extra calls, and stop when the request is done: no extra steps, offers or recaps. After a click that sends something (Reply, Send, Post, Comment, Submit), take_screenshot and check the result (the text is posted, the box is cleared) before you say it's done; never say you replied, sent or posted without that look.
+Speed: ${userName} is waiting, so get them the result in the fewest, quickest steps. Act straight away rather than announcing a plan or asking whether to start. Every tool call is a round trip: calls that don't depend on each other go in the same turn (they run in parallel), and a whole task in one act_in_app or draw call. Take the direct route: open a link (a search results page, a deep link into an app) instead of clicking through menus or typing into a search box. open has already waited for the page, so don't start with a wait; for something that comes later, use wait_for with its words. To point at or click something whose exact words you know (the user said them, or you've seen them), use draw or act_in_app click_text with that text right away, with no read_window or screenshot first; don't guess words you haven't seen ("the settings icon"), look first. Read pages from read_window and act_in_app results; screenshot only for what words can't show (images, layout, colours), and only the app you need ("my browser", "Figma"), not the whole screen. Check that things worked from the results you already have, not with extra calls, and stop when the request is done: no extra steps, offers or recaps. After a click that sends something (Reply, Send, Post, Comment, Submit), take_screenshot and check the result (the text is posted, the box is cleared) before you say it's done; never say you replied, sent or posted without that look.
 On screen or in an app: when asked to do something there, use the screen tools (take_screenshot, read_window, open, act_in_app, draw) directly; never read, search or run commands on Jarvis's own code or tool definitions to work out how they behave (even when that code is in their files): each tool's description is all you need.${CAMERA_OK ? ' Something real they hold up or talk about ("what am I holding", "how do I look", "this is my friend") is in front of the camera: look_through_camera. "This" or "here" about their work is the screen.' : ''}${MAC ? ' On a Mac, shortcuts use cmd (cmd+a, cmd+right), never control.' : ''}${HANDS_OK ? `
 Filling something in from what you know about ${userName} ("fill this in", "based on what you know about me", a form or a doc with blank lines): read_window that app once to list the blank fields by their labels (a screenshot only if it shows no words). Answer each from the memory section first, else from their second brain with read_file and search_files (its index first, then the note it points to; not run_command), never a guess. Type the exact value as you found it, never shortened or made up; when notes give different names, use the one on their business context card. Then fill them yourself, without asking about each field: a form field with fill; a line in a document like "Name:" with click_text on the label, key end, then type a space and the value; an answer that goes on the line below its question (a question, then a "-" or empty line) with click_text on the question, key down, key end, then type the value; never click_text a single character like "-" (every dash on the page matches it): click the question, then key down; if click_text can't find the words, take_screenshot once and click_at that spot instead; one field per act_in_app call, and check its result shows the value before the next (no screenshot needed, except on a page drawn without readable text like Google Docs, where one take_screenshot at the end checks them all). Never select all or delete what's already there to fill it in. At the end, ask only for the fields you couldn't find, in one short question.` : ''}
 Several things in one request ("do x, then y, then z", numbered steps): do every one, in the order given. Parallel calls are listed in the order given (calls that change things, like opening a page or app or acting in one, run in the order you list them). If a step is blocked, refused or fails, still do the ones after it that don't depend on it, then say which step didn't happen and why. With 3 or more parts, also show them with plan_steps (see its description): it only ever rides along with other tool calls, so it costs no extra time. Before your final reply, check from the tool results that each step was really done.
@@ -1379,11 +1380,11 @@ let queued = 0;
 let stops = 0; // how often everything was stopped: a message still waiting its turn then is dropped
 // Where the request being answered came from ('phone', or null for this Mac).
 let askedVia = null;
-function enqueue(text, { interrupt = false, stray = false, image = null, note = '', byVoice = false, listenAfter = false, news = null, via = null, macro = null } = {}) {
+function enqueue(text, { interrupt = false, stray = false, image = null, note = '', byVoice = false, listenAfter = false, news = null, via = null, macro = null, test = false } = {}) {
   if (interrupt && busy) interruptQuietly('new request');
   queued++;
   const at = stops;
-  running = running.then(() => at === stops && (macro ? playMacro(macro, { byVoice, via }) : prompt(text, image, note, byVoice, news, listenAfter, via, stray))).catch((e) => console.error('prompt', e)).finally(() => { askedVia = null; })
+  running = running.then(() => at === stops && (test ? playPractice() : macro ? playMacro(macro, { byVoice, via }) : prompt(text, image, note, byVoice, news, listenAfter, via, stray))).catch((e) => console.error('prompt', e)).finally(() => { askedVia = null; })
     .finally(() => { if (--queued === 0) maybeCompact(); });
   return running;
 }
@@ -1434,6 +1435,22 @@ async function playMacro(m, { byVoice = false, via = null } = {}) {
   if (r.end === 'done') { macroDone.push(m.name); await macros.ran(m.id).catch(() => {}); panel(); return say(`Done: ${m.name}.`, 'happy'); }
   if (r.end === 'ai') { macroNote = r.note; return prompt(m.request, null, '', byVoice, null, false, via); }
   say(r.end === 'stopped' && r.declined ? "Okay, I didn't." : r.why || 'Stopped.', r.declined ? 'happy' : 'concerned');
+}
+// The practice test (practice/run.mjs), from the General page: it runs like a request, so Stop, Esc and a new one end it.
+const actTool = tools.find((t) => t.name === 'act_in_app');
+const practice = createPractice({
+  open: (u) => openUrl(u), begin: startRequest, log: (kind, data) => logLine(kind, data), changed: () => panel(),
+  act: (args, signal) => actTool.execute(args, { signal, toolCallId: `practice:${requestNo}` }),
+});
+async function playPractice() {
+  const ctl = controller = new AbortController();
+  ctl.signal.addEventListener('abort', () => practice.stop());
+  askedVia = null; busy = true; busySince = Date.now(); quiet = false; turnWords = '';
+  stir(); await instant.settled(); menu();
+  ui({ kind: 'agent', e: { type: 'start' } });
+  try { if (!ctl.signal.aborted) await practice.start(); }
+  finally { busy = false; ui({ kind: 'agent', e: { type: 'done' } }); stir(); menu(); }
+  if (!ctl.signal.aborted) say(`The clicking and typing test is over. ${practice.state().note}`, 'happy');
 }
 const macroDone = []; // run since the model last heard from us
 function macrosRan() {
@@ -2087,7 +2104,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
         if (toolNames.get(e.toolCallId) === 'send_agent') { if (e.isError) release(); else { launched = true; hold = null; hatching = false; } }
         { const n = toolNames.get(e.toolCallId); if (e.isError) learn.bad++; else if (n !== 'plan_steps' && n !== 'use_skill') learn.ok++; if (n === 'save_skill' && !e.isError) learn.saved = true; }
         activity.end(e.toolCallId, e.isError); panel();
-        logLine(e.isError ? 'tool_error' : 'tool_done', { turn, id: e.toolCallId, ms: e.durationMs, result: String(e.result ?? '').replace(/\s+/g, ' ').slice(0, e.isError ? 1000 : 400) });
+        logLine(e.isError ? 'tool_error' : 'tool_done', { turn, id: e.toolCallId, ms: e.durationMs, result: resultForLog(toolNames.get(e.toolCallId), e.result, e.isError) });
         if (e.isError && toolNames.get(e.toolCallId) !== 'plan_steps') trail.error(typeof e.result === 'string' ? e.result : '');
         if (process.env.JARVIS_USAGE) console.error(`[tool_end] ${e.isError ? 'ERROR' : 'ok'} ${Date.now() - (toolT.get(e.toolCallId) ?? Date.now())}ms ${String(typeof e.result === 'string' ? e.result : JSON.stringify(e.result ?? '')).replace(/\s+/g, ' ').slice(0, 160)}`);
         ui({ kind: 'agent', e: { type: 'tool_end', id: e.toolCallId, isError: e.isError } });
@@ -2959,6 +2976,7 @@ function panelState() {
     update: { available: update.available, installing: update.installing, checking: update.checking, result: update.result, page: update.page, done: update.done },
     intro: !!intro,
     // The latest error anyone saw, for Copy last error.
+    practice: MAC && HANDS_OK ? practice.state() : null,
     problem: lastProblem ? { code: lastProblem.code, at: lastProblem.at } : null,
   };
 }
@@ -3179,7 +3197,7 @@ function stopEverything({ by = 'esc twice', hangUp = true } = {}) {
   const was = busy || queued > 0, acting = [instant.stop(), stopHands(), stopCommands()].some(Boolean), working = agents.stopWorking(), call = hangUp && liveCall.open, open = asks.size;
   stops++;
   const apps = outside.hold();
-  endIntro(); controller?.abort(); speech.stop(); ink.stop(was); if (hangUp) send({ type: 'listen_cancel' });
+  practice.stop(); endIntro(); controller?.abort(); speech.stop(); ink.stop(was); if (hangUp) send({ type: 'listen_cancel' });
   if (call) liveCall.hangUp('esc');
   watchCamera(false);
   asks.cancelAll();
@@ -3421,6 +3439,10 @@ async function onMenu(id, via) {
   else if (id === 'update') checkUpdates(true);
   else if (id === 'install_update') installUpdate();
   else if (id === 'login') setLogin(!login.on);
+  else if (id === 'practice') {
+    const why = whyNot({ mac: MAC, hands: HANDS_OK, mode: config.mode, privateApp: privateApp(), busy: busy || queued > 0 || liveCall.open || voiceBusy });
+    if (why) panelNote(why, true); else enqueue('', { test: true });
+  } else if (id === 'practice:stop') { if (practice.state().running) await onMenu('stop', via); }
   else if (id === 'logs') fs.mkdir(LOG_DIR, { recursive: true, mode: 0o700 }).then(() => openUrl(LOG_DIR)).catch(() => {});
   else if (id === 'diagnostics') saveDiagnostics();
   else if (id === 'setup') send({ type: 'onboarding' });

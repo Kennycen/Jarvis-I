@@ -27,6 +27,7 @@ Mac, Windows and Linux, for people who aren't technical.
 | 7d | Visuals made on the spot | done: the owner asked for bubble sort and understood it without help |
 | 7e | Smarter Jarvis | built and installed (24 December): listening (smart pause, tap setting, stray talk), common sense, one hands-free switch, the last 10 minutes, clearer rules for cards, and the before-and-after test. Next: the owner tries it with their own voice; the same test with Gemini, a few requests a day (its free tier allows about 20) |
 | 7f | The camera | built and installed (25 December); the owner tried it and says it works (the log shows one look with the real camera). Still to try: a barcode, small print, and looking through it in a call |
+| 7g | Actions that are right | done and merged ([design](superpowers/specs/2026-12-25-accurate-actions-design.md), [plan](superpowers/plans/2026-12-25-accurate-actions.md)): a test of clicking and typing (4 of 10 before, 10 of 10 after), and the fixes. Reviewed and fixed; the tries by hand were skipped. Next: prove that a whole task worked |
 | 8 | Licence check and the first Mac download | [planned](FIRST-DOWNLOAD.md), on hold until the owner has tested everything |
 
 The plans and designs of finished work were removed on 24 December 2026; they are in git history, under `docs/superpowers/` and `docs/design/`.
@@ -187,6 +188,45 @@ scripts/check.sh
   critical one, `cross-spawn`, only affects Windows. Update them in a commit of their own, before phase 8 at the latest.
 
 ## Log
+
+### 2026-12-25: Actions that are right
+
+- **Why:** the owner wants Jarvis to do what is asked more reliably. The log and chats show that the AI mostly understands, but the action goes wrong and Jarvis often can't tell.
+- **What the owner chose:** fix the actions first, then add checks (not a stronger AI, not a second AI that checks). Hearing, research, whole-task checks and learning from corrections come later.
+- **Before** (`node agent/bench/accuracy.mjs --from=2026-12-20 --to=2026-12-25`): 92 requests, 106 actions in apps, 5 held back on purpose, 14 of the other 101 failed (14%): 7 words not found,
+  2 stopped as a loop, 2 not typed, 1 old number, 1 needed a new look, 1 without permission. 7 requests needed another try; 5 times a tool wasn't found. It only counts what Jarvis noticed.
+- **Practice page** (`agent/src/practice/`): ten small exercises made from what went wrong, on a page this Mac serves to itself. The page reports what it really received, so a wrong
+  click that Jarvis calls a success counts as wrong. Nothing on it sends, pays or deletes, and no AI is asked.
+- **The button:** General, Help, "Test clicking and typing" (`practice/run.mjs`). It runs like a request, so Stop and Esc end it, behind the same mode and safety rules, and only while the
+  page says it is in front. Not in Private mode, Guide or Dry run. The log gets counts and exercise names; `accuracy.mjs` leaves these clicks out.
+- **Practice test before the fixes** (the owner's Mac, 2026-12-25): 4 of 10 worked. Worked: similar names, long message filled in, long message typed, 2-second page.
+  Didn't, and Jarvis said so: what was done when a step fails, 6-second page. Didn't, and Jarvis didn't notice: a button with its shortcut, adding a line, checking all of what was typed, a popup in the way.
+- **The right button** (`hands/labels.swift`): a shortcut in brackets and invisible direction marks no longer count as part of a label, so "Send" is Gmail's "Send (⌘Enter)" and not the smaller "More send options".
+  Words at the start of a label beat words later on. When two buttons fit equally well, nothing is clicked and the AI is told both names. The safety check still gets the full label.
+- **A plan that stops halfway** says which steps already ran (`core/ranalready.mjs`), so the AI goes on from there. After a "no" it only says what was done. The log never gets those names.
+- **Typing counts only when all of it is there** (`hands/typed.swift`): a filled field is compared in full, typed text has to be there once more than before, and the result names the line before and after it.
+  When something else is there, it stops and says what, and not to type it again. The field is read again for up to a second first, because a page shows long text late.
+- **Waiting for the page** (`hands/loaded.swift`): `open` waits for a web page, 8 seconds at most, and says whether it has loaded, is still loading or has no window. Instant commands don't wait.
+  A new step, `wait_for`, waits until given words show (5 seconds, 10 at most). A plan that only waits gives the AI the window's contents. macOS only: on Windows `wait_for` is a plain wait.
+- **"No such tool available: open"** (5 times in 3 requests, only when signed in with Claude): Claude called the tool by the short name our instructions use. They now end with how the real names start (`models/claudecode.mjs`).
+- **Practice test after these** (same Mac, 2026-12-25): 8 of 10. Still wrong: adding a line (Jarvis noticed), and a popup in the way (it didn't).
+- **Lost text, the cause of the garbled Outlook draft:** text goes out in pieces of 16 characters, and macOS takes a piece that starts with a line break (or a tab) for that key alone and drops the rest.
+  In that draft it was exactly "⏎- Large languag". `keyChunks` now starts such a piece one character earlier; a break at the very start of a text is a real Return, checked like one. A text can't start with a tab.
+- **A popup in the way:** while a dialog is open, `click_text` asks the app what is really at a button's place (`whatIsThere` in `hands/missing.swift`) before it presses one outside the dialog. When something else is there,
+  nothing is clicked and the AI is told which popup to close. A menu the dialog itself opened can still be clicked. Clicks by number or with `near` don't look yet.
+- **Practice test after that** (same Mac, 2026-12-25, one run): 10 of 10. The log shows the popup exercise stopped for the popup, and the new line arrived whole.
+- **Not tried** (the owner chose to stop testing here): two more runs of the practice test, and by hand a long Outlook draft (not sent), 2 + 2 in Calculator, a line in Overleaf, and one Gmail message to the owner's own address.
+  The review's fixes below changed clicking and typing again, so the 10 of 10 is from before them.
+  The last full check on them passed except `core/instant.test.mjs`, a 100 ms speed limit that failed twice in the full run and passes alone (another program was using most of the processor the second time).
+  The owner chose to install and merge without another run.
+- **Final review** (a fresh reviewer over the whole branch): nothing critical, ten things fixed, each with a check that failed first. Text that was already in the field, a field that wasn't cleared and a number with
+  another sign or other decimals no longer count as typed. In apps that hide their fields, every line break is a real Return and is checked like one. `fill` stops when an editor changed the text, instead of typing it again.
+  `open` no longer waits 8 seconds when a link leads back to a page that was open. An exact label wins over two longer ones that tie. The practice test no longer sets off a question.
+- **The log** kept the first 400 characters of what a screen tool answered, words on the screen included (older than this branch). Now it keeps only the length, or the error without them (`resultForLog` in `core/loopguard.mjs`).
+  Logs written before this still have them.
+- **Small things left:** a covered button is still pressed by number, `near` or as a checkbox; Windows is told that `open` waits; links to `#` count as the same link; "Image (alt-text)" loses its brackets;
+  the Arabic letter mark isn't taken out of labels; a practice tab closed halfway lets that one exercise finish; no automatic test has a real popup, tie or redirect; filling in a long text takes about 4.7 seconds.
+  The numbers from daily use (`accuracy.mjs`) need a few days with this version. The Windows helper has none of this.
 
 ### 2026-12-25: Jarvis can look through the camera
 

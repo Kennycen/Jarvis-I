@@ -108,6 +108,10 @@ function keepStep(s, request) {
       return { do: 'scroll', direction: ['up', 'left', 'right'].includes(s.direction) ? s.direction : 'down', ...(Number.isInteger(s.amount) ? { amount: Math.min(30, Math.max(1, s.amount)) } : {}), ...(s.to_end === true ? { to_end: true } : {}), ...(text ? { text } : {}) };
     }
     case 'wait': return { do: 'wait', seconds: Math.min(5, Math.max(0, Number(s.seconds) || 1)) };
+    case 'wait_for': { // words that only stood on the screen aren't kept: a plain wait as long
+      const text = label(s.text), seconds = Math.min(10, Math.max(1, Number(s.seconds) || 5));
+      return text && saidAt(request.toLowerCase(), text.toLowerCase()) ? { do: 'wait_for', text, seconds } : { do: 'wait', seconds: Math.min(5, seconds) };
+    }
     default: return null; // click_at, focus, type: a place, or a field nobody can name
   }
 }
@@ -153,7 +157,7 @@ export function createRecorder() {
           if (!k) { now.finish = 'ai'; break; }
           steps.push(k);
         }
-        if (steps.some((s) => s.do !== 'wait')) now.calls.push({ do: 'act', app: label(d.app), steps });
+        if (steps.some((s) => s.do !== 'wait' && s.do !== 'wait_for')) now.calls.push({ do: 'act', app: label(d.app), steps });
       }
       if (count(now.calls) > MAX_STEPS) spoil('long');
     },
@@ -194,6 +198,7 @@ export function wordOf(s) {
   if (s.do === 'fill') return `fill in “${s.field}”`;
   if (s.do === 'choose') return `choose “${s.option}” in “${s.field}”`;
   if (s.do === 'key') return `press ${s.key}`;
+  if (s.do === 'wait_for') return `wait for “${s.text}”`;
   return s.do === 'scroll' ? `scroll ${s.direction}` : 'wait';
 }
 /** Every step in a few words. @param {{ calls: Call[] }} t */

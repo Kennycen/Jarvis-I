@@ -341,8 +341,8 @@ func findText(_ app: AXUIElement, _ w: Win, _ query: String, limit: Int = 8) -> 
 /// How text (lowercased, trimmed) holds the query: 0 the whole text, 1 a whole word or phrase in it, 2 only inside other
 /// words. Joined by . : _ / @ or \ isn't a word of its own: "speed" in a clip called "MTLSVideoP:speed.mp4" is part of a
 /// name. (\b fails when the text starts or ends with a symbol, like "$1,250".)
-/// Text as click_text compares it: lowercased, with "…" (one character) spelled as the three dots a model writes.
-func textFold(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "\u{2026}", with: "...") }
+/// Text as click_text compares it: lowercased, without direction marks, with "…" (one character) spelled as the three dots a model writes.
+func textFold(_ s: String) -> String { unmarked(s).lowercased().replacingOccurrences(of: "\u{2026}", with: "...") }
 /// The ways the same words may be written on screen, for matching against pixels read as they are ("…" or "...").
 func dotSpellings(_ q: String) -> [String] {
     var out = [q]
@@ -350,7 +350,8 @@ func dotSpellings(_ q: String) -> [String] {
     return out
 }
 func matchScore(_ low: String, _ q: String) -> Int {
-    if low == q { return 0 }
+    let low = unmarked(low)
+    if low == q || bareLabel(low) == q { return 0 }
     let pat = "(?<![\\p{L}\\p{N}_./:@\\\\])\(NSRegularExpression.escapedPattern(for: q))(?![\\p{L}\\p{N}_])(?![./:@\\\\][\\p{L}\\p{N}])"
     return low.range(of: pat, options: .regularExpression) != nil ? 1 : 2
 }
@@ -358,11 +359,11 @@ func matchScore(_ low: String, _ q: String) -> Int {
 /// A dialog or sheet in front of a page or window. Chrome gives every ARIA role=dialog the AXApplicationDialog subrole,
 /// modal or not (a cookie banner, Gmail's compose pane), so one only hides what's under it unless it is modal.
 func isModal(_ role: String, _ subrole: String) -> Bool { role == "AXSheet" || subrole == "AXApplicationDialog" || subrole == "AXDialog" }
-struct TextRank { let score: Int; let dialog: Bool; let web: Bool; let area: CGFloat }
+struct TextRank { let score: Int; let dialog: Bool; let web: Bool; let area: CGFloat; var leads = false }
 /// Which of two text hits click_text takes first: the closer match, then one inside a dialog, then words in the page
-/// over the browser's own tabs and toolbar (a tab titled "Sign in"), then the smaller one.
+/// over the browser's own tabs and toolbar (a tab titled "Sign in"), then a label that starts with the words, then the smaller one.
 func textHitFirst(_ a: TextRank, _ b: TextRank) -> Bool {
-    a.score != b.score ? a.score < b.score : a.dialog != b.dialog ? a.dialog : a.web != b.web ? a.web : a.area < b.area
+    a.score != b.score ? a.score < b.score : a.dialog != b.dialog ? a.dialog : a.web != b.web ? a.web : a.leads != b.leads ? a.leads : a.area < b.area
 }
 /// Text hits in click order, without those behind a dialog: a hit outside every dialog whose middle lies under one
 /// can't be clicked (a "Public" cell in the table behind YouTube Studio's visibility dialog).
@@ -387,34 +388,46 @@ func inDialog(_ e: AXUIElement) -> Bool {
     return false
 }
 
+/// A piece of text on screen that holds the words.
+typealias TextHit = (el: AXUIElement, info: [String: Any], rank: TextRank, frame: CGRect, over: Over)
 func findTextEls(_ app: AXUIElement, _ w: Win, _ query: String, hidden: Bool = false, limit: Int = 8) -> [(AXUIElement, [String: Any])] {
+    findTextHits(app, w, query, hidden: hidden, limit: limit).map { ($0.el, $0.info) }
+}
+/// behind: also those a dialog lies over, for frontHits to look at.
+func findTextHits(_ app: AXUIElement, _ w: Win, _ query: String, hidden: Bool = false, behind: Bool = false, limit: Int = 8) -> [TextHit] {
     guard let root = axWindow(app, w) else { return [] }
     let q = textFold(query.trimmingCharacters(in: .whitespacesAndNewlines))
     guard !q.isEmpty else { return [] }
     let win = CGRect(x: w.x, y: w.y, width: w.w, height: w.h)
-    var hits: [(rank: TextRank, frame: CGRect, el: (AXUIElement, [String: Any]))] = []
+    var hits: [(rank: TextRank, frame: CGRect, el: TextHit)] = []
     var dialogs: [CGRect] = [] // what each dialog covers: a modal one (a sheet, aria-modal) the whole window
+    var sheets: [CGRect] = []
     var stack: [(AXUIElement, Int, Bool)] = [(root, 0, false)]
     var visited = 0
     while let (el, depth, inside) = stack.popLast(), visited < 12000 {
         visited += 1
         let a = attrs(el, [kAXValueAttribute, kAXTitleAttribute, kAXDescriptionAttribute, "AXPlaceholderValue", kAXChildrenAttribute, kAXPositionAttribute, kAXSizeAttribute, kAXRoleAttribute, kAXSubroleAttribute, "AXModal"])
         let own = isModal(strOf(a[7]) ?? "", strOf(a[8]) ?? ""), dialog = inside || own
-        if own, let f = frameOf(a[5], a[6]) { dialogs.append(strOf(a[7]) == "AXSheet" || strOf(a[8]) == "AXDialog" || (a[9] as? Bool) == true ? win : f) }
+        if own, let f = frameOf(a[5], a[6]) {
+            let sheet = strOf(a[7]) == "AXSheet" || strOf(a[8]) == "AXDialog"
+            if sheet { sheets.append(win) }
+            dialogs.append(sheet || (a[9] as? Bool) == true ? win : f)
+        }
         let texts = a[0..<4].compactMap { strOf($0) }
         if let t = texts.first(where: { textFold($0).contains(q) }), let f = frameOf(a[5], a[6]), f.width > 1, f.height > 1, hidden || win.intersects(f) {
             let low = textFold(t.trimmingCharacters(in: .whitespacesAndNewlines))
             // A whole word: no letter or digit right before or after. (\\b fails when the text starts or ends with a symbol, like "$1,250".)
             let score = matchScore(low, q)
             let role = strOf(a[7]) ?? ""
-            hits.append((TextRank(score: score, dialog: dialog, web: inWebPage(el), area: f.width * f.height), f, (el, ["text": String(t.prefix(80)), "match": ["exact", "word", "partial"][score], "role": ROLE_NAME[role] ?? role.replacingOccurrences(of: "AX", with: "").lowercased(),
-                                                     "bounds": [Int(f.minX), Int(f.minY), Int(f.width), Int(f.height)]])))
+            let rank = TextRank(score: score, dialog: dialog, web: inWebPage(el), area: f.width * f.height, leads: leads(low, q))
+            hits.append((rank, f, (el, ["text": String(t.prefix(80)), "match": ["exact", "word", "partial"][score], "role": ROLE_NAME[role] ?? role.replacingOccurrences(of: "AX", with: "").lowercased(),
+                                   "bounds": [Int(f.minX), Int(f.minY), Int(f.width), Int(f.height)]], rank, f, .no)))
         }
         if depth < 60, let kids = a[4] as? [AXUIElement] {
             for k in kids.reversed() { stack.append((k, depth + 1, dialog)) }
         }
     }
-    return Array(rankTextHits(hits, dialogs: dialogs).prefix(limit))
+    return rankTextHits(hits, dialogs: behind ? [] : dialogs).prefix(limit).map { h in (h.el, h.info, h.rank, h.frame, overOf(h.rank.dialog, h.frame, dialogs: dialogs, sheets: sheets)) }
 }
 
 /// Activates what a piece of text belongs to: focuses a text field, else presses the element or the nearest
@@ -549,20 +562,6 @@ func onlyInvisible(_ s: String) -> Bool {
     let zw: Set<Unicode.Scalar> = ["\u{200B}", "\u{200C}", "\u{200D}", "\u{2060}", "\u{FEFF}"]
     return s.unicodeScalars.contains { zw.contains($0) } && s.unicodeScalars.allSatisfy { zw.contains($0) || CharacterSet.whitespacesAndNewlines.contains($0) }
 }
-/// Whether typing reached the field, from its value before and after: it changed, or shows the text, or it's a web
-/// document's hidden input (nothing to read back there; the result shows on screen). A real field that still shows
-/// what it held (an app that dropped keys sent in the background) is a stop: a following Return would submit that.
-func typingTook(before: String, now: String, text: String) -> Bool {
-    now != before || fold(now).contains(fold(text).prefix(40)) || (onlyInvisible(before) && onlyInvisible(now))
-}
-
-enum TypeVerdict { case took, dropped, unconfirmed }
-/// Whether typed text landed, from the focused field's value before and after (nil: the field gives none to read).
-/// With nothing to read back it's unconfirmed: never reported as plain success.
-func typeVerdict(before: String?, now: String?, text: String) -> TypeVerdict {
-    guard let now else { return .unconfirmed }
-    return typingTook(before: before ?? "", now: now, text: text) ? .took : .dropped
-}
 /// The done line for typing that couldn't be read back; the sidecar keys its "check the screen" note on it.
 let TYPED_UNCONFIRMED = "typed text, but couldn't confirm the field took it (check the screen)"
 
@@ -630,10 +629,12 @@ func typeInto(_ app: AXUIElement, _ e: AXUIElement, _ text: String) -> (ok: Bool
         }
         return (true, segs.compactMap { str($0.0, kAXValueAttribute) }.joined(separator: "/"))
     } else {
-        _ = pressKey("cmd+a"); typeText(text)
+        let body = String(text.drop { $0.isNewline || $0 == "\t" }) // as keys those would send the form or leave the field
+        _ = pressKey("cmd+a")
+        if body.isEmpty { _ = pressKey("delete") } else { typeText(body) }
     }
     Thread.sleep(forTimeInterval: 0.12)
-    return (true, str(e, kAXValueAttribute) ?? "")
+    return (true, reread({ str(e, kAXValueAttribute) }, until: { $0 == nil || userBusy || isSecure(e) || fillTook($0!, text, hint: str(e, "AXPlaceholderValue") ?? "") }) ?? "")
 }
 
 /// A menu item or list option with this text anywhere in the app: open dropdown menus and pickers often
@@ -1301,11 +1302,21 @@ func pressMenuShortcut(_ app: AXUIElement, _ combo: String, press: Bool = true) 
 }
 /// The text in pieces, one key event each. each: one for every character, as a keyboard does: an app that reads the keys
 /// itself (Calculator) takes only the first character of an event (Freefall's pull request #3002).
+/// macOS takes a piece that starts with a line break or a tab for that key alone and drops the rest of it ("\n- Large languag"
+/// was missing from an email), so such a piece starts one character earlier. Only a break at the very start stands alone.
 func keyChunks(_ s: String, each: Bool) -> [String] {
-    s.reduce(into: [String]()) { out, c in
-        if !each, let last = out.last, last.utf16.count + String(c).utf16.count <= 16 { out[out.count - 1].append(c) } else { out.append(String(c)) }
+    let isKey = { (c: Character) in c.isNewline || c == "\t" }
+    return s.reduce(into: [String]()) { out, c in
+        guard !each, let last = out.last, let word = last.lastIndex(where: { !isKey($0) }) else { out.append(String(c)); return }
+        if last.utf16.count + String(c).utf16.count <= 16 { out[out.count - 1].append(c); return }
+        let tail = String(last[word...]) + String(c)
+        guard isKey(c), word > last.startIndex, tail.utf16.count <= 16 else { out.append(String(c)); return }
+        out[out.count - 1] = String(last[..<word])
+        out.append(tail)
     }
 }
+/// Whether typing this presses Return for real somewhere (typeText): then it is checked like that key.
+func pressesReturn(_ text: String, each: Bool) -> Bool { keyChunks(text, each: each).contains { $0.count == 1 && $0.first!.isNewline } }
 /// each: the app shows no text field, so its keys go one by one.
 func typeText(_ s: String, each: Bool = false) {
     // The user took the mouse or keyboard: wait, then go on only if the text would still land in the same field.
@@ -1313,6 +1324,7 @@ func typeText(_ s: String, each: Bool = false) {
     if outer == nil { holdsFocus = { field.flatMap { f in bgApp.flatMap(focusedEl).map { CFEqual(f, $0) } } ?? true } }
     defer { holdsFocus = outer }
     for chunk in keyChunks(s, each: each) {
+        if chunk.count == 1, chunk.first!.isNewline { _ = pressKey("return"); continue } // web pages ignore a break without its key
         guard mayPost() else { return }
         var u = Array(chunk.utf16)
         let d = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: true)!, up = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: false)!
@@ -1686,6 +1698,9 @@ case "--self-test":
     var bad = 0
     func check(_ name: String, _ ok: Bool) { print("\(ok ? "ok" : "FAIL") \(name)"); if !ok { bad += 1 } }
     missingChecks(check)
+    labelChecks(check)
+    typedChecks(check)
+    loadedChecks(check)
     let win = { (id: Int, title: String, w: Double, h: Double) in Win(id: id, pid: 1, app: "App", title: title, x: 0, y: 0, w: w, h: h) }
     check("a small untitled button over the main window is passed over", mainWindow([win(1, "", 183, 88), win(2, "CapCut", 1800, 1066)])?.id == 2)
     check("even when the main window is untitled", mainWindow([win(1, "", 183, 88), win(2, "", 1800, 1066)])?.id == 2)
@@ -1713,6 +1728,7 @@ case "--self-test":
     // Same session: click_text "Add a reply..." has to find the words when the page writes "Add a reply…".
     check("click_text \"Add a reply...\" finds \"Add a reply…\"", textFold("Add a reply\u{2026}").contains(textFold("Add a reply...")) && matchScore(textFold("Add a reply\u{2026}"), textFold("Add a reply...")) == 0)
     check("reading the screen tries both spellings of …", dotSpellings("Add a reply...").contains("Add a reply\u{2026}") && dotSpellings("Add a reply\u{2026}").contains("Add a reply...") && dotSpellings("Upload") == ["Upload"])
+    check("text whose break goes in as a real Return is checked like one", pressesReturn("\nab", each: false) && pressesReturn("name\n", each: true) && !pressesReturn("name\n", each: false) && !pressesReturn("name", each: true))
     check("a field that kept its old text still stops", !typingTook(before: "old search", now: "old search", text: "new"))
     check("a field that shows the typing counts", typingTook(before: "", now: "Eric Tech", text: "Eric Tech"))
     // Review of #33: the pause before keys after a click_at was only for the OCR fallback's click; the model's own
@@ -1830,20 +1846,17 @@ case "front":
         // Browsers put the address on the window (Safari) or on the web area inside it (Chromium browsers).
         if BROWSERS.contains(app.localizedName ?? "") {
             var url = str(win, "AXURL") ?? (attr(win, "AXURL") as? URL)?.absoluteString
-            if url == nil {
-                var queue: [AXUIElement] = [win], seen = 0
-                while url == nil, !queue.isEmpty, seen < 400 {
-                    let el = queue.removeFirst(); seen += 1
-                    if str(el, kAXRoleAttribute) == "AXWebArea" { url = (attr(el, "AXURL") as? URL)?.absoluteString ?? str(el, "AXURL"); if url != nil { break } }
-                    if let kids = attr(el, kAXChildrenAttribute) as? [AXUIElement] { queue.append(contentsOf: kids.prefix(40)) }
-                }
-            }
+            if url == nil { url = webArea(win).flatMap(addressOf) }
             if let u = url { o["url"] = u }
         }
     }
     if Vaults.matches(bundle: app.bundleIdentifier, app: app.localizedName, title: title) { o["vault"] = true }
     if !title.isEmpty { o["title"] = title }
     out(o)
+
+case "page-ready":
+    // page-ready <json>: whether the page that was just opened is there (loaded.swift).
+    out(pageReady((args.count >= 2 ? args[1].data(using: .utf8) : nil).flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] } ?? [:]))
 
 case "calendar":
     calendarCommand(Array(args.dropFirst()))
@@ -2082,7 +2095,7 @@ case "act":
     var sigBefore: String?
     var clickedSpot = false
     for (i, s) in steps.enumerated() {
-        let what = s["do"] as? String ?? ""
+        let what = s["do"] as? String ?? "", waits = what == "wait" || what == "wait_for" // only looks, so nothing comes to the front
         usedRealCursor = false
         userBusy = false
         wrongFront = nil
@@ -2090,7 +2103,7 @@ case "act":
         pointedAt = nil
         stepAt = i; stepDone = done; noteDone(done)
         // In Drive, or after taking the pointer: not while the user has the mouse. The minute is up: stop here.
-        if what != "wait", !waitForUser() { out(["ok": false, "error": "Step \(i + 1): the user kept using the mouse or keyboard, so I stopped. Nothing after it ran. Tell them, and offer to finish when they're free.", "done": stepDone]) }
+        if !waits, !waitForUser() { out(["ok": false, "error": "Step \(i + 1): the user kept using the mouse or keyboard, so I stopped. Nothing after it ran. Tell them, and offer to finish when they're free.", "done": stepDone]) }
         defer { if needsDrive { out(driveNeeded()) } }
         defer { if usedRealCursor, !done.isEmpty { done[done.count - 1] += " (needed the real cursor)" } }
         defer {
@@ -2101,7 +2114,7 @@ case "act":
         defer { if let why = wrongFront { out(["ok": false, "error": "Step \(i + 1): \(why)", "done": stepDone]) } }
         // Earlier steps may have moved the plan's window, or closed it and opened another (cmd+n over an Open panel).
         // Text was looked for inside the old window's rectangle, so a dialog's sentence won over its Delete button.
-        if what != "wait", let cur = currentWindow(windows(), pinned: w) {
+        if !waits, let cur = currentWindow(windows(), pinned: w) {
             let moved = cur.id != w.id
             w = cur; bgWin = cur
             if moved { switched = true; if !quick { controls = walk(app, w) } }
@@ -2109,13 +2122,13 @@ case "act":
         if earlyWaits.contains(i + 1) { sigBefore = pageSig() }
         // A click at a spot only vouches for the typing that follows it (keys like cmd+a and waits in between are fine);
         // any step that moves focus elsewhere ends it.
-        if !["click_at", "key", "wait", "type"].contains(what) { clickedSpot = false }
+        if !["click_at", "key", "wait", "wait_for", "type"].contains(what) { clickedSpot = false }
         // An earlier step may have switched apps (a click, cmd+tab, Spotlight); check before every action.
-        if what != "wait", let front = NSWorkspace.shared.frontmostApplication, let name = handsOff(front.processIdentifier) {
+        if !waits, let front = NSWorkspace.shared.frontmostApplication, let name = handsOff(front.processIdentifier) {
             out(["ok": false, "error": "Blocked for safety: \(name) came to the front, and I never type or click in it.", "done": done])
         }
         // Real keys and clicks land in the front app: if another app took over, stop instead of typing into it.
-        if what != "wait", frontPid() != w.pid, !bringToFront(w, app) {
+        if !waits, frontPid() != w.pid, !bringToFront(w, app) {
             let other = NSWorkspace.shared.frontmostApplication?.localizedName ?? "another app"
             out(["ok": false, "error": "Step \(i + 1): \(other) is in front instead of \(w.app), so I stopped before typing into the wrong app.", "done": done])
         }
@@ -2161,6 +2174,14 @@ case "act":
             let q = s["text"] as? String ?? ""
             var hit: (AXUIElement, [String: Any])?
             var opened = ""
+            var two: (String, String)? // two buttons the words fit equally well: neither is clicked
+            var behind = false // the words are there, with a popup over them
+            let look = { (win: Win) -> (AXUIElement, [String: Any])? in
+                let (hits, hid) = frontHits(findTextHits(app, win, q, behind: true, limit: 40).filter { clickMatch($0.info) }, win.pid)
+                behind = behind || hid
+                two = tie(rivals(hits))
+                return hits.first.map { ($0.el, $0.info) }
+            }
             // A checkbox or radio by its label: press the control itself; clicking the words doesn't always tick it.
             // Browser tabs are radio buttons too (a tab titled "Sign in"), so a box inside the web page comes first, and
             // one outside it only when the words aren't found in the page.
@@ -2181,21 +2202,29 @@ case "act":
                     AXUIElementPerformAction(e, "AXScrollToVisible" as CFString); Thread.sleep(forTimeInterval: 0.3)
                 }
             } else {
-                hit = findTextEls(app, w, q).first(where: { clickMatch($0.1) })
-                if let box = boxes.first, hit == nil || !inWebPage(hit!.0) { hit = (box.0, ["text": box.1["label"] ?? q]) }
-                else if let box = loose.first(where: { inWebPage($0.0) }) ?? loose.first, takeLooseBox(hit: hit.map { (web: inWebPage($0.0), dialog: inDialog($0.0)) }, box: (web: inWebPage(box.0), dialog: inDialog(box.0))) { hit = (box.0, ["text": box.1["label"] ?? q]) }
-                if hit == nil, !q.isEmpty, scrollToText(app, w, q) { hit = findTextEls(app, w, q).first(where: { clickMatch($0.1) }) }
+                hit = look(w)
+                if let box = boxes.first, hit == nil || !inWebPage(hit!.0) { hit = (box.0, ["text": box.1["label"] ?? q]); two = nil }
+                else if let box = loose.first(where: { inWebPage($0.0) }) ?? loose.first, takeLooseBox(hit: hit.map { (web: inWebPage($0.0), dialog: inDialog($0.0)) }, box: (web: inWebPage(box.0), dialog: inDialog(box.0))) { hit = (box.0, ["text": box.1["label"] ?? q]); two = nil }
+                if hit == nil, !q.isEmpty, scrollToText(app, w, q) { hit = look(w) }
                 // Not in the plan's window: an earlier step may have opened a new one (cmd+n, a dialog). Look there.
                 if hit == nil, !q.isEmpty {
                     for nw in newerWindows(windows(), pinned: w) {
-                        guard let h = findTextEls(app, nw, q).first(where: { clickMatch($0.1) }) else { continue }
+                        guard let h = look(nw) else { continue }
                         hit = h; w = nw; bgWin = nw; switched = true; opened = nw.title.isEmpty ? " (in the window that opened)" : " (in the window that opened: \(nw.title))"
                         break
                     }
                 }
             }
+            if hit == nil, behind {
+                // Said, or the agent would find the words in a picture and click the popup.
+                let name = (missing(app, w, q)["popup"] as? String).flatMap { $0.isEmpty ? nil : " (\"\(qt($0))\")" } ?? ""
+                out(["ok": false, "error": "Step \(i + 1): \"\(qt(q))\" is there, but behind a popup\(name), so nothing was clicked. Close the popup first, then try again.", "done": done])
+            }
             guard !q.isEmpty, let (e, info) = hit else {
                 out(["ok": false, "error": "Step \(i + 1): no visible text \"\(qt(s["text"] ?? ""))\" in \(w.app). Check the exact words with a screenshot or read_window.", "done": done])
+            }
+            if let (a, b) = two {
+                out(["ok": false, "error": "Step \(i + 1): two buttons fit \"\(qt(q))\" equally well: \"\(qt(a))\" and \"\(qt(b))\". Nothing was clicked. Use the full words of the one you mean, or add near.", "done": done])
             }
             checkPress((info["text"] as? String) ?? q, s, at: e)
             emitStep(i, "click_text", e, label: (info["text"] as? String) ?? q)
@@ -2219,26 +2248,35 @@ case "act":
                 out(["ok": false, "error": "Step \(i + 1): the cursor isn't in a text field, so typing would go nowhere. \(tip)", "done": done])
             }
             let text = s["text"] as? String ?? "", into = focusedEl(app), before = into.flatMap { str($0, kAXValueAttribute) }
+            let selected = into.flatMap { attr($0, kAXSelectedTextAttribute) as? String } // "" when nothing is, nil when the field doesn't tell
+            if text.hasPrefix("\t") { out(["ok": false, "error": "Step \(i + 1): a text can't start with a tab, so nothing was typed. Use {do:'key', key:'tab'} for that, then type the rest.", "done": done]) }
             checkTyping(text, into: into, label: "", s, w.pid)
+            // A break that goes in as a real Return may press what Return presses there, like a dialog's button.
+            if pressesReturn(text, each: hidden), !isMessageBox(focusOf(into), app: NSRunningApplication(processIdentifier: w.pid)?.bundleIdentifier) { checkKey("return", s, app, w.pid) }
             emitStep(i, "type", into, text: text)
             typeText(text, each: hidden)
             if userBusy || wrongFront != nil { break }
             // Typing the app dropped (some ignore keys sent in the background) must stop here: a following
             // Return would submit whatever the field held before. A field with no value to read back can't be
             // checked, so it's reported as unconfirmed instead of typed.
-            var unconfirmed = false
+            var unconfirmed = false, line = "typed text"
             if !hidden, !text.isEmpty, into.map({ axRole($0) != "AXSecureTextField" && str($0, kAXSubroleAttribute) != "AXSecureTextField" }) ?? true {
                 Thread.sleep(forTimeInterval: 0.12)
-                let now = into.flatMap { str($0, kAXValueAttribute) }
-                switch typeVerdict(before: before, now: now, text: text) {
+                let verdict = { (now: String?) in typeVerdict(before: before, now: now, text: text, selected: selected) }
+                // Unconfirmed and still as it was: a page that shows the text late.
+                let now = reread({ into.flatMap { str($0, kAXValueAttribute) } }, until: { v in verdict(v) == .took || (verdict(v) == .unconfirmed && (v == nil || v == "" || v != before)) })
+                switch verdict(now) {
                 case .dropped:
                     out(["ok": false, "error": "Step \(i + 1): typed, but the text field still shows \"\(qt(told(focusOf(into).label, now ?? "")))\", so I stopped before the next step. Use {do:'fill', field, text} instead, or the open tool for a web address or a site's search results page.", "done": done])
+                case .changed:
+                    let there = told(focusOf(into).label, changedPart(before ?? "", now ?? ""))
+                    out(["ok": false, "error": "Step \(i + 1): typed, but the field doesn't show it as written. It now has \"\(qt(there))\" there. Don't type it again: look at what is there and fix only what's wrong.", "done": done + ["typed text (not as written)"]])
                 case .unconfirmed: unconfirmed = true
-                case .took: break
+                case .took: line = typedLine(text, now: now ?? "", label: focusOf(into).label)
                 }
             }
             let canvas = into.flatMap { str($0, kAXValueAttribute) }.map(onlyInvisible) ?? false
-            done.append(hidden ? "typed text (the app doesn't show its fields, so check the result on screen)" : canvas ? "typed text (a page drawn without readable text, so check the result on screen)" : unconfirmed ? TYPED_UNCONFIRMED : "typed text")
+            done.append(hidden ? "typed text (the app doesn't show its fields, so check the result on screen)" : canvas ? "typed text (a page drawn without readable text, so check the result on screen)" : unconfirmed ? TYPED_UNCONFIRMED : line)
         case "fill":
             // A form field by its label, placeholder or id: put the cursor in it, replace its text, check it took.
             let text = s["text"] as? String ?? ""
@@ -2264,16 +2302,19 @@ case "act":
             checkTyping(text, into: e, label: label, s, w.pid)
             emitStep(i, "fill", e, label: label, text: text)
             let isDate = ["AXDateField", "AXTimeField", "AXDateTimeArea"].contains(axRole(e))
+            let was = str(e, kAXValueAttribute) ?? "", hint = str(e, "AXPlaceholderValue") ?? "", readable = ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"].contains(axRole(e)) && !isSecure(e)
+            // Something else is there now (an editor that made bullets of it): typing it all again would do the same.
+            func rewritten(_ r: (ok: Bool, shows: String)) -> Bool { r.ok && readable && fillVerdict(before: was, shows: r.shows.trimmingCharacters(in: .whitespacesAndNewlines), text: text, hint: hint) == .changed }
             func took(_ r: (ok: Bool, shows: String)) -> Bool {
                 guard r.ok else { return false }
                 let sh = r.shows.trimmingCharacters(in: .whitespacesAndNewlines)
                 if axRole(e) == "AXSecureTextField" || str(e, kAXSubroleAttribute) == "AXSecureTextField" { return sh.isEmpty || sh.count == text.count }
-                if ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"].contains(axRole(e)) { return (sh.isEmpty && text.isEmpty) || fold(sh).contains(fold(text).prefix(40)) }
+                if ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"].contains(axRole(e)) { return fillTook(sh, text, hint: hint) }
                 return true
             }
             let busy = (ok: false, shows: "")
             var r = inBackground && isDate ? withRealCursor { typeInto(app, e, text) } ?? busy : typeInto(app, e, text)
-            if inBackground, !userBusy, !took(r) { r = withRealCursor { typeInto(app, e, text) } ?? busy }
+            if inBackground, !userBusy, !took(r), !rewritten(r) { r = withRealCursor { typeInto(app, e, text) } ?? busy }
             if userBusy || needsDrive || wrongFront != nil { break }
             if !r.ok { out(["ok": false, "error": "Step \(i + 1): couldn't put the cursor in \"\(qt(label))\", so nothing was typed.", "done": done]) }
             let shows = r.shows.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2284,7 +2325,10 @@ case "act":
                 out(["ok": false, "error": "Step \(i + 1): the password field shows \(shows.count) characters, not \(text.count). Fill it again.", "done": done])
             }
             let plain = !secure && ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"].contains(axRole(e))
-            if plain, !shows.isEmpty || !text.isEmpty, !fold(shows).contains(fold(text).prefix(40)) {
+            if rewritten(r) {
+                out(["ok": false, "error": "Step \(i + 1): filled in \"\(qt(label))\", but the field doesn't show it as written. It now has \"\(qt(told(label, shows)))\" there. Don't type it again: look at what is there and fix only what's wrong.", "done": done + ["filled in \(label) (not as written)"]])
+            }
+            if plain, !fillTook(shows, text, hint: hint) {
                 var settable: DarwinBoolean = true
                 AXUIElementIsAttributeSettable(e, kAXValueAttribute as CFString, &settable)
                 if shows.isEmpty, !settable.boolValue || ((attr(e, "AXReadOnly") as? Bool) == true) {
@@ -2292,7 +2336,7 @@ case "act":
                 }
                 out(["ok": false, "error": "Step \(i + 1): typed into \"\(qt(label))\" but it shows \"\(qt(told(label, shows)))\". If a cookie banner or pop-up covers the page, close it first (click_text its button), then fill again; otherwise check the field with read_window.", "done": done])
             }
-            done.append("\(label) = \"\(axRole(e) == "AXSecureTextField" ? "••••" : told(label, shows, 60))\"")
+            done.append("\(label) = \"\(axRole(e) == "AXSecureTextField" ? "••••" : told(label, shows, 60))\"\(plain && !text.isEmpty ? " (all \(text.count) characters)" : "")")
             controls = walk(app, w)
         case "choose":
             // A dropdown (native, custom or a picker) by label or id: open it, find the option (scrolling the
@@ -2509,12 +2553,27 @@ case "act":
                 Thread.sleep(forTimeInterval: secs)
             }
             done.append("waited")
+        case "wait_for":
+            // Until the words show, in the plan's window as it is by then or one that opened over it.
+            let words = (s["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines), secs = min(10, max(1, (s["seconds"] as? Double) ?? 5))
+            guard !words.isEmpty else { out(["ok": false, "error": "Step \(i + 1): wait_for needs text, the words to wait for.", "done": done]) }
+            let end = Date().addingTimeInterval(secs)
+            var there = false
+            while !there {
+                let all = windows(), cur = currentWindow(all, pinned: w) ?? w
+                there = ([cur] + newerWindows(all, pinned: cur)).contains { win in findTextEls(app, win, words).contains { clickMatch($0.1) } }
+                if there || Date() >= end { break }
+                Thread.sleep(forTimeInterval: 0.3)
+            }
+            guard there else { out(["ok": false, "error": "Step \(i + 1): \"\(qt(words))\" didn't show within \(Int(secs)) seconds.", "done": done]) }
+            done.append("\"\(qt(words))\" is there")
+            controls = walk(app, w)
         default:
             out(["ok": false, "error": "Step \(i + 1): unknown action \(what)", "done": done])
         }
     }
     // A click or key may have changed the page: hand back what's there now, so no read_window round trip is needed.
-    let changing = steps.contains { ["click", "click_text", "press_button", "key", "click_at", "fill", "choose", "scroll", "set"].contains($0["do"] as? String ?? "") }
+    let changing = showsAfter(steps.map { $0["do"] as? String ?? "" })
     // more: the rest of the plan is on its way, so nothing is read yet (core/earlystep.mjs in the agent).
     if changing, !quick, (plan["more"] as? Bool) != true {
         // After a switch to a window the plan opened, show that one while it is still open.

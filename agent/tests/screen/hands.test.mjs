@@ -18,6 +18,7 @@ if (a[0] === 'act') { const p = JSON.parse(a[1]); o = p.app === 'NoSuchAppJarvis
 // Like the real helpers, it stops before "Send" until the plan says the user allowed it.
 if (a[0] === 'act') { const at = JSON.parse(a[1]).steps.findIndex((s) => s.do === 'click_text' && s.text === 'Send' && !(s.said ?? []).some((y) => y.kind === 'send' && y.label === 'Send')); if (at >= 0) o = { ok: false, needs: 'yes', kind: 'send', label: 'Send', at, done: [], error: 'Stopped before Send' }; }
 // Live progress on stderr, as the real helpers write it: where each step lands, what it types, when it takes the cursor.
+if (a[0] === 'act' && JSON.parse(a[1]).app === 'HalfDoneTest') o = { ok: false, error: 'Step 2: no text field called "Plus".', done: ['clicked "Two"'] };
 if (a[0] === 'act' && JSON.parse(a[1]).app === 'HopTest') {
   for (const d of [{ ev: 'start', window: win, steps: 3 }, { ev: 'step', i: 0, do: 'click', label: 'Save', bounds: [100, 200, 80, 24] }, { ev: 'step', i: 1, do: 'key', label: 'cmd+a' },
     { ev: 'borrow' }, { ev: 'step', i: 2, do: 'type', label: '', text: 'my secret words', bounds: [300, 400, 200, 30] }, { ev: 'return' }]) console.error('@' + JSON.stringify(d));
@@ -75,6 +76,7 @@ assert.equal(calls().find((c) => c[0] === 'capture').length, 4, 'no preview thum
 
 // An app that isn't installed: one clear answer instead of "No matching window".
 await assert.rejects(tool('act_in_app').execute({ target: 'NoSuchAppJarvisTest', steps: [{ do: 'key', key: 'return' }] }, ctx), /no app called "NoSuchAppJarvisTest"/);
+await assert.rejects(tool('act_in_app').execute({ target: 'HalfDoneTest', steps: [{ do: 'click_text', text: 'Two' }, { do: 'fill', field: 'Plus', text: '1' }] }, ctx), /no text field called "Plus"\. Steps that already ran: clicked "Two"\./, 'a plan that stops halfway says what ran');
 await assert.rejects(tool('open').execute({ target: 'NoSuchAppJarvisTest' }, ctx), /no app called "NoSuchAppJarvisTest"/);
 
 // A bare web address opens as a link (in the app asked for), not as an app called "example.com".

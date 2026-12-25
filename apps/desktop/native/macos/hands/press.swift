@@ -67,7 +67,7 @@ func glide(to p: CGPoint) {
 
 // ---------- a real click on the thing itself ----------
 
-private let PRESSABLE: Set<String> = ["AXButton", "AXLink", "AXMenuItem", "AXMenuButton", "AXPopUpButton", "AXTab", "AXCheckBox", "AXRadioButton", "AXTextField", "AXTextArea", "AXSearchField", "AXComboBox", "AXDisclosureTriangle", "AXIncrementor", "AXSlider"]
+let PRESSABLE: Set<String> = ["AXButton", "AXLink", "AXMenuItem", "AXMenuButton", "AXPopUpButton", "AXTab", "AXCheckBox", "AXRadioButton", "AXTextField", "AXTextArea", "AXSearchField", "AXComboBox", "AXDisclosureTriangle", "AXIncrementor", "AXSlider"]
 
 /// Something at the spot: which thing it is, and whether a click on it does something of its own.
 struct SpotEl { let id: Int; let presses: Bool }

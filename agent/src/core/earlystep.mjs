@@ -40,7 +40,7 @@ export function createPlanReader() {
       const next = /^\s*,\s*\{\s*"do"\s*:\s*"(\w+)"/.exec(text.slice(rest));
       if (!next) { if (/^\s*\]/.test(text.slice(rest))) over = true; return null; }
       over = true;
-      if (['wait', 'read_window', 'take_screenshot', 'screenshot'].includes(next[1])) return null;
+      if (['wait', 'wait_for', 'read_window', 'take_screenshot', 'screenshot'].includes(next[1])) return null;
       try { JSON.parse(text); return null; } catch { return first; } // written in one go: nothing to gain
     },
   };

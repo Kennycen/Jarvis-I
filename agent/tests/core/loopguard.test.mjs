@@ -147,12 +147,16 @@ assert.equal(LOOP_LIMIT, 3);
     ['timed out', 'timeout'],
     ['Blocked for safety: that spot is on 1Password, and I never click in it.', 'blocked'],
     ['Stopped before clicking "Delete secret": it could delete, pay, send or sign out, and the user hasn\'t said yes to that.', 'needs_yes'],
+    ['Step 1: "secret" is there, but behind a popup ("secret"), so nothing was clicked. Close the popup first, then try again.', 'behind_popup'],
+    ['Step 2: "secret" didn\'t show within 6 seconds.', 'never_showed'],
     ['Step 1: no control with id 7. Call read_window again.', 'stale_id'],
     ['The page changed since read_window, so that id is out of date. Call read_window again and use the new ids.', 'stale_id'],
     ['Step 1: Safari is in front instead of Google Chrome, so I stopped before typing into the wrong app.', 'wrong_app'],
     ['Step 1: no text field called "secret" here. Check its label with read_window.', 'no_field'],
     ['Ken said no, so I didn\'t click "secret" (nothing after it ran either).', 'declined'],
+    ['Step 1: two buttons fit "copy" equally well: "Copy link" and "Copy text". Nothing was clicked. Use the full words of the one you mean, or add near.', 'ambiguous'],
     ['Step 1: "secret" appears 3 times on screen, so I didn\'t guess which. Take a screenshot and use click_at on the one you mean.', 'ambiguous'],
+    ['Step 2: typed, but the field doesn\'t show it as written. It now has "secret" there. Don\'t type it again: look at what is there and fix only what\'s wrong. Steps that already ran: clicked secret, typed text (not as written). Don\'t repeat them; go on from there.', 'changed_text'],
     ['Step 4: typed, but the text field still shows "secret", so I stopped before the next step.', 'not_typed'],
     ['Step 2: the cursor isn\'t in a text field, so typing would go nowhere.', 'not_typed'],
     ['Something was clicked or opened since that screenshot, so it may be out of date. Take a new screenshot.', 'needs_look'],
@@ -331,6 +335,7 @@ assert.equal(LOOP_LIMIT, 3);
   for (const t of ['a', 'b', 'c']) await go([{ do: 'click_text', text: t }]);
   assert.equal(await go([{ do: 'key', key: 'escape' }]), 'ok', 'escape runs once stuck');
   assert.equal(await go([{ do: 'key', key: 'Esc' }, { do: 'wait', seconds: 1 }]), 'ok', 'esc and a wait too');
+  assert.equal(await go([{ do: 'key', key: 'Esc' }, { do: 'wait_for', text: 'Done' }]), 'ok', 'and a wait for words');
   assert.equal(await go([{ do: 'key', key: 'escape' }, { do: 'key', key: 'return' }]), 'stuck', 'not with another key');
   assert.equal(await go([{ do: 'click_text', text: 'd' }]), 'stuck', 'and app steps stay refused');
 }
@@ -358,6 +363,22 @@ assert.equal(LOOP_LIMIT, 3);
     assert.match(out, want, `${msg} -> ${out}`);
     assert.ok(!/secretword|7 characters/i.test(out), `${msg} -> ${out}`);
   }
+}
+
+// The log's line for a finished tool: what a screen tool saw or typed never gets there, only how long the answer was.
+{
+  const { resultForLog } = await import('../../src/core/loopguard.mjs');
+  const typed = 'typed all 9 characters (line before: "secretword")\nNow showing: secretword';
+  assert.equal(resultForLog('act_in_app', typed, false), `${typed.length} characters`);
+  assert.equal(resultForLog('read_window', typed, false), `${typed.length} characters`);
+  const err = resultForLog('act_in_app', 'Step 3: typed, but the field doesn\'t show it as written. It now has "secretword" there. Steps that already ran: set secretword', true);
+  assert.ok(/doesn't show it as written/.test(err) && !/secretword/.test(err), err);
+  assert.match(resultForLog('act_in_app', 'Error: No such tool available: act_in_app', true), /No such tool available/);
+  assert.equal(resultForLog('open', 'Opened  it.\nDone', false), 'Opened it. Done', 'other tools as before');
+  assert.equal(resultForLog('run_command', 'x'.repeat(2000), true).length, 1000);
+  assert.equal(resultForLog('run_command', 'x'.repeat(2000), false).length, 400);
+  assert.equal(resultForLog(undefined, undefined, false), '');
+  assert.match(readFileSync(new URL('../../src/sidekick.mjs', import.meta.url), 'utf8'), /logLine\(e\.isError \? 'tool_error' : 'tool_done', \{[^\n]*resultForLog\(/);
 }
 
 // Review of #33: a check that ran nothing is free only a few times a request (take_screenshot then a stale click_at,

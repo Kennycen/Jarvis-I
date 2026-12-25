@@ -1179,9 +1179,21 @@
           link('Show logs', () => act('logs'), { k: 'logs' }),
           link('Save diagnostics', () => act('diagnostics'), { k: 'diagnostics', aria: 'Save a diagnostics file to send when something goes wrong' }),
           // Only once there is one: the latest error anyone saw, in full, for pasting into a report.
-          state.problem ? link('Copy last error', copyProblem, { k: 'copy-problem' }) : null)),
+          state.problem ? link('Copy last error', copyProblem, { k: 'copy-problem' }) : null,
+          // "Test clicking and typing" (agent/src/practice): ten exercises on a page of its own, and how each went.
+          !state.practice ? null : state.practice.running ? link('Stop the test', () => act('practice:stop'), { k: 'practice' })
+            : link('Test clicking and typing', () => act('practice'), { k: 'practice', aria: 'Test clicking and typing. Opens a page in your browser and takes about a minute' })),
+        practiceList()),
       aboutGroup(),
     ];
+  }
+  const WENT = { worked: 'worked', failed: "didn't work", false: "didn't work, and I didn't notice" };
+  function practiceList() {
+    const p = state.practice;
+    if (!p) return null;
+    return el('div', { className: 'practice', role: 'status' },
+      p.running || p.note ? el('p', { textContent: p.running ? 'Testing. Leave the mouse and keyboard alone for a minute.' : p.note }) : null,
+      p.rows.length ? el('ul', {}, p.rows.map((r) => el('li', { className: r.result === 'worked' ? '' : 'bad', textContent: `${r.label}: ${WENT[r.result]}` }))) : null);
   }
   // Where they pressed "Always allow here" on a question; each can be taken back.
   function alwaysGroup() {
@@ -1651,6 +1663,8 @@
         { at: at - 9.2 * 60e3, kind: 'did', text: 'Looked at your screen' },
         { at: at - 9.4 * 60e3, kind: 'ask', text: 'what does this error mean' },
       ],
+      practice: { running: q.get('practice') === 'on', note: q.get('practice') === 'done' ? '2 of 4 worked.' : '', rows: q.has('practice') ? [{ id: 'longer-label', label: 'Choosing between two buttons with similar names', result: 'worked' },
+        { id: 'half-done', label: 'Saying what was done when a step fails', result: 'failed' }, { id: 'long-message', label: 'Filling in a long message', result: 'worked' }, { id: 'new-line', label: 'Adding a line in the right place', result: 'false' }] : [] },
       lately: true, camera: true, shareTalk: true, callNotes: q.has('calls') ? [{ at: at - 3 * 3600e3, text: 'You asked for flights to Rome on Friday morning. I found two before 10:00. Still open: which one to take.' }, { at: at - 6 * 60e3, text: 'You asked me to book a table at Luigi for tonight. The form is filled in but not sent. Still open: how many people are coming.' }].map((c) => (q.get('calls') === 'long' ? { ...c, text: c.text.repeat(7).slice(0, 800) } : c)) : [], // &calls=long: as long as they get
       usage: { requests: 14, tokens: 31240 },
       facts: [{ id: 'f1', text: 'Prefers short answers in the morning' }, { id: 'f2', text: 'Working on the Jarvis 1.0 launch, due end of month' }, { id: 'f3', text: 'Has a cat called Miso' }],

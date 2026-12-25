@@ -328,6 +328,8 @@ class Channel {
 }
 const isAbortLike = (err) => /abort/i.test(err instanceof Error ? err.message : String(err)) || err?.name === 'AbortError';
 
+/** Our instructions speak of "open"; Claude Code only knows "mcp__gg__open" and answers "No such tool available: open". */
+const toolNames = (tools) => (tools?.length ? `\n\nTool names: these instructions use short names. The real ones start with ${TOOL_PREFIX}, so ${tools[0].name} is ${TOOL_PREFIX}${tools[0].name}. Always call a tool by its full name.` : '');
 // ---------- warm spare ----------
 // Starting Claude Code costs ~0.7 s before the model is even asked (process, config, MCP handshake). A spare is
 // started ahead of the next request with the same options and taken by it; anything that differs (model, system
@@ -349,7 +351,7 @@ function sdkOptions(o, resume, link) {
   const options = {
     cwd: o.cwd,
     model: o.model,
-    systemPrompt: { type: 'custom', prompt: o.system ?? '' },
+    systemPrompt: { type: 'custom', prompt: `${o.system ?? ''}${toolNames(o.tools)}` },
     tools: [], // none of Claude Code's own tools: only ours, through the bridge (and its safety checks)
     settingSources: [],
     strictMcpConfig: true,

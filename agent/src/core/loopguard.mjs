@@ -67,9 +67,12 @@ const REASONS = [
   [/^"[^"]*" was clicked once, not twice/, 'repeated'],
   [/timed out/i, 'timeout'],
   [/No matching window/i, 'no_window'],
+  [/didn't show within \d+ seconds/, 'never_showed'],
   [/no visible text|no text "/, 'no_visible_text'],
+  [/is there, but behind a popup/, 'behind_popup'],
   [/no control with id|id is out of date|No control \d+/, 'stale_id'],
-  [/appears \d+ times on screen/, 'ambiguous'],
+  [/appears \d+ times on screen|two buttons fit "/, 'ambiguous'],
+  [/doesn't show it as written/, 'changed_text'],
   [/typed, but the text field still shows|cursor isn't in a text field/, 'not_typed'],
   [/Take a (new )?screenshot( first)?[.,]|Look again first|Call read_window on this window first/, 'needs_look'],
   [/is in front instead of|came to the front|Couldn't bring/, 'wrong_app'],
@@ -83,6 +86,7 @@ const SCREEN_TOOLS = new Set(['act_in_app', 'read_window', 'take_screenshot', 'l
  *  last (quoted text can hold quotes of its own, 5' 11" tall), and all after a quote left open; the user's name before
  *  "said no"; a window target, password lengths and key names; web addresses, domains, emails and paths. */
 export const errorText = (msg) => String(msg)
+  .replace(/(already ran|Done before it)\b[\s\S]*$/, '$1…') // the steps name what was clicked and filled in
   .replace(/[“”]/g, '"')
   .replace(/"[\s\S]*"|"[^"]*$/, '"…"')
   .replace(/'[^'\s][^']*?'(?=[\s.,:;)]|$)/g, "'…'")
@@ -96,9 +100,17 @@ export const errorText = (msg) => String(msg)
   .replace(/(^|[\s(])~?\/[^\s,;)]+/g, '$1[path]')
   .replace(/\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b/gi, '[domain]')
   .replace(/\s+/g, ' ').trim().slice(0, 200);
+/** What the log says a tool answered. A screen tool's answer holds the user's own words (what a field shows, the lines
+ *  around it, the steps that ran), so only its length is kept, or its error without them.
+ *  @param {string | undefined} name @param {unknown} result @param {boolean} isError @returns {string} */
+export const resultForLog = (name, result, isError) => {
+  const r = String(result ?? '');
+  if (SCREEN_TOOLS.has(String(name).replace(/^mcp__gg__/, ''))) return isError ? errorText(r) : `${r.length} characters`;
+  return r.replace(/\s+/g, ' ').slice(0, isError ? 1000 : 400);
+};
 // Escape (closing a menu or popup that came up) is never what got stuck: a plan of just that, and waits, always runs.
 const harmless = (args) => Array.isArray(args?.steps) && args.steps.length > 0 && args.steps.some((x) => x?.do === 'key')
-  && args.steps.every((x) => x?.do === 'wait' || (x?.do === 'key' && /^(escape|esc)$/i.test(String(x.key ?? '').trim())));
+  && args.steps.every((x) => x?.do === 'wait' || x?.do === 'wait_for' || (x?.do === 'key' && /^(escape|esc)$/i.test(String(x.key ?? '').trim())));
 
 /** Wraps each tool's execute in place (tools added later aren't wrapped) and returns the same array. request: the
  *  current request's number (a Classic message or a Live turn); the repeat count starts over with each new one.

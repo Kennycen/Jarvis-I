@@ -70,8 +70,10 @@ assert.deepEqual(types, ['text_delta', 'turn_end', 'tool_call_start', 'tool_call
 assert.deepEqual(ran, ['~/a.txt'], 'the bridged tool ran once');
 
 const o = calls.options;
-assert.equal(o.systemPrompt.prompt, 'You are Jarvis.');
+assert.ok(o.systemPrompt.prompt.startsWith('You are Jarvis.\n\n'), 'our instructions come first, unchanged');
+assert.match(o.systemPrompt.prompt, /read_file is mcp__gg__read_file/, 'and the real names of the tools they speak of');
 assert.deepEqual(o.tools, [], 'none of Claude Code\'s own tools');
+{ const q = fakeQuery(async function* () { yield { type: 'result', subtype: 'success', is_error: false, result: 'Hi.', session_id: SESSION }; }), a = new ClaudeCodeAgent({ model: 'm', system: 'Only talk.', tools: [], executable: '/bin/claude', cwd: '/', env: {}, query: q.query, onRateLimit: () => {} }); for await (const _ of a.prompt('hi')); assert.equal(q.calls.options.systemPrompt.prompt, 'Only talk.', 'nothing is added without tools'); }
 assert.deepEqual(o.allowedTools, ['mcp__gg__read_file']);
 assert.equal(o.cwd, '/home/me'); assert.equal(o.pathToClaudeCodeExecutable, '/bin/claude'); assert.deepEqual(o.env, { A: '1' });
 assert.equal(o.effort, 'low'); assert.equal(o.maxTurns, 24); assert.equal(o.resume, undefined, 'a fresh session');
