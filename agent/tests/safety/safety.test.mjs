@@ -671,3 +671,11 @@ console.log('safety loophole tests: passed');
   for (const [o, want] of [[{}, SAFE], [{ on: true }, SAFE], [{ on: false }, BLOCK], [{ onlyApp: 'Safari' }, BLOCK], [{ phone: true }, BLOCK], [{ outside: true }, ASK], [{ outside: true, on: false }, BLOCK], [{ outside: true, onlyApp: 'Safari' }, BLOCK]]) assert.equal(checkCamera(o).level, want, JSON.stringify(o));
   console.log('safety (camera) tests: passed');
 }
+{
+  const { isRiskyClick, riskyKind } = await import('../../src/safety/safety.mjs');
+  for (const l of ['Share my contacts', 'Empty', 'Reenviar']) assert.ok(isRiskyClick(l), `"${l}" needs a yes`);
+  assert.equal(riskyKind('Share my contacts'), 'share my contacts');
+  for (const t of ['~/Downloads/x.command', '~/Downloads/x.PKG', '~/Downloads/x.app', '~/x.prefPane']) assert.equal(checkOpen(t, HOME).level, BLOCK, t);
+  assert.equal(checkOpen('/Applications/Notes.app', HOME).level, SAFE);
+  console.log('safety (sharing, emptying) tests: passed');
+}

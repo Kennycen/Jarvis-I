@@ -116,7 +116,7 @@ func saidYes(_ s: [String: Any], kind: String, label: String) -> Bool {
 /// Before pressing something with this label: a risky one needs a yes.
 func checkPress(_ label: String, _ s: [String: Any], _ verb: String = "clicking", at e: AXUIElement? = nil) {
     guard let kind = riskyWord(label), !saidYes(s, kind: kind, label: label) else { return }
-    askFirst(kind: kind, label: label, at: e, "Stopped before \(verb) \"\(qt(label))\": it could delete, pay, send or sign out, and the user hasn't said yes to that. Tell them, and let them click it themselves.")
+    askFirst(kind: kind, label: label, at: e, "Stopped before \(verb) \"\(qt(label))\": it could delete, pay, send, share personal data or sign out, and the user hasn't said yes to that. Tell them, and let them click it themselves.")
 }
 
 /// Whether a control is still the one the step meant. No label given: nothing to compare.
@@ -180,6 +180,8 @@ func riskyWord(_ label: String) -> String? {
     return nil
 }
 func risky(_ s: String) -> Bool { riskyWord(s) != nil }
+/// Whether a label names the place deleted things go ("Trash (3)", "Papierkorb"): dropping something there deletes it.
+func isBin(_ label: String) -> Bool { readings(label).contains { RISK_BINS.contains($0.trimmingCharacters(in: CharacterSet.letters.inverted)) } }
 
 private let SECRET: NSRegularExpression = {
     let words = Set(SECRET_FIELDS + SECRET_FIELDS.map(bare)).sorted().map(NSRegularExpression.escapedPattern).joined(separator: "|")
@@ -584,6 +586,8 @@ func modeChecks(_ check: (String, Bool) -> Void) {
     check("a named one still has to have its name", whichControl(1, to, [to, cc]) == 0 && whichControl(1, to, [cc, to]) == nil)
     check("nothing to compare: the number, as after a click", whichControl(1, nil, [cc]) == 0 && whichControl(2, nil, [cc]) == nil && whichControl(0, nil, [cc]) == nil)
     check("risky buttons in several languages", ["Delete", "Send message", "Submit", "Post", "Konto löschen", "Cerrar sesion", "Отправить", "删除账户", "Удалить"].allSatisfy(risky))
+    check("a bin is known by its whole name", isBin("Trash (3)") && isBin("Papelera") && isBin("Papierkorb") && !isBin("Trash day") && !isBin("Done"))
+    check("handing over personal data and emptying a bin", ["Share my contacts", "Empty (3)", "Mover a la papelera"].allSatisfy(risky) && !["Share", "Upload documents", "Empty cart"].contains(where: risky))
     check("ordinary buttons aren't", !["Settings", "Payment history", "Blog post", "Sending tips", "Sign in", "Forward", "Deleted Items", "Kopenhagen"].contains(where: risky))
     check("disguised words are read as people see them", ["Ｓｅｎｄ", "Se\u{200B}nd", "Ѕеnd", "send_button", "SUBMİT"].allSatisfy(risky) && riskyWord("Delete post") == "delete")
     let box = Focus(role: "AXTextArea", label: "Message #general", editable: true), plain = Focus(role: "AXTextArea", label: "", editable: true)

@@ -2,6 +2,8 @@
 // Runs an act_in_app plan through the hands helper. The helper stops *before* a step that needs the user's yes or their
 // real pointer and says which; this asks, then sends the rest of the plan. The asking itself comes from tools.mjs.
 
+import { isShare } from '../safety/riskwords.mjs';
+
 /** @typedef {{ do: string, id?: number, key?: string, text?: string, label?: string, said?: { kind: string, label: string }[], [k: string]: any }} Step */
 /** where: the app and site the button is in, as the helper read it (safety/standingyes.mjs).
  *  @typedef {{ kind: string, label: string, app?: string, step: Step, where?: any }} Risk */
@@ -91,6 +93,7 @@ export function riskQuestion({ kind, label, app = '', step }) {
   if (kind === 'card') return `Type card, bank or security code details${where}?${label ? ` It goes in "${label}".` : ''}`;
   if (kind === 'quit') return `Quit ${where ? app : 'the app in front'}? Anything you haven't saved there could be lost.`;
   if (kind === 'close') return `Close the window or tab${where || ' in front'}? Anything you haven't saved there could be lost.`;
+  if (isShare(kind)) return `${step.do === 'key' ? 'Press' : 'Click'} "${label}"${where}? It would hand over personal data.`;
   if (step.do === 'key' || ['type', 'fill', 'set'].includes(step.do)) {
     if (kind === 'send') return `Send this message${where}?`;
     if (kind === 'delete' && !/^delete\b/i.test(label)) return `Delete ${label || 'this'}${where}?`;

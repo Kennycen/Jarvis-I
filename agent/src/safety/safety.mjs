@@ -1,7 +1,7 @@
 // What Sidekick may do on its own, what needs a yes from the user first, and what it never does.
 // Pure functions so every rule is tested (test/safety.test.mjs). When unsure, ask; never guess "safe".
 import { DEFAULT_MODE, checkMode, modeOf } from './modes.mjs';
-import { riskyWord } from './riskwords.mjs';
+import { RUNS, riskyWord } from './riskwords.mjs';
 import dns from 'node:dns/promises';
 import fs from 'node:fs';
 import nodePath from 'node:path';
@@ -482,7 +482,7 @@ export function classifyCommand(cmd, home, { exists, cwd: start = null, own = nu
 
 // ---------- opening things and fetching pages ----------
 
-const RUNNABLE = /\.(app|command|sh|bash|zsh|tool|terminal|scpt|scptd|applescript|workflow|action|pkg|mpkg|dmg|jar|py|rb|pl|js|mjs|exe|bat|cmd|ps1|shortcut|mobileconfig|kext|plugin|prefPane|saver|desktop|appimage|deb|rpm|run|flatpakref|flatpak|snap)\/?$/i;
+const RUNNABLE = new RegExp(`\\.(${RUNS.join('|')})/?$`, 'i');
 // Where installed apps live: opening one there just starts it. Linux lists them as .desktop files.
 const APP_DIRS = ['/Applications/', '/System/Applications/', '/System/Library/CoreServices/', '/usr/share/applications/', '/usr/local/share/applications/', '/var/lib/flatpak/exports/share/applications/', '/var/lib/snapd/desktop/applications/'];
 

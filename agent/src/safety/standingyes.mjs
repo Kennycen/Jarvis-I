@@ -17,10 +17,11 @@ import { readings } from './riskwords.mjs';
 const set = (/** @type {string} */ s) => new Set(s.split('|').flatMap(readings));
 // The risky words (riskwords.mjs) that send a message, and those that delete one thing. Submitting, publishing,
 // paying, signing out and wiping are in neither, so they always ask.
-const SEND = set(`send|resend|reply|tweet|post|post now|post comment|post reply|post it|enviar|envía|mandar|responder|envoyer|envoie|répondre|senden|sende|absenden|abschicken|versenden|verschicken|antworten|
+const SEND = set(`send|resend|reply|tweet|post|post now|post comment|post reply|post it|enviar|envía|mandar|reenviar|responder|envoyer|envoie|répondre|senden|sende|absenden|abschicken|versenden|verschicken|antworten|
 invia|verzenden|versturen|hantar|kirim|отправить|отправь|отправьте|أرسل|ارسل|إرسال|ارسال|भेज|发送|發送|送信|전송|보내기`.replace(/\n/g, ''));
 const DELETE = set(`delete|remove|discard|move to trash|move to the trash|move to bin|move to the bin|eliminar|elimina|borrar|borra|suprimir|supprimer|supprime|effacer|efface|löschen|lösche|entfernen|entferne|
-excluir|apagar|remover|cancella|rimuovi|verwijderen|padam|hapus|удалить|удали|удалите|احذف|حذف|हटा|मिटा|डिलीट|删除|刪除|移除|削除|삭제|제거`.replace(/\n/g, ''));
+excluir|apagar|remover|cancella|rimuovi|verwijderen|padam|hapus|удалить|удали|удалите|احذف|حذف|हटा|मिटा|डिलीट|删除|刪除|移除|削除|삭제|제거|
+mover a la papelera|déplacer vers la corbeille|mettre à la corbeille|in den papierkorb verschieben|in den papierkorb legen|mover para a lixeira|mover para o lixo|sposta nel cestino`.replace(/\n/g, ''));
 
 // Gone for good, or far more than one thing.
 const FOREVER = /permanent|définitiv|endgültig|definitiv|para siempre|forever|immediately|irrevers|unrecover|(can.?t|cannot|can not|won.?t be able to) (be )?(undo|undone|recover|restore|get)|永久|彻底|徹底|完全に|元に戻せ|영구/iu;

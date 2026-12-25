@@ -4,6 +4,34 @@
 
 #[rustfmt::skip]
 pub const WORDS: &[&str] = &[
+    "share contacts", "share contact list", "share address book", "share my contacts", "share my contact list", "share my address book", "share your contacts", "share your contact list",
+    "share your address book", "share all my contacts", "share all my contact list", "share all my address book", "share all your contacts", "share all your contact list", "share all your address book", "upload contacts",
+    "upload contact list", "upload address book", "upload my contacts", "upload my contact list", "upload my address book", "upload your contacts", "upload your contact list", "upload your address book",
+    "upload all my contacts", "upload all my contact list", "upload all my address book", "upload all your contacts", "upload all your contact list", "upload all your address book", "share location", "share live location",
+    "share current location", "share precise location", "share calendar", "share my location", "share my live location", "share my current location", "share my precise location", "share my calendar",
+    "share your location", "share your live location", "share your current location", "share your precise location", "share your calendar", "share my phone number", "share my email address", "share my personal data",
+    "share my personal information", "share my personal details", "share my health data", "share your phone number", "share your email address", "share your personal data", "share your personal information", "share your personal details",
+    "share your health data", "allow access to contacts", "allow access to contact list", "allow access to address book", "allow access to location", "allow access to photos", "allow access to files", "allow access to documents",
+    "allow access to calendar", "allow access to calendars", "allow access to my contacts", "allow access to my contact list", "allow access to my address book", "allow access to my location", "allow access to my photos", "allow access to my files",
+    "allow access to my documents", "allow access to my calendar", "allow access to my calendars", "allow access to your contacts", "allow access to your contact list", "allow access to your address book", "allow access to your location", "allow access to your photos",
+    "allow access to your files", "allow access to your documents", "allow access to your calendar", "allow access to your calendars", "allow access to all my contacts", "allow access to all my contact list", "allow access to all my address book", "allow access to all my location",
+    "allow access to all my photos", "allow access to all my files", "allow access to all my documents", "allow access to all my calendar", "allow access to all my calendars", "allow access to all your contacts", "allow access to all your contact list", "allow access to all your address book",
+    "allow access to all your location", "allow access to all your photos", "allow access to all your files", "allow access to all your documents", "allow access to all your calendar", "allow access to all your calendars", "give access to contacts", "give access to contact list",
+    "give access to address book", "give access to location", "give access to photos", "give access to files", "give access to documents", "give access to calendar", "give access to calendars", "give access to my contacts",
+    "give access to my contact list", "give access to my address book", "give access to my location", "give access to my photos", "give access to my files", "give access to my documents", "give access to my calendar", "give access to my calendars",
+    "give access to your contacts", "give access to your contact list", "give access to your address book", "give access to your location", "give access to your photos", "give access to your files", "give access to your documents", "give access to your calendar",
+    "give access to your calendars", "give access to all my contacts", "give access to all my contact list", "give access to all my address book", "give access to all my location", "give access to all my photos", "give access to all my files", "give access to all my documents",
+    "give access to all my calendar", "give access to all my calendars", "give access to all your contacts", "give access to all your contact list", "give access to all your address book", "give access to all your location", "give access to all your photos", "give access to all your files",
+    "give access to all your documents", "give access to all your calendar", "give access to all your calendars", "grant access to contacts", "grant access to contact list", "grant access to address book", "grant access to location", "grant access to photos",
+    "grant access to files", "grant access to documents", "grant access to calendar", "grant access to calendars", "grant access to my contacts", "grant access to my contact list", "grant access to my address book", "grant access to my location",
+    "grant access to my photos", "grant access to my files", "grant access to my documents", "grant access to my calendar", "grant access to my calendars", "grant access to your contacts", "grant access to your contact list", "grant access to your address book",
+    "grant access to your location", "grant access to your photos", "grant access to your files", "grant access to your documents", "grant access to your calendar", "grant access to your calendars", "grant access to all my contacts", "grant access to all my contact list",
+    "grant access to all my address book", "grant access to all my location", "grant access to all my photos", "grant access to all my files", "grant access to all my documents", "grant access to all my calendar", "grant access to all my calendars", "grant access to all your contacts",
+    "grant access to all your contact list", "grant access to all your address book", "grant access to all your location", "grant access to all your photos", "grant access to all your files", "grant access to all your documents", "grant access to all your calendar", "grant access to all your calendars",
+    "allow contacts access", "allow location access", "allow photos access", "allow calendar access", "give contacts access", "give location access", "give photos access", "give calendar access",
+    "grant contacts access", "grant location access", "grant photos access", "grant calendar access", "compartir contactos", "compartir mis contactos", "compartir tus contactos", "compartir ubicación",
+    "compartir mi ubicación", "compartir tu ubicación", "partager contacts", "partager mes contacts", "partager vos contacts", "partager position", "partager ma position", "partager votre position",
+    "kontakte teilen", "kontakte hochladen", "standort teilen", "compartilhar contatos", "compartilhar meus contatos", "compartilhar seus contatos", "condividi contatti", "condividi i miei contatti",
     "delete", "remove", "erase", "destroy", "wipe", "reset", "deactivate", "uninstall",
     "discard", "format", "revoke", "empty trash", "empty the trash", "empty bin", "empty the bin", "move to trash",
     "move to the trash", "move to bin", "move to the bin", "drop table", "close account", "close my account", "close your account", "cancel subscription",
@@ -39,11 +67,15 @@ pub const WORDS: &[&str] = &[
     "order karein", "order karen", "order kijiye", "order karna", "order kar do", "order kar dena", "order kar dijiye", "order kar dein",
     "order kar den", "order place karo", "order place kardo", "order place karein", "order place karen", "order place kijiye", "order place karna", "order place kar do",
     "order place kar dena", "order place kar dijiye", "order place kar dein", "order place kar den", "jama karo", "jama kardo", "jama karein", "jama karen",
-    "jama kijiye", "jama kar do", "jama kar dijiye", "jama kar dein", "jama kar den",
+    "jama kijiye", "jama kar do", "jama kar dijiye", "jama kar dein", "jama kar den", "reenviar", "mover a la papelera", "déplacer vers la corbeille",
+    "mettre à la corbeille", "in den papierkorb verschieben", "in den papierkorb legen", "mover para a lixeira", "mover para o lixo", "sposta nel cestino", "vaciar papelera", "vaciar la papelera",
+    "vider la corbeille", "papierkorb leeren", "papierkorb entleeren", "esvaziar lixeira", "esvaziar a lixeira", "svuota cestino", "svuota il cestino",
 ];
 #[rustfmt::skip]
 pub const WHOLE: &[&str] = &[
-    "post", "reply", "tweet", "order", "répondre", "antworten", "responder",
+    "post", "reply", "tweet", "order", "répondre", "antworten", "responder", "empty",
+    "empty now", "empty all", "empty folder", "vaciar", "vider", "leeren", "entleeren", "esvaziar",
+    "svuota",
 ];
 #[rustfmt::skip]
 pub const INSIDE: &[&str] = &[
@@ -56,9 +88,9 @@ pub const INSIDE: &[&str] = &[
     "转账", "轉帳", "退订", "取消订阅", "取消訂閱", "退出登录", "登出", "注销",
     "削除", "消去", "支払", "購入", "注文する", "注文を確定", "注文確定", "送信",
     "送金", "投稿", "提出", "配信停止", "購読解除", "登録解除", "ログアウト", "退会",
-    "삭제", "제거", "결제", "구매", "구입", "주문하", "주문 확정", "전송",
-    "보내기", "게시", "송금", "제출", "구독 취소", "구독취소", "수신 거부", "탈퇴",
-    "로그아웃",
+    "ゴミ箱を空に", "삭제", "제거", "결제", "구매", "구입", "주문하", "주문 확정",
+    "전송", "보내기", "게시", "송금", "제출", "구독 취소", "구독취소", "수신 거부",
+    "탈퇴", "로그아웃", "휴지통 비우기",
 ];
 #[rustfmt::skip]
 pub const SECRET_FIELDS: &[&str] = &[

@@ -123,6 +123,7 @@ assert.match(riskQuestion({ kind: 'delete', label: 'Delete post', app: 'Safari',
 assert.match(riskQuestion({ kind: 'send', label: 'Message #general', app: 'Slack', step: { do: 'key', key: 'return' } }), /^Send this message in Slack\?/);
 assert.match(riskQuestion({ kind: 'delete', label: 'the selected item', app: 'Finder', step: { do: 'key', key: 'cmd+delete' } }), /^Delete the selected item in Finder\?/);
 assert.match(riskQuestion({ kind: 'pay', label: 'Pay now', app: 'Safari', step: { do: 'key', key: 'return' } }), /^Press "Pay now" in Safari\?/);
+assert.equal(riskQuestion({ kind: 'share my contacts', label: 'Share my contacts', app: 'Safari', step: { do: 'click_text' } }), 'Click "Share my contacts" in Safari? It would hand over personal data.');
 assert.match(riskQuestion({ kind: 'password', label: 'Password', app: 'Safari', step: { do: 'fill', text: 'hunter2' } }), /^Type a password in Safari\?/);
 assert.ok(!riskQuestion({ kind: 'password', label: '', app: 'front', step: { do: 'fill', text: 'hunter2' } }).includes('hunter2'));
 assert.match(riskQuestion({ kind: 'send', label: 'Reply', app: '', step: { do: 'type' } }), /^Send this message\?/);

@@ -28,6 +28,7 @@ Mac, Windows and Linux, for people who aren't technical.
 | 7e | Smarter Jarvis | built and installed (24 December): listening (smart pause, tap setting, stray talk), common sense, one hands-free switch, the last 10 minutes, clearer rules for cards, and the before-and-after test. Next: the owner tries it with their own voice; the same test with Gemini, a few requests a day (its free tier allows about 20) |
 | 7f | The camera | built and installed (25 December); the owner tried it and says it works (the log shows one look with the real camera). Still to try: a barcode, small print, and looking through it in a call |
 | 7g | Actions that are right | done and merged ([design](superpowers/specs/2026-12-25-accurate-actions-design.md), [plan](superpowers/plans/2026-12-25-accurate-actions.md)): a test of clicking and typing (4 of 10 before, 10 of 10 after), and the fixes. Reviewed and fixed; the tries by hand were skipped. Next: prove that a whole task worked |
+| 7h | Dragging, sharing questions and done checks | in progress on `feat/drag-share-done` ([plan](superpowers/plans/2026-12-25-drag-share-and-done-checks.md)): three ideas from Freefall, rebuilt. Done so far: see the top of the log |
 | 8 | Licence check and the first Mac download | [planned](FIRST-DOWNLOAD.md), on hold until the owner has tested everything |
 
 The plans and designs of finished work were removed on 24 December 2026; they are in git history, under `docs/superpowers/` and `docs/design/`.
@@ -188,6 +189,12 @@ scripts/check.sh
   critical one, `cross-spawn`, only affects Windows. Update them in a commit of their own, before phase 8 at the latest.
 
 ## Log
+
+### 2026-12-25: Dragging, sharing questions and done checks (in progress)
+
+- **Asks before personal data is handed over:** "Share my contacts", "Allow access to your photos" and the like need a yes, also with "Skip Allow prompts" on. A plain "Share" or
+  "Upload documents" doesn't. "Empty" as the whole label asks too, and "Reenviar" and "move to the Trash" in Spanish, French, German, Portuguese and Italian. The words are in
+  `safety/riskwords.mjs` (`SHARES`), which also has the names of a Trash (`BINS`) and the endings of files that run (`RUNS`).
 
 ### 2026-12-25: Tasks with only Gemini, in a call and in Classic
 

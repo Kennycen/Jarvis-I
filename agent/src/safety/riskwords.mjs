@@ -28,8 +28,15 @@ function each(s) {
 /** @param {string} text */
 const list = (text) => [...new Set(text.split('|').map((w) => w.trim()).filter(Boolean).flatMap(each))];
 
+/** Buttons that hand over personal data. The idea is Freefall's. They name what goes: a plain "Share" only opens a menu, and
+ *  "Upload documents" is in every job application. */
+export const SHARES = list(`
+  {share,upload} {,my,your,all my,all your} {contacts,contact list,address book}|share {,my,your} {location,live location,current location,precise location,calendar}|
+  share {my,your} {phone number,email address,personal data,personal information,personal details,health data}|
+  {allow,give,grant} access to {,my,your,all my,all your} {contacts,contact list,address book,location,photos,files,documents,calendar,calendars}|{allow,give,grant} {contacts,location,photos,calendar} access|
+  compartir {,mis,tus} contactos|compartir {,mi,tu} ubicación|partager {,mes,vos} contacts|partager {,ma,votre} position|kontakte {teilen,hochladen}|standort teilen|compartilhar {,meus,seus} contatos|condividi {,i miei} contatti`);
 /** Risky as whole words anywhere in a label. */
-export const WORDS = list(`
+export const WORDS = [...SHARES, ...list(`
   delete|remove|erase|destroy|wipe|reset|deactivate|uninstall|discard|format|revoke|empty {,the }trash|empty {,the }bin|move to {,the }trash|move to {,the }bin|drop table|
   close {,my ,your }account|cancel {,my ,your ,the }{subscription,plan,membership,account,order}|unsubscribe|
   pay|purchase|buy|checkout|check out|order now|place {,the ,your ,an }order|confirm {payment,order,purchase,transfer}|transfer|withdraw|
@@ -45,18 +52,25 @@ export const WORDS = list(`
   {bhejo,bhejiye,bhejein,bhejen,bhejna,bhejdo,bhejde}|bhej {do,de,dena,dijiye,dein,den}|{mitao,mitaiye,mitayein,mitana}|{mita,mitaa} {do,de,dena,dijiye,dein,den}|
   {hatao,hataiye,hatayein,hatana}|{hata,hataa} {do,de,dena,dijiye,dein,den}|{kharido,kharidiye,kharidein,khariden,kharidna,khareedo,khareediye,khareedein,khareeden,khareedna}|
   {kharid,khareed} {lo,lijiye,len,lein,do,dijiye,dein}|{bhugtan,bhugtaan}|order {,place }{karo,kardo,karein,karen,kijiye,karna,kar do,kar dena,kar dijiye,kar dein,kar den}|
-  jama {karo,kardo,karein,karen,kijiye,kar do,kar dijiye,kar dein,kar den}`);
+  jama {karo,kardo,karein,karen,kijiye,kar do,kar dijiye,kar dein,kar den}|
+  reenviar|mover a la papelera|{déplacer vers,mettre à} la corbeille|in den papierkorb {verschieben,legen}|mover para {a lixeira,o lixo}|sposta nel cestino|
+  vaciar {,la }papelera|vider la corbeille|papierkorb {leeren,entleeren}|esvaziar {,a }lixeira|svuota {,il }cestino`)];
 
-/** Risky only when they are the whole label: "Post" posts, "Blog post" is a thing. */
-export const WHOLE = list('post|reply|tweet|order|répondre|antworten|responder');
+/** Risky only when they are the whole label: "Post" posts, "Blog post" is a thing; "Empty" in the Trash window empties it. */
+export const WHOLE = list('post|reply|tweet|order|répondre|antworten|responder|empty|empty now|empty all|empty folder|vaciar|vider|leeren|entleeren|esvaziar|svuota');
 
 /** Languages that don't put spaces round words: risky anywhere in the label. */
 export const INSIDE = list(`
   أرسل|ارسل|إرسال|ارسال|احذف|حذف|امسح|إزالة|ازالة|اشتر|شراء|ادفع|دفع|انشر|نشر|تحويل الأموال|تحويل الاموال|تحويل المبلغ|إلغاء الاشتراك|الغاء الاشتراك|تسجيل الخروج|
   भेज|हटा|मिटा|डिलीट|खरीद|भुगतान|सबमिट|जमा करें|सदस्यता रद्द|अनसब्सक्राइब|ऑर्डर करें|लॉग आउट|साइन आउट|
   删除|刪除|移除|清空|支付|付款|购买|購買|下单|发送|發送|发布|發佈|提交|转账|轉帳|退订|取消订阅|取消訂閱|退出登录|登出|注销|
-  削除|消去|支払|購入|注文する|注文を確定|注文確定|送信|送金|投稿|提出|配信停止|購読解除|登録解除|ログアウト|退会|
-  삭제|제거|결제|구매|구입|주문하|주문 확정|전송|보내기|게시|송금|제출|구독 취소|구독취소|수신 거부|탈퇴|로그아웃`);
+  削除|消去|支払|購入|注文する|注文を確定|注文確定|送信|送金|投稿|提出|配信停止|購読解除|登録解除|ログアウト|退会|ゴミ箱を空に|
+  삭제|제거|결제|구매|구입|주문하|주문 확정|전송|보내기|게시|송금|제출|구독 취소|구독취소|수신 거부|탈퇴|로그아웃|휴지통 비우기`);
+
+/** Names of the place deleted things go: dropping something there deletes it. The whole label. */
+export const BINS = list('trash|trash can|bin|recycle bin|wastebasket|deleted items|papelera|corbeille|papierkorb|lixeira|lixo|cestino|prullenbak|корзина|ゴミ箱|废纸篓|垃圾桶|휴지통');
+/** Endings of files that run when they are opened (safety.mjs checkOpen, and a double click in the Finder). */
+export const RUNS = list('app|command|sh|bash|zsh|tool|terminal|scpt|scptd|applescript|workflow|action|pkg|mpkg|dmg|jar|py|rb|pl|js|mjs|exe|bat|cmd|ps1|shortcut|mobileconfig|kext|plugin|prefpane|saver|desktop|appimage|deb|rpm|run|flatpakref|flatpak|snap');
 
 /** Fields for a card, a bank account or a code that proves who you are: typing there always asks. Whole words, as WORDS. */
 export const SECRET_FIELDS = list(`
@@ -96,3 +110,7 @@ export function riskyWord(label) {
   }
   return null;
 }
+
+const SHARED = new Set(SHARES.flatMap((w) => [w, bareOf(w)]));
+/** Whether a risky word (riskyWord) is about handing over personal data. @param {unknown} kind */
+export const isShare = (kind) => SHARED.has(String(kind));
