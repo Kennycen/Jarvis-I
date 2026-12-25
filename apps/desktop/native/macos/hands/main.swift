@@ -1027,7 +1027,7 @@ func ocrFind(_ win: Win?, _ needle: String, all: Bool) -> [[String: Any]] {
 
 /// The waits (by index) that come right after a click or key, so they can end once the page has reacted.
 func reactWaits(_ dos: [String]) -> Set<Int> {
-    let reacts: Set<String> = ["click", "click_text", "press_button", "key", "click_at", "choose"]
+    let reacts: Set<String> = ["drag", "click", "click_text", "press_button", "key", "click_at", "choose"]
     return Set(dos.indices.filter { $0 >= 1 && dos[$0] == "wait" && reacts.contains(dos[$0 - 1]) })
 }
 
@@ -1702,6 +1702,7 @@ case "--self-test":
     typedChecks(check)
     loadedChecks(check)
     opensChecks(check)
+    dragChecks(check)
     let win = { (id: Int, title: String, w: Double, h: Double) in Win(id: id, pid: 1, app: "App", title: title, x: 0, y: 0, w: w, h: h) }
     check("a small untitled button over the main window is passed over", mainWindow([win(1, "", 183, 88), win(2, "CapCut", 1800, 1066)])?.id == 2)
     check("even when the main window is untitled", mainWindow([win(1, "", 183, 88), win(2, "", 1800, 1066)])?.id == 2)
@@ -2080,6 +2081,8 @@ case "act":
     }
     var meant: [Int: AXUIElement] = [:]
     for (i, s) in steps.enumerated() where s["label"] != nil { meant[i] = look(s)?.0 }
+    var meantTo: [Int: AXUIElement] = [:] // where a drag ends
+    for (i, s) in steps.enumerated() { if let to = s["to"] as? [String: Any], to["label"] != nil { meantTo[i] = look(to)?.0 } }
     func el(_ s: [String: Any]) -> (AXUIElement, [String: Any])? {
         // Still in the window: that one, if its name hasn't changed. Drawn anew by the page: looked for again.
         guard let e = meant[stepAt], let now = controls.first(where: { CFEqual($0.0, e) }) else { return look(s) }
@@ -2560,6 +2563,49 @@ case "act":
             if pauseAfterClick(next: i + 1 < steps.count ? steps[i + 1]["do"] as? String : nil) { Thread.sleep(forTimeInterval: 0.3) }
             done.append("\(clicked) at \(Int(x)),\(Int(y))")
             clickedSpot = how == .single
+        case "drag":
+            let to = s["to"] as? [String: Any] ?? [:], page = CGRect(x: w.x, y: w.y, width: w.w, height: w.h)
+            let mid = { (e: AXUIElement) -> CGPoint? in frame(e).flatMap { $0.width > 0 && $0.height > 0 ? CGPoint(x: $0.midX, y: $0.midY) : nil } }
+            // One end: the thing itself with its name, or a spot. Found as click_text and click find theirs.
+            func end(_ t: [String: Any], _ given: AXUIElement?) -> (el: AXUIElement?, name: String, spot: CGPoint?) {
+                if let q = t["text"] as? String, !q.isEmpty {
+                    let find = { frontHits(findTextHits(app, w, q, behind: true, limit: 40).filter { clickMatch($0.info) }, w.pid) }
+                    var (hits, hid) = find()
+                    if hits.isEmpty, !hid, scrollToText(app, w, q) { (hits, hid) = find() }
+                    if hits.isEmpty, hid { out(["ok": false, "error": "Step \(i + 1): \"\(qt(q))\" is there, but behind a popup, so nothing was dragged. Close the popup first, then try again.", "done": done]) }
+                    guard let h = hits.first else { out(["ok": false, "error": "Step \(i + 1): no visible text \"\(qt(q))\" in \(w.app). Check the exact words with a screenshot or read_window.", "done": done]) }
+                    if let (a, b) = tie(rivals(hits)) { out(["ok": false, "error": "Step \(i + 1): two things fit \"\(qt(q))\" equally well: \"\(qt(a))\" and \"\(qt(b))\". Nothing was dragged. Use the full words of the one you mean.", "done": done]) }
+                    return (h.el, (h.info["text"] as? String) ?? q, nil)
+                }
+                if t["id"] != nil {
+                    let now = given.flatMap { e in controls.first { CFEqual($0.0, e) } }.flatMap { sameControl(want: t["label"] as? String, now: $0.1["label"] as? String) ? $0 : nil } ?? look(t)
+                    guard let (e, info) = now else { out(["ok": false, "error": "Step \(i + 1): no control with id \(t["id"] ?? "?"). Call read_window again.", "done": done]) }
+                    if (info["offscreen"] as? Bool) == true { AXUIElementPerformAction(e, "AXScrollToVisible" as CFString); Thread.sleep(forTimeInterval: 0.3) }
+                    return (e, (info["label"] as? String) ?? "", nil)
+                }
+                guard let x = t["x"] as? Double, let y = t["y"] as? Double else { out(["ok": false, "error": "Step \(i + 1): a drag needs both ends: what to drag, and to: where to drop it.", "done": done]) }
+                let p = (s["global"] as? Bool) == true ? CGPoint(x: x, y: y) : CGPoint(x: w.x + x, y: w.y + y)
+                guard page.contains(p) else { out(["ok": false, "error": "Step \(i + 1): \(ONE_WINDOW)", "done": done]) }
+                return (nil, "", p)
+            }
+            let a = end(s, meant[i]), b = end(to, meantTo[i])
+            let said = { (e: (el: AXUIElement?, name: String, spot: CGPoint?)) in e.name.isEmpty ? "that spot" : "\"\(qt(e.name))\"" }
+            // Finding the second end can have scrolled the first one away: where both are now.
+            guard let from = a.spot ?? a.el.flatMap(mid), let drop = b.spot ?? b.el.flatMap(mid), page.contains(from), page.contains(drop) else {
+                out(["ok": false, "error": "Step \(i + 1): \(said(a)) and \(said(b)) aren't both visible, so nothing was dragged. Scroll until both show, or make the window bigger.", "done": done])
+            }
+            for name in (b.name.isEmpty ? namesAt(w.pid, drop) : [b.name]) {
+                guard let kind = dropRisk(name), !saidYes(s, kind: kind, label: name) else { continue }
+                askFirst(kind: kind, label: name, at: b.el ?? chainAt(w.pid, drop).first, "Stopped before dropping something on \"\(qt(name))\": it could delete, pay, send, share personal data or sign out, and the user hasn't said yes to that. Tell them, and let them drop it themselves.")
+            }
+            checkDropRuns(b.el ?? chainAt(w.pid, drop).first, w.pid)
+            emitStep(i, "drag", a.el, at: from, label: a.name)
+            // nil: it may not take the pointer, or the user is busy; the step ends with that.
+            guard let how = withRealCursor({ drag(from: from, to: drop) }), how != .notStarted else { break }
+            if how == .putBack { out(["ok": false, "error": "Step \(i + 1): the user took the mouse in the middle of the drag, so it was put back. Tell them, and offer to finish when they're free.", "done": done]) }
+            done.append("dragged \(said(a)) to \(said(b))")
+            Thread.sleep(forTimeInterval: 0.3)
+            controls = walk(app, w)
         case "wait":
             let secs = min(5, (s["seconds"] as? Double) ?? 0.5)
             if let before = sigBefore, earlyWaits.contains(i) {

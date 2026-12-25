@@ -33,17 +33,31 @@ private func fileOf(_ e: AXUIElement) -> URL? {
     return nil
 }
 
-/// Before a double click in the Finder: refuses what would run, and asks when it can't be told. Other apps open their own things.
-func checkOpens(_ e: AXUIElement?, _ label: String, _ s: [String: Any], _ pid: pid_t) {
-    guard NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "com.apple.finder" else { return }
-    // An alias opens what it points at.
+/// What opening the item at an element does, and its file's name. An alias opens what it points at.
+private func opening(_ e: AXUIElement?) -> (what: Opens, name: String?) {
     let shown = e.flatMap(fileOf), real = shown.map { ((try? URL(resolvingAliasFileAt: $0, options: [.withoutUI, .withoutMounting])) ?? $0).resolvingSymlinksInPath() }
     var folder: ObjCBool = false
-    let there = real.map { FileManager.default.fileExists(atPath: $0.path, isDirectory: &folder) } ?? false
-    let name = label.isEmpty ? shown?.lastPathComponent ?? "this" : label
-    switch opensWhat(path: there ? real?.path : nil, isFolder: folder.boolValue, isProgram: there && FileManager.default.isExecutableFile(atPath: real!.path)) {
+    guard let real, FileManager.default.fileExists(atPath: real.path, isDirectory: &folder) else { return (.unknown, shown?.lastPathComponent) }
+    return (opensWhat(path: real.path, isFolder: folder.boolValue, isProgram: FileManager.default.isExecutableFile(atPath: real.path)), shown?.lastPathComponent)
+}
+private func inFinder(_ pid: pid_t) -> Bool { NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "com.apple.finder" }
+private func wontOpen(_ name: String) -> Never {
+    out(["ok": false, "error": "Blocked for safety: \"\(qt(name))\" is a script, installer or app that would run, so I won't open it. The user can open it if they trust it.", "done": stepDone])
+}
+/// Before dropping a file on something in the Finder: dropped on a downloaded app, it starts that app.
+func checkDropRuns(_ e: AXUIElement?, _ pid: pid_t) {
+    guard inFinder(pid) else { return }
+    let it = opening(e)
+    if it.what == .runs { wontOpen(it.name ?? "this") }
+}
+
+/// Before a double click in the Finder: refuses what would run, and asks when it can't be told. Other apps open their own things.
+func checkOpens(_ e: AXUIElement?, _ label: String, _ s: [String: Any], _ pid: pid_t) {
+    guard inFinder(pid) else { return }
+    let it = opening(e), name = label.isEmpty ? it.name ?? "this" : label
+    switch it.what {
     case .fine: return
-    case .runs: out(["ok": false, "error": "Blocked for safety: \"\(qt(name))\" is a script, installer or app that would run, so I won't open it. The user can open it if they trust it.", "done": stepDone])
+    case .runs: wontOpen(name)
     case .unknown:
         guard !saidYes(s, kind: "run", label: name) else { return }
         askFirst(kind: "run", label: name, at: e, "Stopped before opening \"\(qt(name))\": it may be a program, and the user hasn't said yes to that. Tell them, and let them open it themselves.")

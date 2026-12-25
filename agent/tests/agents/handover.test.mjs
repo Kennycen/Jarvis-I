@@ -13,6 +13,7 @@ assert.equal(stepWords({ target: 'Outlook', steps: [{ do: 'click_text', text: 'N
   'Outlook: clicked "New mail", filled in "Password", typed text, picked "Arial", pressed cmd+s');
 
 assert.equal(stepWords({ target: 'Finder', steps: [{ do: 'click_text', text: 'Notes', how: 'double' }, { do: 'click', id: 4, how: 'right' }, { do: 'click_at', x: 1, y: 2, how: 'right' }] }), 'Finder: double-clicked "Notes", right-clicked a control, right-clicked a spot');
+assert.equal(stepWords({ target: 'Mail', steps: [{ do: 'drag', text: 'Invoice', to: { text: 'Done' } }, { do: 'drag', x: 1, y: 2, to: { x: 3, y: 4 } }] }), 'Mail: dragged "Invoice", dragged something');
 {
   let req = 1, call = true, worker = { name: 'Claude' }, busyWorker = false, fail = false;
   const ran = [], logs = [];

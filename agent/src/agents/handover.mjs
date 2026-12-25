@@ -29,6 +29,7 @@ export function stepWords(args) {
     const name = line(s.field ?? s.near);
     if (s.do === 'click_text' || s.do === 'click') return `${clickVerb(s)} ${s.text ? `"${line(s.text)}"` : 'a control'}`;
     if (s.do === 'click_at') return `${clickVerb(s)} a spot`;
+    if (s.do === 'drag') return `dragged ${s.text ? `"${line(s.text)}"` : 'something'}`;
     if (s.do === 'fill' || s.do === 'set') return name ? `filled in "${name}"` : 'filled in a field';
     if (s.do === 'choose') return `picked "${line(s.option ?? s.text)}"`;
     if (s.do === 'key') return `pressed ${line(s.key, 20)}`;

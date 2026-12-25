@@ -150,4 +150,14 @@ assert.ok(!/[67]\./.test(text), 'waits are left out');
   assert.match(said, /1\. double-click "Setup"/); assert.match(said, /2\. right-click "Setup"/); assert.match(said, /3\. right-click the marked spot/);
   assert.equal(riskQuestion({ kind: 'run', label: 'Setup', app: 'Finder', step: { do: 'click_text', text: 'Setup', how: 'double' } }), 'Open "Setup" in Finder? I can\'t tell whether it\'s a program.');
 }
+{ // Dragging.
+  const q = (more) => riskQuestion({ kind: 'delete', label: 'Trash', app: 'Mail', step: { do: 'drag', text: 'Invoice' }, ...more });
+  assert.equal(q(), 'Drop "Invoice" on "Trash" in Mail? That deletes it.');
+  assert.equal(q({ step: { do: 'drag', x: 1, y: 2 } }), 'Drop it on "Trash" in Mail? That deletes it.');
+  assert.equal(q({ kind: 'send', label: 'Send to all' }), 'Drop "Invoice" on "Send to all" in Mail? It could delete, pay, send or sign out.');
+  assert.match(dryRunText({ window: { app: 'Mail' }, plan: [{ i: 0, do: 'drag', label: 'Invoice', bounds: [1, 2, 3, 4], to: { label: 'Done', bounds: [5, 6, 7, 8] } }] }), /1\. drag "Invoice" to "Done"/);
+  const card = (to) => ({ do: 'drag', text: 'Card', to: { text: to } });
+  assert.equal(cutRepeats([...Array(SAME_CLICKS).fill(card('A')), card('B')]).note, '', 'another place to drop is another drag');
+  assert.match(cutRepeats(Array(9).fill(card('A'))).note, /9 times/);
+}
 console.log('act plan tests: passed');

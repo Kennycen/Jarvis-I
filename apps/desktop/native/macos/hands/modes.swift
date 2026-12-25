@@ -465,8 +465,13 @@ let NOTHING_MOVED = " (nothing moved: it may already be at the end. If it isn't,
 var heldKey: CGKeyCode?
 var heldMouse: CGPoint?
 var heldButton: CGMouseButton = .left
+/// A drag is on its way: heldMouse is where it began, and letting go puts the thing back there.
+var heldDrag = false
 func letGo() {
     if let k = heldKey, let up = CGEvent(keyboardEventSource: src, virtualKey: k, keyDown: false) { up.flags = []; up.post(tap: .cghidEventTap); if let p = bgPid { up.postToPid(p) } }
+    let dragging = heldDrag
+    heldDrag = false
+    if dragging, let p = heldMouse { CGEvent(mouseEventSource: src, mouseType: .leftMouseDragged, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap); Thread.sleep(forTimeInterval: 0.05) }
     if let p = heldMouse { CGEvent(mouseEventSource: src, mouseType: heldButton == .right ? .rightMouseUp : .leftMouseUp, mouseCursorPosition: p, mouseButton: heldButton)?.post(tap: .cghidEventTap) }
     heldKey = nil; heldMouse = nil
 }
@@ -522,6 +527,17 @@ func dryPlan(_ app: AXUIElement, _ w: Win, _ steps: [[String: Any]]) -> [[String
                 let p = (s["global"] as? Bool) == true ? CGPoint(x: x, y: y) : CGPoint(x: w.x + x, y: w.y + y)
                 o["bounds"] = [Int(p.x) - 12, Int(p.y) - 12, 24, 24]
             }
+        case "drag":
+            let end = { (t: [String: Any]) -> (label: String, box: [Int]?) in
+                if let q = t["text"] as? String { let hit = findTextEls(app, w, q, limit: 8).first { clickMatch($0.1) }; return ((hit?.1["text"] as? String) ?? q, (hit?.0).flatMap(frame).map(box)) }
+                if let n = t["id"] as? Int, let at = whichControl(n, t["label"] == nil ? nil : Seen(t), controls.map { Seen($0.1) }) { return ((controls[at].1["label"] as? String) ?? "", frame(controls[at].0).map(box)) }
+                guard let x = t["x"] as? Double, let y = t["y"] as? Double else { return ("", nil) }
+                return (namesAt(w.pid, CGPoint(x: x, y: y)).first ?? "", [Int(x) - 12, Int(y) - 12, 24, 24])
+            }
+            let from = end(s), to = end(s["to"] as? [String: Any] ?? [:])
+            label = from.label
+            if let b = from.box, let c = to.box { o["bounds"] = b; o["to"] = ["label": String(to.label.prefix(80)), "bounds": c] } else { o["to"] = ["label": String(to.label.prefix(80))] }
+            if dropRisk(to.label) != nil { o["asks"] = true }
         case "key":
             label = s["key"] as? String ?? ""
             // What has the keyboard now only counts until something is clicked.
@@ -537,7 +553,7 @@ func dryPlan(_ app: AXUIElement, _ w: Win, _ steps: [[String: Any]]) -> [[String
         if ["click", "press_button", "click_text", "choose"].contains(what), risky(option) || (what == "choose" && risky(label) && !(found.map { FIELD_ROLES.contains(axRole($0)) } ?? false)) { o["asks"] = true }
         if let e = found, ["fill", "set", "type"].contains(what), isSecure(e) || (axRole(e) != "AXSearchField" && isSecretField(focusOf(e).label + " " + label)) { o["asks"] = true }
         if o["bounds"] == nil, !["key", "scroll", "wait", "wait_for"].contains(what) { o[changed ? "later" : "missing"] = true }
-        if ["click", "press_button", "click_text", "key", "click_at", "choose"].contains(what) { changed = true }
+        if ["click", "press_button", "click_text", "key", "click_at", "choose", "drag"].contains(what) { changed = true }
         return o
     }
 }

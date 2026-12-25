@@ -21,7 +21,7 @@ func pageIsReady(_ last: PageLook?, _ now: PageLook, asked: String, before: [Str
 }
 /// Whether a plan gets the window's contents back: something was clicked, filled in or scrolled, or it waited to see.
 func showsAfter(_ dos: [String]) -> Bool {
-    dos.contains { ["click", "click_text", "press_button", "key", "click_at", "fill", "choose", "scroll", "set", "wait", "wait_for"].contains($0) }
+    dos.contains { ["drag", "click", "click_text", "press_button", "key", "click_at", "fill", "choose", "scroll", "set", "wait", "wait_for"].contains($0) }
 }
 
 /// The web page in a window, if there is one near its top.
@@ -83,4 +83,5 @@ func loadedChecks(_ check: (String, Bool) -> Void) {
     let blank = PageLook(url: "about:blank", loaded: true, sig: "")
     check("nor the empty tab it opens in", !pageIsReady(blank, blank, asked: b.url, before: old))
     check("a plan that only waits shows the window", showsAfter(["wait"]) && showsAfter(["wait_for"]) && showsAfter(["click"]) && !showsAfter(["type"]))
+    check("a drag shows the window afterwards", showsAfter(["drag"]) && reactWaits(["drag", "wait"]) == [1])
 }

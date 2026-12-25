@@ -1,7 +1,7 @@
 // Tool schemas every provider accepts. Run: npm test
 import assert from 'node:assert/strict';
 import { resolveToolSchema } from '@kenkaiiii/gg-ai';
-import { createTools, shellFor, stepsOnlyMac } from '../../src/core/tools.mjs';
+import { createTools, dragProblem, shellFor, stepsOnlyMac } from '../../src/core/tools.mjs';
 
 const noop = async () => {};
 const { tools } = createTools({ allowActions: false, ui: () => {}, ask: async () => false, openUrl: noop, onCommitments: noop, showList: noop, fmtWhen: String, commitmentsText: () => '', userName: 'Test', focus: { start: () => 'ok', stop: () => 'ok' }, jobs: { changed: () => {}, run: async () => ({ id: 'a1' }) }, skills: { changed: () => {} } });
@@ -144,6 +144,11 @@ if (process.platform === 'darwin') {
   assert.equal(stepsOnlyMac(right, 'win32'), NO); assert.equal(stepsOnlyMac(right, 'linux'), NO);
   assert.equal(stepsOnlyMac(right, 'darwin'), '');
   assert.equal(stepsOnlyMac([{ do: 'click_text', text: 'a' }, { do: 'click_text', text: 'b', how: 'single' }], 'win32'), '');
+  const drag = { do: 'drag', text: 'Invoice', to: { text: 'Done' } };
+  assert.equal(stepsOnlyMac([drag], 'win32'), NO); assert.equal(stepsOnlyMac([drag], 'darwin'), '');
+  assert.equal(dragProblem([drag, { do: 'drag', id: 3, to: { x: 1, y: 2 } }, { do: 'click', id: 1 }]), '');
+  for (const to of [undefined, {}, { x: 1 }, { text: ' ' }]) assert.equal(dragProblem([{ ...drag, to }]), 'drag needs to: where to drop it.');
+  assert.equal(dragProblem([{ do: 'drag', to: { text: 'Done' } }]), 'drag needs text, id or x and y: what to drag.');
   console.log('mac-only steps tests: passed');
 }
 
