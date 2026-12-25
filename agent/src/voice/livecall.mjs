@@ -108,7 +108,7 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
     ui({ kind: 'agent', e: { type: 'done', speech: turn.speech ?? undefined } });
     turn = null;
   };
-  const hint = () => `Live · ${watch?.sees ? 'I can see your screen' : 'Listening…'} ${watch?.sees ? '· ' : ''}${typeof hangUpHint === 'function' ? hangUpHint() : hangUpHint}`.replace(/[\s·]+$/, '');
+  const hint = () => `Live · ${watch?.source === 'camera' ? "I'm looking through your camera" : watch?.sees ? 'I can see your screen' : 'Listening…'} ${watch?.source === 'camera' || watch?.sees ? '· ' : ''}${typeof hangUpHint === 'function' ? hangUpHint() : hangUpHint}`.replace(/[\s·]+$/, '');
   // Pictures of the screen for this call only: after it, none goes anywhere.
   const startWatch = () => {
     if (!watch || watched) return;
@@ -302,7 +302,7 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
       await b.start();
     },
     hangUp,
-    /** Whether the screen can be seen has changed: the listening bubble says so, unless their words are in it. */
+    /** What can be seen has changed (the screen, or the camera instead): the listening bubble says so, unless their words are in it. */
     seesChanged() { if (brain && ready && brain.state === 'listening' && !words.user.text) ui({ kind: 'live', state: 'listening', hint: hint() }); },
     /** A problem outside the call itself (the helper's mic): hang up and show the card. */
     fail,

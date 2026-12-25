@@ -5,6 +5,9 @@
   <!-- Hardened runtime blocks the microphone unless it's declared; the voice helper needs it. -->
   <key>com.apple.security.device.audio-input</key>
   <true/>
+  <!-- Looking through the camera when asked (jarvis-hands). -->
+  <key>com.apple.security.device.camera</key>
+  <true/>
   <!-- The calendar ability (jarvis-hands), and settings only System Events can change (dark mode, restart). -->
   <key>com.apple.security.personal-information.calendars</key>
   <true/>

@@ -509,6 +509,9 @@ export function createPhotos({ fetchImpl = fetch, max = 12 } = {}) {
       while (seen.size > max) seen.delete(seen.keys().next().value);
       return { title: got.title ?? '', mediaType: m[1] === 'image/jpg' ? 'image/jpeg' : m[1], data: m[2] };
     },
+    /** Keeps a picture taken here (the camera's) under this name, in memory only. @param {string} query @param {{ src: string, title?: string }} pic */
+    keep(query, pic) { const k = key({ query }); seen.delete(k); seen.set(k, pic); },
+    drop(query) { seen.delete(key({ query })); },
     /** What to tell the model when beats label a picture it hasn't looked at; null when they don't. */
     unseen(beats) {
       for (const [i, b] of (beats ?? []).entries()) for (const [j, m] of b.marks.entries()) {

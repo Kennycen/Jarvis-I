@@ -661,6 +661,18 @@ export function checkMcpCall({ name, annotations } = {}) {
   return { ...verdict(ASK, "The server doesn't say it only reads."), always: false };
 }
 
+// ---------- the camera ----------
+
+/** Whether the camera may be looked through. on: the switch on the General page. onlyApp: Private mode's app. phone: they ask
+ *  from their phone. outside: words from a page, a window or a file were read in this request, and could be what asked for it.
+ *  The hands helper refuses it in Private mode too. @param {{ on?: boolean, onlyApp?: string | null, phone?: boolean, outside?: boolean }} [o] */
+export function checkCamera({ on = true, onlyApp = null, phone = false, outside = false } = {}) {
+  if (!on) return verdict(BLOCK, 'The camera is switched off for you. Tell them: “Use the camera” on the General page turns it on.');
+  if (onlyApp) return verdict(BLOCK, `Private mode is on: only ${onlyApp} may be looked at, so the camera stays off. Tell them, and that they can turn Private mode off in the panel.`);
+  if (phone) return verdict(BLOCK, "They're asking from their phone, and the camera is on the computer, where they may not be. Tell them to ask there.");
+  return outside ? verdict(ASK, 'Look through your camera?') : verdict(SAFE);
+}
+
 // ---------- the phone remote ----------
 
 /** What a paired phone's quick buttons can do (phone/quick.mjs runs each as a fixed command, never one it was sent). */

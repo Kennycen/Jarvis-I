@@ -4,6 +4,7 @@
 //   {"same": true}   nothing changed since the last picture
 //   {"held": why}    no picture: a Mask.Hold, "permission" (Screen Recording is off) or "failed"
 //   {"unsupported": true}  this macOS can't, and it ends
+// `camera-watch` answers the same way for the camera (camera.swift): run() takes what to look with.
 // Whether something changed is seen from a tiny grey picture that stays in memory here. It ends when stdin closes.
 import AppKit
 
@@ -22,8 +23,15 @@ enum Watch {
         FileHandle.standardOutput.write(d + Data("\n".utf8))
     }
 
-    static func run() -> Never {
+    /// What is looked with: glance is the tiny grey picture, image the one that goes out; held says why there is none.
+    struct Eye { let held: () -> String?; let glance: () throws -> [UInt8]?; let image: () throws -> CGImage? }
+
+    static func screen() -> Never {
         guard #available(macOS 14.0, *) else { say(["unsupported": true]); exit(0) }
+        run(Eye(held: { CGPreflightScreenCaptureAccess() ? nil : "permission" }, glance: { try Shot.glance() }, image: { try Shot.image(nil, maxPx: maxPx) }))
+    }
+
+    static func run(_ eye: Eye) -> Never {
         let asked = DispatchSemaphore(value: 0), lock = NSLock()
         var fresh = false
         Thread.detachNewThread {
@@ -39,11 +47,11 @@ enum Watch {
                 asked.wait()
                 autoreleasepool {
                     lock.lock(); let whole = fresh; fresh = false; lock.unlock()
-                    guard CGPreflightScreenCaptureAccess() else { return say(["held": "permission"]) }
+                    if let why = eye.held() { return say(["held": why]) }
                     do {
-                        guard let now = try Shot.glance() else { return say(["held": "failed"]) }
+                        guard let now = try eye.glance() else { return say(["held": "failed"]) }
                         if !whole, !changed(last, now) { return say(["same": true]) }
-                        guard let img = try Shot.image(nil, maxPx: maxPx), let jpg = Shot.jpeg(img) else { return say(["held": "failed"]) }
+                        guard let img = try eye.image(), let jpg = Shot.jpeg(img) else { return say(["held": "failed"]) }
                         last = now
                         say(["jpg": jpg.base64EncodedString()])
                     } catch { say(["held": (error as? Mask.Hold)?.rawValue ?? "failed"]) }

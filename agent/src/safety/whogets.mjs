@@ -37,7 +37,7 @@ const list = (/** @type {string[]} */ a) => (a.length < 2 ? a.join('') : `${a.sl
  *  @typedef {{ label: string, baseUrl: string }} Server  where a local model runs */
 
 /** @param {{ model: Pick | null, others?: Pick[], serverOf?: (modelId: string) => Server | null | undefined, labels?: Record<string, string>, computer?: string, voice?: { on: boolean, online?: boolean | null, live?: string | null, watching?: boolean } | null, onlyApp?: string | null, hidden?: string[],
- *    replies?: string | null, phone?: string | null, connections?: string[], outside?: string[] | null, shared?: boolean, worker?: Pick | null, visuals?: Pick | null, lately?: boolean }} o
+ *    replies?: string | null, phone?: string | null, connections?: string[], outside?: string[] | null, shared?: boolean, worker?: Pick | null, visuals?: Pick | null, lately?: boolean, camera?: boolean | null }} o
  *  model: the one that answers. others: models that heavier jobs, agents and backups use. serverOf: where a local model runs.
  *  computer: 'Mac' or 'computer'. voice.online: speech goes to Apple (null: not known). voice.live: who a Live call is with.
  *  voice.watching: a call gets pictures of the screen by itself (livewatch.mjs). onlyApp: the name of Private mode's app. hidden: the names of the apps the user hid.
@@ -45,11 +45,12 @@ const list = (/** @type {string[]} */ a) => (a.length < 2 ? a.join('') : `${a.sl
  *  connections: the names of the services that are connected (MCP servers).
  *  worker: the model that does a call's longer tasks (handover.mjs).
  *  lately: what was in front in the last ten minutes goes along with a question (core/lately.mjs).
+ *  camera: whether Jarvis may use the camera; null: it can't on this computer (screen/camera.mjs).
  *  visuals: the model that makes a visual (visuals/desk.mjs).
  *  shared: calls and the chat know about each other (sharedtalk.mjs).
  *  outside: other AI apps may use Jarvis; the ones allowed so far. null: switched off.
  *  @returns {{ lines: { id: string, title: string, text: string }[], text: string }} */
-export function whoGets({ model, others = [], serverOf = () => null, labels = {}, computer = 'Mac', voice = null, replies = null, phone = null, connections = [], outside = null, onlyApp = null, hidden = [], shared = false, worker = null, visuals = null, lately = false }) {
+export function whoGets({ model, others = [], serverOf = () => null, labels = {}, computer = 'Mac', voice = null, replies = null, phone = null, connections = [], outside = null, onlyApp = null, hidden = [], shared = false, worker = null, visuals = null, lately = false, camera = null }) {
   const here = `this ${computer}`;
   /** Who receives what a model is asked; [] when it runs here. @param {Pick} m @returns {string[]} */
   const receivers = (m) => {
@@ -68,6 +69,12 @@ export function whoGets({ model, others = [], serverOf = () => null, labels = {}
   const asked = !model && !live ? 'Nowhere yet: no AI is connected.' : all.length ? `Go to ${list(all)}, when you ask something.` : `They stay on ${here}.`;
   const watched = live && voice?.watching;
   lines.push({ id: 'screen', title: 'Your questions and screen pictures', text: `${asked}${watched ? ` During a call, ${live} gets a new picture of ${onlyApp ?? 'your screen'} about once a second while something changes.` : ''}${hidden.length ? ` I never see ${list(hidden)}.` : ''}` });
+
+  if (camera != null) {
+    const where = all.length ? `The pictures go to ${list(all)}.` : model ? `The pictures stay on ${here}.` : '';
+    const copy = first.includes('Anthropic') ? " I don't save them, but with a Claude sign-in Claude Code may keep a copy on this computer." : " I don't save them.";
+    lines.push({ id: 'camera', title: 'Your camera', text: !camera ? 'It is off for me.' : onlyApp ? 'I leave it off while Private mode is on.' : `I look only when you ask: one picture${live ? `, or, in a call, a new one about once a second for ${live} until you say stop` : ''}. ${where}${copy}` });
+  }
 
   if (model || live) lines.push({ id: 'read', title: 'What I read for you', text: all.length ? `Calendar entries, files, pages and the names of running programs, when you ask about them, go to ${list(all)}, with your question.` : `Calendar entries, files, pages and the names of running programs stay on ${here}.` });
 

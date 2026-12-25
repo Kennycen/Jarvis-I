@@ -2,6 +2,15 @@
   "updates": [
     {
       "version": null,
+      "date": "2026-12-25",
+      "items": [
+        { "kind": "new", "title": "Show me something", "text": "Ask “what am I holding?”. I look through the camera, only when you ask." },
+        { "kind": "new", "title": "Find where to buy it", "text": "Hold a product up. I read its barcode and compare prices from real shops." },
+        { "kind": "new", "title": "Camera in a call", "text": "Say “look through my camera” and I keep looking until you say stop." }
+      ]
+    },
+    {
+      "version": null,
       "date": "2026-12-24",
       "items": [
         { "kind": "new", "title": "Visuals made for you", "text": "Ask how something works. I make a moving picture for it, with steps or a slider." },

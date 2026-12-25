@@ -24,8 +24,8 @@ function setup({ sent = () => true, pace = PACE.gemini } = {}) {
   let t = 0;
   const timers = new Set(), helpers = [], frames = [], seen = [];
   const watch = createLiveWatch({
-    open: (on) => { const h = { looks: [], closed: false, on, look: (fresh) => h.looks.push(fresh), close() { h.closed = true; } }; helpers.push(h); return h; },
-    pace: () => pace, now: () => t, onSees: (v) => seen.push(v),
+    open: (on, source) => { const h = { source, looks: [], closed: false, on, look: (fresh) => h.looks.push(fresh), close() { h.closed = true; } }; helpers.push(h); return h; },
+    pace: () => pace, now: () => t, onSees: (v) => seen.push(v), onCameraLost: () => seen.push('camera lost'),
     setTimer: (fn, ms) => { const x = { at: t + ms, fn }; timers.add(x); return x; }, clearTimer: (x) => timers.delete(x),
   });
   const pass = (ms) => {
@@ -121,6 +121,35 @@ function setup({ sent = () => true, pace = PACE.gemini } = {}) {
   s.pass(0); s.helpers[1].on({ jpg: 'B' });
   assert.deepEqual(s.helpers[1].looks, [true]);
   assert.deepEqual(s.frames, ['B']);
+}
+{ // The camera instead of the screen, until they say stop. What the old helper still sends is dropped both ways.
+  const s = setup();
+  assert.equal(s.watch.use('camera'), false, 'no call, no camera'); assert.equal(s.helpers.length, 0);
+  s.watch.start(s.push); s.pass(0); assert.equal(s.helpers[0].source, 'screen'); assert.equal(s.watch.source, 'screen');
+  assert.equal(s.watch.use('camera'), true); s.pass(0);
+  assert.equal(s.helpers[0].closed, true); assert.equal(s.helpers[1].source, 'camera'); assert.equal(s.watch.source, 'camera');
+  s.helpers[0].on({ jpg: 'screen' }); s.helpers[1].on({ jpg: 'mug' }); assert.deepEqual(s.frames, ['mug']);
+  assert.equal(s.watch.use('camera'), true); assert.equal(s.helpers.length, 2, 'on already');
+  s.watch.use('screen'); s.pass(0); assert.equal(s.helpers[1].closed, true, 'the camera goes off at once');
+  s.helpers[1].on({ jpg: 'late' }); assert.deepEqual(s.frames, ['mug']); assert.equal(s.helpers[2].source, 'screen');
+  // Hanging up ends it too, and the next call starts with the screen.
+  s.watch.use('camera'); s.pass(0); s.watch.stop(); assert.equal(s.helpers[3].closed, true); assert.equal(s.watch.source, 'screen');
+  s.watch.start(s.push); s.pass(0); assert.equal(s.helpers[4].source, 'screen');
+}
+{ // A camera that stops working (unplugged, taken back in System Settings): back to the screen, and the call hears of it once.
+  for (const bad of [{ held: 'failed' }, { unsupported: true }]) {
+    const s = setup(); s.watch.start(s.push); s.pass(0); s.watch.use('camera'); s.pass(0); s.seen.length = 0;
+    s.helpers[1].on(bad); s.pass(0);
+    assert.equal(s.watch.source, 'screen'); assert.equal(s.helpers[1].closed, true); assert.equal(s.helpers[2].source, 'screen');
+    assert.equal(s.seen.filter((x) => x === 'camera lost').length, 1); assert.deepEqual(s.helpers[2].looks, [true]);
+  }
+  const s = setup(); s.watch.start(s.push); s.pass(0); s.watch.use('camera'); s.pass(0); s.seen.length = 0;
+  for (let i = 0; i < 4 && s.watch.source === 'camera'; i++) { s.helpers.at(-1).on({ ended: true }); s.pass(2000); }
+  assert.equal(s.watch.source, 'screen'); assert.equal(s.seen.filter((x) => x === 'camera lost').length, 1);
+}
+{ // A mac too old to watch its screen can still use the camera, and goes back to seeing nothing.
+  const s = setup(); s.watch.start(s.push); s.pass(0); s.helpers[0].on({ unsupported: true }); assert.equal(s.watch.sees, false);
+  s.watch.use('camera'); s.pass(0); s.helpers[1].on({ jpg: 'A' }); assert.equal(s.watch.sees, true); assert.deepEqual(s.frames, ['A']);
 }
 { // Hung up: the helper goes and nothing more is sent. restart() with no call does nothing.
   const s = setup();

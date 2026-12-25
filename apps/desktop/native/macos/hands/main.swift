@@ -1797,6 +1797,7 @@ case "--self-test":
     check("another app's windows are never taken", currentWindow([pw(9, 7), pw(8, 7)], pinned: pw(2, 1)) == nil)
     modeChecks(check)
     maskChecks(check)
+    cameraChecks(check)
     exit(bad == 0 ? 0 : 1)
 
 case "trusted":
@@ -1936,7 +1937,14 @@ case "locate-control":
     out(["ok": true, "window": winInfo(w), "control": items[id - 1].1])
 
 case "watch":
-    Watch.run()
+    Watch.screen()
+
+// camera [max]: one look through the camera, which is on for that long only. camera-watch: for a Live call (camera.swift).
+case "camera":
+    out(Camera.look(maxPx: args.count >= 2 ? Int(args[1]) ?? 1568 : 1568))
+
+case "camera-watch":
+    Camera.watch()
 
 case "refine":
     // refine '[[x,y,w,h],…]' [window:<id>]: boxes guessed from a screenshot (global points) fitted to what's really

@@ -18,6 +18,7 @@ export function describe(name, args = {}) {
     case 'draw': return (args.beats ?? []).length ? ['Drawing on your screen', 'Drew on your screen'] : ['Changing the drawing', 'Changed the drawing'];
     case 'show_visual': return { change: ['Changing the visual', 'Changed the visual'], close: ['Closing the visual', 'Closed the visual'] }[args.op] ?? ['Making a visual', 'Made a visual'];
     case 'see_photo': return args.url ? [`Looking at a picture on ${host(args.url)}`, `Looked at a picture on ${host(args.url)}`] : ['Looking at a picture', 'Looked at a picture'];
+    case 'look_through_camera': return args.live === 'stop' ? ['Switching the camera off', 'Switched the camera off'] : ['Looking through your camera', 'Looked through your camera'];
     case 'read_file': return [`Reading ${short(base(args.path))}`, `Read ${short(base(args.path))}`];
     case 'list_files': return [`Looking in ${short(base(args.dir))}`, `Looked in ${short(base(args.dir))}`];
     case 'search_files': return ['Searching your files', 'Searched your files'];

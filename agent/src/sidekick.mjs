@@ -8,7 +8,7 @@ import { CONFIG_PATH, DATA_DIR, JARVIS_DIR } from './platform/datadir.mjs';
 import { Agent } from '@kenkaiiii/gg-agent';
 import { ClaudeCodeAgent, claudeCodeInstaller, closeSpare } from './models/claudecode.mjs';
 import { codexModels, probeCodex, resolveCodex } from './models/codex.mjs';
-import { BLOCK, SAFE, checkDrawAction, checkLink, checkMcpCall, checkOpen, checkPhoneAction, checkRead, checkWrite, isYes, toolLog } from './safety/safety.mjs';
+import { BLOCK, SAFE, checkCamera, checkDrawAction, checkLink, checkMcpCall, checkOpen, checkPhoneAction, checkRead, checkWrite, isYes, toolLog } from './safety/safety.mjs';
 import { agentsRoot, createAgents, holdAfterLaunch, newsDesk, wantsAgent } from './agents/agents.mjs';
 import { callContext, createHandover, whoDoes } from './agents/handover.mjs';
 import { agentEvents, stallWatch } from './core/agentstream.mjs';
@@ -39,6 +39,7 @@ import { foldInput, foldPrompt, memoryFacts, oneAtATime, exactShot, oneShot, par
 import { briefNote } from './memory/brief.mjs';
 import { CHECK_MS, DEFAULT_DISTRACTIONS, check as focusCheck, parseDistractions, startBlock } from './planner/focus.mjs';
 import { saveCardImage } from './screen/cardimage.mjs';
+import { CAMERA_PHOTO, cameraTool, outsideWatch } from './screen/camera.mjs';
 import { cleanWakeName, wakeName } from './voice/wakename.mjs';
 import { MAC_DEFAULT_VOICE, macVoices } from './voice/macvoice.mjs';
 import { openaiConnect } from './voice/openailive.mjs';
@@ -203,6 +204,7 @@ const DEFAULTS = {
   voiceMode: DEFAULT_VOICE_MODE, // how I talk: 'classic' (speech to text, the brain, text to speech) or 'live' (a call with Gemini or OpenAI)
   chatgptWelcome: null, // the message after the first ChatGPT sign-in: null (not signed in yet), 'show', then 'done'
   shareTalk: true, // calls and the chat know about each other: a call's summary goes to the chat, today's chat to a new call (sharedtalk.mjs)
+  camera: true, // may look through the camera when asked (screen/camera.mjs); macOS
   lately: true, // a question comes with what was in front in the last ten minutes (core/lately.mjs); macOS
   panelTour: false, // the short tour of the panel was shown: it opens by itself only the first time
   liveProvider: null, // who a Live call is with: 'gemini' or 'openai'; null: Gemini, or OpenAI when that's the only key
@@ -794,7 +796,7 @@ let turnVoice = null;
 const appNotes = createAppNotes(path.join(DATA_DIR, 'app-notes.json')); // short wishes per app (appnotes.mjs)
 // Macros (macrodesk.mjs): tasks that worked, saved to be run again by name.
 const macros = createMacroDesk({ file: path.join(DATA_DIR, 'macros.json'), userName, ask: (o, signal) => ask(o, signal), play: (m, signal) => playSteps(m, signal), offers: () => config.macroOffers !== false, changed: () => panel() });
-const { tools, hands, quickAct, startEarly, earlyNote, stopHands, stopCommands, whereNow, frontNow: frontData, usualApps, frontBounds, ink, nextTurn } = createTools({
+const { tools, hands, quickAct, startEarly, earlyNote, stopHands, stopCommands, whereNow, frontNow: frontData, usualApps, frontBounds, showPicture, forgetPicture, ink, nextTurn } = createTools({
   focus: HANDS_OK ? { start: (m, t) => startFocus(m, t), stop: () => stopFocus() } : null,
   notesFor: (app) => notesLine(appNotes.forApp(app)), onDid: (d) => macros.did(d),
   firedReminders: () => firedReminders,
@@ -968,6 +970,28 @@ const visuals = createVisualDesk({
 });
 tools.push(visualTool({ desk: visuals, here: () => askedVia !== 'phone', ready: () => { const p = visualPick(); return runnableSpec(p.provider, p.model) ? null : `${PANEL}, AI models page`; },
   call: () => (liveCall.open && !busy ? (text) => { liveCall.news(`(System, not ${userName}: news about the visual.)\n${text}`); } : null) }));
+// The camera, for the chat and a call only: a background agent and other AI apps get their tools elsewhere (agentrun.mjs).
+const CAMERA_OK = MAC && HANDS_OK;
+let readOutside = () => false; // whether words from outside were read in this request (below, once the tools are complete)
+if (CAMERA_OK) tools.push(cameraTool({
+  may: () => checkCamera({ on: !!config.camera, onlyApp: privateApp()?.name, phone: askedVia === 'phone', outside: readOutside() }),
+  confirm: async (question, ctx) => !!config.skipAllow || isYes(await ask({ placeholder: question, choices: ['Allow', "Don't allow"] }, ctx?.signal)),
+  shoot: async (signal) => {
+    try { return await hands('camera', ...(signal ? [signal] : [])); }
+    catch (e) { if (e.held === 'camera') openUrl(`x-apple.systempreferences:com.apple.preference.security?${PRIVACY.camera}`); throw e; }
+  },
+  show: (src, ctx) => showPicture(CAMERA_PHOTO, src, 'Through your camera', ctx),
+  call: () => (liveCall.open && !busy && liveWatch ? { get on() { return liveWatch.source === 'camera'; }, start: () => watchCamera(true), stop: () => watchCamera(false) } : null),
+}));
+/** In a call: look through the camera instead of at the screen, or back. False: there is no call to look for. */
+function watchCamera(on) {
+  if (!liveWatch || (!on && liveWatch.source !== 'camera')) return false;
+  const ok = liveWatch.use(on ? 'camera' : 'screen');
+  logLine('live_camera', { on: on && ok }); liveCall.seesChanged();
+  return ok;
+}
+/** The camera may not be used from here on: it goes off, and its last picture is forgotten. */
+function cameraOff() { watchCamera(false); forgetPicture(CAMERA_PHOTO); }
 gateTools(tools, () => config.mode);
 // A macro uses the tools as they are here: behind the mode and the safety rules, but without the loop guard, which would
 // take waiting for a slow page (the same click again) for a model that is stuck.
@@ -975,6 +999,7 @@ const macroTools = Object.fromEntries(['open', 'act_in_app'].map((n) => [n, tool
 const playSteps = (m, signal) => runMacro(m, { open: macroTools.open, act: macroTools.act_in_app ?? (() => { throw Object.assign(new Error("I can't act in apps on this computer."), { refused: true }); }), mode: () => config.mode }, signal);
 let requestNo = 0; // the request being answered (nextTurn), for holdAfterLaunch
 holdAfterLaunch(tools, () => requestNo);
+readOutside = outsideWatch(tools, () => requestNo);
 // Every call's outcome in the log and a stop for loops (loopguard.mjs), for Classic and Live alike.
 guardTools(tools, { log: (kind, data) => logLine(kind, data), request: () => requestNo, goals: true });
 // In a Live call: two steps in an app, then the rest goes to a worker (handover.mjs). Outside the loop guard, so a step
@@ -1040,6 +1065,7 @@ function anim(name, args = {}) {
     case 'draw': return null; // the drawing is its own thing, not a tool prop
     case 'plan_steps': return null; // drawn as the step trail, not a tool prop
     case 'see_photo': return { tool: 'look', variant: 'window', label: 'looking at', detail: args.url ? host(args.url) : 'a picture' };
+    case 'look_through_camera': return args.live === 'stop' ? null : { tool: 'look', variant: 'window', label: 'looking through', detail: 'your camera' };
     case 'read_file': return { tool: 'read', variant: 'file', label: 'reading', detail: base(args.path) };
     case 'list_files': return { tool: 'read', variant: 'many', label: 'looking in', detail: base(args.dir) + '/' };
     case 'search_files': return { tool: 'read', variant: 'search', label: 'searching for', detail: `"${String(args.pattern).slice(0, 24)}"` };
@@ -1091,7 +1117,7 @@ ${replyStyle()}Your body does the acting: to act out a feeling, start your reply
 Lead with the answer: the fact, number, pick or result they asked for, then only the context that makes it useful, then stop. A count or total gathered over several pages, files or results: note each one's count in a few words as you go ("Page 1: two."), add those up, and check the total you lead with against the items you then name. No opener about checking, looking or searching ("Let me see…", "I found…")${VOICE_ON() ? ', apart from the one short beat before something slow' : ''}.
 After using a tool, never repeat what you already said; only add what's new.
 Speed: ${userName} is waiting, so get them the result in the fewest, quickest steps. Act straight away rather than announcing a plan or asking whether to start. Every tool call is a round trip: calls that don't depend on each other go in the same turn (they run in parallel), and a whole task in one act_in_app or draw call. Take the direct route: open a link (a search results page, a deep link into an app) instead of clicking through menus or typing into a search box. To point at or click something whose exact words you know (the user said them, or you've seen them), use draw or act_in_app click_text with that text right away, with no read_window or screenshot first; don't guess words you haven't seen ("the settings icon"), look first. Read pages from read_window and act_in_app results; screenshot only for what words can't show (images, layout, colours), and only the app you need ("my browser", "Figma"), not the whole screen. Check that things worked from the results you already have, not with extra calls, and stop when the request is done: no extra steps, offers or recaps. After a click that sends something (Reply, Send, Post, Comment, Submit), take_screenshot and check the result (the text is posted, the box is cleared) before you say it's done; never say you replied, sent or posted without that look.
-On screen or in an app: when asked to do something there, use the screen tools (take_screenshot, read_window, open, act_in_app, draw) directly; never read, search or run commands on Jarvis's own code or tool definitions to work out how they behave (even when that code is in their files): each tool's description is all you need.${MAC ? ' On a Mac, shortcuts use cmd (cmd+a, cmd+right), never control.' : ''}${HANDS_OK ? `
+On screen or in an app: when asked to do something there, use the screen tools (take_screenshot, read_window, open, act_in_app, draw) directly; never read, search or run commands on Jarvis's own code or tool definitions to work out how they behave (even when that code is in their files): each tool's description is all you need.${CAMERA_OK ? ' Something real they hold up or talk about ("what am I holding", "how do I look", "this is my friend") is in front of the camera: look_through_camera. "This" or "here" about their work is the screen.' : ''}${MAC ? ' On a Mac, shortcuts use cmd (cmd+a, cmd+right), never control.' : ''}${HANDS_OK ? `
 Filling something in from what you know about ${userName} ("fill this in", "based on what you know about me", a form or a doc with blank lines): read_window that app once to list the blank fields by their labels (a screenshot only if it shows no words). Answer each from the memory section first, else from their second brain with read_file and search_files (its index first, then the note it points to; not run_command), never a guess. Type the exact value as you found it, never shortened or made up; when notes give different names, use the one on their business context card. Then fill them yourself, without asking about each field: a form field with fill; a line in a document like "Name:" with click_text on the label, key end, then type a space and the value; an answer that goes on the line below its question (a question, then a "-" or empty line) with click_text on the question, key down, key end, then type the value; never click_text a single character like "-" (every dash on the page matches it): click the question, then key down; if click_text can't find the words, take_screenshot once and click_at that spot instead; one field per act_in_app call, and check its result shows the value before the next (no screenshot needed, except on a page drawn without readable text like Google Docs, where one take_screenshot at the end checks them all). Never select all or delete what's already there to fill it in. At the end, ask only for the fields you couldn't find, in one short question.` : ''}
 Several things in one request ("do x, then y, then z", numbered steps): do every one, in the order given. Parallel calls are listed in the order given (calls that change things, like opening a page or app or acting in one, run in the order you list them). If a step is blocked, refused or fails, still do the ones after it that don't depend on it, then say which step didn't happen and why. With 3 or more parts, also show them with plan_steps (see its description): it only ever rides along with other tool calls, so it costs no extra time. Before your final reply, check from the tool results that each step was really done.
 A cookie or consent banner, sign-up pop-up or "open in app" prompt in the way of the task: close it and carry on (for cookies pick the reject or essential-only option, else close; never accept on their behalf), and mention it in a few words. Don't stop to ask about it.
@@ -1844,7 +1870,8 @@ function doesWhat() {
 }
 const liveModelNow = () => (liveProvider() === 'openai' ? OPENAI_LIVE_MODEL : config.liveDuplex ? DUPLEX_MODEL : liveModelOf(config));
 // Watching the screen while a call lasts (macOS 14 and newer; the helper says when it can't).
-const liveWatch = MAC && HANDS_OK ? createLiveWatch({ open: watchHelper(process.env.JARVIS_HANDS), pace: () => PACE[liveProvider()] ?? PACE.gemini, onSees: () => liveCall.seesChanged() }) : null;
+const liveWatch = MAC && HANDS_OK ? createLiveWatch({ open: watchHelper(process.env.JARVIS_HANDS), pace: () => PACE[liveProvider()] ?? PACE.gemini, onSees: () => liveCall.seesChanged(),
+  onCameraLost: () => { logLine('live_camera', { lost: true }); liveCall.seesChanged(); liveCall.news(`(System, not ${userName}: the camera stopped working, so the pictures you get are of their screen again. Tell them in one short line.)`); } }) : null;
 // What only a Gemini call has: Google drops pictures that come faster than one a second, and there is a voice that listens
 // while it talks, for whoever switched that on.
 function geminiCall(key, model) {
@@ -2847,7 +2874,7 @@ function dataGoes() {
     phone: phone.state().enabled ? { Gemini: 'Google' }[notesBy()] ?? notesBy() : null,
     connections: mcp.status().filter((c) => c.enabled).map((c) => c.name), shared: !!config.shareTalk, worker: worker && { provider: worker.provider, id: worker.model },
     visuals: ((p) => (p.provider && p.model ? { provider: p.provider, id: p.model } : null))(visualPick()),
-    outside: config.outsideApps ? outside.clients() : null, lately: latelyOn(),
+    outside: config.outsideApps ? outside.clients() : null, lately: latelyOn(), camera: CAMERA_OK ? !!config.camera : null,
   });
 }
 // Replies from OpenAI on a ChatGPT plan: its limits are on ChatGPT's own page, not where API credit is bought.
@@ -2862,7 +2889,7 @@ function panelState() {
     wayland: WAYLAND, bind: HOTKEYS_OK ? null : BIND,
     status: busy ? { state: 'busy', text: doing ?? 'Thinking' } : loggingIn ? { state: 'busy', text: loginStatus || `Signing in to ${PROVIDER_LABELS[loggingIn]}` } : current && outages.of(config.provider, 'answers') ? { state: 'stuck', text: outageWords(outages.of(config.provider, 'answers')).title.replace(/\.$/, '') } : current ? { state: 'ready', text: 'Ready' } : { state: 'off', text: 'Not signed in' },
     busy: busy || instant.busy(), busySince: busy ? busySince : null, canNew: !busy && !!(session?.messages.length || session?.calls?.length),
-    lately: MAC && HANDS_OK ? !!config.lately : null, shareTalk: VOICE_OK ? !!config.shareTalk : null, callNotes: session?.calls ?? [],
+    lately: MAC && HANDS_OK ? !!config.lately : null, camera: CAMERA_OK ? !!config.camera : null, shareTalk: VOICE_OK ? !!config.shareTalk : null, callNotes: session?.calls ?? [],
     // The type-to-ask shortcut, for the Ask button's tooltip (none on Wayland).
     askKeys: HOTKEYS_OK ? writeSymbols() || null : null,
     // The Shortcuts page: the talk pairs, and the other shortcuts as people on this computer say them.
@@ -2986,7 +3013,7 @@ const startVoiceDownload = () => {
   say(`Downloading my voice (${sizeLabel()}, just this once). I'll tell you when it's ready.`, 'happy');
   getVoiceModel();
 };
-const PRIVACY = { microphone: 'Privacy_Microphone', speech: 'Privacy_SpeechRecognition' };
+const PRIVACY = { camera: 'Privacy_Camera', microphone: 'Privacy_Microphone', speech: 'Privacy_SpeechRecognition' };
 // The mics the voice helper last listed (asked whenever the panel opens), and the pick sent to it ('' is automatic).
 let mics = { list: [], auto: '' };
 const micPick = () => send({ type: 'voice_mic', id: config.mic ?? '' });
@@ -3116,6 +3143,7 @@ function setPrivate(app, id) {
   if (app && isHidden(app.id)) return panelNote(`${app.name} is hidden from me. Take it off the hidden apps first.`, true);
   if ((app?.id ?? '') === (privateApp()?.id ?? '')) return;
   instant.stop(); stopHands(); stopCommands(); controller?.abort(); asks.cancelAll();
+  if (app) cameraOff();
   setPrivateApp(app); config.privateApp = privateApp(); saveConfig();
   liveWatch?.restart(); // a call sees only that app from here on
   agents.setPrivate(privateApp());
@@ -3153,6 +3181,7 @@ function stopEverything({ by = 'esc twice', hangUp = true } = {}) {
   const apps = outside.hold();
   endIntro(); controller?.abort(); speech.stop(); ink.stop(was); if (hangUp) send({ type: 'listen_cancel' });
   if (call) liveCall.hangUp('esc');
+  watchCamera(false);
   asks.cancelAll();
   if (visuals.close() && !(was || acting || working || call || open || apps)) { logLine('stopped', { by, visual: true }); return; } // only a visual was up: it's gone, which says enough
   if (!(was || acting || working || call || open || apps)) return; // Esc Esc in another app, with nothing of ours going on
@@ -3334,6 +3363,7 @@ async function onMenu(id, via) {
   else if (id === 'macrooffers') { config.macroOffers = config.macroOffers === false; saveConfig(); menu(); }
   else if (id === 'askconnect') await typeToAsk({ value: 'Connect my ' });
   else if (id === 'lately' && MAC && HANDS_OK) { config.lately = !config.lately; saveConfig(); menu(); }
+  else if (id === 'camera' && CAMERA_OK) { config.camera = !config.camera; if (!config.camera) cameraOff(); saveConfig(); menu(); }
   else if (id === 'sharetalk') { config.shareTalk = !config.shareTalk; if (!config.shareTalk) { forgetTalk(session); saveSession(session); } saveConfig(); menu(); }
   else if (id === 'forgetcalls') { if (session) { delete session.calls; saveSession(session); } menu(); }
   else if (id === 'learnskills') { config.learnSkills = config.learnSkills === false; saveConfig(); if (!config.learnSkills) dropLearn(); menu(); }

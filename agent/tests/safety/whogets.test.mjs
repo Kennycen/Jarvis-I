@@ -38,6 +38,15 @@ assert.match(line({ visuals: { provider: 'openai', id: 'x' } }, 'visuals').text,
 assert.match(line({ visuals: { provider: 'local', id: 'x' }, serverOf: () => ({ label: 'Ollama', baseUrl: 'http://127.0.0.1:1' }) }, 'visuals').text, /on this Mac/);
 assert.equal(line({ model: null }, 'visuals'), undefined);
 
+// The camera: who gets the pictures, that it's only when asked, and that Jarvis saves none.
+assert.equal(line({}, 'camera'), undefined, 'no camera on this computer: no line');
+assert.match(line({ camera: false }, 'camera').text, /off/i);
+assert.match(line({ camera: true }, 'camera').text, /only when you ask.*Google.*don't save/is);
+assert.match(line({ camera: true, model: { provider: 'local', id: 'x' }, serverOf: () => ({ label: 'Ollama', baseUrl: 'http://127.0.0.1:1' }) }, 'camera').text, /stay on this Mac/);
+assert.match(line({ camera: true, model: { provider: 'anthropic', id: 'x' } }, 'camera').text, /Claude Code may keep a copy/);
+assert.match(line({ camera: true, voice: { on: true, online: false, live: 'openai' } }, 'camera').text, /OpenAI.*until you say stop/s);
+assert.match(line({ camera: true, onlyApp: 'Safari' }, 'camera').text, /Private mode/);
+
 // The microphone.
 assert.match(line({ voice: { on: true, online: false } }, 'voice').text, /stays on this Mac/);
 assert.match(line({ voice: { on: true, online: true } }, 'voice').text, /Apple/, "macOS sends it to Apple for a language it can't do itself");

@@ -12,6 +12,7 @@
 
 - **Talks with you.** Hold a key and speak; JARVIS answers out loud in a calm, dry, British-butler manner and calls you "sir" (you can change that).
 - **Sees your screen.** It looks at what you are doing, points at the right button, draws on the screen, and can click for you when you allow it.
+- **Looks at what you hold up.** Ask "what am I holding?" or "where can I buy this?" and it looks through the camera, only when you ask.
 - **Shows you things.** Ask for a diagram, mind map, timeline, chart, map or table and a card appears on your screen. Ask how something works, and Jarvis makes a moving picture for that one question, with steps or a slider to play with.
 - **Does everyday jobs.** Weather, web and news search, YouTube summaries, volume and brightness, system health, messages, flights, reading PDFs and Office files, your Google Calendar, and your own notes as memory.
 - **Works from your phone.** Open a page on your phone, talk or type, and your Mac does it.

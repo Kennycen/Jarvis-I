@@ -1162,6 +1162,7 @@
         state.steadyPointer != null ? toggle('Steady pointer', 'For a head pointer, eye tracker or joystick. In Drive mode, small drift no longer pauses me. A real move still does.', state.steadyPointer, () => act('steadypointer'), 'steadypointer') : null,
         state.learnSkills != null ? toggle('Learn skills', 'After a long task that worked, I keep the how-to for next time.', state.learnSkills, () => act('learnskills'), 'learnskills') : null,
         state.lately != null ? toggle('Know what you were just doing', 'With a question, I also get the names and pages of what was in front in the last 10 minutes. Not in Private mode, and never from hidden apps. Off forgets it at once.', state.lately, () => act('lately'), 'lately') : null,
+        state.camera != null ? toggle('Use the camera', 'Only when you ask, like “what am I holding?”. The light beside the camera shows when it’s on. I don’t save the pictures.', state.camera, () => act('camera'), 'camera') : null,
         state.shareTalk != null ? toggle('Calls and chats share what we said', 'After a call I keep a short summary for the chat, and a new call knows the latest of today’s chat.', state.shareTalk, () => act('sharetalk'), 'sharetalk') : null,
         state.login ? toggle('Open at login', null, state.login.on, () => act('login'), 'login') : null,
         state.sync ? el('div', { className: 'setting' },
@@ -1650,7 +1651,7 @@
         { at: at - 9.2 * 60e3, kind: 'did', text: 'Looked at your screen' },
         { at: at - 9.4 * 60e3, kind: 'ask', text: 'what does this error mean' },
       ],
-      lately: true, shareTalk: true, callNotes: q.has('calls') ? [{ at: at - 3 * 3600e3, text: 'You asked for flights to Rome on Friday morning. I found two before 10:00. Still open: which one to take.' }, { at: at - 6 * 60e3, text: 'You asked me to book a table at Luigi for tonight. The form is filled in but not sent. Still open: how many people are coming.' }].map((c) => (q.get('calls') === 'long' ? { ...c, text: c.text.repeat(7).slice(0, 800) } : c)) : [], // &calls=long: as long as they get
+      lately: true, camera: true, shareTalk: true, callNotes: q.has('calls') ? [{ at: at - 3 * 3600e3, text: 'You asked for flights to Rome on Friday morning. I found two before 10:00. Still open: which one to take.' }, { at: at - 6 * 60e3, text: 'You asked me to book a table at Luigi for tonight. The form is filled in but not sent. Still open: how many people are coming.' }].map((c) => (q.get('calls') === 'long' ? { ...c, text: c.text.repeat(7).slice(0, 800) } : c)) : [], // &calls=long: as long as they get
       usage: { requests: 14, tokens: 31240 },
       facts: [{ id: 'f1', text: 'Prefers short answers in the morning' }, { id: 'f2', text: 'Working on the Jarvis 1.0 launch, due end of month' }, { id: 'f3', text: 'Has a cat called Miso' }],
       commitments: [{ id: 'c1', text: 'Send the launch email', when: 'Fri 7 Nov, 10:00', overdue: false }, { id: 'c2', text: 'Book the dentist', when: 'Mon 3 Nov, 09:00', overdue: true }],

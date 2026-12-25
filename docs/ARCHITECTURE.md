@@ -76,6 +76,7 @@ checks that nothing overlaps or is cut off. What's wrong goes back to the AI onc
 | `agents/handover.mjs` | who does what in a Live call: after two steps in an app `act_in_app` stops and the rest goes to an operator agent; what that agent is told about the call; the line on Home |
 | `voice/sharedtalk.mjs` | what Live calls and the chat know of each other: a call's summary (from the pass that runs after it) and the latest of today's chat. Kept on the session, put into the prompt's memory section |
 | `voice/livewatch.mjs` | when a Live call gets a new picture of the screen: none while Jarvis talks, unless a tool is running. The pictures come from `jarvis-hands watch`: one question a line, one answer a line |
+| `screen/camera.mjs`, `native/macos/hands/camera.swift` | `look_through_camera`: one look when they ask, or in a Live call until they say stop. The first holds the rules for the AI, the second the camera (`jarvis-hands camera`, `camera-watch`) |
 | `voice/geminiduplex.mjs`, `voice/stopwords.mjs` | "Listen while I talk": Google's full-duplex voice made to look like an ordinary Gemini call, with that call as the way back. The second knows a spoken "stop" |
 | `core/limits.mjs`, `core/outage.mjs` | an AI that can't answer. The first picks the next model (backups); the second only tells the user it is out of credit or usage, until it works again |
 | `core/firstlook.mjs` | the welcome page's demo: reads an instant command and says what it would do |
@@ -143,6 +144,10 @@ of such a window itself is refused, and `handsOff` keeps clicks and keys out of 
 
 **Live calls** send pictures for as long as they last, through the same `shot.swift`. To tell whether anything changed, the helper compares
 tiny grey copies that never leave its memory. `whogets.mjs` says who gets the pictures.
+
+**The camera** (Mac only) is opened in `hands/camera.swift` and nowhere else; a test fails if anything else does. `checkCamera` in `safety.mjs` says whether it may:
+the switch on the General page, never in Private mode (the helper refuses too), never from the phone, and a question first when words from outside were
+read in the same request. Only the chat and a call have the tool. The picture stays in memory. QR codes aren't read, since they hold links and words.
 
 **Private mode** (Mac only). `config.privateApp` is the one app Jarvis may see and use. Only the panel can change it. The
 agent keeps it in its own environment (`JARVIS_ONLY_APP`), so every hands helper and background agent it starts has it; the

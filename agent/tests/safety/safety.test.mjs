@@ -663,3 +663,11 @@ console.log('safety loophole tests: passed');
   setPrivateApp(null);
   console.log('safety (private mode) tests: passed');
 }
+
+// The camera: only for the person at this computer, with the switch on and Private mode off. Words from outside read in the
+// same request (a page, a window) could be what asked for it, so then they are asked.
+{
+  const { checkCamera } = await import('../../src/safety/safety.mjs');
+  for (const [o, want] of [[{}, SAFE], [{ on: true }, SAFE], [{ on: false }, BLOCK], [{ onlyApp: 'Safari' }, BLOCK], [{ phone: true }, BLOCK], [{ outside: true }, ASK], [{ outside: true, on: false }, BLOCK], [{ outside: true, onlyApp: 'Safari' }, BLOCK]]) assert.equal(checkCamera(o).level, want, JSON.stringify(o));
+  console.log('safety (camera) tests: passed');
+}
