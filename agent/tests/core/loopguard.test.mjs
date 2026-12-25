@@ -152,6 +152,7 @@ assert.equal(LOOP_LIMIT, 3);
     ['Step 1: Safari is in front instead of Google Chrome, so I stopped before typing into the wrong app.', 'wrong_app'],
     ['Step 1: no text field called "secret" here. Check its label with read_window.', 'no_field'],
     ['Ken said no, so I didn\'t click "secret" (nothing after it ran either).', 'declined'],
+    ['Step 1: two buttons fit "copy" equally well: "Copy link" and "Copy text". Nothing was clicked. Use the full words of the one you mean, or add near.', 'ambiguous'],
     ['Step 1: "secret" appears 3 times on screen, so I didn\'t guess which. Take a screenshot and use click_at on the one you mean.', 'ambiguous'],
     ['Step 4: typed, but the text field still shows "secret", so I stopped before the next step.', 'not_typed'],
     ['Step 2: the cursor isn\'t in a text field, so typing would go nowhere.', 'not_typed'],

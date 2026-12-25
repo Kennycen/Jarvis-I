@@ -35,7 +35,7 @@ func missing(_ app: AXUIElement, _ w: Win, _ words: String) -> [String: Any] {
             if web, role == "AXStaticText", !texts.isEmpty { count += 1 }
             if !q.isEmpty, role != "AXWebArea", let t = texts.first(where: { textFold($0).contains(q) }), !keepBack("", t) {
                 let low = textFold(t.trimmingCharacters(in: .whitespacesAndNewlines))
-                hits.append((TextRank(score: matchScore(low, q), dialog: inDialog || own, web: web, area: f.width * f.height), f, String(t.prefix(80))))
+                hits.append((TextRank(score: matchScore(low, q), dialog: inDialog || own, web: web, area: f.width * f.height, leads: leads(low, q)), f, String(t.prefix(80))))
             }
         }
         if depth < 60, let kids = a[8] as? [AXUIElement] { for k in kids.reversed() { stack.append((k, depth + 1, inDialog || own, web)) } }

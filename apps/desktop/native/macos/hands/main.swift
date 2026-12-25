@@ -341,8 +341,8 @@ func findText(_ app: AXUIElement, _ w: Win, _ query: String, limit: Int = 8) -> 
 /// How text (lowercased, trimmed) holds the query: 0 the whole text, 1 a whole word or phrase in it, 2 only inside other
 /// words. Joined by . : _ / @ or \ isn't a word of its own: "speed" in a clip called "MTLSVideoP:speed.mp4" is part of a
 /// name. (\b fails when the text starts or ends with a symbol, like "$1,250".)
-/// Text as click_text compares it: lowercased, with "…" (one character) spelled as the three dots a model writes.
-func textFold(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "\u{2026}", with: "...") }
+/// Text as click_text compares it: lowercased, without direction marks, with "…" (one character) spelled as the three dots a model writes.
+func textFold(_ s: String) -> String { unmarked(s).lowercased().replacingOccurrences(of: "\u{2026}", with: "...") }
 /// The ways the same words may be written on screen, for matching against pixels read as they are ("…" or "...").
 func dotSpellings(_ q: String) -> [String] {
     var out = [q]
@@ -350,7 +350,8 @@ func dotSpellings(_ q: String) -> [String] {
     return out
 }
 func matchScore(_ low: String, _ q: String) -> Int {
-    if low == q { return 0 }
+    let low = unmarked(low)
+    if low == q || bareLabel(low) == q { return 0 }
     let pat = "(?<![\\p{L}\\p{N}_./:@\\\\])\(NSRegularExpression.escapedPattern(for: q))(?![\\p{L}\\p{N}_])(?![./:@\\\\][\\p{L}\\p{N}])"
     return low.range(of: pat, options: .regularExpression) != nil ? 1 : 2
 }
@@ -358,11 +359,11 @@ func matchScore(_ low: String, _ q: String) -> Int {
 /// A dialog or sheet in front of a page or window. Chrome gives every ARIA role=dialog the AXApplicationDialog subrole,
 /// modal or not (a cookie banner, Gmail's compose pane), so one only hides what's under it unless it is modal.
 func isModal(_ role: String, _ subrole: String) -> Bool { role == "AXSheet" || subrole == "AXApplicationDialog" || subrole == "AXDialog" }
-struct TextRank { let score: Int; let dialog: Bool; let web: Bool; let area: CGFloat }
+struct TextRank { let score: Int; let dialog: Bool; let web: Bool; let area: CGFloat; var leads = false }
 /// Which of two text hits click_text takes first: the closer match, then one inside a dialog, then words in the page
-/// over the browser's own tabs and toolbar (a tab titled "Sign in"), then the smaller one.
+/// over the browser's own tabs and toolbar (a tab titled "Sign in"), then a label that starts with the words, then the smaller one.
 func textHitFirst(_ a: TextRank, _ b: TextRank) -> Bool {
-    a.score != b.score ? a.score < b.score : a.dialog != b.dialog ? a.dialog : a.web != b.web ? a.web : a.area < b.area
+    a.score != b.score ? a.score < b.score : a.dialog != b.dialog ? a.dialog : a.web != b.web ? a.web : a.leads != b.leads ? a.leads : a.area < b.area
 }
 /// Text hits in click order, without those behind a dialog: a hit outside every dialog whose middle lies under one
 /// can't be clicked (a "Public" cell in the table behind YouTube Studio's visibility dialog).
@@ -387,12 +388,17 @@ func inDialog(_ e: AXUIElement) -> Bool {
     return false
 }
 
+/// A piece of text on screen that holds the words.
+typealias TextHit = (el: AXUIElement, info: [String: Any], rank: TextRank, frame: CGRect)
 func findTextEls(_ app: AXUIElement, _ w: Win, _ query: String, hidden: Bool = false, limit: Int = 8) -> [(AXUIElement, [String: Any])] {
+    findTextHits(app, w, query, hidden: hidden, limit: limit).map { ($0.el, $0.info) }
+}
+func findTextHits(_ app: AXUIElement, _ w: Win, _ query: String, hidden: Bool = false, limit: Int = 8) -> [TextHit] {
     guard let root = axWindow(app, w) else { return [] }
     let q = textFold(query.trimmingCharacters(in: .whitespacesAndNewlines))
     guard !q.isEmpty else { return [] }
     let win = CGRect(x: w.x, y: w.y, width: w.w, height: w.h)
-    var hits: [(rank: TextRank, frame: CGRect, el: (AXUIElement, [String: Any]))] = []
+    var hits: [(rank: TextRank, frame: CGRect, el: TextHit)] = []
     var dialogs: [CGRect] = [] // what each dialog covers: a modal one (a sheet, aria-modal) the whole window
     var stack: [(AXUIElement, Int, Bool)] = [(root, 0, false)]
     var visited = 0
@@ -407,8 +413,9 @@ func findTextEls(_ app: AXUIElement, _ w: Win, _ query: String, hidden: Bool = f
             // A whole word: no letter or digit right before or after. (\\b fails when the text starts or ends with a symbol, like "$1,250".)
             let score = matchScore(low, q)
             let role = strOf(a[7]) ?? ""
-            hits.append((TextRank(score: score, dialog: dialog, web: inWebPage(el), area: f.width * f.height), f, (el, ["text": String(t.prefix(80)), "match": ["exact", "word", "partial"][score], "role": ROLE_NAME[role] ?? role.replacingOccurrences(of: "AX", with: "").lowercased(),
-                                                     "bounds": [Int(f.minX), Int(f.minY), Int(f.width), Int(f.height)]])))
+            let rank = TextRank(score: score, dialog: dialog, web: inWebPage(el), area: f.width * f.height, leads: leads(low, q))
+            hits.append((rank, f, (el, ["text": String(t.prefix(80)), "match": ["exact", "word", "partial"][score], "role": ROLE_NAME[role] ?? role.replacingOccurrences(of: "AX", with: "").lowercased(),
+                                   "bounds": [Int(f.minX), Int(f.minY), Int(f.width), Int(f.height)]], rank, f)))
         }
         if depth < 60, let kids = a[4] as? [AXUIElement] {
             for k in kids.reversed() { stack.append((k, depth + 1, dialog)) }
@@ -1686,6 +1693,7 @@ case "--self-test":
     var bad = 0
     func check(_ name: String, _ ok: Bool) { print("\(ok ? "ok" : "FAIL") \(name)"); if !ok { bad += 1 } }
     missingChecks(check)
+    labelChecks(check)
     let win = { (id: Int, title: String, w: Double, h: Double) in Win(id: id, pid: 1, app: "App", title: title, x: 0, y: 0, w: w, h: h) }
     check("a small untitled button over the main window is passed over", mainWindow([win(1, "", 183, 88), win(2, "CapCut", 1800, 1066)])?.id == 2)
     check("even when the main window is untitled", mainWindow([win(1, "", 183, 88), win(2, "", 1800, 1066)])?.id == 2)
@@ -2161,6 +2169,12 @@ case "act":
             let q = s["text"] as? String ?? ""
             var hit: (AXUIElement, [String: Any])?
             var opened = ""
+            var two: (String, String)? // two buttons the words fit equally well: neither is clicked
+            let look = { (win: Win) -> (AXUIElement, [String: Any])? in
+                let hits = findTextHits(app, win, q).filter { clickMatch($0.info) }
+                two = tie(rivals(hits))
+                return hits.first.map { ($0.el, $0.info) }
+            }
             // A checkbox or radio by its label: press the control itself; clicking the words doesn't always tick it.
             // Browser tabs are radio buttons too (a tab titled "Sign in"), so a box inside the web page comes first, and
             // one outside it only when the words aren't found in the page.
@@ -2181,14 +2195,14 @@ case "act":
                     AXUIElementPerformAction(e, "AXScrollToVisible" as CFString); Thread.sleep(forTimeInterval: 0.3)
                 }
             } else {
-                hit = findTextEls(app, w, q).first(where: { clickMatch($0.1) })
-                if let box = boxes.first, hit == nil || !inWebPage(hit!.0) { hit = (box.0, ["text": box.1["label"] ?? q]) }
-                else if let box = loose.first(where: { inWebPage($0.0) }) ?? loose.first, takeLooseBox(hit: hit.map { (web: inWebPage($0.0), dialog: inDialog($0.0)) }, box: (web: inWebPage(box.0), dialog: inDialog(box.0))) { hit = (box.0, ["text": box.1["label"] ?? q]) }
-                if hit == nil, !q.isEmpty, scrollToText(app, w, q) { hit = findTextEls(app, w, q).first(where: { clickMatch($0.1) }) }
+                hit = look(w)
+                if let box = boxes.first, hit == nil || !inWebPage(hit!.0) { hit = (box.0, ["text": box.1["label"] ?? q]); two = nil }
+                else if let box = loose.first(where: { inWebPage($0.0) }) ?? loose.first, takeLooseBox(hit: hit.map { (web: inWebPage($0.0), dialog: inDialog($0.0)) }, box: (web: inWebPage(box.0), dialog: inDialog(box.0))) { hit = (box.0, ["text": box.1["label"] ?? q]); two = nil }
+                if hit == nil, !q.isEmpty, scrollToText(app, w, q) { hit = look(w) }
                 // Not in the plan's window: an earlier step may have opened a new one (cmd+n, a dialog). Look there.
                 if hit == nil, !q.isEmpty {
                     for nw in newerWindows(windows(), pinned: w) {
-                        guard let h = findTextEls(app, nw, q).first(where: { clickMatch($0.1) }) else { continue }
+                        guard let h = look(nw) else { continue }
                         hit = h; w = nw; bgWin = nw; switched = true; opened = nw.title.isEmpty ? " (in the window that opened)" : " (in the window that opened: \(nw.title))"
                         break
                     }
@@ -2196,6 +2210,9 @@ case "act":
             }
             guard !q.isEmpty, let (e, info) = hit else {
                 out(["ok": false, "error": "Step \(i + 1): no visible text \"\(qt(s["text"] ?? ""))\" in \(w.app). Check the exact words with a screenshot or read_window.", "done": done])
+            }
+            if let (a, b) = two {
+                out(["ok": false, "error": "Step \(i + 1): two buttons fit \"\(qt(q))\" equally well: \"\(qt(a))\" and \"\(qt(b))\". Nothing was clicked. Use the full words of the one you mean, or add near.", "done": done])
             }
             checkPress((info["text"] as? String) ?? q, s, at: e)
             emitStep(i, "click_text", e, label: (info["text"] as? String) ?? q)
