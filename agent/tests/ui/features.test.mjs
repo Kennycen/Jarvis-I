@@ -58,6 +58,7 @@ assert.equal(by({ ...mac, hidden: { apps: [], open: [] } }, 'hide').page, 'gener
 assert.equal(by({ ...mac, steadyPointer: false }, 'steady').page, 'general'); assert.match(by({ ...mac, steadyPointer: true }, 'steady').text, /^On/); assert.ok(!by(win, 'steady'));
 
 // Finding: by its name, its words or what people call it; every word has to match; nothing found is an empty list.
+assert.ok(rows(mac).some((r) => r.id === 'visual' && r.name === 'Explain it with a visual' && r.say === 'Show me how bubble sort works'), 'the visuals row');
 const find = (q, s = mac) => plain(F.find(F.features(s), q)).map((x) => x.id);
 assert.ok(find('pdf').includes('files')); assert.ok(find('email').includes('message') || find('email').includes('connections'));
 assert.ok(find('dark mode').includes('settings')); assert.ok(find('shortcut').includes('shortcuts')); assert.ok(find('quit').includes('quit'));

@@ -24,7 +24,7 @@ removed the day after.
 | 7 | The 10 Python skills rewritten in Node | done, tried by the owner |
 | 7b | What Freefall had and Jarvis didn't (see the log) | built and installed, checks pass, not tried in real apps, with real calls or by the owner |
 | 7c | Live calls that finish the job: [plan](superpowers/plans/2026-12-23-live-accuracy.md) | parts 1 to 3 (voice, clicking, Drive's pointer) built, installed and tested with stand-ins; the owner tried them, which led to 2b and 2c; part 4 (calls and chats share; a worker does the longer tasks) built; part 5 (proof) next |
-| 7d | Visuals made on the spot: [design](superpowers/specs/2026-12-24-visuals-on-the-spot-design.md), [plan](superpowers/plans/2026-12-24-visuals-on-the-spot.md) | in progress on branch `feat/visuals`: tasks 1 to 5 and 7 of 8 done: `show_visual` works from question to window; next is 6 (when Jarvis uses it, and the lists it belongs in) |
+| 7d | Visuals made on the spot: [design](superpowers/specs/2026-12-24-visuals-on-the-spot-design.md), [plan](superpowers/plans/2026-12-24-visuals-on-the-spot.md) | in progress on branch `feat/visuals`: tasks 1 to 7 of 8 done: Jarvis explains with `show_visual` by itself; next is 8 (real questions with real AIs, then the installed app; ask the owner first) |
 | 8 | Licence check and the first Mac download | [planned](superpowers/plans/2026-12-22-phase-8-first-download.md), on hold until the owner has tested everything |
 
 The full plan is in [superpowers/plans/2026-12-22-freefall-merge.md](superpowers/plans/2026-12-22-freefall-merge.md).
@@ -184,6 +184,8 @@ scripts/check.sh
 - **Task 5, from question to window:** `visuals/desk.mjs` (one request, the check, one repair), `visuals/tool.mjs` (`show_visual`), the window's header.
   In a Live call the tool answers at once and the call is told when the picture is up: in an OpenAI call, talking over a running tool stops it.
   `visual_proof` now also shows every kind of visual (`agent/tests/visuals/kinds.mjs`) in the real window: the kit's own tests run in Chrome, the app uses WebKit.
+- **Task 6, when Jarvis uses it:** how something works step by step, or what changes with a number, is `show_visual`; quick cards and marks stay with `draw`; never both.
+  It's in every list a tool belongs in (modes, macros, activity, who gets what, the Features page). Background agents and other AI apps don't get it.
 - `cp14-connections` failed by chance: without a voice key Live goes back to Classic once the keys are read. It has a pretend key now.
 
 ### 2026-12-24: Jarvis says why words weren't found on a page

@@ -119,7 +119,7 @@ const secretStep = (s) => [s.text, s.near, s.field, s.option, s.label].some((x) 
 // ---------- watching a task ----------
 // These look, talk or draw. Anything else (also a tool this list doesn't know) did something a macro can't do again.
 const LOOKS = new Set(['take_screenshot', 'list_windows', 'read_window', 'see_photo', 'read_file', 'list_files', 'search_files', 'web_search', 'web_fetch', 'plan_steps', 'about_jarvis',
-  'list_commitments', 'show_list', 'list_jobs', 'use_skill', 'connection_tools', 'agent_report', 'act_in_app', 'open']);
+  'list_commitments', 'show_list', 'list_jobs', 'use_skill', 'connection_tools', 'agent_report', 'act_in_app', 'open', 'show_visual']);
 /** @param {string} tool @param {any} args */
 function onlyLooks(tool, args) {
   if (tool === 'macro') return args?.op !== 'run';

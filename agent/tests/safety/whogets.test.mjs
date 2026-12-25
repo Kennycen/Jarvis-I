@@ -24,6 +24,11 @@ assert.match(line({ model: null }, 'screen').text, /nowhere/i);
 assert.match(line({ others: [{ provider: 'openai', id: 'gpt-6' }, { provider: 'gemini', id: 'y' }] }, 'screen').text, /Google.*OpenAI/);
 assert.equal(line({ others: [{ provider: 'gemini', id: 'y' }] }, 'screen').text.match(/Google/g).length, 1, 'nobody is named twice');
 
+// Visuals: another request, with what to show and nothing else.
+assert.match(line({ visuals: { provider: 'openai', id: 'x' } }, 'visuals').text, /any facts it needs go to OpenAI: never your screen/);
+assert.match(line({ visuals: { provider: 'local', id: 'x' }, serverOf: () => ({ label: 'Ollama', baseUrl: 'http://127.0.0.1:1' }) }, 'visuals').text, /on this Mac/);
+assert.equal(line({ model: null }, 'visuals'), undefined);
+
 // The microphone.
 assert.match(line({ voice: { on: true, online: false } }, 'voice').text, /stays on this Mac/);
 assert.match(line({ voice: { on: true, online: true } }, 'voice').text, /Apple/, "macOS sends it to Apple for a language it can't do itself");

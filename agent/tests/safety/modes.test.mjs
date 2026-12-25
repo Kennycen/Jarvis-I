@@ -16,6 +16,8 @@ for (const t of acts) {
   assert.equal(level(t, {}, 'background'), SAFE, `${t} in Background`);
   assert.equal(level(t, {}, 'drive'), SAFE, `${t} in Drive`);
 }
+// A visual opens a window of ours and touches nothing else: every mode has it.
+for (const m of ['guide', 'dry-run', 'background', 'drive']) assert.equal(level('show_visual', { op: 'show', what: 'x' }, m), SAFE, `show_visual in ${m}`);
 // Dry-run: only the app plan goes on, to the helper, which finds the places and touches nothing.
 for (const t of acts.filter((x) => x !== 'act_in_app')) assert.equal(level(t, {}, 'dry-run'), BLOCK, `${t} in Dry-run`);
 assert.equal(level('act_in_app', {}, 'dry-run'), SAFE);

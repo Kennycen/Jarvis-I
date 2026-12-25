@@ -38,16 +38,21 @@ const webCase = host.slice(host.indexOf("if (e.anim.tool === 'web')"), host.inde
 assert.ok(webCase && !/panel\(\)\?\.open/.test(webCase), 'a web lookup does not open the card by itself');
 // Regression: "how are you? draw something" drew first and said "I'm doing great" only after it, and the drawing's
 // silent write held up the first words. The prompt asks for a short line before draw.
-assert.match(side, /Before you call draw, write one short line first: the answer to anything they said or asked besides the drawing/, 'a line comes before the drawing');
+assert.match(side, /Before you call draw or show_visual, write one short line first: the answer to anything they said or asked besides the drawing/, 'a line comes before the drawing');
 // Knowing when to draw: the prompt picks a card by the kind of question, and says what stays plain speech.
 const show = side.split('\n').find((l) => l.startsWith("Show, don't just tell."));
-for (const [ask, card] of [['How something works or happens', /a model with moving parts for a physical thing[^.]*; a flow for a process/], ['Comparing two or more things', /table/], ['How many, how much', /bars \(graph for a curve/], ['Where a place is', /map/], ['When, in what order', /timeline/],
+for (const [ask, card] of [['How something works or happens', /step by step[^.]*show_visual/], ['Comparing two or more things', /table/], ['How many, how much', /bars \(graph for a curve/], ['Where a place is', /map/], ['When, in what order', /timeline/],
   ['Solving or working out maths', /math, a step per line \(geometry for a figure/], ['The parts of a thing', /see_photo, then a photo with labels/], ['"Test me" or "quiz me"', /quiz/]]) {
   const at = show.indexOf(ask);
   assert.ok(at >= 0, `the prompt covers: ${ask}`);
   assert.match(show.slice(at, at + 260), card, `${ask}: names its card`);
 }
-assert.match(show, /draw it without being asked/, 'explaining draws by itself');
+assert.match(show, /show it without being asked/, 'explaining shows by itself');
+assert.match(show, /what changes when a number changes[^.]*show_visual/i); assert.match(show, /Never both for one answer/); assert.match(show, /Before you call draw or show_visual, write one short line/);
+{ // draw leaves "how does this work" to show_visual, and says so without growing: it's sent with every request.
+  const d = tools.slice(tools.indexOf("name: 'draw',"), tools.indexOf("name: 'see_photo'"));
+  assert.match(d, /flow \([^\n]*step by step[^\n]*show_visual/); assert.ok(d.length <= 8232, `${d.length} letters, it was 8232`);
+}
 assert.match(show, /Don't draw for a quick fact[^.]*, an opinion or advice, small talk, a yes or no, anything they asked for in one line or one sentence, or when they say not to: those are just said\./, 'what stays plain speech');
 // Regression: the voice style said explanations are "spoken, not put on screen", which argued against drawing them.
 assert.ok(!/an explanation, advice\) is spoken, not put on screen/.test(side), 'the voice style no longer keeps explanations off the screen');
@@ -174,7 +179,7 @@ assert.match(side, /After a click that sends something \(Reply, Send, Post, Comm
 assert.match(tools, /After a click that sends \(Reply, Send, Post, Comment, Submit\), take_screenshot to check it went through before saying so\./, 'act_in_app says to check a send');
 // Regression (same session): "draw a diagram of how binary search works" went to the teach skill instead of draw, and
 // after use_skill had returned yt-reply's steps the model read the same SKILL.md again with read_file.
-assert.match(side, /A skill never stands in for a built-in tool: a request to draw, diagram, show or mark something on screen \("draw a diagram of how X works"\) is draw, straight away, even when a skill \(like teach\) also matches\./, 'draw requests use draw, not a skill');
+assert.match(side, /A skill never stands in for a built-in tool: a request to draw, diagram, show or mark something on screen \("draw a diagram of how X works"\) is show_visual or draw, straight away, even when a skill \(like teach\) also matches\./, 'draw requests use draw, not a skill');
 assert.match(side, /use_skill returns the whole skill: never read its SKILL\.md again with read_file/, 'no second read of a skill');
 assert.match(tools, /This is the whole skill: don\\?'t read its SKILL\.md with read_file\./, 'use_skill says it returns everything');
 console.log('prompt rules for sends and skills ok');
