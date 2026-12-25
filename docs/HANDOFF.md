@@ -24,7 +24,7 @@ removed the day after.
 | 7 | The 10 Python skills rewritten in Node | done, tried by the owner |
 | 7b | What Freefall had and Jarvis didn't (see the log) | built and installed, checks pass, not tried in real apps, with real calls or by the owner |
 | 7c | Live calls that finish the job: [plan](superpowers/plans/2026-12-23-live-accuracy.md) | parts 1 to 3 (voice, clicking, Drive's pointer) built, installed and tested with stand-ins; the owner tried them, which led to 2b and 2c; part 4 (calls and chats share; a worker does the longer tasks) built; part 5 (proof) next |
-| 7d | Visuals made on the spot: [design](superpowers/specs/2026-12-24-visuals-on-the-spot-design.md), [plan](superpowers/plans/2026-12-24-visuals-on-the-spot.md) | in progress on branch `feat/visuals`: tasks 1 to 7 of 8 done: Jarvis explains with `show_visual` by itself; 8 is under way: tried with real AIs and installed; next the owner asks for bubble sort, then one fresh review of the branch |
+| 7d | Visuals made on the spot: [design](superpowers/specs/2026-12-24-visuals-on-the-spot-design.md), [plan](superpowers/plans/2026-12-24-visuals-on-the-spot.md) | done, on branch `feat/visuals` (not merged yet) and installed: the owner asked for bubble sort and understood it without help. Next: subtitles changed by voice, with a design of its own |
 | 8 | Licence check and the first Mac download | [planned](superpowers/plans/2026-12-22-phase-8-first-download.md), on hold until the owner has tested everything |
 
 The full plan is in [superpowers/plans/2026-12-22-freefall-merge.md](superpowers/plans/2026-12-22-freefall-merge.md).
@@ -167,7 +167,7 @@ scripts/check.sh
 
 ## Log
 
-### 2026-12-24: Visuals made on the spot (in progress, branch `feat/visuals`)
+### 2026-12-24: Visuals made on the spot (branch `feat/visuals`)
 
 - **Why:** the owner asked for a new visual per question, as Claude and ChatGPT make them. "Explain bubble sort" gave a flow card with tangled lines.
 - **What the owner chose:** the AI builds each visual from a Jarvis kit of tested parts; today's cards stay for quick answers. Then: subtitles changed by voice.
