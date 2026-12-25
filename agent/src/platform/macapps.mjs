@@ -23,7 +23,9 @@ export function pickApp(names, want) {
   return best.length === 1 ? { app: best[0], several: [] } : { app: null, several: best };
 }
 
-const APP_FOLDERS = ['/Applications', '/System/Applications', path.join(os.homedir(), 'Applications')];
+/** Where the apps are that they put there themselves. */
+export const THEIR_APPS = ['/Applications', path.join(os.homedir(), 'Applications')];
+const APP_FOLDERS = ['/System/Applications', ...THEIR_APPS];
 
 /** The names of the apps in these folders, and one folder down (Utilities, Adobe's). @param {string[]} [dirs] @returns {Promise<string[]>} */
 export async function listApps(dirs = APP_FOLDERS) {

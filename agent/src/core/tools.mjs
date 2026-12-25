@@ -19,7 +19,9 @@ import { mayStartEarly, sameStep } from './earlystep.mjs';
 import { CARDS, DrawArgs, LIMITS, checkDraw, createLists, createParts, createPhotos, describeParts, faviconFor, pickTextMatch, quizNote, resolveTargets, wholeLines } from '../screen/draw.mjs';
 import { plain } from '../memory/intro.mjs';
 import { linuxSession, seesPointer } from '../platform/platform.mjs';
-import { findMacApp } from '../platform/macapps.mjs';
+import { findMacApp, listApps, THEIR_APPS } from '../platform/macapps.mjs';
+import { isSameApp, siteFor } from '../platform/sites.mjs';
+import { isBrowser } from './instant.mjs';
 import { addCommitment, forgetFact, getCommitment, parseDue, parseRepeat, repeatLabel, updateCommitment } from '../memory/store.mjs';
 import { snoozeTarget, snoozeUntil } from '../planner/snooze.mjs';
 import { addJob, getJob, jobsText, removeJob, updateJob } from '../planner/jobs.mjs';
@@ -162,6 +164,9 @@ async function openMacApp(name, more = [], { behind = false, outside = false } =
   let app = String(name), r = await go(app);
   if (r.err && /Unable to find application/i.test(r.stderr)) {
     const found = await findMacApp(app);
+    // "YouTube" with only YouTube Music installed is the website, not that app.
+    const site = siteFor(app);
+    if (site && !(found.app && isSameApp(app, found.app))) return { r, app };
     if (found.several.length) throw new Error(`"${app}" could be ${found.several.slice(0, 5).map((n) => `"${n}"`).join(' or ')}. Use the full name of the one they mean; ask them if you can't tell.`);
     if (found.app && checkOpen(found.app, HOME, { outside }).level !== BLOCK) { app = found.app; r = await go(app); }
   }
@@ -176,7 +181,7 @@ async function launchApp(name, hands, mode) {
   // Opened only to act in it: except in Drive mode it opens behind the user's app, not in front (macOS).
   if (process.platform === 'win32') r = await winOpen(n);
   else ({ r, app: n } = await openMacApp(n, [], { behind: mode !== 'drive' }));
-  if (r.err && /Unable to find application/i.test(r.stderr)) throw new Error(`There's no app called "${n}" on ${THIS_COMPUTER} (not installed, or it has another name). Don't look for it another way; say so and carry on with the rest.`);
+  if (r.err && /Unable to find application/i.test(r.stderr)) throw new Error(`There's no app called "${n}" on ${THIS_COMPUTER} (not installed, or it has another name). If it's a website, open its address with open, then use target "browser". Otherwise don't look for it another way; say so and carry on with the rest.`);
   if (r.err) return false;
   for (let i = 0; i < 30; i++) {
     await new Promise((r) => setTimeout(r, 200));
@@ -1247,7 +1252,7 @@ A drawing stays until the user clears it or the window changes; your next drawin
     }),
     createWebFetchTool(undefined, { guardUrl: guardFetch }),
     {
-      name: 'open', description: 'Open a website, a file or folder, or an app by name (e.g. "Safari", "https://skool.com", "~/Documents"). Links open in the default browser; set app to open one in a particular browser or app (e.g. app "Safari" when the user says "in Safari").',
+      name: 'open', description: 'Open a website, a file or folder, or an app by name (e.g. "Safari", "https://skool.com", "~/Documents"). Links open in the browser the user is in, else their default one. Set app only when they name a browser or app ("in Safari"); never set it because you think they use one.',
       parameters: z.object({ target: z.string(), app: z.string().optional() }),
       execute: async ({ target, app }, ctx) => {
         let t = String(target).trim();
@@ -1262,6 +1267,9 @@ A drawing stays until the user clears it or the window changes; your next drawin
         // mailto: has no //, but it's a link too (it used to be taken for an app name and fail).
         const isUrl = /^[a-z][a-z0-9+.-]*:\/\//i.test(t) || /^mailto:/i.test(t), isPath = /^[~/.]/.test(t) || /^[a-z]:\\/i.test(t);
         let r;
+        // No browser named: the one in front of them, else (below) their default one.
+        const named = !!app;
+        if (!app && process.platform === 'darwin' && /^https?:/i.test(t)) app = await browserInFront();
         const inApp = !!app && ['darwin', 'win32'].includes(process.platform) && (isUrl || isPath), what = isPath ? expand(t) : t;
         if (process.platform === 'darwin' && inApp) ({ r, app } = await openMacApp(app, [what], { outside }));
         else if (process.platform === 'darwin') { if (isUrl || isPath) r = await run('open', [what]); else ({ r, app: t } = await openMacApp(t, [], { outside })); }
@@ -1269,11 +1277,17 @@ A drawing stays until the user clears it or the window changes; your next drawin
         // Linux: links and files go to xdg-open; a plain name is an app, found by its .desktop file.
         else if (isUrl || isPath) r = await launch('xdg-open', [isPath ? expand(t) : t]);
         else r = await openLinuxApp(t);
+        // "YouTube" without an app of that name: the website, by the same rules as any link.
+        const site = r.err && !inApp && !isUrl && !isPath ? siteFor(t) : null;
+        if (site) {
+          allowed(checkOpen(site, HOME, { outside }));
+          return `${await tools.find((x) => x.name === 'open').execute({ target: site }, ctx)} There's no ${t} app on ${THIS_COMPUTER}, so this is the website.`;
+        }
         // Not installed: say so plainly, so the model doesn't go hunting for it with scripts (which need a yes each).
-        if (r.err && /Unable to find application/i.test(r.stderr)) throw new Error(`There's no app called "${inApp ? app : t}" on ${THIS_COMPUTER} (not installed, or it has another name). Don't look for it another way; tell ${userName} and carry on with the rest.`);
+        if (r.err && /Unable to find application/i.test(r.stderr)) throw new Error(`There's no app called "${inApp ? app : t}" on ${THIS_COMPUTER} (not installed, or it has another name). ${inApp ? "Don't" : "If it's a website or online service, open its web address with this tool. Otherwise don't"} look for it another way; tell ${userName} and carry on with the rest.`);
         if (r.err) throw new Error(r.stderr.trim() || `Couldn't open ${t}.`);
         if (lastShot) lastShot.used = true;
-        onDid({ do: 'open', target: t, ...(inApp ? { app: String(app) } : {}) });
+        onDid({ do: 'open', target: t, ...(inApp && named ? { app: String(app) } : {}) });
         const done = `Opened ${t}${inApp ? ` in ${app}` : ''}.`;
         // An app is only of use once its window is there: a click before that has nothing to land on.
         if (process.platform !== 'darwin' || !HANDS || isUrl || isPath || ctx?.quick) return done;
@@ -1482,6 +1496,18 @@ A drawing stays until the user clears it or the window changes; your next drawin
     const r = await runHands(['front'], { timeout: 900 });
     try { const f = JSON.parse(r.stdout.trim().split('\n').pop() || '{}'), line = frontLine(f, userName); notedApp = ''; return line && line + noted(f.app); } catch { return ''; }
   }
+  /** The browser they're in right now, to open a link where they already are; undefined for any other app, or a slow look. */
+  async function browserInFront() {
+    const f = await Promise.race([frontNow(), new Promise((res) => { setTimeout(() => res(null), 400); })]);
+    return f && !f.hidden && isBrowser(f.app) ? String(f.app) : undefined;
+  }
+  // What they use (platform/usualapps.mjs): macOS only for now; elsewhere links still open in the default browser.
+  async function usualApps() {
+    if (!HANDS || process.platform !== 'darwin') return null;
+    const [r, apps] = await Promise.all([runHands(['usual'], { timeout: 3000 }), listApps(THEIR_APPS)]);
+    const u = JSON.parse(r.stdout.trim().split('\n').pop() || '{}');
+    return { browser: String(u.browser ?? ''), mail: String(u.mail ?? ''), apps: apps.filter((n) => !/^(jarvis|uninstall|install)/i.test(n)) };
+  }
   // The window in front as data ({ app, title, url }), for focus mode; null if the helper is missing or slow.
   async function frontNow() {
     if (!HANDS) return null;
@@ -1496,5 +1522,5 @@ A drawing stays until the user clears it or the window changes; your next drawin
     return Array.isArray(b) && b.length === 4 && b.every(Number.isFinite) ? b : null;
   }
   gateTools(tools, mode);
-  return { tools, hands, quickAct, startEarly, earlyNote, stopHands, stopCommands, whereNow, frontNow, frontBounds, ink: inkEvents, nextTurn: () => { ran.clear(); return ++turn; } };
+  return { tools, hands, quickAct, startEarly, earlyNote, stopHands, stopCommands, whereNow, frontNow, usualApps, frontBounds, ink: inkEvents, nextTurn: () => { ran.clear(); return ++turn; } };
 }

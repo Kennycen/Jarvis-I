@@ -60,6 +60,9 @@ for (const bad of ['', 'cmd', 'cmd cmd t', 'a b', 'blue button', 'ctrl alt shift
 
 // Before the keys are let go: only what moves the view.
 for (const t of ['scroll down', 'next tab', 'zoom out', 'page up']) assert.ok(isHarmless(m(t)), t);
+// "Go to" and a site known by name is as clear as "open"; anything else after it is for the model.
+for (const [t, target] of [['go to YouTube', 'YouTube'], ['Take me to Gmail.', 'Gmail'], ['Jarvis, go to Google Maps', 'Google Maps']]) assert.deepEqual(m(t), open(target), t);
+for (const t of ['go to sleep', 'go to the inbox', 'go to X', 'go to YouTube and play jazz']) assert.equal(m(t), null, t);
 for (const t of ['click', 'double click', 'right click', 'type hi', 'press cmd+w', 'press return', 'open Notes', 'undo', 'nothing']) assert.ok(!isHarmless(m(t)), t);
 
 assert.equal(saidOf(m('scroll up')), 'Scrolled up.');

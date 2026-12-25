@@ -25,6 +25,7 @@ Mac, Windows and Linux, for people who aren't technical.
 | 7b | What Freefall had and Jarvis didn't (see the log) | built and installed, checks pass, not tried in real apps, with real calls or by the owner |
 | 7c | Live calls that finish the job | parts 1 to 3 (voice, clicking, Drive's pointer) built, installed and tested with stand-ins; the owner tried them, which led to 2b and 2c; part 4 (calls and chats share; a worker does the longer tasks) built; part 5 (proof) next: about 12 tasks (Outlook, browser, clicking in apps, reading the screen), 5 times each, before and after, with both accounts, only Gemini, and only Claude; at least 9 in 10 must work |
 | 7d | Visuals made on the spot | done: the owner asked for bubble sort and understood it without help |
+| 7e | Smarter Jarvis | built and installed (24 December): listening (smart pause, tap setting, stray talk), common sense, one hands-free switch, the last 10 minutes, clearer rules for cards, and the before-and-after test. Next: the owner tries it with their own voice; the same test with Gemini, a few requests a day (its free tier allows about 20) |
 | 8 | Licence check and the first Mac download | [planned](FIRST-DOWNLOAD.md), on hold until the owner has tested everything |
 
 The plans and designs of finished work were removed on 24 December 2026; they are in git history, under `docs/superpowers/` and `docs/design/`.
@@ -43,6 +44,8 @@ The plans and designs of finished work were removed on 24 December 2026; they ar
 - **Private use only for now (23 December 2026).** The owner isn't sharing Jarvis with anyone, so signing in with Claude, ChatGPT or
   any other account and using that plan's normal usage is fine, and so is the Claude Agent SDK. Don't hold back or remove a
   feature for legal reasons, and don't raise them again: the owner looks at them before sharing, with the list below.
+- When you tap to talk, Jarvis sends on a smart pause; "Send when I tap again" is a setting (24 December 2026).
+- Never assume Chrome or any other brand: Jarvis goes by what each person has and uses (24 December 2026).
 - Default mode is Background: work inside apps, ask only before sending, deleting, paying or entering passwords.
   With "Skip Allow prompts" on, still asked: sending, paying, passwords, card numbers, quitting an app and deleting for good. No longer asked
   (24 December 2026): using the mouse, closing a window or tab, and deletes that can be undone in Outlook, Mail, Gmail, Notes and Finder. Sending can be
@@ -83,6 +86,16 @@ scripts/check.sh
 
 ## Known problems
 
+- **After an install macOS can ask again for Jarvis's saved keys (seen twice, 24 December).** `jarvis-hands` waits 15 s for the answer, then the log says "keychain unavailable"
+  and the link for other AI apps stays off until Jarvis is opened again. Next: say so in the panel, and try again by itself.
+- **The last 10 minutes (24 December):** a private window in Safari can't be told from a normal one, so its title is kept; Chrome, Edge and Firefox say it in the title. With a
+  Claude sign-in, Claude Code keeps its own copy of what is sent, in `~/.gg/claude-code/config/projects`; "Who gets what" says so. Mac only.
+- **The smart pause was tried with four recordings of a computer voice, not with a real person (24 December).** The waits are at the top of `turnend.swift`
+  (1.5 s after a short sentence, 2.5 s after a long one, 3.5 s when unsure, 5 s mid-sentence, 20 s after "hold on", 1 s more with sound in the room). `session end` in
+  `sidekick-voice.log` says which one it was. The word lists are English; other languages always get 2.5 s. A whole sentence followed by a long
+  think is still sent. The Windows helper has none of this, so the setting shows on a Mac only.
+- **Stray talk was tried with one sentence on Claude only (24 December):** right each time. It is only asked when the mic opened by itself; `not_for_me` in the log
+  counts the times. The line about their apps, and links opening in the browser in front, are Mac only: elsewhere it's the default browser.
 - **The reasons for a missed click weren't tried on a real page (24 December; installed, and it starts).** Tested with made-up lists and a stand-in helper: one
   started by hand has no Accessibility permission. Also not measured: whether `why-missing` answers within 3 s on a very big page. Try first: ask for
   half a word on a web page, and for words behind a popup, then look for `why` in the log.
@@ -167,6 +180,25 @@ scripts/check.sh
 
 ## Log
 
+### 2026-12-24: Hands-free in one switch, the last 10 minutes, and better cards
+
+- **Hands-free conversation** (Listening, Hands-free) sets the wake word, Auto-listen and "After every reply" together. Closing words ("that's all", "goodbye") keep the mic
+  shut after the reply (`endsTalk` in `speech.mjs`, English).
+- **The last 10 minutes:** `core/lately.mjs` looks at the window in front every 30 s and adds one short list to a question. In memory only; off in Private mode, Lite mode and
+  setup; never hidden apps, password managers or private windows. The switch is on the General page, on by default.
+- **Cards:** things to choose from are a table, things to do or buy a list to tick off, findings from several pages a card with sources.
+- **Before and after** (`bench/everyday.mjs`, 25 everyday requests, tools that only pretend, Claude Sonnet 5.5): the old version got 18, then 16 right; the new one 23, 24 and 24.
+  Gemini gave no result: its free tier allows 20 requests a day for a model, and the try used them up.
+
+### 2026-12-24: Jarvis lets people finish, and opens things with what they have
+
+- **Why:** the owner was cut off while talking. 44 of 54 takes in the log were ended by a fixed 1.5 s or 2.5 s timer, and one was sent as "Jarvis, I want you to.". Played back
+  with a recording, the old helper did the same; the recogniser even puts a full stop after half a sentence, so only the words can tell.
+- **Listening:** `turnend.swift` picks the wait by the last words and by how long this person has stopped so far. "Hold on" keeps the mic open, "never mind" at the end drops
+  the request. Takes may last 3 minutes, was 1. The setting is on the Listening page. After the mic opened by itself, the AI may answer `[not for me]`: nothing is shown.
+- **Common sense:** "open YouTube" looked for an app, failed, and the AI was told to give up. Now it's the app when there is one, else the website, in the browser in front, else
+  the default one. The AI is told their default browser, email app and installed apps (never the hidden ones, nothing in Private mode), and to work out the steps by itself. "Who gets what" says so.
+
 ### 2026-12-24: Files nobody used are gone
 
 - The owner asked for it. Removed: the plans and designs of finished work (`docs/superpowers/`, `docs/design/`), four pictures no page showed
@@ -207,7 +239,7 @@ scripts/check.sh
   a slider value the program can't draw was silent. The check now also tries each control at its ends. Installed the same day. Left for
   later: a window that opens hidden doesn't say it's asleep, and a rejected program's hidden frame runs on until the next one.
 - **The owner's first tries in the app:** bubble sort came right at once, in 11 s. A turning Iron Man hologram went to `show_visual` too, which draws flat pictures
-  only, and failed after 100 s; the AI is now told that 3D is `draw`'s (not in the installed app yet).
+  only, and failed after 100 s; the AI is now told that 3D is `draw`'s (installed the same day; not tried in the app yet).
 - `cp14-connections` failed by chance: without a voice key Live goes back to Classic once the keys are read. It has a pretend key now.
 
 ### 2026-12-24: Jarvis says why words weren't found on a page

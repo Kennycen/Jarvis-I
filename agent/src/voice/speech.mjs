@@ -265,3 +265,14 @@ export function endsWithQuestion(text) {
 export const LISTEN_SECS = [3, 5, 8, 10, 15];
 export const listenWait = (secs) => (LISTEN_SECS.includes(secs) ? secs : 8);
 export const listensAfter = (reply, every) => !!every || endsWithQuestion(reply);
+
+// Closing words. English, like the other word lists; in another language the mic waits for words and closes by itself.
+const CLOSER = /^(?:that(?:'s| is| will be| would be|'ll be) (?:all|it|everything)|nothing else|stop listening|go to sleep|(?:good ?)?bye(?: ?bye)?|see you(?: later| soon| tomorrow)?|(?:talk|speak) to you (?:later|soon|tomorrow)|(?:we|i)(?:'re|'m| are| am) (?:all )?done|never ?mind|(?:no )?(?:thank you|thanks)(?: (?:so much|very much|a lot))?|good ?night)$/;
+/** Whether what they said only ends the conversation ("that's all, thanks"): the mic doesn't open again after the reply.
+ *  @param {unknown} text @returns {boolean} */
+export function endsTalk(text) {
+  const parts = String(text ?? '').toLowerCase().replace(/[‘’]/g, "'").replace(/\b(?:hey |ok |okay )?jarvis\b/g, ',').split(/[^a-z' ]+/)
+    .map((p) => p.trim().replace(/^(?:ok(?:ay)?|alright|all right|well|no|cool|great|perfect|and) (?=\S)/, '').replace(/ (?:for (?:now|today)|then)$/, '').trim()).filter(Boolean);
+  const filler = /^(?:ok(?:ay)?|alright|all right|well|no|cool|great|perfect)$/;
+  return parts.some((p) => CLOSER.test(p)) && parts.every((p) => CLOSER.test(p) || filler.test(p) || /^(?:no )?(?:thank you|thanks) (?:that's (?:all|it))$/.test(p));
+}

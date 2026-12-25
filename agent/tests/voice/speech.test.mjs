@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { SpeechText, speakable, CueFilter, VOICE_CUES, CUE_INTENSITY, endsWithQuestion, LISTEN_SECS, listenWait, listensAfter } from '../../src/voice/speech.mjs';
+import { SpeechText, speakable, CueFilter, VOICE_CUES, CUE_INTENSITY, endsWithQuestion, LISTEN_SECS, listenWait, listensAfter, endsTalk } from '../../src/voice/speech.mjs';
 
 const said = (chunks, flushAt = []) => {
   const out = [];
@@ -144,6 +144,12 @@ assert.equal(endsWithQuestion(null), false);
 assert.equal(listensAfter('Done, the file is saved.', false), false);
 assert.equal(listensAfter('Done, the file is saved.', true), true);
 assert.equal(listensAfter('Want me to open it?', false), true);
+// Hands-free: closing words end the conversation, so the mic stays shut after the reply. Only when that's all they said.
+for (const t of ["That's all.", 'That’s all, thanks.', 'Thank you Jarvis, that’s it.', 'Thanks!', 'No thanks.', 'Nothing else.', 'Goodbye.', 'Okay, bye Jarvis.', 'Stop listening.', "We're done.", "I'm done for now", 'Go to sleep, Jarvis.', 'Never mind, that’s all.', 'Talk to you later.', "No, that's all for now, thank you."])
+  assert.equal(endsTalk(t), true, t);
+for (const t of ['', null, "That's all I know about it, what do you think?", 'Stop listening to that playlist', 'Thanks, now open my mail', "I'm done with the report, send it", 'How do you say goodbye in French?', 'No.', 'Yes.', 'Okay.', 'Say bye to Sam', "What's that all about"])
+  assert.equal(endsTalk(t), false, String(t));
+
 // How long the mic waits: one of the choices, else 8 s (an old or hand-edited config).
 assert.deepEqual(LISTEN_SECS, [3, 5, 8, 10, 15]);
 for (const s of LISTEN_SECS) assert.equal(listenWait(s), s);

@@ -67,6 +67,10 @@ checks that nothing overlaps or is cut off. What's wrong goes back to the AI onc
 | `core/macros.mjs`, `core/macrorun.mjs`, `core/macrodesk.mjs` | macros: what is kept of a task, replaying it, and the offer plus the `macro` tool |
 | `connections/mcpserver.mjs`, `connections/mcpbridge.mjs`, `connections/outside.mjs` | other AI apps using Jarvis: the protocol, `jarvis mcp`, and the running app's end |
 | `voice/realtime.mjs`, `voice/openaivoice.mjs`, `voice/openailive.mjs` | OpenAI's voices and Live calls. `openailive.mjs` makes OpenAI look like Gemini to `live.mjs` |
+| `native/macos/voice/turnend.swift` | when a take that was started with a tap is over: how long a pause may be, by the last words. `jarvis-voice --test-turnend` checks it |
+| `core/lately.mjs` | what was in front on the screen in the last 10 minutes, in memory only, for the AI |
+| `core/stray.mjs` | talk the mic caught after it opened by itself, that wasn't meant for Jarvis: the AI marks it, and nothing is shown |
+| `platform/sites.mjs`, `platform/usualapps.mjs` | "open YouTube" without such an app is the website; and the line that tells the AI which browser, email app and other apps this person has |
 | `platform/macapps.mjs` | the Mac app meant by part of its name ("Outlook"), when macOS doesn't know it |
 | `native/macos/hands/press.swift` | presses a thing once and never twice; in Drive with the real pointer, which glides there in view |
 | `agents/handover.mjs` | who does what in a Live call: after two steps in an app `act_in_app` stops and the rest goes to an operator agent; what that agent is told about the call; the line on Home |
@@ -77,6 +81,7 @@ checks that nothing overlaps or is cut off. What's wrong goes back to the AI onc
 | `core/firstlook.mjs` | the welcome page's demo: reads an instant command and says what it would do |
 | `voice/macvoice.mjs` | the Mac's own voice (`say`) |
 | `core/turnclock.mjs` | where a request's time went (pictures, tools, the AI), for the `timing` lines |
+| `bench/everyday.mjs` | 25 everyday requests to a real AI, scored, with tools that only pretend; `--old=` puts an older copy beside it |
 | `bench/speed.mjs` | how fast Jarvis was, from the `timing` lines in its log |
 | `phone/quick.mjs` | the quick buttons (play/pause, volume, mute, lock) |
 

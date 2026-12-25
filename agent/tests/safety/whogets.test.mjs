@@ -24,6 +24,15 @@ assert.match(line({ model: null }, 'screen').text, /nowhere/i);
 assert.match(line({ others: [{ provider: 'openai', id: 'gpt-6' }, { provider: 'gemini', id: 'y' }] }, 'screen').text, /Google.*OpenAI/);
 assert.equal(line({ others: [{ provider: 'gemini', id: 'y' }] }, 'screen').text.match(/Google/g).length, 1, 'nobody is named twice');
 
+// Which apps they have and are in goes along with every question, so it's said.
+assert.match(line({}, 'apps').text, /the apps you have, .*browser and email app.*Google/);
+assert.match(line({ model: { provider: 'local', id: 'x' }, serverOf: () => ({ label: 'Ollama', baseUrl: 'http://127.0.0.1:1' }) }, 'apps').text, /stay on this Mac/);
+assert.doesNotMatch(line({ onlyApp: 'Safari' }, 'apps').text, /apps you have/, "Private mode: only its app's page");
+assert.equal(line({ model: null }, 'apps'), undefined);
+assert.doesNotMatch(line({}, 'apps').text, /last 10 minutes/); assert.match(line({ lately: true }, 'apps').text, /last 10 minutes.*in memory only/);
+assert.doesNotMatch(line({ lately: true }, 'apps').text, /Claude Code/);
+assert.match(line({ lately: true, model: { provider: 'anthropic', id: 'x' } }, 'apps').text, /Claude Code keeps a copy/, 'its own transcripts are named');
+
 // Visuals: another request, with what to show and nothing else.
 assert.match(line({ visuals: { provider: 'openai', id: 'x' } }, 'visuals').text, /any facts it needs go to OpenAI: never your screen/);
 assert.match(line({ visuals: { provider: 'local', id: 'x' }, serverOf: () => ({ label: 'Ollama', baseUrl: 'http://127.0.0.1:1' }) }, 'visuals').text, /on this Mac/);

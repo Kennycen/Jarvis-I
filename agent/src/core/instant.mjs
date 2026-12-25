@@ -17,6 +17,8 @@
 // COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
 // OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+import { siteFor } from '../platform/sites.mjs';
+
 /**
  * @typedef {{ kind: 'scroll', amount?: number, pages?: number }} Scroll  up is negative; amount in notches, pages in window heights
  * @typedef {Scroll | { kind: 'key', key: string, nav?: boolean } | { kind: 'click', how?: 'double' | 'right' } | { kind: 'type', text: string } | { kind: 'open', target: string }} Instant
@@ -146,6 +148,8 @@ export function matchInstant(text, { last = null, now = Date.now(), mac = true, 
 
   /** @type {RegExpExecArray | null} */
   let m;
+  // "Go to YouTube": only a site known by name. A single letter ("go to X") is as likely a place on the page.
+  if ((m = /^(?:go|take me)\s+to\s+(.{2,40})$/i.exec(s)) && siteFor(m[1])) return { kind: 'open', target: m[1] };
   const recent = last && now - last.at >= 0 && now - last.at <= REPEAT_MS ? last.scroll : null;
   if ((m = SCROLL.exec(low))) {
     const n = m[2] ? +m[2] : m[3] ? (/lot/.test(m[3]) ? 8 : m[3] === 'more' ? NOTCHES : 1) : NOTCHES;

@@ -20,7 +20,9 @@ failed=0
 shell_checks() {
   cd apps/desktop/src-tauri || return 1
   cargo clippy --all-targets -- -D warnings && cargo test || return 1
-  [ "$(uname)" != "Darwin" ] || "binaries/jarvis-hands-$(rustc -vV | sed -n 's/^host: //p')" --self-test
+  [ "$(uname)" = "Darwin" ] || return 0
+  local host; host="$(rustc -vV | sed -n 's/^host: //p')"
+  "binaries/jarvis-hands-$host" --self-test && "binaries/jarvis-voice-$host" --test-turnend
 }
 
 start paths scripts/check-paths.sh

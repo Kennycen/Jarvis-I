@@ -9,7 +9,7 @@ if (process.platform !== 'darwin') { console.log('open by name: macOS only'); pr
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openapp-')), log = path.join(dir, 'log'), state = path.join(dir, 'state.json'), hands = path.join(dir, 'hands.mjs'), bin = path.join(dir, 'bin');
 fs.mkdirSync(path.join(os.homedir(), 'Applications', 'Zorblat Mailroom.app'), { recursive: true }); // npm test gives each file its own home
 fs.mkdirSync(bin); fs.writeFileSync(log, '');
-fs.writeFileSync(path.join(bin, 'open'), `#!/bin/sh\necho "open $*" >> '${log}'\na=''; while [ $# -gt 0 ]; do [ "$1" = -a ] && a="$2"; shift; done\ncase "$a" in ''|'Zorblat Mailroom') exit 0;; esac\necho "Unable to find application named '$a'" >&2; exit 1\n`, { mode: 0o755 });
+fs.writeFileSync(path.join(bin, 'open'), `#!/bin/sh\necho "open $*" >> '${log}'\na=''; while [ $# -gt 0 ]; do [ "$1" = -a ] && a="$2"; shift; done\ncase "$a" in ''|'Zorblat Mailroom'|'Firefox'|'Google Chrome') exit 0;; esac\necho "Unable to find application named '$a'" >&2; exit 1\n`, { mode: 0o755 });
 fs.writeFileSync(hands, `import fs from 'node:fs'; const a = process.argv.slice(2), s = JSON.parse(fs.readFileSync(${JSON.stringify(state)}, 'utf8'));
 fs.appendFileSync(${JSON.stringify(log)}, a.slice(0, 3).join(' ') + '\\n');
 const win = { id: 7, app: 'Zorblat Mailroom', title: 'Inbox', bounds: [0, 0, 800, 600] };
@@ -18,6 +18,7 @@ if (a[0] === 'locate') { s.wait = (s.wait ?? 0) - 1; fs.writeFileSync(${JSON.str
 if (a[0] === 'act') o = { ok: false, error: 'Step 1: no visible text "Not Now" in Zorblat Mailroom. Check the exact words with a screenshot or read_window.', done: [] };
 if (a[0] === 'ocr-find') o = { ok: true, matches: [] };
 if (a[0] === 'find-text') { if (s.slow) await new Promise((r) => setTimeout(r, 20000)); o = { ok: true, matches: s.found ?? [] }; }
+if (a[0] === 'front') o = s.front ? { ok: true, ...s.front } : { ok: true };
 if (a[0] === 'why-missing') o = s.miss ? { ok: true, window: win, miss: s.miss } : { ok: false, error: 'unknown command' };
 if (a[0] === 'ui') o = { ok: true, window: win, controls: s.controls ?? [], texts: [] };
 console.log(JSON.stringify(o));
@@ -27,8 +28,8 @@ const set = (s) => { note(); fs.writeFileSync(state, JSON.stringify(s)); fs.writ
 set({});
 process.env.PATH = `${bin}:${process.env.PATH}`; process.env.JARVIS_HANDS = hands;
 const { createTools } = await import('../../src/core/tools.mjs');
-const noop = async () => {};
-const { tools } = createTools({ allowActions: () => true, mode: () => 'drive', ui: () => {}, ask: noop, openUrl: noop, onCommitments: noop, showList: noop, fmtWhen: String, commitmentsText: () => '', userName: 'Test' });
+const noop = async () => {}, did = [];
+const { tools } = createTools({ allowActions: () => true, mode: () => 'drive', ui: () => {}, ask: noop, openUrl: noop, onCommitments: noop, showList: noop, fmtWhen: String, commitmentsText: () => '', userName: 'Test', onDid: (d) => did.push(d) });
 const call = (n, a, c = {}) => tools.find((t) => t.name === n).execute(a, { toolCallId: 'x', ...c });
 
 { // Part of its name opens it, under its real name, and the answer waits for the window.
@@ -51,6 +52,27 @@ const call = (n, a, c = {}) => tools.find((t) => t.name === n).execute(a, { tool
   set({});
   assert.equal(await call('open', { target: 'https://example.com', app: 'zorblat' }), 'Opened https://example.com in Zorblat Mailroom.');
   await assert.rejects(call('open', { target: 'Qwertyuiop' }), /There's no app called "Qwertyuiop"/);
+}
+{ // "Open YouTube" with no such app: the website, in the browser they're using now, else their own default one.
+  set({});
+  assert.match(await call('open', { target: 'YouTube' }), /^Opened https:\/\/www\.youtube\.com\. .*no YouTube app/);
+  assert.deepEqual(lines().filter((l) => l.startsWith('open')), ['open -a YouTube', 'open https://www.youtube.com']);
+  set({ front: { app: 'Firefox', title: 'News' } });
+  assert.match(await call('open', { target: 'YouTube' }, { quick: true }), /in Firefox/);
+  assert.equal(lines().filter((l) => l.startsWith('open')).at(-1), 'open -a Firefox https://www.youtube.com');
+  set({ front: { app: 'Firefox' } });
+  assert.equal(await call('open', { target: 'https://example.com' }), 'Opened https://example.com in Firefox.');
+  assert.deepEqual(did.at(-1), { do: 'open', target: 'https://example.com' }, 'a macro keeps only a browser they named');
+  assert.equal(await call('open', { target: 'https://example.com', app: 'Google Chrome' }), 'Opened https://example.com in Google Chrome.', 'the one they named wins');
+  for (const front of [{ app: 'Notes' }, { app: 'Firefox', hidden: true }]) { set({ front }); assert.equal(await call('open', { target: 'https://example.com' }), 'Opened https://example.com.'); }
+}
+{ // An app that only shares the name isn't it: "YouTube" doesn't start YouTube Music.
+  fs.mkdirSync(path.join(os.homedir(), 'Applications', 'YouTube Music.app'), { recursive: true }); set({});
+  assert.match(await call('open', { target: 'YouTube' }), /^Opened https:\/\/www\.youtube\.com/);
+}
+{ // Neither an app nor a site known by name: the model is told to try it as a website, not to give up.
+  set({});
+  await assert.rejects(call('open', { target: 'Qwertyuiop' }), /If it's a website or online service, open its web address/);
 }
 { // Words that aren't in the window: the error says which other window has them.
   set({ found: [{ text: 'Not Now', match: 'exact', window: { id: 9, app: 'Zorblat Updater', title: 'Update' } }, { text: 'Not Nowhere', match: 'partial', window: { id: 11, app: 'Other', title: '' } }] });

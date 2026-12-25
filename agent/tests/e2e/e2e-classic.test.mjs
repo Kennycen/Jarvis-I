@@ -351,8 +351,8 @@ if (OPEN_OK) await cp('CP-6 open URL/tab: links and bare addresses open, unsafe 
     ['open', { target: 'file:///etc/passwd' }],
     ['open', { target: 'javascript:alert(1)' }],
   ]);
-  assert.equal(r[0].result, 'Opened https://youtube.com/studio.');
-  assert.equal(r[1].result, 'Opened https://example.com/docs.', 'a bare address opens as a link');
+  assert.equal(r[0].result, process.platform === 'darwin' ? 'Opened https://youtube.com/studio in Chrome.' : 'Opened https://youtube.com/studio.');
+  assert.equal(r[1].result, process.platform === 'darwin' ? 'Opened https://example.com/docs in Chrome.' : 'Opened https://example.com/docs.', 'a bare address opens as a link');
   assert.equal(r[2].ok, false); assert.match(r[2].result, /Blocked for safety/);
   assert.equal(r[3].ok, false); assert.match(r[3].result, /Blocked for safety/);
   if (HANDS_OK) {

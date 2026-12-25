@@ -176,7 +176,7 @@ function startSidekick(home, { hands = '' } = {}) {
   const sk = startSidekick(home);
   const first = await sk.next((m) => m.type === 'voice_config');
   assert.equal(first.live, false, 'CP-14 starts in Classic');
-  for (const k of ['enabled', 'mute', 'sound', 'wake', 'wakeName', 'lang', 'live', 'only']) assert.ok(k in first, `CP-14 voice_config has ${k}`);
+  for (const k of ['enabled', 'mute', 'sound', 'wake', 'wakeName', 'lang', 'live', 'only', 'tapSends']) assert.ok(k in first, `CP-14 voice_config has ${k}`);
 
   // Live picked in setup: the helper is told, and a restarted helper (voice_ready) gets the settings again.
   sk.send({ type: 'ob_voicemode', mode: 'live' });

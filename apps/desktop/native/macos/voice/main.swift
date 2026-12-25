@@ -1,7 +1,7 @@
 // Voice helper for Jarvis (macOS). Watches ⌃⌥, captures the mic and transcribes on-device with
 // Apple's SpeechAnalyzer (macOS 26+, works with Siri and Dictation off; SFSpeechRecognizer before that).
 // A session never ends while ⌃⌥ is held: it ends on release (push-to-talk), or for hands-free
-// (quick tap) on a pause or the next press-and-release. Hold ⌃⌥ = push-to-talk (release sends). Quick tap = hands-free
+// (quick tap) on a pause or the next press-and-release (turnend.swift says how long a pause). Hold ⌃⌥ = push-to-talk (release sends). Quick tap = hands-free
 // (ends on a pause or another tap). JSON lines on stdout; exits when stdin closes.
 // Modifier state is read with CGEventSource, which needs no Input Monitoring permission.
 // The highlight chord (default ⌃⌘) is its own key: while it's held, the mic listens as for a hold of ⌃⌥ and moving
@@ -599,6 +599,11 @@ final class Voice {
     private var chordAt = 0.0, listenAt = 0.0, heardAt = 0.0, voiceAt = 0.0, levelAt = 0.0, releasedAt: Double?
     // When talking ended and what finished the words (the recogniser, its 2.5 s cap): sent with them, for timing.
     private var finishedAt = 0.0, endedVia = ""
+    // How long they stop in this take before talking on (turnend.swift): in quiet, and between words with sound in the room.
+    private var quietPeak = 0.0, lastQuiet = 0.0, longestQuiet = 0.0, longestGap = 0.0
+    // {"cmd":"tap_sends"}: a take started with a tap ends only with another one, never on a pause.
+    var tapSends = false
+    private var tapped = false
     private var blocked = false, prevChord = false, authorizing = false, reportEmpty = false, failed = false
     // The chord last read as pressed (talk or highlight), and whether this take is a highlight (it draws).
     private var prevPressed: Chord?
@@ -761,9 +766,8 @@ final class Voice {
     private static let tapLimit = 0.25
     // A release must last this long to count, so one glitchy frame of key state can't end a session.
     private static let releaseDebounce = 0.09
-    private static let pauseEnds = 1.5
-    private static let wordsEnd = 2.5 // hands-free: no new words for this long ends it, even with background sound
-    private static let maxSession = 60.0
+    /// The older recogniser stops by itself after a minute; the newer one listens on, and long requests need it.
+    private var maxSession: Double { takeEngine().analyzer ? 180 : 60 }
     private static let wakeRecycle = 30.0 // a fresh wake recogniser this often, so memory stays bounded
     private static let wakePause = 1.2 // words stopped this long without the phrase: start fresh for the next thing said
     private static let wakeCooldown = 2.0
@@ -928,19 +932,27 @@ final class Voice {
                 if released { phase = .idle; emit(["type": "live_toggle"]) }
                 return
             }
-            if released { phase = .handsFree; showListening("handsfree", now); return }
+            if released { phase = .handsFree; tapped = true; showListening("handsfree", now); return }
             if down && now - chordAt >= Self.tapLimit { phase = .holding; showListening("hold", now) }
         case .holding:
             if released { if highlighting { releaseHighlight(now) } else { end("released"); finish() }; return }
-            if !liveMode && now - listenAt > Self.maxSession { end("max length"); finish() }
+            if !liveMode && now - listenAt > maxSession { end("max length"); finish() }
         case .handsFree:
             // Pressing again switches to push-to-talk; letting go then sends.
             if chord && !prevChord && !blocked { phase = .holding; releasedAt = nil; return }
             let quiet = now - max(heardAt, voiceAt)
-            // Steady sound in the room (a fan, music) keeps the level up, so words that stopped coming end it too.
-            if !best.isEmpty && (quiet > Self.pauseEnds || now - heardAt > Self.wordsEnd) { end(quiet > Self.pauseEnds ? "pause" : "no new words"); finish() }
-            else if best.isEmpty && now - listenAt > nothingWait { end("nothing heard"); cancel() }
-            else if now - listenAt > Self.maxSession { end("max length"); finish() }
+            if quiet < lastQuiet { quietPeak = max(quietPeak, lastQuiet) }
+            lastQuiet = quiet
+            let onlyTap = tapSends && tapped
+            if now - listenAt > maxSession { end("max length"); finish() }
+            else if best.isEmpty { if now - listenAt > (onlyTap ? 20 : nothingWait) { end("nothing heard"); cancel() } }
+            else if !onlyTap {
+                // Steady sound in the room (a fan, music) keeps the level up, so words that stopped coming end it too.
+                let paused = quiet > TurnEnd.wait(best, english: hearsEnglish, paused: longestQuiet)
+                if paused || now - heardAt > TurnEnd.wait(best, english: hearsEnglish, paused: longestGap) + TurnEnd.noise {
+                    end("\(paused ? "pause" : "no new words") (\(TurnEnd.shape(best, english: hearsEnglish)))"); finish()
+                }
+            }
         case .finishing:
             break
         }
@@ -964,6 +976,12 @@ final class Voice {
         cancel(); blocked = true
     }
 
+    /// Whether this take's words are read as English, which is what turnend.swift's word lists are in.
+    private var hearsEnglish: Bool {
+        let id = takeEngine().locale?.identifier ?? speechLocaleCandidates().first?.identifier ?? "en"
+        return speechKey(id).split(separator: "_").first == "en"
+    }
+
     private func end(_ why: String) { log("session end: \(why) after \(String(format: "%.1f", uptime() - listenAt))s, mic boost \(String(format: "%.1f", autoGain.gain))x") }
 
     // ---------- session ----------
@@ -976,7 +994,7 @@ final class Voice {
         heldAtArm = keysDown()
         if !heldAtArm.isEmpty { log("chord: keys already down don't count toward a shortcut: \(heldAtArm.sorted())") }
         best = ""
-        woke = false
+        woke = false; tapped = false
         // The drawing layer first (highlight only): starting the mic below holds this thread for a moment (longer
         // with Bluetooth), and a drag begun in that moment would otherwise land in the app underneath.
         if highlight { ink.setArmed(true) }
@@ -997,6 +1015,7 @@ final class Voice {
 
     private func showListening(_ mode: String, _ now: Double) {
         listenAt = now; heardAt = now; voiceAt = now
+        quietPeak = 0; lastQuiet = 0; longestQuiet = 0; longestGap = 0
         if !dryRun && rec == nil {
             ensureAuthorized { [weak self] in
                 guard let self, self.phase == .holding || self.phase == .handsFree, self.rec == nil else { return }
@@ -1048,6 +1067,13 @@ final class Voice {
         reportEmpty = false
         let highlight = highlighting
         highlighting = false
+        // "…never mind": taken back, so nothing is sent, shown or answered.
+        if hearsEnglish, TurnEnd.drops(text) {
+            log("dropped: they said never mind")
+            ink.clear(); wave.hide()
+            emit(["type": "state", "state": "idle", "cancelled": true])
+            return
+        }
         if highlight && text.isEmpty {
             // A highlight with nothing said yet: the circled area goes to the app, which keeps listening for the
             // question (then asks by typing); with no circle either, it was let go and is dropped quietly.
@@ -1195,7 +1221,7 @@ final class Voice {
         // Live mode: no take; the app opens a call (as a tap would), and the call's mic takes over.
         if liveMode { stopWake(); wakeCooldownUntil = now + Self.wakeCooldown; emit(["type": "live_wake"]); return }
         // Same mic, same recogniser: what follows the phrase is already the start of the take.
-        woke = true
+        woke = true; tapped = false
         wakeWords = max(0, WakeWord.tokens(text).count - WakeWord.tokens(rest).count)
         phase = .handsFree
         chordAt = now
@@ -1373,6 +1399,9 @@ final class Voice {
         // A take started by the wake phrase: the phrase itself isn't part of what was said.
         let text = woke ? (WakeWord.match(raw) ?? WakeWord.dropping(wakeWords, from: raw)) : raw
         guard text != best else { return }
+        // They talked on after a stop: that's how long they stop (the first words don't count).
+        if !best.isEmpty { longestQuiet = max(longestQuiet, quietPeak); longestGap = max(longestGap, uptime() - heardAt) }
+        quietPeak = 0
         best = text
         heardAt = uptime()
         if phase != .armed && phase != .idle { emit(["type": "partial", "text": text]) }
@@ -1555,6 +1584,8 @@ if args.contains("--test-snap") {
     check("the loop snapped at the release is the one sent", Ink.toSend([v.strokes]).map { $0.loop === v.strokes.last } == true && v.strokes.filter(\.closed).count == 2)
     exit(bad == 0 ? 0 : 1)
 }
+// --test-turnend checks how long a pause ends a take, by its words; exits 1 on a failure.
+if args.contains("--test-turnend") { exit(TurnEnd.selfTest() == 0 ? 0 : 1) }
 // --test-chord checks when the talk chord counts as part of a shortcut, with made-up key states; exits 1 on a failure.
 if args.contains("--test-chord") {
     var bad = 0
@@ -1778,6 +1809,8 @@ Thread.detachNewThread {
         case "wake_name":
             let word = msg["word"] as? String ?? ""
             DispatchQueue.main.async { log(WakeWord.setName(word) ? "wake name: \(WakeWord.custom == nil ? "Jarvis" : "custom")" : "wake name refused") }
+        // A take started with a tap ends only with another tap (off: on a pause too).
+        case "tap_sends": let on = msg["on"] as? Bool == true; DispatchQueue.main.async { voice.tapSends = on }
         // Jarvis is answering or speaking: don't listen for the phrase (it mustn't wake itself).
         case "wake_hold": let on = msg["on"] as? Bool == true; DispatchQueue.main.async { voice.wakeHold = on }
         case "mute": if let on = msg["on"] as? Bool { DispatchQueue.main.async { OutputMute.enabled = on; if !on { OutputMute.end() } } }

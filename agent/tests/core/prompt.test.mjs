@@ -42,12 +42,14 @@ assert.match(side, /Before you call draw or show_visual, write one short line fi
 // Knowing when to draw: the prompt picks a card by the kind of question, and says what stays plain speech.
 const show = side.split('\n').find((l) => l.startsWith("Show, don't just tell."));
 for (const [ask, card] of [['How something works or happens', /step by step[^.]*show_visual/], ['Comparing two or more things', /table/], ['How many, how much', /bars \(graph for a curve/], ['Where a place is', /map/], ['When, in what order', /timeline/],
-  ['Solving or working out maths', /math, a step per line \(geometry for a figure/], ['The parts of a thing', /see_photo, then a photo with labels/], ['"Test me" or "quiz me"', /quiz/]]) {
+  ['Solving or working out maths', /math, a step per line \(geometry for a figure/], ['The parts of a thing', /see_photo, then a photo with labels/],
+  ['Things you found for them to choose from', /table, a row each/], ['Things to do, buy or bring', /list, which they can tick off/], ['Findings put together from several pages', /card with a heading per point and its sources/], ['"Test me" or "quiz me"', /quiz/]]) {
   const at = show.indexOf(ask);
   assert.ok(at >= 0, `the prompt covers: ${ask}`);
   assert.match(show.slice(at, at + 260), card, `${ask}: names its card`);
 }
 assert.match(show, /show it without being asked/, 'explaining shows by itself');
+assert.match(show, /Pick by what they'll do with it next, not only by the words they used/); assert.match(show, /only one thing to say about each[^.]*"- " points/);
 assert.match(show, /what changes when a number changes[^.]*show_visual/i); assert.match(show, /Never both for one answer/); assert.match(show, /3D[^.]*draw/); assert.match(show, /Before you call draw or show_visual, write one short line/);
 { // draw leaves "how does this work" to show_visual, and says so without growing: it's sent with every request.
   const d = tools.slice(tools.indexOf("name: 'draw',"), tools.indexOf("name: 'see_photo'"));
@@ -59,7 +61,7 @@ assert.ok(!/an explanation, advice\) is spoken, not put on screen/.test(side), '
 assert.match(side, /An explanation is spoken too, in a few sentences, with a drawing beside it when a picture carries it/, 'spoken replies explain out loud and draw');
 // Regression: "how tall are the five tallest mountains" came back as "- " points two runs in three, because the
 // reply style's list card won over the drawing. Both styles now send those answers to draw.
-assert.equal(side.split('Amounts, a comparison, a place, dates, a process and maths are drawn, not listed: for those use draw').length, 3, 'the bubble style and the voice style both hand lists that draw better to draw');
+assert.equal(side.split('Amounts, a comparison, things you found for them to choose from, a place, dates, a process and maths are drawn, not listed: for those use draw').length, 3, 'the bubble style and the voice style both hand lists that draw better to draw');
 // Regression: counting out-of-stock items over three pages, the reply led with "4" and then named five, because the
 // number was written before anything was counted. Per-page counts as it goes keep the total right.
 assert.match(side, /A count or total gathered over several pages, files or results: note each one's count in a few words as you go[^\n]*check the total you lead with against the items you then name\./, 'totals are tallied before they are stated');
@@ -183,3 +185,9 @@ assert.match(side, /A skill never stands in for a built-in tool: a request to dr
 assert.match(side, /use_skill returns the whole skill: never read its SKILL\.md again with read_file/, 'no second read of a skill');
 assert.match(tools, /This is the whole skill: don\\?'t read its SKILL\.md with read_file\./, 'use_skill says it returns everything');
 console.log('prompt rules for sends and skills ok');
+
+// They say what they want, not how: the prompt has the AI work out the steps with what this person uses, no brand assumed.
+assert.match(side, /says what they want, not how to get there/); assert.match(side, /Never assume a brand/);
+assert.match(side, /usualLine\(usual\.get\(\)/, 'the memory section names their own browser and apps');
+assert.match(side, /act on the part meant for you/, 'a voice request can hold talk to somebody else');
+assert.match(tools, /never set it because you think they use one/, 'open: no browser picked for them');

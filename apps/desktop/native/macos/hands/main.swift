@@ -1818,6 +1818,8 @@ case "front":
     o["app"] = app.localizedName ?? "?"
     if let b = app.bundleIdentifier { o["bundle"] = b }
     if Vaults.isHidden(app.bundleIdentifier) { o["hidden"] = true; out(o) }
+    // How long nobody has touched the mouse or keyboard, and whether this is a password manager: for core/lately.mjs.
+    o["idle"] = Int(CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!))
     let ax = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(ax, 0.25)
     var title = wins.first { $0.pid == pid }?.title ?? ""
@@ -1838,6 +1840,7 @@ case "front":
             if let u = url { o["url"] = u }
         }
     }
+    if Vaults.matches(bundle: app.bundleIdentifier, app: app.localizedName, title: title) { o["vault"] = true }
     if !title.isEmpty { o["title"] = title }
     out(o)
 
@@ -1853,6 +1856,14 @@ case "apps":
             return ["id": id, "name": name]
         }.sorted { $0["name"]!.localizedCaseInsensitiveCompare($1["name"]!) == .orderedAscending }
     out(["ok": true, "apps": open])
+
+case "usual":
+    // What they use for web pages and email, for the model (platform/usualapps.mjs). Names only.
+    var o: [String: Any] = ["ok": true]
+    for (what, link) in [("browser", "https://example.com"), ("mail", "mailto:someone@example.com")] {
+        if let app = NSWorkspace.shared.urlForApplication(toOpen: URL(string: link)!) { o[what] = app.deletingPathExtension().lastPathComponent }
+    }
+    out(o)
 
 case "locate":
     guard args.count >= 2 else { fail("usage: locate <target>") }
