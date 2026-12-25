@@ -1,7 +1,7 @@
 // A Live call and its worker (handover.mjs): two steps in an app are the call's, the rest goes to the worker; what the
 // worker is told about the call; and who does what, in words. Run: npm test -- handover
 import assert from 'node:assert/strict';
-import { IN_CALL_STEPS, callContext, changesApp, createHandover, stepWords, whoDoes } from '../../src/agents/handover.mjs';
+import { IN_CALL_STEPS, callContext, callWorker, changesApp, createHandover, stepWords, whoDoes } from '../../src/agents/handover.mjs';
 
 // What counts as a step: changing something. Looking around, waiting and closing a menu don't.
 for (const steps of [[{ do: 'click_text', text: 'Send' }], [{ do: 'fill', field: 'To', text: 'x' }], [{ do: 'scroll' }, { do: 'key', key: 'Return' }], [{ do: 'click_at', x: 1, y: 2 }]]) assert.equal(changesApp({ steps }), true, JSON.stringify(steps));
@@ -37,6 +37,10 @@ assert.equal(stepWords({ target: 'Outlook', steps: [{ do: 'click_text', text: 'N
   fail = true; await assert.rejects(send({})); fail = false;
   await click('C'); await click('D');
 
+  // It started and then broke down: the call finishes it, for this request only.
+  req = 21; await click('A'); await click('B'); await assert.rejects(click('C'), /send_agent/); await send({}); h.failed(); await click('C'); await click('D');
+  req = 22; await click('A'); await click('B'); await assert.rejects(click('C'), /send_agent/);
+
   // No worker (none connected, out of usage, or a mode that doesn't act): nothing changes.
   req = 3; worker = null; for (const t of ['A', 'B', 'C', 'D']) await click(t);
   // Typed requests, in a call or not, never stop here.
@@ -46,6 +50,16 @@ assert.equal(stepWords({ target: 'Outlook', steps: [{ do: 'click_text', text: 'N
   req = 5; call = true; busyWorker = true;
   await assert.rejects(click('A'), /tell_agent/); await look({});
   call = false; await click('A');
+}
+
+// Who a call hands to: another AI, or a model picked for it. The same service's smaller model would have to start from
+// nothing in the middle of a task the call was doing well (25 December: one step before the end, and then it hung).
+{
+  const claude = { provider: 'anthropic', model: 'c' }, gemini = { provider: 'gemini', model: 'g' };
+  assert.equal(callWorker(claude, { talks: 'gemini' }), claude); assert.equal(callWorker(gemini, { talks: 'openai' }), gemini);
+  assert.equal(callWorker(gemini, { talks: 'gemini' }), null, 'one AI does it all: the call itself');
+  assert.equal(callWorker(gemini, { talks: 'gemini', picked: true }), gemini, 'they picked a model for working in apps');
+  assert.equal(callWorker(null, { talks: 'gemini' }), null);
 }
 
 // What the worker is told besides its brief.

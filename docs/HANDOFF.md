@@ -189,6 +189,19 @@ scripts/check.sh
 
 ## Log
 
+### 2026-12-25: Tasks with only Gemini, in a call and in Classic
+
+- **In a call (seen in the log):** Gemini opened Instagram and the right chat by itself, and its next step was to type and send. The two-step rule stopped it there and made it
+  start a worker on `gemini-3.1-flash-lite`, which started from nothing and got no answer for 18 s, then managed 2 rounds in 32 s; the owner stopped both. Why Google was slow wasn't
+  logged; the library's silent retries fit, but that isn't proven.
+- **Now:** when the call and the worker would be the same service, the call does the whole task (`callWorker` in `handover.mjs`). Another AI, or a "Computer use" model they picked, still
+  gets the longer tasks after two steps, as the owner decided on 23 December. If that worker breaks down, the call finishes the request itself.
+- **In Classic (seen in the log):** the free tier's limit per minute was hit in the middle of a task. Google words it like an empty account, so the library gave up at once, although it
+  is over within a minute. `models/geminipace.mjs` makes it wait and go on, and sends less of the conversation for ten minutes. A limit per day still stops, and says so.
+- **Waiting is shown and logged:** "waiting for Gemini (busy)" in the chat, a line on the worker's row, and `retry`, `agent_retry` and `gemini_minute_limit` in the log. A worker on the
+  screen gives up after 30 s without an answer (75 s for the limit per minute) instead of turning for minutes.
+- Tested with the real library and stand-in servers (`geminipace`, `gemini-sidecar`, `handover-sidecar`, `retrywatch`). **Not tried with the real Gemini yet.**
+
 ### 2026-12-25: A call no longer refuses Instagram
 
 - **What happened:** in a Live call (Gemini talks, Claude is the main AI) the owner asked for a message on Instagram in the browser. Jarvis refused several times and offered
