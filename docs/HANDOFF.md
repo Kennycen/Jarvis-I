@@ -195,6 +195,8 @@ scripts/check.sh
 - **What the owner chose:** fix the actions first, then add checks (not a stronger AI, not a second AI that checks). Hearing, research, whole-task checks and learning from corrections come later.
 - **Before** (`node agent/bench/accuracy.mjs --from=2026-12-20 --to=2026-12-25`): 92 requests, 106 actions in apps, 5 held back on purpose, 14 of the other 101 failed (14%): 7 words not found,
   2 stopped as a loop, 2 not typed, 1 old number, 1 needed a new look, 1 without permission. 7 requests needed another try; 5 times a tool wasn't found. It only counts what Jarvis noticed.
+- **Practice page** (`agent/src/practice/`): ten small exercises made from what went wrong, on a page this Mac serves to itself. The page reports what it really received, so a wrong
+  click that Jarvis calls a success counts as wrong. Nothing on it sends, pays or deletes, and no AI is asked.
 
 ### 2026-12-25: Jarvis can look through the camera
 
