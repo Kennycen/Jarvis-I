@@ -24,7 +24,7 @@ removed the day after.
 | 7 | The 10 Python skills rewritten in Node | done, tried by the owner |
 | 7b | What Freefall had and Jarvis didn't (see the log) | built and installed, checks pass, not tried in real apps, with real calls or by the owner |
 | 7c | Live calls that finish the job: [plan](superpowers/plans/2026-12-23-live-accuracy.md) | parts 1 to 3 (voice, clicking, Drive's pointer) built, installed and tested with stand-ins; the owner tried them, which led to 2b and 2c; part 4 (calls and chats share; a worker does the longer tasks) built; part 5 (proof) next |
-| 7d | Visuals made on the spot: [design](superpowers/specs/2026-12-24-visuals-on-the-spot-design.md), [plan](superpowers/plans/2026-12-24-visuals-on-the-spot.md) | in progress on branch `feat/visuals`: tasks 1 to 7 of 8 done: Jarvis explains with `show_visual` by itself; next is 8 (real questions with real AIs, then the installed app; ask the owner first) |
+| 7d | Visuals made on the spot: [design](superpowers/specs/2026-12-24-visuals-on-the-spot-design.md), [plan](superpowers/plans/2026-12-24-visuals-on-the-spot.md) | in progress on branch `feat/visuals`: tasks 1 to 7 of 8 done: Jarvis explains with `show_visual` by itself; 8 is under way: tried with real AIs and installed; next the owner asks for bubble sort, then one fresh review of the branch |
 | 8 | Licence check and the first Mac download | [planned](superpowers/plans/2026-12-22-phase-8-first-download.md), on hold until the owner has tested everything |
 
 The full plan is in [superpowers/plans/2026-12-22-freefall-merge.md](superpowers/plans/2026-12-22-freefall-merge.md).
@@ -192,7 +192,9 @@ scripts/check.sh
   jet engine, supply and demand, the internet and gears right on the first try, in 5 to 8 s each. Photosynthesis failed through a fault in the kit: the check also
   measured what wasn't on the page yet. Fixed, with three more: a list stays in one row, a turning circle shows it (and `turn` is in degrees), and signs and words
   that don't fit a small circle get their own place. Its last two tries had no answer in 100 s. The family tree hit the free limit, and the three worked
-  examples weren't asked. The AI library retries by itself, up to ten times; the tool counts those now. Still open: the install.
+  examples weren't asked. The AI library retries by itself, up to ten times; the tool counts those now. Claude Sonnet 5.5, the owner's
+  own pick, drew bubble sort right at once in 12 s. **Installed** on 24 December 2026; the version before is in `~/Jarvis/Old versions`. Not tried yet in the real app: asking by
+  typing and in a Live call, "use ten numbers", closing it while it's being drawn, covering the window for a minute, sleep and wake, Esc twice.
 - `cp14-connections` failed by chance: without a voice key Live goes back to Classic once the keys are read. It has a pretend key now.
 
 ### 2026-12-24: Jarvis says why words weren't found on a page
