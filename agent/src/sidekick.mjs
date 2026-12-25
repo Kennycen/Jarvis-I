@@ -12,6 +12,7 @@ import { BLOCK, SAFE, checkCamera, checkDrawAction, checkLink, checkMcpCall, che
 import { agentsRoot, createAgents, holdAfterLaunch, newsDesk, wantsAgent } from './agents/agents.mjs';
 import { callContext, callWorker, createHandover, whoDoes } from './agents/handover.mjs';
 import { agentEvents, retryWatch, stallWatch } from './core/agentstream.mjs';
+import { createDoubts } from './core/donecheck.mjs';
 import { watchReply } from './core/earlystep.mjs';
 import { providerRegistry } from '@kenkaiiii/gg-ai';
 import { chatgptHere } from './models/foundsignin.mjs';
@@ -798,9 +799,11 @@ let turnVoice = null;
 const appNotes = createAppNotes(path.join(DATA_DIR, 'app-notes.json')); // short wishes per app (appnotes.mjs)
 // Macros (macrodesk.mjs): tasks that worked, saved to be run again by name.
 const macros = createMacroDesk({ file: path.join(DATA_DIR, 'macros.json'), userName, ask: (o, signal) => ask(o, signal), play: (m, signal) => playSteps(m, signal), offers: () => config.macroOffers !== false, changed: () => panel() });
+// Whether the last step in an app may not have worked, so it isn't called done (donecheck.mjs).
+const doubts = createDoubts({ log: (kind, data) => logLine(kind, data) });
 const { tools, hands, quickAct, startEarly, earlyNote, stopHands, stopCommands, whereNow, frontNow: frontData, usualApps, frontBounds, showPicture, forgetPicture, ink, nextTurn } = createTools({
   focus: HANDS_OK ? { start: (m, t) => startFocus(m, t), stop: () => stopFocus() } : null,
-  notesFor: (app) => notesLine(appNotes.forApp(app)), onDid: (d) => macros.did(d),
+  doubts, notesFor: (app) => notesLine(appNotes.forApp(app)), onDid: (d) => macros.did(d),
   firedReminders: () => firedReminders,
   allowActions: () => config.allowActions, skipAllow: () => !!config.allowActions && !!config.skipAllow, mode: () => config.mode, cards: () => askedVia !== 'phone', ask: askStep, openUrl, userName,
   ui: (m) => { if (!liveCall.holdDraw(m)) ui(m); },
@@ -1015,7 +1018,7 @@ handover.wrap(tools);
 // A new request: Classic starts one per message, a Live call one per turn of theirs. Per-turn Allows, screenshot and
 // window freshness, the ink and the hold after send_agent all go by it.
 let offering = null; // "Save it as a macro?" (offerMacro): it goes when a new request starts, so it never holds up that one's questions
-const startRequest = () => { offering?.abort(); return (requestNo = nextTurn()); };
+const startRequest = () => { offering?.abort(); doubts.start(); return (requestNo = nextTurn()); };
 
 // The step trail: plan_steps names the parts; a part marked "now" ticks off when the other tool calls of that
 // turn succeed, or shows the first error (in plain words) when one fails. No extra round trips for progress.

@@ -202,6 +202,8 @@ scripts/check.sh
 - The clicking and typing test has three more exercises in Drive (double-click, right-click menu, drag): 13 there, 10 in Background, where they would need the mouse.
 - **The helper says whether the last press did anything** (`changed` in the answer of `act`, `hands/changed.swift`): the window's controls and words before and after, and whether another
   window, menu, app or selection came up. Left out when it can't be told: a click into a field, a page that shares no words, or a page slow to read (over 0.15 s).
+- **The AI hears when its last step seems to have done nothing**, or when it typed the same text twice in a row (`core/donecheck.mjs`): a note with the result, until it looks
+  (`take_screenshot`, `read_window`) or a later step works. No second AI, as the owner decided. "Copy", "Save", "Play" and the like are left out: they often show nothing.
 
 ### 2026-12-25: Tasks with only Gemini, in a call and in Classic
 

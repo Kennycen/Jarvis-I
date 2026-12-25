@@ -19,6 +19,7 @@ if (a[0] === 'act') { const p = JSON.parse(a[1]); o = p.app === 'NoSuchAppJarvis
 if (a[0] === 'act') { const at = JSON.parse(a[1]).steps.findIndex((s) => s.do === 'click_text' && s.text === 'Send' && !(s.said ?? []).some((y) => y.kind === 'send' && y.label === 'Send')); if (at >= 0) o = { ok: false, needs: 'yes', kind: 'send', label: 'Send', at, done: [], error: 'Stopped before Send' }; }
 // Live progress on stderr, as the real helpers write it: where each step lands, what it types, when it takes the cursor.
 if (a[0] === 'act' && JSON.parse(a[1]).app === 'HalfDoneTest') o = { ok: false, error: 'Step 2: no text field called "Plus".', done: ['clicked "Two"'] };
+if (a[0] === 'act' && JSON.parse(a[1]).app === 'StillTest') o = { ok: true, done: ['clicked "Next"'], window: win, controls: [], texts: ['Hello'], changed: false };
 if (a[0] === 'act' && JSON.parse(a[1]).app === 'HopTest') {
   for (const d of [{ ev: 'start', window: win, steps: 3 }, { ev: 'step', i: 0, do: 'click', label: 'Save', bounds: [100, 200, 80, 24] }, { ev: 'step', i: 1, do: 'key', label: 'cmd+a' },
     { ev: 'borrow' }, { ev: 'step', i: 2, do: 'type', label: '', text: 'my secret words', bounds: [300, 400, 200, 30] }, { ev: 'return' }]) console.error('@' + JSON.stringify(d));
@@ -39,6 +40,16 @@ const tool = (n) => tools.find((t) => t.name === n);
 const calls = () => fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
 const ctx = { toolCallId: 't1' };
 
+{ // The last click changed nothing the helper can read: the AI hears it before the window's contents, until it has looked.
+  const { createDoubts } = await import('../../src/core/donecheck.mjs');
+  const doubts = createDoubts(), t = (n) => made.tools.find((x) => x.name === n);
+  const made = createTools({ allowActions: () => true, ui: () => {}, ask: async () => false, openUrl: noop, onCommitments: noop, showList: noop, fmtWhen: String, commitmentsText: () => '', userName: 'Test', doubts });
+  const press = () => t('act_in_app').execute({ target: 'StillTest', steps: [{ do: 'click_text', text: 'Next' }] }, ctx);
+  assert.match(await press(), /^In TextEdit: clicked "Next"\.\nNot confirmed: nothing I can read [^\n]*\nNow showing: /);
+  assert.equal(doubts.open(), 'still');
+  await t('take_screenshot').execute({ target: 'front' }, ctx); assert.equal(doubts.open(), null, 'a picture is a look');
+  await press(); await t('read_window').execute({ target: 'front' }, ctx); assert.equal(doubts.open(), null, 'so is reading the window');
+}
 // read_window / take_screenshot inside act_in_app steps are dropped, not a failed call.
 fs.writeFileSync(log, '');
 const r = await tool('act_in_app').execute({ target: 'TextEdit', steps: [{ do: 'key', key: 'cmd+end' }, { do: 'read_window' }, { do: 'type', text: 'hi' }] }, ctx);

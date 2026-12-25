@@ -15,6 +15,7 @@ import { privateTurn } from '../safety/privateapp.mjs';
 import { killTree } from './proctree.mjs';
 import { missHint } from './misshint.mjs';
 import { clickVerb, cutRepeats, dryRunText, riskQuestion, runPlan } from './actplan.mjs';
+import { createDoubts } from './donecheck.mjs';
 import { mayStartEarly, sameStep } from './earlystep.mjs';
 import { CARDS, DrawArgs, LIMITS, checkDraw, createLists, createParts, createPhotos, describeParts, faviconFor, pickTextMatch, quizNote, resolveTargets, wholeLines } from '../screen/draw.mjs';
 import { plain } from '../memory/intro.mjs';
@@ -325,7 +326,8 @@ export function oneYesNoAtATime(ask) {
   };
 }
 
-export function createTools({ builtins = null, allowActions, leaving = () => false, notesFor = () => '', ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, rememberAllow = true, cards = () => true, jobs = null, skills = null, mode = () => DEFAULT_MODE, onDid = () => {}, outside = false }) {
+export function createTools({ builtins = null, allowActions, leaving = () => false, notesFor = () => '', ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, rememberAllow = true, cards = () => true, jobs = null, skills = null, mode = () => DEFAULT_MODE, onDid = () => {}, outside = false, doubts = createDoubts() }) {
+  // doubts: whether the last step in an app may not have worked (donecheck.mjs).
   // builtins: the built-in abilities, when not the usual ones (tests).
   // outside: these tools are for another AI app's task (connections/outside.mjs): open takes apps and web pages only.
   // cards: whether an ability may put a card of its own on the screen (the weather); a background agent may not, nor a request from the phone, whose user isn't at this screen.
@@ -461,6 +463,7 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
       return read();
     });
     lastRead = { win: res.window.id, app: res.window.app, controls: res.controls, turn };
+    doubts.looked();
     const others = (all?.windows ?? []).filter((w) => w.app === res.window.app && w.id !== res.window.id).length;
     const head = `${res.window.app}${res.window.title ? ` — ${res.window.title}` : ''}${others ? ` (front window; ${res.window.app} has ${others} more, which draw with text also searches)` : ''}`;
     const notes = noted(res.window.app);
@@ -1067,7 +1070,7 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
     {
       name: 'take_screenshot',
       description: "Look at the user's screen. target: 'front' = just the window they're working in (best default when they say 'this' or 'here'), an app name like 'browser', 'Safari', 'Figma' or 'Notes' (works even if it's hidden behind other windows), 'window:<id>' from list_windows, or 'screen' for everything.",
-      parameters: z.object({ target: z.string().optional() }), execute: screenshot,
+      parameters: z.object({ target: z.string().optional() }), execute: async (args, ctx) => { const shot = await screenshot(args, ctx); doubts.looked(); return shot; },
     },
     // The hands helper's tools: on macOS always (they explain what's missing), elsewhere when the helper is there.
     ...(process.platform === 'darwin' || HANDS ? [
@@ -1183,7 +1186,7 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
             // Typing the helper couldn't read back (a field with no value to check, hands/main.swift TYPED_UNCONFIRMED):
             // it may not have landed, so the model looks before saying anything was sent.
             const note = ((res.done ?? []).some((d) => /couldn't confirm the field took it/.test(d))
-              ? '\nNot confirmed: the typed text couldn\'t be read back, so it may not be there. take_screenshot and check the text is in the field (or posted, with the box cleared) before telling the user it was done, sent or replied; if it isn\'t, say so.' : '') + cut;
+              ? '\nNot confirmed: the typed text couldn\'t be read back, so it may not be there. take_screenshot and check the text is in the field (or posted, with the box cleared) before telling the user it was done, sent or replied; if it isn\'t, say so.' : '') + doubts.acted({ steps: mapped, changed: res.changed }) + cut;
             if (!res.controls) return `In ${res.window.app}: ${res.done.join(', ')}.${note}`;
             lastRead = { win: res.window.id, app: res.window.app, controls: res.controls, turn };
             return `In ${res.window.app}: ${res.done.join(', ')}.${note}\nNow showing: ${res.window.title || res.window.app}\n${controlList(res.controls, res.texts)}`;
