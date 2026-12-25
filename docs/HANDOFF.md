@@ -199,6 +199,7 @@ scripts/check.sh
   script, installer or app from outside Applications, as with `open`; when the file can't be told it asks, for each one (`hands/opens.swift`). Mac only: refused elsewhere.
 - **Dragging** (`{do:'drag', text|id|x,y, to}`, `hands/drag.swift`): one thing onto another in the same window, always with the real mouse, so Background asks for it. If the user takes the
   mouse or presses Stop on the way, it goes back to where it was. Dropping on a Trash asks like a delete; dropping a file on a downloaded app in the Finder is refused. Macros don't keep a drag.
+- The clicking and typing test has three more exercises in Drive (double-click, right-click menu, drag): 13 there, 10 in Background, where they would need the mouse.
 
 ### 2026-12-25: Tasks with only Gemini, in a call and in Classic
 

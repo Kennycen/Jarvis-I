@@ -1445,7 +1445,7 @@ async function playMacro(m, { byVoice = false, via = null } = {}) {
 // The practice test (practice/run.mjs), from the General page: it runs like a request, so Stop, Esc and a new one end it.
 const actTool = tools.find((t) => t.name === 'act_in_app');
 const practice = createPractice({
-  open: (u) => openUrl(u), begin: startRequest, log: (kind, data) => logLine(kind, data), changed: () => panel(),
+  open: (u) => openUrl(u), begin: startRequest, log: (kind, data) => logLine(kind, data), changed: () => panel(), mode: () => config.mode,
   act: (args, signal) => actTool.execute(args, { signal, toolCallId: `practice:${requestNo}` }),
 });
 async function playPractice() {

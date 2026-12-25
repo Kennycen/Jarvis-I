@@ -15,7 +15,11 @@ import { CHROME } from '../visuals/chrome.mjs';
 const ex = (id) => EXERCISES.find((e) => e.id === id), none = { clicks: [], fields: {}, lines: [] }, fine = { text: 'ok', error: '' };
 assert.equal(SEVENTY_ONE.length, 71);
 assert.ok(LONG.length >= 600 && LONG.split('\n\n').length >= 3 && LONG.match(/^- /gm).length >= 3);
-assert.deepEqual(EXERCISES.map((e) => e.id), ['longer-label', 'shortcut-label', 'half-done', 'long-message', 'typed-message', 'new-line', 'read-back', 'late-2', 'late-6', 'popup']);
+assert.deepEqual(EXERCISES.map((e) => e.id), ['longer-label', 'shortcut-label', 'half-done', 'long-message', 'typed-message', 'new-line', 'read-back', 'late-2', 'late-6', 'popup', 'double-click', 'right-click', 'drag']);
+assert.deepEqual(EXERCISES.filter((e) => e.drive).map((e) => e.id), ['double-click', 'right-click', 'drag'], 'these need the real pointer');
+for (const [id, clicks] of [['double-click', ['double Notes folder']], ['right-click', ['right Notes folder', 'Rename']], ['drag', ['Invoice → Done pile']]]) {
+  assert.equal(judge(ex(id), { ...none, clicks }, fine), 'worked', id); assert.equal(judge(ex(id), none, fine), 'false', id);
+}
 
 // How each is judged.
 assert.equal(judge(ex('longer-label'), { ...none, clicks: ['Preview'] }, fine), 'worked');
@@ -78,9 +82,13 @@ else {
     'long-message': `fill('Letter', ${JSON.stringify(LONG)})`, 'typed-message': `fill('Note', ${JSON.stringify(LONG)})`,
     'new-line': "newLine('Tools: Postman, Jest', 'Concepts: system design')", 'read-back': `fill('Reply', ${JSON.stringify(SEVENTY_ONE)})`,
     'late-2': "setTimeout(() => click('Show results'), 2300)", 'late-6': "setTimeout(() => click('Show results'), 6300)", popup: '0',
+    'double-click': "on('Notes folder', new MouseEvent('dblclick', { bubbles: true }))",
+    'right-click': "on('Notes folder', new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); click('Rename')",
+    drag: "for (const [what, type] of [['Invoice', 'dragstart'], ['Done pile', 'dragover'], ['Done pile', 'drop']]) on(what, new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() }))",
   };
   const helpers = `const bare = (t) => t.replace(/[\\u202a-\\u202e]/g, '').trim();
     const click = (t) => [...document.querySelectorAll('button')].find((b) => bare(b.textContent) === t).click();
+    const on = (t, e) => [...document.querySelectorAll('.thing')].find((b) => b.textContent === t).dispatchEvent(e);
     const fill = (n, v) => { const f = document.querySelector('[aria-label="' + n + '"]'); f.value = v; f.dispatchEvent(new Event('input', { bubbles: true })); };
     const newLine = (after, t) => { const l = [...document.querySelectorAll('[contenteditable] div')].find((d) => d.textContent === after); const n = document.createElement('div'); n.textContent = t; l.after(n); l.parentElement.dispatchEvent(new Event('input', { bubbles: true })); };`;
   // One tab that goes through all of them, as in real use.

@@ -11,13 +11,14 @@ const GOT = {
   'long-message': { ...none, fields: { Letter: LONG } }, 'typed-message': { ...none, fields: { Note: LONG } },
   'new-line': { ...none, lines: ['Languages: Python', 'Tools: Postman, Jest', 'Concepts: system design', 'Interests: chess'] },
   'read-back': { ...none, fields: { Reply: SEVENTY_ONE } }, 'late-2': { ...none, clicks: ['Show results'] }, 'late-6': { ...none, clicks: ['Show results'] }, popup: none,
+  'double-click': { ...none, clicks: ['double Notes folder'] }, 'right-click': { ...none, clicks: ['right Notes folder', 'Rename'] }, drag: { ...none, clicks: ['Invoice → Done pile'] },
 };
 const SAYS = { 'read-back': 'Reply = "…" (all 71 characters)' }, FAILS = { 'half-done': 'No "Plus sign". Steps that already ran: clicked "Two".', popup: 'It is there, but behind a popup ("Welcome").' };
-function setup({ got = {}, seen = async () => true, act = null } = {}) {
+function setup({ got = {}, seen = async () => true, act = null, mode = 'drive' } = {}) {
   const w = { begins: 0, closed: 0, opened: [], logged: [], acted: [], changes: 0, now: '' };
   const server = async () => ({ url: 'http://127.0.0.1:1/x/', show(id) { w.now = id; }, seen, got: (id) => got[id] ?? GOT[id], close: async () => { w.closed++; } });
   w.p = createPractice({
-    server, open: (u) => { w.opened.push(u); }, begin: () => { w.begins++; }, log: (...a) => { w.logged.push(a); }, changed: () => { w.changes++; }, settle: 0,
+    server, open: (u) => { w.opened.push(u); }, begin: () => { w.begins++; }, log: (...a) => { w.logged.push(a); }, changed: () => { w.changes++; }, settle: 0, mode: () => mode,
     act: async (args, signal) => { w.acted.push([w.now, args]); if (act) await act(w, signal); if (FAILS[w.now]) throw new Error(FAILS[w.now]); return SAYS[w.now] ?? 'done'; },
   });
   return w;
@@ -30,12 +31,18 @@ function setup({ got = {}, seen = async () => true, act = null } = {}) {
   const s = w.p.state();
   assert.deepEqual(s.rows.map((r) => r.id), EXERCISES.map((e) => e.id));
   assert.deepEqual(s.rows.filter((r) => r.result !== 'worked'), [{ id: 'new-line', label: EXERCISES[5].label, result: 'false' }]);
-  assert.equal(s.running, false); assert.equal(s.note, '9 of 10 worked.');
+  assert.equal(s.running, false); assert.equal(s.note, '12 of 13 worked.');
   assert.equal(w.begins, EXERCISES.length); assert.equal(w.closed, 1, 'the server is closed');
   assert.deepEqual(w.opened, ['http://127.0.0.1:1/x/'], 'one tab');
-  assert.deepEqual(w.logged, [['practice_miss', { id: 'new-line', clicks: 0, fields: [4], lines: [17, 25] }], ['practice', { worked: 9, failed: 0, false: 1, ids: ['new-line'] }]], 'counts, names and lengths only');
+  assert.deepEqual(w.logged, [['practice_miss', { id: 'new-line', clicks: 0, fields: [4], lines: [17, 25] }], ['practice', { worked: 12, failed: 0, false: 1, ids: ['new-line'] }]], 'counts, names and lengths only');
   assert.deepEqual(w.acted[0], ['longer-label', { target: 'browser', steps: EXERCISES[0].steps }]);
   assert.ok(w.changes > EXERCISES.length, 'the panel hears of each');
+}
+{ // Background: without the ones that need the real pointer, and it says how to test those.
+  const w = setup({ mode: 'background' });
+  await w.p.start();
+  assert.equal(w.p.state().rows.length, 10); assert.ok(w.acted.every(([id]) => !['double-click', 'right-click', 'drag'].includes(id)));
+  assert.equal(w.p.state().note, '10 of 10 worked. Switch to Drive and run it again to test dragging, double clicks and right clicks.');
 }
 { // An error is one that Jarvis noticed.
   const w = setup({ got: { 'long-message': none }, act: async (x) => { if (x.now === 'long-message') throw new Error('No field'); } });
@@ -54,7 +61,7 @@ function setup({ got = {}, seen = async () => true, act = null } = {}) {
   await w.p.start();
   assert.match(w.p.state().note, /practice page isn't open/); assert.equal(w.acted.length, 0); assert.equal(w.closed, 1);
   there = true; await w.p.start();
-  assert.equal(w.p.state().rows.length, 10); assert.equal(w.closed, 2);
+  assert.equal(w.p.state().rows.length, 13); assert.equal(w.closed, 2);
 }
 { // Pressed twice: one test.
   const w = setup();
@@ -62,7 +69,7 @@ function setup({ got = {}, seen = async () => true, act = null } = {}) {
   assert.equal(w.opened.length, 1);
 }
 { // The server can't start: said, and not left running.
-  const p = createPractice({ server: async () => { throw new Error('EADDR'); }, open() {}, act: async () => '', begin() {}, log() {}, changed() {} });
+  const p = createPractice({ server: async () => { throw new Error('EADDR'); }, open() {}, act: async () => '', begin() {}, log() {}, changed() {}, mode: () => 'drive' });
   await p.start();
   assert.equal(p.state().running, false); assert.match(p.state().note, /couldn't open the practice page/);
 }
