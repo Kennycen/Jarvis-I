@@ -1,7 +1,7 @@
 // When Jarvis may doubt that its last step worked (core/donecheck.mjs): what starts a doubt, what ends it, and what is
 // said. Run: npm test -- donecheck
 import assert from 'node:assert/strict';
-import { STILL_NOTE, TWICE_NOTE, createDoubts } from '../../src/core/donecheck.mjs';
+import { DOUBT_LINE, DOUBT_ROW, STILL_NOTE, TWICE_NOTE, createDoubts, gateFinish } from '../../src/core/donecheck.mjs';
 
 const click = (text) => [{ do: 'click_text', text }], type = (text) => [{ do: 'type', text }];
 const logged = [], d = createDoubts({ log: (...a) => logged.push(a) });
@@ -23,4 +23,13 @@ d.acted({ steps: type('ok') }); assert.equal(d.acted({ steps: type('ok') }), '',
 const fill = [{ do: 'fill', field: 'To', text: 'Best, Sam' }];
 d.acted({ steps: fill }); assert.equal(d.acted({ steps: fill }), '', 'filling replaces what was there');
 assert.equal(createDoubts().acted({ steps: [], changed: false }), '');
+{ // A worker can't call it finished with a doubt open: refused once, then its row says so.
+  const doubts = createDoubts(), gate = gateFinish(doubts);
+  assert.equal(gate.refuse(), '');
+  doubts.acted({ steps: click('Next'), changed: false });
+  assert.match(gate.refuse(), /^Not finished yet: .*take_screenshot/); assert.equal(gate.refuse(), '', 'refused once, never stuck');
+  assert.equal(gate.mark({ needs_you: null }).needs_you, DOUBT_ROW); assert.equal(gate.mark({ needs_you: 'Sign in' }).needs_you, 'Sign in');
+  doubts.looked(); assert.equal(gate.mark({ needs_you: null }).needs_you, null);
+  assert.ok(DOUBT_ROW.length <= 70); assert.equal(DOUBT_LINE, "I couldn't check that the last step worked.");
+}
 console.log('done check tests: passed');

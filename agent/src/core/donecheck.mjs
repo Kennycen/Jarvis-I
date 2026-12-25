@@ -9,6 +9,10 @@
 
 export const STILL_NOTE = "\nNot confirmed: nothing I can read in the window changed after the last step. Look with take_screenshot before you say it worked. If it didn't, try another way; if you can't tell, say so.";
 export const TWICE_NOTE = '\nNot confirmed: this is the same text as you typed the time before, so it may be there twice. Look at the field before you say it is done, and take out the copy if there is one.';
+/** Said and shown at the end of a reply when the AI never looked. */
+export const DOUBT_LINE = "I couldn't check that the last step worked.";
+/** On a worker's row, as what it needs. */
+export const DOUBT_ROW = "Check it: I couldn't confirm the last step.";
 
 // These often work without showing anything.
 const QUIET = /(?<!\p{L})(copy|save|play|pause|mute|refresh)(?!\p{L})/iu;
@@ -38,5 +42,21 @@ export function createDoubts({ log = () => {} } = {}) {
     looked() { open = null; typed = []; },
     /** @returns {Doubt | null} */
     open: () => open,
+  };
+}
+
+/** Keeps a worker from calling it finished with a doubt open: refused once, so it is never stuck; then its row says so.
+ *  @param {{ open: () => Doubt | null }} doubts */
+export function gateFinish(doubts) {
+  let refused = false;
+  return {
+    /** Why it can't finish yet, or ''. */
+    refuse() {
+      if (refused || !doubts.open()) return '';
+      refused = true;
+      return "Not finished yet: nothing shows that your last step worked. Look with take_screenshot, put it right if it didn't, then call finish again.";
+    },
+    /** @template {{ needs_you: string | null }} R @param {R} result @returns {R} */
+    mark: (result) => (doubts.open() && !result.needs_you ? { ...result, needs_you: DOUBT_ROW } : result),
   };
 }

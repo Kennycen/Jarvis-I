@@ -31,16 +31,20 @@ const OPERATOR = [
   ['finish', { outcome: 'The Cards editor needs Video + first.', report: 'The list behind the Cards window does not scroll; open Video + first.' }],
 ];
 
+// An operator whose last click changed nothing: finish is refused, then it looks (or doesn't), and finishes again.
+const next = ['act_in_app', { target: 'Chrome', steps: [{ do: 'click_text', text: 'Next' }] }], over = ['finish', { outcome: 'Pressed Next.', report: 'Pressed Next in Chrome.' }];
+const LOOKS = [next, over, ['take_screenshot', { target: 'front' }], over], NEVER_LOOKS = [next, over, over];
+
 export default class FakeAgent {
   constructor(o) { this.o = o; this.running = false; }
   steer() {}
   prompt(content) {
-    const o = this;
-    fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify({ prompt: typeof content === 'string' ? content : content[0].text, tools: o.o.tools.map((t) => t.name), system: o.o.system }) + '\n');
+    const o = this, prompt = typeof content === 'string' ? content : content[0].text;
+    fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify({ prompt, tools: o.o.tools.map((t) => t.name), system: o.o.system }) + '\n');
     async function* run() {
       o.running = true;
       let i = 0;
-      for (const [name, args] of /You work other apps/.test(o.o.system) ? OPERATOR : /wants an answer, not a file/.test(o.o.system) ? ANSWER : STEPS) {
+      for (const [name, args] of /Press Next and look/.test(prompt) ? LOOKS : /Press Next only/.test(prompt) ? NEVER_LOOKS : /You work other apps/.test(o.o.system) ? OPERATOR : /wants an answer, not a file/.test(o.o.system) ? ANSWER : STEPS) {
         const id = `t${++i}`;
         yield { type: 'tool_call_start', toolCallId: id, name, args };
         let isError = false, result;

@@ -204,6 +204,8 @@ scripts/check.sh
   window, menu, app or selection came up. Left out when it can't be told: a click into a field, a page that shares no words, or a page slow to read (over 0.15 s).
 - **The AI hears when its last step seems to have done nothing**, or when it typed the same text twice in a row (`core/donecheck.mjs`): a note with the result, until it looks
   (`take_screenshot`, `read_window`) or a later step works. No second AI, as the owner decided. "Copy", "Save", "Play" and the like are left out: they often show nothing.
+- **No bare "Done."**: when it never looked, the reply ends with "I couldn't check that the last step worked.", and a worker's `finish` is refused once; after that its row says
+  "Check it: I couldn't confirm the last step." In a Live call only the note goes out, because the call's AI does the talking.
 
 ### 2026-12-25: Tasks with only Gemini, in a call and in Classic
 

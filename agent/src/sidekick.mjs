@@ -12,7 +12,7 @@ import { BLOCK, SAFE, checkCamera, checkDrawAction, checkLink, checkMcpCall, che
 import { agentsRoot, createAgents, holdAfterLaunch, newsDesk, wantsAgent } from './agents/agents.mjs';
 import { callContext, callWorker, createHandover, whoDoes } from './agents/handover.mjs';
 import { agentEvents, retryWatch, stallWatch } from './core/agentstream.mjs';
-import { createDoubts } from './core/donecheck.mjs';
+import { DOUBT_LINE, createDoubts } from './core/donecheck.mjs';
 import { watchReply } from './core/earlystep.mjs';
 import { providerRegistry } from '@kenkaiiii/gg-ai';
 import { chatgptHere } from './models/foundsignin.mjs';
@@ -2138,6 +2138,10 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
     heldThought();
     if (hold != null) { hold += echo.flush(); release(); }
     { const t = echo.flush(); if (!launched) { reply.push(t); lastReply += t; } }
+    // Its last step may not have worked and it never looked: said, so "Done." isn't left alone. Not in lastReply, which
+    // decides whether the mic opens.
+    const unsure = !launched && !stalled && !controller.signal.aborted && !aside?.silent ? doubts.open() : null;
+    if (unsure) { reply.push(` ${DOUBT_LINE}`); logLine('unconfirmed', { turn, why: unsure }); }
     reply.finish();
     const held = cues?.flush(); if (held) showText(held);
     releaseBeat(false);
