@@ -4,7 +4,7 @@
 // from the window, the open chat must carry exactly the name asked for (before typing and again before sending), and
 // whatever can't be told for certain stops it. Return is pressed at most once per call, and the helper compares the whole text
 // box with the approved message right before it does.
-// Telegram is left out: its Mac apps hardly tell macOS what they show, so there is no way to check who the open chat is with.
+// Telegram is left out of this tool (its website works like any other page): its Mac apps hardly tell macOS what they show, so there is no way to check who the open chat is with.
 import { z } from 'zod';
 
 /** @typedef {import('../builtin.mjs').SkillEnv} SkillEnv */
@@ -244,7 +244,7 @@ export function createSendMessage(nap = (ms) => new Promise((r) => { setTimeout(
 
   return {
     name: 'send_message',
-    description: "Send a text message through Messages (iMessage, SMS) or WhatsApp on this Mac, to a person or group the user already has a chat with. Only when they clearly asked to send exactly this. to: the name as the app shows it, in full (\"Ana Smith\"); if you only know part of it, try that and it says which names there are. message: the exact text, as one line (line breaks become spaces), 500 characters at most; for a longer one, offer to shorten it. The app asks the user before sending, so don't ask in your reply. chat_open: true only after the user said they opened the right chat themselves. Only say it was sent when the result starts with \"Sent\"; otherwise tell them plainly what the result says, and never send it a second time by yourself. Telegram and other chat apps can't be used here: say so.",
+    description: "Send a text message through Messages (iMessage, SMS) or WhatsApp on this Mac, to a person or group the user already has a chat with. Only when they clearly asked to send exactly this. to: the name as the app shows it, in full (\"Ana Smith\"); if you only know part of it, try that and it says which names there are. message: the exact text, as one line (line breaks become spaces), 500 characters at most; for a longer one, offer to shorten it. The app asks the user before sending, so don't ask in your reply. chat_open: true only after the user said they opened the right chat themselves. Only say it was sent when the result starts with \"Sent\"; otherwise tell them plainly what the result says, and never send it a second time by yourself. This tool knows only those two apps, but you can still message anywhere else (Instagram, Telegram, Messenger, Discord, LinkedIn, or when they say to use the browser): open its website, or its app if they have it, and do it there with act_in_app.",
     parameters: z.object({
       app: z.enum(['messages', 'whatsapp']),
       to: z.string().min(1).max(70),

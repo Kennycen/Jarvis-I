@@ -93,6 +93,8 @@ try {
   const one = await call();
   assert.match(one.prompt, /Find me a hotel in Rome please/, 'the call knows what they typed');
   assert.match(one.prompt, /Hotel Artemide looks good/);
+  assert.match(one.prompt, /send_message \(only Messages and WhatsApp/, 'the messaging tool is not the only way to message');
+  assert.match(one.prompt, /Never say you can't use a site or an app before you tried/, 'a call tries first');
   await type('How many people did I say?'); // straight after hanging up: it waits for the summary being made
   assert.match(asked.at(-1), SUMMARY, 'the chat knows about the call');
   const shown = state(await next((m) => state(m)?.callNotes?.length === 1, 'the summary in the panel', one.at));
