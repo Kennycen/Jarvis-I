@@ -1,0 +1,50 @@
+// Looks at every step for what would read badly: words on top of each other, cut off or too small, too much at once. The
+// answers go back to the AI that wrote the program (agent/src/visuals/desk.mjs), so they say what to change.
+(() => {
+  const K = window.JarvisKit;
+  const SMALLEST = 13, ROOM = 330, SAID = 12;
+  const short = (s) => { const t = s.replace(/\s+/g, ' ').trim(); return `“${t.length > 40 ? `${t.slice(0, 39)}…` : t}”`; };
+
+  /** Every piece of text on the board, where it really is: { words, r, size, el }. */
+  function texts() {
+    const out = [], walk = document.createTreeWalker(K.fit, NodeFilter.SHOW_TEXT), range = document.createRange();
+    for (let n; (n = walk.nextNode());) {
+      const e = n.parentElement;
+      if (!n.data.trim() || e.closest('style, title, [aria-hidden="true"]')) continue;
+      range.selectNodeContents(n);
+      const r = range.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      const by = e.getScreenCTM ? Math.hypot(e.getScreenCTM().a, e.getScreenCTM().b) : 1; // a drawing's own units
+      out.push({ words: n.data, r, size: parseFloat(getComputedStyle(e).fontSize) * by, el: e });
+    }
+    return out;
+  }
+  const over = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 3;
+
+  function look() {
+    const found = [], all = texts(), b = K.board.getBoundingClientRect();
+    for (const t of all) {
+      if (t.size < SMALLEST - 0.2) found.push(`${short(t.words)} is too small to read: at least ${SMALLEST} px.`);
+      if (t.r.left < b.left - 1 || t.r.right > b.right + 1) found.push(`${short(t.words)} is outside the picture: use fewer or shorter words.`);
+      const box = t.el.closest('[data-box]');
+      if (box && (t.r.width > box.getBoundingClientRect().width + 1)) found.push(`${short(t.words)} is cut off: use fewer words.`);
+    }
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) if (all[i].el !== all[j].el && over(all[i].r, all[j].r)) found.push(`${short(all[i].words)} and ${short(all[j].words)} are on top of each other.`);
+    for (const t of K.things) if (!t.el.hidden && t.wrong) found.push(...t.wrong());
+    if (K.fit.offsetHeight > Math.max(K.board.clientHeight, ROOM)) found.push("There is too much at once: it doesn't fit. Show less, or spread it over more steps.");
+    return found;
+  }
+
+  K.check = () => {
+    if (K.failed) return [K.failed];
+    if (!K.things.length) return ['Nothing is drawn.'];
+    const at = K.at, found = new Map(); // what → the first step it's in
+    K.shots.forEach((s, n) => {
+      K.show(n);
+      if (s.line.length > K.LINE) found.set(`the line has ${s.line.length} letters: at most ${K.LINE}.`, n);
+      for (const p of look()) if (!found.has(p)) found.set(p, n);
+    });
+    K.go(at);
+    return [...found].slice(0, SAID).map(([p, n]) => (K.steps.length ? `Step ${n + 1}: ${p}` : p));
+  };
+})();

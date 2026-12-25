@@ -1,0 +1,49 @@
+/* How a visual looks. The colours and fonts are the app's (the variables at the top of ui/onboarding/onboarding.css), said
+   again here because nothing outside the sealed frame can be reached. */
+:root {
+  --bg: #020810; --panel: #04111d; --ink: #e4f8ff; --ink-2: #9fe3ff; --ink-3: #7cc4e6; --accent: #6fd6ff; --accent-hi: #a8e8ff;
+  --line: #1f5f82; --amber: #ffc46b; --lime: #a6ec8a; --coral: #ff9f8a;
+  --sans: "Saira", "Jarvis Arabic", system-ui, sans-serif; --mono: "Martian Mono", "Jarvis Arabic", ui-monospace, "SF Mono", Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; background: var(--panel); color: var(--ink); font: 500 15px/1.45 var(--sans); }
+main { height: 100%; display: flex; flex-direction: column; }
+.board { flex: 1; min-height: 0; overflow: auto; display: flex; padding: 12px 20px; }
+.fit { margin: auto; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 0.9em; }
+.words { margin: 0; text-align: center; max-width: 40em; overflow-wrap: anywhere; }
+.side { display: flex; width: 100%; gap: 1.5em; align-items: center; }
+.half { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 0.9em; }
+
+/* Meanings: a colour and always a sign or a line as well. */
+[data-mark="look"] { --mark: var(--accent-hi); } [data-mark="change"] { --mark: var(--amber); } [data-mark="done"] { --mark: var(--lime); }
+[data-mark="warn"] { --mark: var(--coral); } [data-mark="off"] { --mark: var(--line); }
+
+.cells { margin: 0; max-width: 100%; text-align: center; }
+figcaption { color: var(--ink-3); font-size: max(13px, 0.8em); margin-bottom: 0.2em; overflow-wrap: anywhere; }
+.row { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5em; direction: ltr; }
+.row.grid { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, auto)); }
+.cell { display: flex; flex-direction: column; align-items: center; min-width: 0; max-width: 9.5em; }
+.sign { height: 1.3em; line-height: 1.3em; color: var(--mark); font-weight: 700; }
+.value { min-width: 2.7em; max-width: 100%; padding: 0.5em 0.55em; border: 2px solid var(--line); background: #071c2c; font: 600 1em/1.3 var(--mono); overflow-wrap: anywhere; hyphens: auto; }
+.cell[data-mark] .value { border-color: var(--mark); color: var(--mark); }
+.cell[data-mark="off"] .value { color: var(--ink-3); border-style: dashed; }
+.note { max-width: 100%; margin-top: 0.2em; color: var(--ink-2); font-size: max(13px, 0.8em); line-height: 1.3; overflow-wrap: anywhere; hyphens: auto; }
+
+.controls { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 10px 20px; border-bottom: 1px solid #0f3550; }
+.control { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.foot { border-top: 1px solid #0f3550; padding: 8px 20px 12px; }
+.line { margin: 0 0 8px; min-height: 2.9em; display: flex; align-items: center; justify-content: center; text-align: center; overflow-wrap: anywhere; hyphens: auto; font-size: 17px; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+/* The label and its slider stay together on a narrow window. */
+.pace { display: flex; align-items: center; gap: 8px; }
+.count { min-width: 5.5em; text-align: center; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+label { color: var(--ink-2); font-size: 14px; }
+output { min-width: 2.5em; font: 600 14px var(--mono); }
+button, select { min-height: 30px; padding: 4px 14px; border: 1px solid var(--line); border-radius: 2px; background: #071c2c; color: var(--ink); font: 600 14px var(--sans); cursor: pointer; }
+button:hover, select:hover { border-color: var(--accent); }
+button[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+.play { min-width: 5em; background: var(--accent); border-color: var(--accent); color: #021018; }
+input { accent-color: var(--accent); } input[type="range"] { width: 120px; } input[type="checkbox"] { width: 18px; height: 18px; }
+:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
