@@ -1703,6 +1703,7 @@ case "--self-test":
     loadedChecks(check)
     opensChecks(check)
     dragChecks(check)
+    changedChecks(check)
     let win = { (id: Int, title: String, w: Double, h: Double) in Win(id: id, pid: 1, app: "App", title: title, x: 0, y: 0, w: w, h: h) }
     check("a small untitled button over the main window is passed over", mainWindow([win(1, "", 183, 88), win(2, "CapCut", 1800, 1066)])?.id == 2)
     check("even when the main window is untitled", mainWindow([win(1, "", 183, 88), win(2, "", 1800, 1066)])?.id == 2)
@@ -2055,7 +2056,15 @@ case "act":
         Thread.sleep(forTimeInterval: 0.15)
     }
     let quick = isQuick(plan, steps)
+    let readFrom = Date()
     var controls = quick ? [] : walk(app, w)
+    // How the window was right before the last press, to tell afterwards whether it did anything. Not on a page so big that
+    // one more look would be felt.
+    let judged = quick || (plan["more"] as? Bool) == true || Date().timeIntervalSince(readFrom) > 0.15 ? nil : lastPress(steps)
+    var lookBefore: (WindowLook, Around)?
+    func windowLook(_ app: AXUIElement, _ w: Win, _ controls: [(AXUIElement, [String: Any])], _ scan: TextScan) -> WindowLook {
+        WindowLook(win: w.id, title: w.title, controls: controls.map { controlLine($0.1) }, texts: pageText(app, w, cap: .max, scan: scan))
+    }
     var done: [String] = []
     progress(["ev": "start", "window": winInfo(w), "steps": steps.count])
     // What a step is about to touch (global points) and what it types. Password fields only send dots.
@@ -2160,6 +2169,7 @@ case "act":
         }
         guard let how = ClickHow(rawValue: s["how"] as? String ?? "single") else { out(["ok": false, "error": "Step \(i + 1): I don't know that kind of click.", "done": done]) }
         let clicked = how == .double ? "double-clicked" : how == .right ? "right-clicked" : "clicked"
+        if judged == i { lookBefore = (windowLook(app, w, walk(app, w), scanText(app, w, wantOff: false)), lookAround(app)) }
         switch what {
         case "focus", "click", "set", "press_button":
             guard let (e, info) = el(s) else { out(["ok": false, "error": "Step \(i + 1): no control with id \(s["id"] ?? "?"). Call read_window again.", "done": done]) }
@@ -2648,8 +2658,14 @@ case "act":
         // After a switch to a window the plan opened, show that one while it is still open.
         let w2 = (switched ? windows().first { $0.id == w.id } : nil) ?? resolve(target) ?? w
         let app2 = w2.pid == w.pid ? app : axApp(w2)
-        let now = settle(app2, w2).map { $0.1 }
-        out(["ok": true, "done": done, "window": winInfo(w2), "controls": now, "texts": pageText(app2, w2, cap: 2000)])
+        let now = settle(app2, w2), scan = scanText(app2, w2, wantOff: false)
+        var answer: [String: Any] = ["ok": true, "done": done, "window": winInfo(w2), "controls": now.map { $0.1 }, "texts": pageText(app2, w2, cap: 2000, scan: scan)]
+        if let (before, around) = lookBefore {
+            let after = lookAround(app2), newFocus = after.focus.map { f in around.focus.map { !CFEqual($0, f) } ?? true } ?? false
+            if aroundChanged(around, after, borrowed: borrowed != nil) { answer["changed"] = true }
+            else if let c = didChange(before, windowLook(app2, w2, now, scan), inField: newFocus && isEditable(after.focus)) { answer["changed"] = c }
+        }
+        out(answer)
     }
     out(["ok": true, "done": done, "window": winInfo(w)])
 
