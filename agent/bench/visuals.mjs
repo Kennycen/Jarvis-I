@@ -4,12 +4,16 @@
 //   node agent/bench/visuals.mjs                                  a try-out with the worked examples; no AI is asked
 //   node agent/bench/visuals.mjs gemini:gemini-3.8-flash          all ten, 20 requests at most
 //   node agent/bench/visuals.mjs gemini:gemini-3.8-flash gears    only that one (more names: more of them)
+//   MAX=10 node agent/bench/visuals.mjs …                         no more requests than that, all together
+// Gemini without a sign-in uses the key saved for Jarvis's voice, from the keychain.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { GEMINI_API_KEY_BASE_URL, claudeCodeEnv, getAuthStorageKeys, resolveClaudeCodeBinary } from '@kenkaiiii/gg-core';
 import { exactShot } from '../src/core/brain.mjs';
+import { createSecrets } from '../src/safety/secrets.mjs';
 import { createVisualDesk } from '../src/visuals/desk.mjs';
 import { EXAMPLES } from '../src/visuals/examples.mjs';
 import { CHROME, pageFor, runInChrome } from '../tests/visuals/chrome.mjs';
@@ -32,10 +36,25 @@ export const QUESTIONS = [
   { id: 'family-tree', what: 'A family tree of three generations: grandparents Ann and Bo, their children Cleo and Dan, and Cleo\'s children Eva and Finn', goal: 'Who is whose child, and who are cousins or siblings' },
 ];
 
-/** The same ask, which refuses after so many requests. @param {Ask} ask @param {number} max @returns {Ask} */
+/** The same ask, which refuses after so many requests, and after the AI turned one away (no key, or one it won't take). @param {Ask} ask @param {number} max @returns {Ask} */
 export function limited(ask, max) {
-  let n = 0;
-  return async (o) => { if (n >= max) throw new Error(`the limit of ${max} requests is reached`); n++; return ask(o); };
+  let n = 0, away = false;
+  return async (o) => {
+    if (away) throw new Error('not sent: the AI turned away an earlier request');
+    if (n >= max) throw new Error(`the limit of ${max} requests is reached`);
+    n++;
+    try { return await ask(o); } catch (e) { away ||= /\b40[13]\b/.test(String(e)); throw e; }
+  };
+}
+
+/** The key for an AI, or a plain error before anything is sent. @param {{ auth: { resolveCredentials: Function }, provider: string, model: string, secrets: { get: (name: string) => Promise<string | null> } }} o
+ *  @returns {Promise<{ accessToken: string, accountId?: string, baseUrl?: string }>} */
+export async function keyFor({ auth, provider, model, secrets }) {
+  try { return await auth.resolveCredentials(provider, { storageKeys: getAuthStorageKeys(/** @type {any} */ (provider), model) }); } catch (e) {
+    const key = provider === 'gemini' ? await secrets.get('gemini-tts') : null;
+    if (key) return { accessToken: key, baseUrl: GEMINI_API_KEY_BASE_URL };
+    throw new Error(`${provider} isn't connected in Jarvis: ${/** @type {Error} */ (e).message}`);
+  }
 }
 
 /** A picture of four moments of a visual, the first to the last. @param {string} program @param {string} lang @param {number} steps @param {string} file */
@@ -93,13 +112,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     questions = EXAMPLES.map((e, i) => ({ id: `example-${i + 1}`, what: e.ask, goal: '' }));
     ask = async ({ text }) => EXAMPLES.find((e) => text.includes(e.ask))?.answer ?? '';
   } else {
-    const { getAuthStorageKeys } = await import('@kenkaiiii/gg-core'), { openAuth } = await import('../src/models/providers.mjs');
+    const { openAuth } = await import('../src/models/providers.mjs');
     const provider = spec.slice(0, spec.indexOf(':')), model = spec.slice(spec.indexOf(':') + 1), auth = openAuth();
+    // Claude with their Claude sign-in goes through Claude Code, as in the app (claudeCodeRoute in sidekick.mjs).
+    const claude = provider === 'anthropic' && (await auth.hasClaudeCodeLogin().catch(() => false)) ? resolveClaudeCodeBinary() : null;
+    const cc = claude ? { executable: claude, env: claudeCodeEnv() } : null;
+    const creds = cc ? { accessToken: '' } : await keyFor({ auth, provider, model, secrets: createSecrets({ hands: '/Applications/Jarvis.app/Contents/MacOS/jarvis-hands' }) });
     if (only.length) questions = QUESTIONS.filter((q) => only.includes(q.id));
-    ask = (o) => exactShot({ ...o, provider, model, cc: null, cwd: out, chatThinking: 'low',
-      credsFor: (/** @type {string} */ m) => auth.resolveCredentials(/** @type {any} */ (provider), { storageKeys: getAuthStorageKeys(/** @type {any} */ (provider), m) }) });
+    ask = (o) => exactShot({ ...o, provider, model, cc, cwd: out, chatThinking: 'low', credsFor: async () => creds });
   }
-  const rows = await round({ questions, out, ask: limited(ask, questions.length * 2), each: (r) => console.log(`${r.id}: ${r.result}, ${r.seconds} s${r.error ? `, ${r.error}` : ''}`) });
+  const rows = await round({ questions, out, ask: limited(ask, Math.min(questions.length * 2, Number(process.env.MAX) || Infinity)), each: (r) => console.log(`${r.id}: ${r.result}, ${r.seconds} s${r.error ? `, ${r.error}` : ''}`) });
   fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify(rows, null, 2));
   console.table(rows.map(({ id, result, requests, seconds, steps, title }) => ({ id, result, requests, seconds, steps, title })));
   console.log(`Pictures and programs: ${out}`);

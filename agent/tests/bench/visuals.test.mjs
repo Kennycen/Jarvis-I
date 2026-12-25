@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { QUESTIONS, limited, round } from '../../bench/visuals.mjs';
+import { QUESTIONS, keyFor, limited, round } from '../../bench/visuals.mjs';
 import { EXAMPLES } from '../../src/visuals/examples.mjs';
 import { CHROME } from '../visuals/chrome.mjs';
 
@@ -18,6 +18,20 @@ await assert.rejects(ask({}), /busy/);
 assert.equal(await ask({}), 'x');
 await assert.rejects(ask({}), /limit of 2 requests/);
 assert.equal(asked, 2);
+
+// Turned away once: the rest isn't sent.
+let sent = 0;
+const refused = limited(async () => { sent++; throw new Error('Gemini API error (403): Permission denied'); }, 20);
+await assert.rejects(refused({}), /403/); await assert.rejects(refused({}), /turned away/);
+assert.equal(sent, 1);
+
+// Without a key nothing is sent. Gemini may use the key saved for the voice, as the app does the other way round.
+const nobody = { resolveCredentials: async () => { throw new Error('Not logged in'); } }, saved = (key) => ({ get: async () => key });
+await assert.rejects(keyFor({ auth: nobody, provider: 'gemini', model: 'gemini-3.8-flash', secrets: saved(null) }), /gemini isn't connected/);
+await assert.rejects(keyFor({ auth: nobody, provider: 'openai', model: 'x', secrets: saved('k') }), /openai isn't connected/);
+const voice = await keyFor({ auth: nobody, provider: 'gemini', model: 'gemini-3.8-flash', secrets: saved('k') });
+assert.equal(voice.accessToken, 'k'); assert.match(String(voice.baseUrl), /^https:\/\/generativelanguage\.googleapis\.com/);
+assert.deepEqual(await keyFor({ auth: { resolveCredentials: async () => ({ accessToken: 'own' }) }, provider: 'gemini', model: 'gemini-3.8-flash', secrets: saved('k') }), { accessToken: 'own' });
 
 if (!CHROME) { console.log('visuals bench tests: skipped, no Chrome'); process.exit(0); }
 // One that is right at once, one that needs the second try, one that never works.
