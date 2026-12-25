@@ -165,7 +165,7 @@ assert.match(side, /Filling something in from what you know about \$\{userName\}
 // found, and never wipe the doc.
 assert.match(side, /Filling something in[^\n]*the line below its question[^\n]*click_text on the question, key down, key end, then type the value[^\n]*take_screenshot once and click_at[^\n]*Never select all or delete/, 'answers on the line below, pixels as a fallback');
 assert.match(liveLine, /for a form, each field with its value, looked up first/, 'the operator is given the values');
-assert.match(liveLine, /after two steps the app stops you/); assert.match(liveLine, /Nobody else can take over a longer task right now, so do it yourself/, 'without a worker it carries on as before');
+assert.match(liveLine, /after two steps the app stops you/); assert.match(liveLine, /Longer tasks are yours too: do every step yourself/, 'without another AI it does the whole task');
 // v0.2.9 (Live and Classic, 2026-11-27): it clicked a bare "-" (every dash on the page matches), pressed control+a on
 // a Mac, and wrote the name as found in one note while the business card names him differently. Click the question,
 // never the dash; cmd on a Mac; the exact value as found, the business card's name when notes differ.

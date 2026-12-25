@@ -426,7 +426,11 @@ export function createAgents({ fork, ui, config, root, userName = 'The user', ru
     else if (m.t === 'turn') {
       p.event = now(); a.turns++; a.tokens.in += m.usage?.in ?? 0; a.tokens.out += m.usage?.out ?? 0;
       if (a.turns > LIMITS.turns) stop(a.id, { state: 'failed', reason: `Used all its ${LIMITS.turns} turns` });
-    } else if (m.t === 'plan') { p.event = now(); a.step = one(m.text, 60); update(a); }
+    } else if (m.t === 'plan') { p.event = now(); a.step = p.step = one(m.text, 60); update(a); }
+    else if (m.t === 'retry') { // its AI is busy: the row says so, instead of only turning
+      p.event = now(); a.step = m.reason === 'rate_limit' ? 'Too many requests this minute, waiting' : 'Its AI is busy, trying again'; update(a);
+      log('agent_retry', { id: a.id, provider: a.model?.provider, reason: m.reason, attempt: m.attempt });
+    } else if (m.t === 'going') { p.event = now(); a.step = p.step ?? ''; update(a); }
     else if (m.t === 'ask' && config.skipAllow?.() && !m.always && !a.outside) {
       // "Skip Allow prompts": the agent's yes/no is answered yes here, and nothing else changes (BLOCK verdicts never ask).
       if (p.child.connected) p.child.send({ t: 'reply', id: m.id, value: true });
@@ -484,7 +488,7 @@ export function createAgents({ fork, ui, config, root, userName = 'The user', ru
       }
     }
     tell(a.state === 'done' ? 'done' : a.state === 'failed' ? 'fail' : 'gone', a);
-    log('agent_end', { id: a.id, provider: a.model?.provider, state: a.state, reason: a.reason ?? null, turns: a.turns, in: a.tokens.in, out: a.tokens.out, ms: a.workMs });
+    log('agent_end', { id: a.id, type: a.type, provider: a.model?.provider, state: a.state, reason: a.reason ?? null, turns: a.turns, in: a.tokens.in, out: a.tokens.out, ms: a.workMs });
   }
   // A copy of each file it made goes where they asked; nothing there is overwritten.
   async function deliver(a) {

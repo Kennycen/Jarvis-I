@@ -10,13 +10,14 @@ import { ClaudeCodeAgent, claudeCodeInstaller, closeSpare } from './models/claud
 import { codexModels, probeCodex, resolveCodex } from './models/codex.mjs';
 import { BLOCK, SAFE, checkCamera, checkDrawAction, checkLink, checkMcpCall, checkOpen, checkPhoneAction, checkRead, checkWrite, isYes, toolLog } from './safety/safety.mjs';
 import { agentsRoot, createAgents, holdAfterLaunch, newsDesk, wantsAgent } from './agents/agents.mjs';
-import { callContext, createHandover, whoDoes } from './agents/handover.mjs';
-import { agentEvents, stallWatch } from './core/agentstream.mjs';
+import { callContext, callWorker, createHandover, whoDoes } from './agents/handover.mjs';
+import { agentEvents, retryWatch, stallWatch } from './core/agentstream.mjs';
 import { watchReply } from './core/earlystep.mjs';
 import { providerRegistry } from '@kenkaiiii/gg-ai';
 import { chatgptHere } from './models/foundsignin.mjs';
 import { takesPointer } from './core/panelaside.mjs';
 import { tapPlans } from './models/plantap.mjs';
+import { createPace, paceGemini } from './models/geminipace.mjs';
 import { CATALOG_PROVIDERS, createCatalogs } from './models/catalogs.mjs';
 import {
   AUTH_PROVIDERS, OPENAI_CHATGPT_KEY, apiKeyStorageKeys, claudeCodeEnv, dualAuthProvider, ensureClaudeCodeBinary, getAuthStorageKeys, getContextWindow, getDefaultModel, getModel,
@@ -845,7 +846,7 @@ let turnImage = null; // the picture sent with the request being answered, for s
 const skillsUsed = new Set(); // skills followed during the request being answered (the learning pass may improve one)
 const agents = createAgents({
   fork, ui, root: agentsRoot(), userName, runner: fileURLToPath(new URL('./agentrun.mjs', import.meta.url)),
-  safety: { checkRead, checkWrite: (p, h, o = {}) => checkWrite(p, h, { ...o, readOnly: rawDirs() }), checkOpen, checkLink }, log: (kind, data) => { logLine(kind, data); if (kind === 'agent_end') panel(); }, // a scheduled job's row shows how its run went
+  safety: { checkRead, checkWrite: (p, h, o = {}) => checkWrite(p, h, { ...o, readOnly: rawDirs() }), checkOpen, checkLink }, log: (kind, data) => { logLine(kind, data); if (kind === 'agent_end') { if (data.type === 'operator' && data.state === 'failed') handover.failed(); panel(); } }, // a scheduled job's row shows how its run went
   config: {
     model: agentModel, context: workerContext, why: (a, err) => (a.model?.provider && a.model.provider !== 'codex' ? outage(a.model.provider, 'answers', new Error(err))?.title : null), takeOver: workerTakeOver,
     subagent: (name) => { const s = config.subagents ? findSubagent(name, crewNow()) : null; return s ? { id: s.id, label: s.label, type: s.type, role: s.role, spec: s.spec.spec, slot: s.slot } : null; }, userWords: () => (!liveCall.open ? turnWords : busy ? '' : liveCall.said()), openUrl: (u) => openUrl(u), creds: (m) => credsFor(m.provider, m.model), mode: () => config.mode, allowActions: () => !!config.allowActions, skipAllow: () => !!config.allowActions && !!config.skipAllow, readOnly: rawDirs, image: () => turnImage,
@@ -1007,7 +1008,7 @@ guardTools(tools, { log: (kind, data) => logLine(kind, data), request: () => req
 // handed over isn't counted as one that failed.
 const handover = createHandover({
   request: () => requestNo, inCall: () => liveCall.open && !busy, log: (kind, data) => logLine(kind, data),
-  worker: () => { const w = workerPick(); return w ? { name: aiName(w.provider) } : null; },
+  worker: () => { const w = handsTo(); return w ? { name: aiName(w.provider) } : null; },
   working: () => agents.list().some((a) => a.type === 'operator' && a.state === 'working'),
 });
 handover.wrap(tools);
@@ -1147,7 +1148,7 @@ let frontNow = ''; // set just before each request (whereNow), with their notes 
 const crewLine = () => { const t = crewText(crewNow(), (sp) => modelName(sp.model), config.delegate); return t ? `${t}\n` : ''; };
 // live: for a Live call, with its own Voice line, and the facts the last Classic request used are left alone.
 // Other apps in a call: one-shot actions stay here; a longer task goes to an operator agent (handover.mjs), when one can run.
-const LIVE_VOICE_LINE = () => `- Voice: this is a Live call: ${userName} just talks, with nothing to hold, and you hear when they stop${HOTKEYS_OK ? `; a tap of ${talkWords()} hangs up` : ''}${MAC && keys().highlight ? `; holding ${highlightWords()} and circling something shows it to you` : ''}.${HANDS_OK ? `\n- Other apps in this call: do one click, one scroll or opening a link yourself, then take_screenshot after each step to check it worked before the next (nothing changed: try a different step, never the same one again). ${workerPick() ? `Anything longer goes to your operator (${aiName(workerPick().provider)}), who works on the screen while you keep talking: filling in a form, copying things from one app into another, several clicks in a row. Hand it over at the start; after two steps the app stops you and you must. Call send_agent with type operator and a complete brief: every app, page, name and value (for a form, each field with its value, looked up first), and only once it has started say one short line ("My operator's on it, I'll tell you when it's done"); if it fails, say plainly that it didn't start and why, then do it yourself. What was said in this call is passed on for you. While an operator works, don't use act_in_app yourself; tell_agent passes on changes, and when its news comes, tell them briefly.` : 'Nobody else can take over a longer task right now, so do it yourself, one step at a time.'}` : ''}`;
+const LIVE_VOICE_LINE = () => `- Voice: this is a Live call: ${userName} just talks, with nothing to hold, and you hear when they stop${HOTKEYS_OK ? `; a tap of ${talkWords()} hangs up` : ''}${MAC && keys().highlight ? `; holding ${highlightWords()} and circling something shows it to you` : ''}.${HANDS_OK ? `\n- Other apps in this call: do one click, one scroll or opening a link yourself, then take_screenshot after each step to check it worked before the next (nothing changed: try a different step, never the same one again). ${handsTo() ? `Anything longer goes to your operator (${aiName(handsTo().provider)}), who works on the screen while you keep talking: filling in a form, copying things from one app into another, several clicks in a row. Hand it over at the start; after two steps the app stops you and you must. Call send_agent with type operator and a complete brief: every app, page, name and value (for a form, each field with its value, looked up first), and only once it has started say one short line ("My operator's on it, I'll tell you when it's done"); if it fails, say plainly that it didn't start and why, then do it yourself. What was said in this call is passed on for you. While an operator works, don't use act_in_app yourself; tell_agent passes on changes, and when its news comes, tell them briefly.` : 'Longer tasks are yours too: do every step yourself, one at a time, until it is really done. Start no agent for them unless they ask for one.'}` : ''}`;
 const livePrompt = (context = '', { live = false } = {}) => {
   const facts = pickFacts(context, 40), total = listFacts().length;
   if (!live) lastFactIds = facts.map((f) => f.id);
@@ -1237,7 +1238,9 @@ const resumed = loadLatestSession().then((s) => { if (s && !session) session = s
 const BUDGET_CAP = 120_000;
 // Tokens per request: kept tight for a quick reply out loud. The ChatGPT plan has its own windows (accountId).
 let credsAccountId;
-const requestBudget = () => Math.min(config.lite ? LITE_BUDGET : BUDGET_CAP, getContextWindow(config.model, { provider: config.provider, ...(agentRoute === 'api' && credsAccountId ? { accountId: credsAccountId } : {}) }) * 0.5);
+// After Gemini's limit per minute was hit, less is sent for a while, so the next steps fit (models/geminipace.mjs).
+const pace = createPace(), geminiBudget = (tokens) => (config.provider === 'gemini' ? pace.budget(tokens) : tokens);
+const requestBudget = () => geminiBudget(Math.min(config.lite ? LITE_BUDGET : BUDGET_CAP, getContextWindow(config.model, { provider: config.provider, ...(agentRoute === 'api' && credsAccountId ? { accountId: credsAccountId } : {}) }) * 0.5));
 // Claude Code's session for this conversation, so a rebuilt agent continues it instead of starting over.
 let ccResume = null;
 const claudeCode = claudeCodeInstaller({
@@ -1257,6 +1260,8 @@ function workerPick() {
   const can = [h && pickOf(h.provider, h.model, 'computer'), ...chainOrder()].filter((p) => p?.provider && p.model && runnableSpec(p.provider, p.model) && !outages.of(p.provider, 'answers'));
   return firstFree(can, limits).pick;
 }
+/** Who a call hands a longer task to, null when it does it itself: with one AI for everything, that is the call. */
+const handsTo = () => callWorker(workerPick(), { talks: liveProvider(), picked: hybridActive() && !!config.heavy?.computer });
 /** What a worker started from a call is told besides its brief. The words only while calls and the chat share them. */
 function workerContext(brief) {
   if (!liveCall.open || busy) return '';
@@ -1373,6 +1378,7 @@ let credsBaseUrl;
 // Acting while a plan is still being written (core/earlystep.mjs): only in the chat, and only for the request under way.
 let planStep = null;
 const newReply = () => { const mine = planStep; return watchReply((first) => { if (mine && mine === planStep) mine(first); }); };
+paceGemini(providerRegistry, () => { pace.hit(); logLine('gemini_minute_limit', {}); });
 tapPlans(providerRegistry, newReply);
 
 // One run at a time: a new request waits for (or interrupts) the current one. Folding waits until none is left.
@@ -1967,6 +1973,8 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
   if (voice && intro) guideVoices.add(voice.id);
   const spoken = voice && new SpeechText((t) => voice.say(t), speech.localOpts?.());
   let stalled = false, watch = null, learnAfter = false, worked = false, aside = null;
+  let waitTag = null; // "waiting for Gemini (busy)" is on the screen
+  const waitOver = () => { if (waitTag) ui({ kind: 'agent', e: { type: 'tool_end', id: waitTag, isError: false } }); waitTag = null; };
   try {
     // Voice: a short first line before a tool ("On it, checking Paris.") is a beat: it's spoken, but not
     // shown, so the card or bubble starts with the answer. It shows after all if no tool follows.
@@ -2049,8 +2057,18 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
       if (hold != null || launched || ctl.signal.aborted) return; // meant for an agent, or stopped
       if (startEarly(first, ctl.signal)) { mark('early'); logLine('early_step', { turn, do: first.step.do }); }
     };
+    // The AI is busy or over its limit for this minute: a tag says so while the library tries again.
+    const tries = retryWatch({
+      onRetry: ({ reason, attempt, delayMs }) => {
+        logLine('retry', { turn, provider: config.provider, reason, attempt, delayMs });
+        if (waitTag) return;
+        waitTag = `wait-${turn}`;
+        ui({ kind: 'agent', e: { type: 'tool', id: waitTag, anim: { tool: 'run', variant: 'progress', label: 'waiting for', detail: `${aiName(config.provider)} (busy)` } } });
+      },
+      onOver: () => waitOver(),
+    });
     for await (const e of agentEvents(agent.prompt(content))) {
-      watch.event(e);
+      watch.event(e); tries.event(e);
       if (e.type === 'text_delta') {
         mark('text');
         const t = forMe(echo.push(thoughts.push(e.text)));
@@ -2162,7 +2180,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
       ui({ kind: 'agent', e: { type: 'error', message: msg, speech: voice?.id ?? null } });
     }
   } finally {
-    watch?.stop(); planStep = null;
+    watch?.stop(); planStep = null; waitOver();
     busy = false; turnVoice = null; turnImage = null;
     macros.end({ ok: worked }); if (worked) offerMacro().catch((e) => console.error('macro offer', e));
     stir(); saidCap = setTimeout(() => { saidPending = false; stir(); }, 90_000);

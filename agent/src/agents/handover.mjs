@@ -1,9 +1,14 @@
 // @ts-check
 // Who does what in a Live call. The call's model talks and does a step or two in an app itself; the rest of a longer task
 // goes to a worker: an operator agent (agents.mjs) on the "Computer use" model, else the chat's. The prompt alone didn't
-// make that happen, so act_in_app stops here after IN_CALL_STEPS. This only ever refuses a step: what the worker may do
+// make that happen, so act_in_app stops here after IN_CALL_STEPS. With one AI for everything the call does it all (callWorker). This only ever refuses a step: what the worker may do
 // is decided by the same mode and safety rules as always.
 import { redact, secretish } from '../core/brain.mjs';
+
+/** Who a call hands a longer task to; null: the call does it itself. The same service's chat model is no help: it is
+ *  the smaller one, and starts from nothing in the middle of a task. A model they picked for working in apps is.
+ *  @template {{ provider: string }} P @param {P | null} pick who could work @param {{ talks: string, picked?: boolean }} o talks: the call's service */
+export const callWorker = (pick, { talks, picked = false }) => (pick && (picked || pick.provider !== talks) ? pick : null);
 
 /** How many steps that change something a call does itself, per request. */
 export const IN_CALL_STEPS = 2;
@@ -65,6 +70,8 @@ export function createHandover({ request, inCall, worker, working = () => false,
   return {
     /** @param {any[]} tools */
     wrap(tools) { for (const t of tools) if (t.name === 'act_in_app' || t.name === 'send_agent') wrapOne(t); return tools; },
+    /** The worker started and then broke down: the call finishes this request itself. */
+    failed() { current().alone = true; },
     /** What the call did for this request, for the worker. */
     done: () => [...current().did],
   };

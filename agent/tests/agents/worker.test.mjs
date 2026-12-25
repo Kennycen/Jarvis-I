@@ -31,6 +31,11 @@ try {
   assert.equal(models[0][1].type, 'operator');
   assert.ok(!fs.readFileSync(path.join(a.dir, '.agent.json'), 'utf8').includes('Already done in the call'));
 
+  // Its AI is busy: its row says so instead of only turning, and then goes back to what it was doing.
+  children[0].emit('message', { t: 'plan', text: 'Opening Outlook' }); children[0].emit('message', { t: 'retry', reason: 'provider_error', attempt: 1 });
+  assert.match(mgr.get(a.id).step, /busy.*trying again/i); assert.deepEqual(logs.find(([k]) => k === 'agent_retry')[1], { id: a.id, provider: 'anthropic', reason: 'provider_error', attempt: 1 });
+  children[0].emit('message', { t: 'going' }); assert.equal(mgr.get(a.id).step, 'Opening Outlook');
+
   // Out of credit with no backup switched on: it stops, and says why in plain words.
   ends(children[0], '429 insufficient quota for org-1234');
   await until(() => mgr.get(a.id).state === 'failed' && logs.some(([k]) => k === 'agent_end'), 'it ends');

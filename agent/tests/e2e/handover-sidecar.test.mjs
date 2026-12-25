@@ -99,6 +99,17 @@ try {
   assert.match(first.prompt, /leave it as a draft\./); assert.match(first.prompt, /Already done in the call[^\n]*\n- Outlook: clicked "New mail"\n- Outlook: clicked "To"/);
   await until(() => lines(worker).some((l) => l.name === 'finish'), 'the worker finishing');
   await until(() => lines(told).some((m) => /news from your background agents/.test(JSON.stringify(m.item ?? ''))), 'its news in the call');
+  // One AI for everything: the same clicks, and the call does them all itself.
+  send({ type: 'live_toggle' }); await next((m) => m.msg?.kind === 'live' && m.msg.state === 'closed', 'hanging up');
+  from = send({ type: 'menu', id: 'model:openai:gpt-6.1-terra' });
+  assert.equal(state(await next((m) => state(m)?.model?.provider === 'openai', 'the other model', from)).whoDoes.line, 'OpenAI does it all.');
+  const before = answers().length, sessions = lines(told).filter((m) => m.type === 'session.update').length;
+  send({ type: 'live_toggle' });
+  await until(() => answers().length >= before + 3, 'the clicks of the second call');
+  assert.ok(answers().slice(before, before + 3).every((a) => a.output), JSON.stringify(answers().slice(before)));
+  assert.ok(clicked().includes('Subject'), 'the third click too');
+  const rules = lines(told).filter((m) => m.type === 'session.update')[sessions].session.instructions;
+  assert.match(rules, /Longer tasks are yours too/); assert.doesNotMatch(rules, /goes to your operator/);
   console.log('handover sidecar tests: passed');
 } finally {
   child.stdin.end(); child.kill();

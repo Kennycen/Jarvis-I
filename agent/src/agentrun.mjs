@@ -2,7 +2,7 @@
 // It talks to the sidecar over Node's IPC channel and exits when the sidecar goes away.
 //
 // in:  {t:'start', agent, model, content} {t:'reply', id, value} {t:'steer', text} {t:'allow', on} {t:'mode', mode} {t:'stop'}
-// out: {t:'beat'} {t:'tick'} {t:'tool', name} {t:'ui', m} (an operator's {kind:'hands'} overlay message) {t:'turn', usage} {t:'plan', text} {t:'ask', id, question} {t:'ask_cancel', id}
+// out: {t:'beat'} {t:'tick'} {t:'tool', name} {t:'ui', m} (an operator's {kind:'hands'} overlay message) {t:'turn', usage} {t:'retry', reason, attempt} {t:'going'} {t:'plan', text} {t:'ask', id, question} {t:'ask_cancel', id}
 //      {t:'creds', id} {t:'finish', result} {t:'end', ok, error?}
 import { Agent } from '@kenkaiiii/gg-agent';
 import { registerRuntimeModels } from '@kenkaiiii/gg-core';
@@ -11,7 +11,9 @@ import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
 import { ClaudeCodeAgent } from './models/claudecode.mjs';
 import { CodexAgent } from './models/codex.mjs';
-import { agentEvents } from './core/agentstream.mjs';
+import { providerRegistry } from '@kenkaiiii/gg-ai';
+import { agentEvents, retryWatch } from './core/agentstream.mjs';
+import { createPace, paceGemini } from './models/geminipace.mjs';
 import { createTools } from './core/tools.mjs';
 import { guardTools } from './core/loopguard.mjs';
 import { DEFAULT_MODE, cleanMode, isStronger } from './safety/modes.mjs';
@@ -127,10 +129,11 @@ async function run({ agent: a, model: md, content }) {
   ];
   if (md.modelInfo) registerRuntimeModels([md.modelInfo]);
   const ctl = new AbortController();
-  const budget = (md.budget ?? 100_000) * 3.6;
+  const pace = createPace();
+  paceGemini(providerRegistry, () => pace.hit());
   const common = {
     model: md.model, system: agentSystem(a.type, { dir: a.dir, userName: a.userName, deliverTo: a.deliverTo, returns: a.returns }), tools, maxTurns: a.maxTurns ?? 80,
-    thinking: md.thinking ?? undefined, signal: ctl.signal, priorMessages: [], transformContext: (msgs) => trimRun(msgs, budget),
+    thinking: md.thinking ?? undefined, signal: ctl.signal, priorMessages: [], transformContext: (msgs) => trimRun(msgs, pace.budget(md.budget ?? 100_000) * 3.6),
   };
   const Fake = process.env.JARVIS_FAKE_AGENT ? (await import(pathToFileURL(process.env.JARVIS_FAKE_AGENT).href)).default : null;
   if (Fake) agent = new Fake({ ...common, provider: md.provider });
@@ -151,10 +154,14 @@ async function run({ agent: a, model: md, content }) {
     });
   }
 
+  // Somebody is waiting for a task on the screen: it says when its AI doesn't answer, and gives up in time. A limit per
+  // minute is over within one.
+  const watch = retryWatch({ patience: a.type === 'operator' ? { busy: 30_000, limit: 75_000 } : null, onRetry: ({ reason, attempt }) => send({ t: 'retry', reason, attempt }), onOver: () => send({ t: 'going' }) });
   let lastTick = 0, outOfTurns = false;
   const tick = () => { const n = Date.now(); if (n - lastTick > 5000) { lastTick = n; send({ t: 'tick' }); } };
   const once = async (input) => {
     for await (const e of agentEvents(agent.prompt(input))) {
+      try { watch.event(e); } catch (err) { ctl.abort(); throw err; }
       if (e.type === 'text_delta' || e.type === 'thinking_delta' || e.type === 'toolcall_delta') tick();
       else if (e.type === 'tool_call_start') send({ t: 'tool', name: e.name });
       else if (e.type === 'tool_call_end') tick();
