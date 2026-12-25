@@ -1,6 +1,6 @@
 // Side calls: which model folds and learns, the retry, the transcript they read, and what's kept of their reply.
 import assert from 'node:assert/strict';
-import { foldInput, foldPrompt, memoryInput, memoryPrompt, oneShot, parseBrain, sideThinking, summaryModelFor, transcript } from '../../src/core/brain.mjs';
+import { exactShot, foldInput, foldPrompt, memoryInput, memoryPrompt, oneShot, parseBrain, sideThinking, summaryModelFor, transcript } from '../../src/core/brain.mjs';
 
 // The summary model is gg-core's cheaper pick, unless the current model is cheaper still.
 assert.equal(summaryModelFor('anthropic', 'claude-opus-5-5'), 'claude-sonnet-5-5', 'Opus folds on Sonnet');
@@ -21,6 +21,22 @@ assert.equal(sideThinking('huggingface', 'deepseek-ai/DeepSeek-V4.1-Flash', 'low
   assert.deepEqual(tried, ['claude-sonnet-5-5', 'claude-opus-5-5']);
   assert.equal(r.model, 'claude-opus-5-5');
   await assert.rejects(oneShot({ provider: 'anthropic', model: 'claude-haiku-5-5', system: 's', text: 't', run: async () => { throw new Error('down'); } }), /down/, 'no second try on the same model');
+}
+
+// A visual is made by the model that was picked, never the cheaper one, and once: the caller decides about a second try.
+{
+  const tried = [];
+  assert.equal(await exactShot({ provider: 'anthropic', model: 'claude-opus-5-5', system: 's', text: 't', run: async (o) => { tried.push(o.model, o.signal.aborted); return 'made'; } }), 'made');
+  assert.deepEqual(tried, ['claude-opus-5-5', false]);
+  await assert.rejects(exactShot({ provider: 'anthropic', model: 'claude-opus-5-5', run: async () => { tried.push('again'); throw new Error('down'); } }), /down/);
+  assert.equal(tried.filter((t) => t === 'again').length, 1);
+  // Stopped by the person, or too slow.
+  const waits = (o) => new Promise((_, no) => o.signal.addEventListener('abort', () => no(o.signal.reason))), stop = new AbortController();
+  setTimeout(() => stop.abort(new Error('stopped')), 5);
+  await assert.rejects(exactShot({ provider: 'anthropic', model: 'claude-opus-5-5', signal: stop.signal, run: waits }), /stopped/);
+  const awake = setInterval(() => {}, 50); // the time limit alone doesn't keep Node running
+  await assert.rejects(exactShot({ provider: 'anthropic', model: 'claude-opus-5-5', timeoutMs: 5, run: waits }), /timeout/i);
+  clearInterval(awake);
 }
 
 // The reply: JSON (fenced or not), facts redacted and checked, replaces only for ids that exist.

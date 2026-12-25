@@ -64,6 +64,15 @@ export async function oneShot(o) {
   }
 }
 
+/**
+ * One tool-less turn on exactly the model given, once: for work the person sees, like a visual (visuals/desk.mjs). The
+ * same fields as oneShot, plus timeoutMs. Resolves its text; rejects when it fails, is stopped (signal) or takes too long.
+ */
+export async function exactShot({ timeoutMs = 100_000, run = once, ...o }) {
+  const signal = AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(o.signal ? [o.signal] : [])]);
+  return run({ ...o, signal });
+}
+
 // ---------- prompts ----------
 
 const textOf = (c) => (typeof c === 'string' ? c : (c ?? []).map((p) => (p.type === 'text' ? p.text : p.type === 'image' ? '[image]' : '')).join(' '));

@@ -1,7 +1,8 @@
 // Runs visuals in the Chrome that is installed, without a window, and gives back what a probe found in each: for the
 // kit's tests, which are about what really fits on a page. Several run in one Chrome, each in a frame of its own size.
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -23,28 +24,38 @@ export function pageFor(program, { lang = 'en', reduced = false, probe = 'async 
   return html.replace('</body>', () => `${ask}</body>`);
 }
 
-/** cases: [{ program, probe, width, height, lang, reduced }] → what each probe found, in order; null without a Chrome. */
+/** cases: [{ program, probe, width, height, lang, reduced }] → what each probe found, in order; null without a Chrome.
+ *  The page comes from this process and sends its answer back to it, in real time: Chrome's own fast-forwarded clock
+ *  (--virtual-time-budget) can run out before the frames have answered when the computer is busy. The pretend keychain is
+ *  for the test runner's empty home folder: without it Chrome waits for one before it opens a page. */
 export async function runInChrome(cases) {
   if (!CHROME) return null;
-  const dir = mkdtempSync(path.join(os.tmpdir(), 'jarvis-chrome-')), file = path.join(dir, 'page.html');
   const pages = cases.map((c) => ({ html: pageFor(c.program, c), w: c.width ?? 760, h: c.height ?? 480 }));
-  writeFileSync(file, `<!doctype html><meta charset="utf-8"><body><script>
+  const page = `<!doctype html><meta charset="utf-8"><body style="margin:0"><script>
     const pages = ${JSON.stringify(pages).replace(/</g, '\\u003c')}, out = [], frames = [];
     addEventListener('message', (e) => { const i = frames.findIndex((f) => f.contentWindow === e.source); if (i < 0 || !e.data.probe) return; out[i] = e.data.probe;
-      if (out.filter(Boolean).length === pages.length) { const p = document.createElement('pre'); p.id = 'result'; p.textContent = JSON.stringify(out); document.body.append(p); } });
-    pages.forEach((p, i) => { const f = frames[i] = document.createElement('iframe'); f.width = p.w; f.height = p.h; f.style.border = 0; f.srcdoc = p.html; document.body.append(f); });
-  </script>`);
+      if (out.filter(Boolean).length === pages.length) fetch('/found', { method: 'POST', body: JSON.stringify(out) }); });
+    // On top of each other, so that none is out of sight and slowed down.
+    pages.forEach((p, i) => { const f = frames[i] = document.createElement('iframe'); f.width = p.w; f.height = p.h; f.style.cssText = 'border:0;position:absolute;left:0;top:0'; f.srcdoc = p.html; document.body.append(f); });
+  </script>`;
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'jarvis-chrome-'));
+  let chrome, server, late;
   try {
-    const text = await new Promise((resolve, reject) => {
-      const p = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--dump-dom', '--window-size=1400,1000', '--virtual-time-budget=20000', `--user-data-dir=${dir}/profile`, `file://${file}`], { stdio: ['ignore', 'pipe', 'ignore'] });
-      let s = '';
-      const t = setTimeout(() => { p.kill('SIGKILL'); reject(new Error('Chrome took too long')); }, 45_000);
-      p.stdout.on('data', (d) => { s += d; if (/<\/html>\s*$/.test(s)) p.kill('SIGKILL'); }); // it can stay on for seconds after printing the page
-      p.on('error', reject);
-      p.on('close', () => { clearTimeout(t); resolve(s); });
+    const found = await new Promise((resolve, reject) => {
+      late = setTimeout(() => reject(new Error('no result: a probe never finished')), 20_000);
+      server = createServer((req, res) => {
+        if (req.method !== 'POST') { res.setHeader('content-type', 'text/html'); res.end(req.url === '/' ? page : ''); return; }
+        let s = ''; req.on('data', (d) => { s += d; }).on('end', () => { res.end(); resolve(JSON.parse(s)); });
+      }).listen(0, '127.0.0.1', () => {
+        chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--use-mock-keychain', '--no-first-run', '--no-default-browser-check', '--window-size=1800,1000', `--user-data-dir=${dir}/profile`, `http://127.0.0.1:${server.address().port}/`], { stdio: 'ignore' });
+        chrome.on('error', reject);
+      });
     });
-    const found = text.match(/<pre id="result">([\s\S]*?)<\/pre>/);
-    if (!found) throw new Error('no result: a probe never finished');
-    return JSON.parse(found[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')).map((r) => { if (r.error) throw new Error(r.error); return r.ok; });
-  } finally { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
+    return found.map((r) => { if (r.error) throw new Error(r.error); return r.ok; });
+  } finally {
+    clearTimeout(late);
+    if (chrome?.pid) { const gone = new Promise((r) => { chrome.on('close', r); }); chrome.kill('SIGKILL'); await gone; }
+    server?.closeAllConnections(); server?.close();
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
 }

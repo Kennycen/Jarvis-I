@@ -93,7 +93,7 @@ math mfrac > * { font-size: max(13px, 0.92em); }
 
 .shape { transform-box: view-box; transform-origin: 0 0; --tone: var(--accent); }
 .shape.amber { --tone: var(--amber); } .shape.lilac { --tone: #c9b3ff; } .shape.coral { --tone: var(--coral); } .shape.green { --tone: var(--lime); } .shape.white { --tone: var(--ink); } .shape.grey { --tone: var(--line); }
-.shape > :is(circle, rect, path) { fill: #0a2a40; stroke: var(--tone); stroke-width: 2px; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+.shape > :is(circle, rect, path) { fill: #0a2a40; fill: color-mix(in srgb, var(--tone) 24%, #04111d); stroke: var(--tone); stroke-width: 2px; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
 .shape > path.open { fill: none; }
 .shape[data-mark] > :is(circle, rect, path) { stroke: var(--mark); stroke-width: 4px; }
 .shape[data-mark="off"] > :is(circle, rect, path) { stroke-dasharray: 5 4; }
