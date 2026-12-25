@@ -1,7 +1,8 @@
 // The draw tool's pieces: the beats-and-marks schema (checked before anything draws), where each mark goes on the
 // real screen, the parts already drawn (p1, p2 …) so follow-ups can edit them, photos and favicons for cards, and a
-// small SMILES reader for molecules, a small LaTeX reader for maths, the layering of flow diagrams and the countries a
-// map can show. No model-written code ever runs: the overlay only draws these structures.
+// small SMILES reader for molecules, a small LaTeX reader for maths and the countries a map can show. No model-written
+// code runs in the overlay: it only draws these structures. Programs an AI writes run in the visuals' sealed window
+// (visuals/desk.mjs, docs/decisions/0005).
 import { z } from 'zod';
 import { checkUrl } from '../safety/safety.mjs';
 import { COUNTRIES } from './countries.mjs';

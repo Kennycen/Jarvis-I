@@ -14,7 +14,7 @@ Update it before every commit.
 | `apps/desktop/src-tauri` | Shell: Rust (Tauri 2). Windows, tray icon, global keys. `build.rs` compiles the Swift helpers |
 | `apps/desktop/native/macos` | Swift helpers: `hands` (clicking, reading apps), `voice` (microphone, speech), `shared` |
 | `apps/desktop/native/windows` | Their Windows twins in Rust. Kept, not built or tested here |
-| `apps/desktop/ui` | Plain browser JS: `overlay` (orb, drawings, cards), `panel` (command centre, settings), `onboarding` (first run) |
+| `apps/desktop/ui` | Plain browser JS: `overlay` (orb, drawings, cards), `visual` (visuals made on the spot, in a sealed window), `panel` (command centre, settings), `onboarding` (first run) |
 | `apps/phone` | The page the phone opens |
 | `agent/src` | Agent: Node, ES modules, sorted by job (`core`, `models`, `voice`, `screen`, `safety`, ...) |
 | `agent/tests` | Its tests, in the same folders, plus `ui` and `e2e` |

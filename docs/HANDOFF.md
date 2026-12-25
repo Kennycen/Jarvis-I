@@ -186,6 +186,8 @@ scripts/check.sh
   `visual_proof` now also shows every kind of visual (`agent/tests/visuals/kinds.mjs`) in the real window: the kit's own tests run in Chrome, the app uses WebKit.
 - **Task 6, when Jarvis uses it:** how something works step by step, or what changes with a number, is `show_visual`; quick cards and marks stay with `draw`; never both.
   It's in every list a tool belongs in (modes, macros, activity, who gets what, the Features page). Background agents and other AI apps don't get it.
+- **Task 8, started:** `agent/bench/visuals.mjs` asks an AI the design's ten questions as Jarvis does, 20 requests at most, and saves a picture of each. Tried with a
+  stand-in only: the real run and the installed app wait for the owner's yes.
 - `cp14-connections` failed by chance: without a voice key Live goes back to Classic once the keys are read. It has a pretend key now.
 
 ### 2026-12-24: Jarvis says why words weren't found on a page

@@ -20,6 +20,7 @@ flowchart LR
 | `apps/desktop/src-tauri` | **Shell** (Rust) |
 | `apps/desktop/native` | **Helpers** for each system: `macos/` (Swift), `windows/` (Rust) |
 | `apps/desktop/ui/overlay` | **Overlay** |
+| `apps/desktop/ui/visual` | **Visuals**: the sealed window and the kit its programs draw with |
 | `apps/desktop/ui/onboarding` | **Setup** guide |
 | `apps/desktop/ui/panel` | **Panel**: command centre and settings |
 | `apps/desktop/ui/shared` | Fonts used by all pages |
@@ -37,6 +38,12 @@ Inside `agent/src`, `sidekick.mjs` is the program itself and `agentrun.mjs` runs
 **Agent (`agent/`).** A Node program started by the shell. It runs the conversation (`sidekick.mjs`), Live calls (`live.mjs`), the voices (`speaker.mjs`), the tools (`tools.mjs`), the safety checks that every risky action must pass (`safety.mjs`), memory, jobs and MCP connections (`mcp.mjs`). Its tests run with `npm test`.
 
 **Overlay (`apps/desktop/ui/overlay`).** Plain browser JavaScript drawn full-screen over the desktop: the orb, the pointing, the drawings and the cards (mind map, flow, timeline, map and so on). The steps of a longer task (`steps.js`) and the background agents (`agent-home.js`) share the top-right corner. The forecast card (`weather-card.js`) is sent by the weather ability, not drawn by the model. It talks only to the shell.
+
+**Visuals (`agent/src/visuals`, `apps/desktop/ui/visual`).** For "how does this work", the AI calls `show_visual` with what to show. `desk.mjs` asks the
+AI once more for a small program, and the visual's own window runs it in a sealed frame: no network, no files, no way to the rest of Jarvis
+([decision 5](decisions/0005-ai-programs-in-a-sealed-window.md)). The program only says what is in each step; the kit (`ui/visual/kit`) draws it, moves it and
+checks that nothing overlaps or is cut off. What's wrong goes back to the AI once; if it's still wrong, Jarvis uses a quick card or words.
+`visual.rs` owns the window and closes one that stops answering. `node agent/bench/visuals.mjs` tries ten questions and saves pictures.
 
 **Setup (`apps/desktop/ui/onboarding`).** The first-run guide: asks your name, takes the Gemini key in a window, and demos what JARVIS can do.
 
