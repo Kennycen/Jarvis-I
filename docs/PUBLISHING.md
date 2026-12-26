@@ -8,6 +8,8 @@ How the Windows test build, the website and a release work. Nothing here happens
 2. The files sit on this repo's Releases page.
 3. The website (`apps/website`, on Vercel) asks GitHub for the newest release and links to its files.
 
+4. Installed copies look at the newest release 20 seconds after they start and every 6 hours, and offer it ("Updates" below).
+
 People need nothing else: Node, the agent and the helpers are inside the installer. On Windows the speech model is downloaded
 during setup.
 
@@ -48,9 +50,32 @@ The owner chose to publish 0.3.0 on 25 December 2026 to try the download on a Ma
 
 Then:
 
-1. Raise the version in `apps/desktop/src-tauri/tauri.conf.json` and `Cargo.toml`, and commit.
+1. Raise the version in `apps/desktop/src-tauri/tauri.conf.json` and `Cargo.toml`, add what changed to
+   `apps/desktop/ui/panel/whatsnew.json`, and commit.
 2. Push a tag with the same number, like `v0.3.0`. GitHub makes a **draft** release that only the owner sees.
 3. Try both files, then press **Publish release**. The website's buttons download the installers within about 10 minutes.
+   From that moment installed copies offer the update too, so don't publish a version you haven't tried.
 
-**Mac permissions after an update.** Without a fixed certificate, macOS asks for every permission again after each update. To avoid
-that, save the "Jarvis Self-Signed" certificate as the GitHub secrets `MACOS_CERT_P12` and `MACOS_CERT_PASSWORD`, and keep a backup.
+## Updates
+
+From 0.3.1 on, Jarvis tells people about a new version. They click **Update**, and it downloads, installs and restarts. Nothing
+installs without that click. Version 0.3.0 can't do this: people who have it download 0.3.1 from the website once.
+
+**The update key.** Jarvis only installs files signed with the owner's key, so nobody else can send people an update.
+
+- The secret half is `~/.tauri/jarvis-updater.key` on the owner's Mac. It has no password, so treat the file itself as the password: never commit or
+  send it. The public half is in `tauri.conf.json`.
+- **Keep a backup** (a password manager is fine). If it is lost, installed copies can never update again, and everyone has to download by hand.
+- GitHub needs it once: on the repo's page, **Settings**, **Secrets and variables**, **Actions**, **New repository secret**. The name is
+  `TAURI_SIGNING_PRIVATE_KEY`; the value is everything in the file. Without it a release build stops at once and says so.
+
+**What a release contains:** the two installers, `Jarvis-macos-arm64.app.tar.gz` (what a Mac downloads to update itself) and `latest.json`, which installed
+copies read. `scripts/update-feed.mjs` writes it, and stops the release if a file isn't signed with the right key and version.
+
+**If a release turns out bad:** publish a fixed one with a higher number. Deleting it stops new people from getting it, but Jarvis never goes back to an
+older version by itself.
+
+**Mac permissions after an update.** The owner chose not to use a fixed certificate (26 December 2026), so macOS asks for every
+permission again after each update. System Settings may still show Jarvis as on: people then remove it with the − button and add it again. Jarvis
+says so when it notices. To avoid all this later, save the "Jarvis Self-Signed" certificate, which is free and needs no Apple account, as the
+GitHub secrets `MACOS_CERT_P12` and `MACOS_CERT_PASSWORD`, and keep a backup.

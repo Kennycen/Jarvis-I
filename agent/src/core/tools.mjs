@@ -427,8 +427,8 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
         // Open the exact Settings pane (once a minute at most) so the fix is one click away.
         if (Date.now() - axNudged > 60_000) { axNudged = Date.now(); openUrl('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'); }
         throw Object.assign(new Error(res.held
-          ? 'Accessibility is off for Jarvis, so I can\'t find password fields to hide them, and I take no pictures without that. I just opened System Settings → Privacy & Security → Accessibility: switch on Jarvis there, then ask again. Tell the user exactly that, briefly.'
-          : 'Accessibility is off for Jarvis, so I can\'t read or control other apps yet. I just opened System Settings → Privacy & Security → Accessibility: switch on Jarvis there, then ask again. Tell the user exactly that, briefly.'), res.held ? { held: 'access' } : {});
+          ? 'Accessibility is off for Jarvis, so I can\'t find password fields to hide them, and I take no pictures without that. I just opened System Settings → Privacy & Security → Accessibility: switch on Jarvis there, then ask again. If it\'s already on, remove Jarvis with the − button and add it again: an update can cause that. Tell the user exactly that, briefly.'
+          : 'Accessibility is off for Jarvis, so I can\'t read or control other apps yet. I just opened System Settings → Privacy & Security → Accessibility: switch on Jarvis there, then ask again. If it\'s already on, remove Jarvis with the − button and add it again: an update can cause that. Tell the user exactly that, briefly.'), res.held ? { held: 'access' } : {});
       }
       // What an act plan did before it stopped, in the helper's words, and what it needs to go on (actplan.mjs).
       throw Object.assign(new Error(res.error || 'That did not work.'), Array.isArray(res.done) ? { done: res.done } : {}, res.held ? { held: res.held } : {}, res.needs ? { needs: res.needs, at: res.at, spot: res.spot, kind: res.kind, label: res.label, where: res.where } : {});

@@ -9,6 +9,9 @@
 # MACOS_CERT_PASSWORD exist, so macOS keeps its permissions after an update. Without them it gets a basic signature.
 # The website looks for exactly these file names (apps/website/lib/release.ts).
 #
+# Updates: installed copies read latest.json on the newest published release (scripts/update-feed.mjs writes it) and only
+# accept files signed with the key in the secret TAURI_SIGNING_PRIVATE_KEY. A release needs that secret; a test build doesn't.
+#
 # Adapted from the release workflow of Eric Tech's Jarvis (https://github.com/EricTechPro/jarvis), AGPL-3.0.
 name: Installers
 
@@ -33,6 +36,8 @@ jobs:
   version:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      HAS_UPDATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
@@ -41,6 +46,11 @@ jobs:
         run: |
           VER=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
           [ "$GITHUB_REF_NAME" = "v$VER" ] || { echo "::error::Tag $GITHUB_REF_NAME doesn't match the version in tauri.conf.json ($VER)"; exit 1; }
+      - name: A release needs the update key
+        if: github.ref_type == 'tag' && env.HAS_UPDATE_KEY != 'true'
+        run: |
+          echo "::error::The secret TAURI_SIGNING_PRIVATE_KEY is missing, so installed copies couldn't update to this release. See docs/PUBLISHING.md."
+          exit 1
 
   build:
     needs: version
@@ -48,12 +58,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, target: x86_64-pc-windows-msvc, bundles: nsis, file: Jarvis-windows-x64-setup.exe }
-          - { os: macos-latest, target: aarch64-apple-darwin, bundles: 'app,dmg', file: Jarvis-macos-arm64.dmg }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, bundles: nsis, file: Jarvis-windows-x64-setup.exe, update: Jarvis-windows-x64-setup.exe }
+          - { os: macos-latest, target: aarch64-apple-darwin, bundles: 'app,dmg', file: Jarvis-macos-arm64.dmg, update: Jarvis-macos-arm64.app.tar.gz }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     env:
       HAS_CERT: ${{ secrets.MACOS_CERT_P12 != '' && secrets.MACOS_CERT_PASSWORD != '' }}
+      HAS_UPDATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
@@ -116,18 +127,35 @@ jobs:
         env:
           TAURI_BUNDLES: ${{ matrix.bundles }}
           TAURI_BUNDLER_DMG_IGNORE_CI: 'true' # else the .dmg opens as a plain folder, without its picture
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
         run: |
-          scripts/build.sh release --target ${{ matrix.target }}
+          BUNDLE=apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle
+          rm -rf "$BUNDLE" # a cached one could hold the last version's files
+          if [ "$HAS_UPDATE_KEY" = true ]; then
+            scripts/build.sh release --target ${{ matrix.target }} --config '{"bundle":{"createUpdaterArtifacts":true}}'
+          else
+            scripts/build.sh release --target ${{ matrix.target }}
+          fi
           mkdir -p out
-          cp apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/{nsis/*-setup.exe,dmg/*.dmg} out/ 2>/dev/null || true
+          cp "$BUNDLE"/{nsis/*-setup.exe,dmg/*.dmg} out/ 2>/dev/null || true
           [ "$(ls out | wc -l)" -eq 1 ] || { echo "::error::Expected one installer, found: $(ls out)"; exit 1; }
           mv out/* "out/${{ matrix.file }}"
+          # What installed copies download to update themselves: on Windows the installer again, on a Mac the app in an archive.
+          if [ "$HAS_UPDATE_KEY" = true ]; then
+            if [ "$RUNNER_OS" = Windows ]; then
+              cp "$BUNDLE"/nsis/*-setup.exe.sig "out/${{ matrix.update }}.sig"
+            else
+              cp "$BUNDLE/macos/Jarvis.app.tar.gz" "out/${{ matrix.update }}"
+              cp "$BUNDLE/macos/Jarvis.app.tar.gz.sig" "out/${{ matrix.update }}.sig"
+            fi
+          fi
 
       # Before the checks, so a build that starts badly can still be looked at.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ${{ matrix.file }}
-          path: out/${{ matrix.file }}
+          path: out/
           if-no-files-found: error
           retention-days: 3
 
@@ -162,12 +190,28 @@ jobs:
             if (Get-ChildItem $logs -Filter *.log -ErrorAction SilentlyContinue | Select-String -Pattern ' start ' -Quiet) { $started = $true; break }
           }
           $alive = -not $run.HasExited
-          if ($alive) { taskkill /PID $run.Id /T /F | Out-Null }
           if (-not ($started -and $alive)) {
             Get-ChildItem $logs -Filter *.log -ErrorAction SilentlyContinue | Get-Content | Select-Object -Last 40
             throw "The installed Jarvis didn't start its agent (started: $started, still running: $alive)"
           }
           "The installed Jarvis started its agent."
+          # An update while Jarvis runs: Windows can't replace a running program, so the installer closes them (nsis/hooks.nsh).
+          # Each program is made different first, so one that wasn't replaced shows.
+          $programs = @('jarvis.exe', 'jarvis-node.exe', 'jarvis-voice.exe', 'jarvis-hands.exe')
+          $before = @{}
+          foreach ($f in $programs) { $before[$f] = (Get-FileHash (Join-Path $dir $f)).Hash }
+          taskkill /PID $run.Id /T /F | Out-Null
+          Start-Sleep -Seconds 2
+          foreach ($f in $programs) { Add-Content -Path (Join-Path $dir $f) -Value 'old' }
+          $run = Start-Process -FilePath $app.FullName -PassThru
+          Start-Sleep -Seconds 10
+          if (-not (Get-Process jarvis-node -ErrorAction SilentlyContinue)) { throw "Jarvis's agent wasn't running, so this wouldn't test an update" }
+          $p = Start-Process -FilePath (Resolve-Path 'out/${{ matrix.file }}') -ArgumentList '/S', '/UPDATE' -Wait -PassThru
+          if ($p.ExitCode) { throw "Updating a running Jarvis failed (exit code $($p.ExitCode))" }
+          foreach ($f in $programs) {
+            if ((Get-FileHash (Join-Path $dir $f)).Hash -ne $before[$f]) { throw "The update didn't replace $f" }
+          }
+          "An update replaced every program while Jarvis was running."
 
       - name: Check the Mac app's signature and the .dmg
         if: runner.os == 'macOS'
@@ -212,8 +256,13 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: { path: dist, merge-multiple: true }
+      # The signatures go into latest.json, so they aren't needed as files.
+      - name: Write what installed copies read to find this version
+        run: node scripts/update-feed.mjs dist && rm dist/*.sig
       - name: Put the files in a draft release
         env:
           GH_TOKEN: ${{ github.token }}

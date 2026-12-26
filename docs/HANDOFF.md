@@ -30,7 +30,7 @@ Mac, Windows and Linux, for people who aren't technical.
 | 7f | The camera | built and installed (25 December); the owner tried it and says it works (the log shows one look with the real camera). Still to try: a barcode, small print, and looking through it in a call |
 | 7g | Actions that are right | done and merged ([design](superpowers/specs/2026-12-25-accurate-actions-design.md), [plan](superpowers/plans/2026-12-25-accurate-actions.md)): a test of clicking and typing (4 of 10 before, 10 of 10 after), and the fixes. Reviewed and fixed; the tries by hand were skipped. Next: prove that a whole task worked |
 | 7h | Dragging, sharing questions and done checks | done, merged and installed ([plan](superpowers/plans/2026-12-25-drag-share-and-done-checks.md)): three ideas from Freefall, rebuilt. The clicking test in Drive gave 12 of 13; the drag has a likely fix that wasn't tried, because the owner chose to stop testing here |
-| 8 | Website, Windows installer, licence check and the first download | on `feat/website-and-windows`: the website, the credits and the build that makes the installers are written; the Windows installer was never built or tried. Next: the owner lets GitHub build it and tries it on a PC ([how](PUBLISHING.md)). The release itself waits: [plan](FIRST-DOWNLOAD.md) |
+| 8 | Website, installers, licence check and the first download | the website is live and 0.3.0 is published. Automatic updates (0.3.1) are built on `feat/automatic-updates` and tried on a Mac. Next: the owner adds the update key to GitHub, a test build tries an update on Windows, then 0.3.1 is published ([how](PUBLISHING.md)). The open points of the licence check are listed there |
 
 The plans and designs of finished work were removed on 24 December 2026; they are in git history, under `docs/superpowers/` and `docs/design/`.
 
@@ -201,6 +201,19 @@ scripts/check.sh
   tests. The others, with the critical one for Windows (`cross-spawn`), were fixed on 25 December.
 
 ## Log
+
+### 2026-12-26: Jarvis updates itself (0.3.1)
+
+- **The owner asked for it.** The app part was already written and switched off. It is on now, except in debug builds: Jarvis looks for a new version, says so, and installs it when
+  the person clicks Update. 0.3.0 can't do this, so its users download 0.3.1 by hand once.
+- **Signed with the owner's key** (`~/.tauri/jarvis-updater.key`, not in the repo; it needs a backup and a GitHub secret, see [PUBLISHING.md](PUBLISHING.md#updates)). Each signature also names its version, so an
+  old file can't pass for a new one.
+- **Release build:** makes the signed files and `latest.json` (`scripts/update-feed.mjs`, which checks each signature as the app does), and stops without the key.
+- **Windows:** the installer closes Jarvis's helpers during an update (`src-tauri/nsis/hooks.nsh`), because Windows can't replace running programs. The build now tries an update while
+  Jarvis runs. Not run yet: it needs a build on GitHub.
+- **Tried on a Mac** with two throwaway copies and a stand-in agent: 0.3.0 found 0.3.1, replaced itself and restarted. A changed file and an old version sold as new were both refused. Not tried: the
+  Update button by hand, and a download from GitHub.
+- **No fixed Mac certificate, by the owner's choice:** permissions are asked again after each update. Jarvis's explanation now says to remove it from the list and add it again when it already looks on.
 
 ### 2026-12-25: Our own app ID and version 0.3.0
 

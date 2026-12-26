@@ -1,6 +1,13 @@
 {
   "updates": [
     {
+      "version": "0.3.1",
+      "date": "2026-12-26",
+      "items": [
+        { "kind": "new", "title": "I can update myself", "text": "I look for new versions and tell you. Click Update and I restart with it." }
+      ]
+    },
+    {
       "version": "0.3.0",
       "date": "2026-12-25",
       "items": [
@@ -521,13 +528,6 @@
       "items": [
         { "kind": "improved", "title": "Replies start sooner", "text": "I cut the wait before Roamies starts talking, and gave each voice more variety." },
         { "kind": "improved", "title": "Photo cards fit", "text": "Photo cards now size themselves to the picture." }
-      ]
-    },
-    {
-      "version": "0.1.22",
-      "date": "2026-11-08",
-      "items": [
-        { "kind": "fixed", "title": "Stop really stops", "text": "After you hit Stop, leftover tool labels no longer hang around." }
       ]
     }
   ]
