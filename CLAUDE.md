@@ -16,6 +16,7 @@ Update it before every commit.
 | `apps/desktop/native/windows` | Their Windows twins in Rust. Kept, not built or tested here |
 | `apps/desktop/ui` | Plain browser JS: `overlay` (orb, drawings, cards), `visual` (visuals made on the spot, in a sealed window), `panel` (command centre, settings), `onboarding` (first run) |
 | `apps/phone` | The page the phone opens |
+| `apps/website` | The website people download from: Next.js and React, for Vercel. Not part of the app |
 | `agent/src` | Agent: Node, ES modules, sorted by job (`core`, `models`, `voice`, `screen`, `safety`, ...) |
 | `agent/tests` | Its tests, in the same folders, plus `ui` and `e2e` |
 
@@ -63,8 +64,8 @@ Live calls (Gemini or OpenAI) skip steps 1 and 3: `live.mjs`, `livebrain.mjs` an
   the UI, and never change a model the user picked.
 - **Private use for now:** signing in with Claude, ChatGPT or any other account is fine. Legal questions wait until the
   owner wants to share the app; they don't block features.
-- **No releases or installers** until the licence check in HANDOFF is done. The repo is public by the owner's choice,
-  and `LICENSES/` is left out on purpose until then.
+- **No releases or installers** until the licence check in HANDOFF is done. The repo is public by the owner's choice.
+  Credits are in `LICENSES/THIRD_PARTY_NOTICES.md`: add to it when you port code or add a package.
 - **Don't push.** Commit only when the owner has agreed to it. Don't commit experiments.
 - **Ported Freefall code** keeps its MIT notice in the file header. Never bring back code from the old Python
   `skills/` folder (in git history): its licence is non-commercial.
@@ -91,4 +92,4 @@ Live calls (Gemini or OpenAI) skip steps 1 and 3: `live.mjs`, `livebrain.mjs` an
 
 ## More
 
-[Architecture](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Decisions](docs/decisions/)
+[Architecture](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Publishing](docs/PUBLISHING.md) · [Decisions](docs/decisions/)

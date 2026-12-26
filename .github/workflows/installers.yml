@@ -1,0 +1,230 @@
+# Builds the installers people download: Jarvis-windows-x64-setup.exe and Jarvis-macos-arm64.dmg.
+#
+#   A test build     push a branch called build/<anything>, or press "Run workflow" on the Actions page (that button
+#                    works once this file is on main). The files are at the bottom of the run's page for 3 days.
+#   A release        push a tag like v0.3.0 that matches the version in tauri.conf.json. The files go into a DRAFT
+#                    release, which only the owner sees. Nobody can download it until the owner presses Publish on GitHub.
+#
+# The Mac app is signed with the "Jarvis Self-Signed" certificate when the secrets MACOS_CERT_P12 (base64) and
+# MACOS_CERT_PASSWORD exist, so macOS keeps its permissions after an update. Without them it gets a basic signature.
+# The website looks for exactly these file names (apps/website/lib/release.ts).
+#
+# Adapted from the release workflow of Eric Tech's Jarvis (https://github.com/EricTechPro/jarvis), AGPL-3.0.
+name: Installers
+
+on:
+  push:
+    branches: ['build/**']
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - name: A release tag must match the app's version
+        if: github.ref_type == 'tag'
+        run: |
+          VER=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
+          [ "$GITHUB_REF_NAME" = "v$VER" ] || { echo "::error::Tag $GITHUB_REF_NAME doesn't match the version in tauri.conf.json ($VER)"; exit 1; }
+
+  build:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, bundles: nsis, file: Jarvis-windows-x64-setup.exe }
+          - { os: macos-latest, target: aarch64-apple-darwin, bundles: 'app,dmg', file: Jarvis-macos-arm64.dmg }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    env:
+      HAS_CERT: ${{ secrets.MACOS_CERT_P12 != '' && secrets.MACOS_CERT_PASSWORD != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: agent/package-lock.json
+
+      - name: Install the agent's packages
+        working-directory: agent
+        run: npm ci
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: |
+            apps/desktop/src-tauri -> target
+            apps/desktop/native/windows/voice -> target
+            apps/desktop/native/windows/hands -> target
+          key: ${{ matrix.target }}
+
+      - name: Install the Tauri CLI
+        run: cargo tauri --version || cargo install tauri-cli --version "^2" --locked
+
+      # Untrusted, so `find-identity -v` hides it: found without -v, and given to Tauri by its fingerprint.
+      - name: Put the signing certificate in a throwaway keychain
+        if: runner.os == 'macOS' && env.HAS_CERT == 'true'
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          KC="$RUNNER_TEMP/build.keychain-db"
+          KCPW=$(openssl rand -hex 24)
+          echo "::add-mask::$KCPW"
+          printf '%s' "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KCPW" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KCPW" "$KC"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KC" -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KCPW" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+          ID=$(security find-identity -p codesigning "$KC" | sed -n 's/^ *[0-9]*) \([0-9A-F]\{40\}\) "Jarvis Self-Signed".*/\1/p' | head -1)
+          [ -n "$ID" ] || { echo "::error::No \"Jarvis Self-Signed\" certificate in MACOS_CERT_P12"; exit 1; }
+          echo "APPLE_SIGNING_IDENTITY=$ID" >> "$GITHUB_ENV"
+
+      - name: No certificate, so a basic signature
+        if: runner.os == 'macOS' && env.HAS_CERT != 'true'
+        run: |
+          echo "::notice::No signing certificate: macOS will ask for Jarvis's permissions again after every update."
+          echo "APPLE_SIGNING_IDENTITY=-" >> "$GITHUB_ENV"
+
+      - name: Build
+        env:
+          TAURI_BUNDLES: ${{ matrix.bundles }}
+          TAURI_BUNDLER_DMG_IGNORE_CI: 'true' # else the .dmg opens as a plain folder, without its picture
+        run: |
+          scripts/build.sh release --target ${{ matrix.target }}
+          mkdir -p out
+          cp apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/{nsis/*-setup.exe,dmg/*.dmg} out/ 2>/dev/null || true
+          [ "$(ls out | wc -l)" -eq 1 ] || { echo "::error::Expected one installer, found: $(ls out)"; exit 1; }
+          mv out/* "out/${{ matrix.file }}"
+
+      # Before the checks, so a build that starts badly can still be looked at.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ matrix.file }}
+          path: out/${{ matrix.file }}
+          if-no-files-found: error
+          retention-days: 3
+
+      # Installs it the way people do, then checks that every part is there and that Jarvis starts.
+      - name: Try the Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath (Resolve-Path 'out/${{ matrix.file }}') -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode) { throw "The installer failed (exit code $($p.ExitCode))" }
+          $app = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Jarvis'), (Join-Path $env:ProgramFiles 'Jarvis') -Filter jarvis.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $app) { throw 'jarvis.exe is not where the installer puts it' }
+          $dir = $app.DirectoryName
+          "Installed in $dir"
+          $missing = @('jarvis-node.exe', 'jarvis-voice.exe', 'jarvis-hands.exe', 'sidecar/sidekick.mjs', 'msvcp140.dll', 'msvcp140_1.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') | Where-Object { -not (Test-Path (Join-Path $dir $_)) }
+          if ($missing) { throw "The installed app is missing: $($missing -join ', ')" }
+          & (Join-Path $dir 'jarvis-hands.exe') --self-test
+          if ($LASTEXITCODE) { throw "The clicking helper failed its self-test ($LASTEXITCODE)" }
+          $perms = & (Join-Path $dir 'jarvis-voice.exe') --perms
+          if (-not ($perms -match '"type":"perms"')) { throw "The voice helper didn't start: $perms" }
+          # Voice off, so this doesn't download the speech model.
+          $data = Join-Path $env:RUNNER_TEMP 'jarvis-installed'
+          New-Item -ItemType Directory -Force (Join-Path $data 'Jarvis/Data') | Out-Null
+          Set-Content (Join-Path $data 'Jarvis/Data/settings.json') '{"onboarded":true,"setupVersion":2,"voice":false}'
+          $env:JARVIS_DATA_DIR = $data
+          $run = Start-Process -FilePath $app.FullName -PassThru
+          $logs = Join-Path $data 'Jarvis/Data/logs'
+          $started = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Seconds 1
+            if ($run.HasExited) { break }
+            if (Get-ChildItem $logs -Filter *.log -ErrorAction SilentlyContinue | Select-String -Pattern ' start ' -Quiet) { $started = $true; break }
+          }
+          $alive = -not $run.HasExited
+          if ($alive) { taskkill /PID $run.Id /T /F | Out-Null }
+          if (-not ($started -and $alive)) {
+            Get-ChildItem $logs -Filter *.log -ErrorAction SilentlyContinue | Get-Content | Select-Object -Last 40
+            throw "The installed Jarvis didn't start its agent (started: $started, still running: $alive)"
+          }
+          "The installed Jarvis started its agent."
+
+      - name: Check the Mac app's signature and the .dmg
+        if: runner.os == 'macOS'
+        run: |
+          codesign --verify --deep --strict --verbose=2 apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos/Jarvis.app
+          MNT=$(mktemp -d)
+          hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$MNT" "out/${{ matrix.file }}" >/dev/null
+          ok=1
+          for f in Jarvis.app Applications .background/background.tiff; do [ -e "$MNT/$f" ] || { echo "::error::The .dmg is missing $f"; ok=0; }; done
+          hdiutil detach -quiet "$MNT"
+          [ $ok -eq 1 ]
+
+      - name: Remove the signing keychain
+        if: always() && runner.os == 'macOS' && env.HAS_CERT == 'true'
+        run: security delete-keychain "$RUNNER_TEMP/build.keychain-db" || true
+
+  # Shows what doesn't work on Windows yet. It doesn't hold up the installer: the agent's tests were only ever run on a Mac.
+  windows-tests:
+    continue-on-error: true
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: agent/package-lock.json
+      - name: Clicking helper's tests
+        run: cargo test --locked --manifest-path apps/desktop/native/windows/hands/Cargo.toml
+      - name: Agent tests
+        if: always()
+        working-directory: agent
+        run: npm ci && npm test
+
+  draft-release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { path: dist, merge-multiple: true }
+      - name: Put the files in a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd dist
+          sha256sum -- * > ../SHA256SUMS && mv ../SHA256SUMS .
+          draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo none)
+          case "$draft" in
+            none) gh release create "$TAG" --draft --verify-tag --title "Jarvis $TAG" --generate-notes -- * ;;
+            true) gh release upload "$TAG" --clobber -- * ;;
+            *) echo "::error::$TAG is already published, so its files stay as they are."; exit 1 ;;
+          esac

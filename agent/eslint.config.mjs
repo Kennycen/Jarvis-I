@@ -12,7 +12,7 @@ const mistakes = {
 };
 
 export default [
-  { ignores: ['**/node_modules/**', '**/dist/**', '**/target/**', '**/gen/**'] },
+  { ignores: ['**/node_modules/**', '**/dist/**', '**/target/**', '**/gen/**', 'apps/website/**'] },
   { files: ['agent/**/*.mjs'], languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: globals.node }, rules: mistakes },
   { files: ['apps/**/*.js'], languageOptions: { ecmaVersion: 'latest', sourceType: 'script', globals: { ...globals.browser, Jarvis: 'readonly' } }, rules: mistakes },
 ];

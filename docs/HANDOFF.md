@@ -29,14 +29,16 @@ Mac, Windows and Linux, for people who aren't technical.
 | 7f | The camera | built and installed (25 December); the owner tried it and says it works (the log shows one look with the real camera). Still to try: a barcode, small print, and looking through it in a call |
 | 7g | Actions that are right | done and merged ([design](superpowers/specs/2026-12-25-accurate-actions-design.md), [plan](superpowers/plans/2026-12-25-accurate-actions.md)): a test of clicking and typing (4 of 10 before, 10 of 10 after), and the fixes. Reviewed and fixed; the tries by hand were skipped. Next: prove that a whole task worked |
 | 7h | Dragging, sharing questions and done checks | done, merged and installed ([plan](superpowers/plans/2026-12-25-drag-share-and-done-checks.md)): three ideas from Freefall, rebuilt. The clicking test in Drive gave 12 of 13; the drag has a likely fix that wasn't tried, because the owner chose to stop testing here |
-| 8 | Licence check and the first Mac download | [planned](FIRST-DOWNLOAD.md), on hold until the owner has tested everything |
+| 8 | Website, Windows installer, licence check and the first download | on `feat/website-and-windows`: the website, the credits and the build that makes the installers are written; the Windows installer was never built or tried. Next: the owner lets GitHub build it and tries it on a PC ([how](PUBLISHING.md)). The release itself waits: [plan](FIRST-DOWNLOAD.md) |
 
 The plans and designs of finished work were removed on 24 December 2026; they are in git history, under `docs/superpowers/` and `docs/design/`.
 
 ## What the owner decided
 
 - Free and open source, built on Jarvis I. Not a rewrite on Freefall.
-- The GitHub repo stays public. `LICENSES/` comes back when the app is ready for other people to try.
+- The GitHub repo stays public. Eric Tech, Ken Kai, Freefall and everyone else are credited in the README, `LICENSES/` and on the website (25 December 2026; before, `LICENSES/` was left out).
+- The website is React (Next.js), in this repo, for Vercel. One version of the app, with the Claude sign-in left in until the first release; it comes out then.
+  A Windows version comes along with the Mac one (25 December 2026).
 - Clicking the icon opens one window in the middle of the screen: a list of pages on the left, the command centre as Home.
   It can be made any size, like a normal app, and opens at the size it was left at (24 December 2026; before, one fixed size). One button closes it; Quit is on the General page (22 December 2026; before, settings sat behind a gear).
   A click somewhere else doesn't close it (24 December 2026).
@@ -76,11 +78,10 @@ Technical decisions and their reasons are in [decisions/](decisions/).
 
 None of this blocks work while only the owner uses it.
 
-1. **Licences.** The app is AGPL. Phase 7 removed `skills/`, which came from Mark LV and was non-commercial. Still to do:
-   restore `LICENSES/` (`git checkout 7f74b39 -- LICENSES`), add Freefall's MIT notice, and say in the notices which old
-   commits hold the Mark LV code (they stay, by the owner's choice).
+1. **Licences.** The app is AGPL (`LICENSE`), and `LICENSES/THIRD_PARTY_NOTICES.md` names what it is built on, with the old
+   commits that hold non-commercial Mark LV code (they stay, by the owner's choice). Still to do: a list of every package, made by a script.
    Weather comes from Open-Meteo: free for non-commercial use only, and it must be credited (CC BY 4.0; place names from
-   GeoNames). Put the credit on the website and in the app's About text, and check the terms again if money is ever involved.
+   GeoNames). The credit is on the website and in the README, not in the app's About text yet. Check the terms again if money is ever involved.
 2. **The orb** is settled: porting Mark LV's was planned but never done. `overlay/jarvis.js` still draws the original globe.
 3. **Claude Agent SDK** is proprietary and bundled, which doesn't fit the AGPL: the phase 8 plan takes it out of the
    download. Anthropic's rules also limit offering Claude sign-in in other apps; the owner decides before the first release.
@@ -185,8 +186,8 @@ scripts/check.sh
 - Private mode refuses the usual macOS shortcuts that leave an app, but not ones the user made themselves.
   An unmasked file exists for a moment in the user's own temp folder, before its name is given to anyone.
 - Windows and Linux have no masking and no Private mode. The setup guide says so there and the picker isn't shown.
-- The Windows helper has the modes too, but only its rules (`logic.rs`) are tested. `act.rs` was never compiled with them:
-  do that first in phase 8. It pauses in Drive only between steps, `click_at` doesn't check what is under the spot, and
+- The Windows helper has the modes too, but only its rules (`logic.rs`) are tested. `act.rs` compiles for Windows (checked from the Mac, 25 December); the
+  voice helper and the shell can only be checked on Windows. It pauses in Drive only between steps, `click_at` doesn't check what is under the spot, and
   Return in a dialog doesn't check which button it presses.
 - Apps that don't say what has the keyboard can't be checked for "Return sends". The list of chat apps covers the usual ones.
 - **OpenAI's voices, Live calls and phone notes were never tried against the real service**: there was no key to test with.
@@ -195,10 +196,20 @@ scripts/check.sh
   `gpt-realtime-2.1`, `gpt-realtime-2.1-mini` and `gpt-transcribe` (names in `voice/realtime.mjs`, `phone/transcribe.mjs`).
 - A dropped OpenAI Live call can't be resumed, as a Gemini one can. It ends and offers Classic. OpenAI also ends one after an hour.
 - The Mac's own voice reads every language with the accent of the voice picked.
-- `npm audit` lists 4 old library problems (`cross-spawn`, `css-what`, `node-forge`, `semver`), all with a fix. The
-  critical one, `cross-spawn`, only affects Windows. Update them in a commit of their own, before phase 8 at the latest.
+- `npm audit` lists 8 library problems with no safe fix yet: `linkedom` with `htmlparser2` and `domutils` (through ggcoder), and `c8`'s, which is only used for
+  tests. The others, with the critical one for Windows (`cross-spawn`), were fixed on 25 December.
 
 ## Log
+
+### 2026-12-25: A website, credits and a Windows build
+
+- **Website** (`apps/website`): one page in the app's own look. It asks GitHub for the newest published release and turns its buttons on by itself; until then they say
+  "coming soon". Freefall's own website isn't in its repo, so only the idea was taken: installers on GitHub, a page that links to them.
+- **Installers** (`.github/workflows/installers.yml`, adapted from Eric Tech's): a push to `build/<anything>` makes a Windows and a Mac test build; a version tag makes a draft
+  release. It installs the Windows one on GitHub's machine and starts it. **It has never run:** it needs a push.
+- **Credits:** `LICENSE`, `LICENSES/`, the README and the website. Eric Tech's Jarvis is itself based on Roamies by Ken Kai, so Ken Kai is named too.
+- `SECURITY.md`, issue and pull request forms, and [PUBLISHING.md](PUBLISHING.md) for the owner's steps. `scripts/check.sh` also checks the website, once its packages are installed.
+- **Left as it is:** the app's id and its help links still name Eric Tech's repo. PUBLISHING.md lists it for before the first release.
 
 ### 2026-12-25: Dragging, sharing questions and done checks
 

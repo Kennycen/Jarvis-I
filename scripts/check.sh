@@ -25,7 +25,13 @@ shell_checks() {
   "binaries/jarvis-hands-$host" --self-test && "binaries/jarvis-voice-$host" --test-turnend
 }
 
+website_checks() {
+  [ -d apps/website/node_modules ] || { echo "skipped: run npm ci in apps/website first"; return 0; }
+  npm --prefix apps/website run --silent check
+}
+
 start paths scripts/check-paths.sh
+start website website_checks
 start lint npm --prefix agent run --silent lint
 start types npm --prefix agent run --silent types
 start shell shell_checks

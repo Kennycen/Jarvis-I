@@ -1,0 +1,13 @@
+name: An idea
+description: Something you'd like Jarvis to do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like Jarvis to do?
+    validations: { required: true }
+  - type: textarea
+    id: why
+    attributes:
+      label: When would you use it?

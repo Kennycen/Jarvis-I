@@ -6,6 +6,14 @@
 
 <p><strong>Talk to your Mac like Jarvis from Iron Man.</strong></p>
 
+<p>
+<a href="#install">Install</a> ·
+<a href="#privacy">Privacy</a> ·
+<a href="CONTRIBUTING.md">Contribute</a> ·
+<a href="#credits">Credits</a> ·
+<a href="LICENSE">AGPL-3.0</a>
+</p>
+
 </div>
 
 ## What it does
@@ -19,10 +27,21 @@
 
 ## Install
 
-You do this once. You need a Mac with Apple silicon (M1 or newer). Open the **Terminal** app, then:
+| Your computer | State |
+|---|---|
+| Mac with Apple silicon (M1 or newer), macOS 13.5 or newer | Works. No download yet: build it as below |
+| Windows 10 or 11, 64-bit | Early and not tested yet. It can't black out password fields or limit itself to one app |
+| Linux, Intel Macs | Not yet |
+
+Downloads will be on the [Releases page](https://github.com/Kennycen/Jarvis-I/releases) and will need nothing else: no Python, no Node, no Terminal.
+
+### Build it yourself on a Mac
+
+You do this once. Open the **Terminal** app, then:
 
 ```bash
-cd ~/Desktop/Jarvis-I
+git clone https://github.com/Kennycen/Jarvis-I.git
+cd Jarvis-I
 ./scripts/setup.sh
 ```
 
@@ -67,9 +86,26 @@ Ready-made settings you can copy into `~/Jarvis/Data/settings.json` (keys stay i
 - Password fields are blacked out before a picture is used. If JARVIS can't tell whether you are typing a password, it takes no picture and says why. A password you made visible ("show password") is not hidden, and on a very large page a password field you aren't using can be missed.
 - Other AI apps on your Mac (Claude Code, Codex, Cursor) can use JARVIS only after you switch that on (Abilities > Connections) and allow each one. They can then see your screen and give JARVIS a task. They can't change the mode or answer a question for you.
 - Keys live in the macOS keychain. Your notes and memory live in `~/Jarvis/Data`. Nothing secret is stored in this folder.
-- **Not ready to install or pass on yet.** The licence files are still missing, and a few licence questions are open. They will be settled before the first public download; see [docs/HANDOFF.md](docs/HANDOFF.md).
+- Found a security problem? [SECURITY.md](SECURITY.md) says how to report it privately.
 
 ## For developers
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) to set up and make a change, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the parts fit together, and [docs/HANDOFF.md](docs/HANDOFF.md) for what is being worked on. AI assistants start with [CLAUDE.md](CLAUDE.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) to set up and make a change, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the parts fit together, and [docs/HANDOFF.md](docs/HANDOFF.md) for what is being worked on. AI assistants start with [CLAUDE.md](CLAUDE.md). The website is in [apps/website](apps/website).
 
+## Credits
+
+Jarvis-I stands on other people's work:
+
+- **[Jarvis](https://github.com/EricTechPro/jarvis) by Eric Tech** (AGPL-3.0): the app this one started from and still mostly is.
+- **[Roamies](https://github.com/KenKaiii/Roamies) by Ken Kai** (AGPL-3.0): what Eric Tech's Jarvis is based on. His [gg-framework](https://github.com/KenKaiii/gg-framework) runs the agent.
+- **[Freefall](https://github.com/walidboulanouar/freefall) and its contributors** (MIT): instant commands, risky words, password masking, full-duplex calls and more, ported or adapted.
+- **[Open-Meteo.com](https://open-meteo.com/)** for the weather ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) and **[GeoNames](https://www.geonames.org/)** for place names.
+
+Every part, file and licence is listed in [LICENSES/THIRD_PARTY_NOTICES.md](LICENSES/THIRD_PARTY_NOTICES.md).
+
+## Licence
+
+[AGPL-3.0](LICENSE). You may use, change and share it; if you share a changed version, share its source under the same licence.
+One part is not open source: the Claude sign-in uses Anthropic's own library, under Anthropic's terms.
+
+Not connected with Marvel or Disney, who own the names Jarvis and Iron Man.
