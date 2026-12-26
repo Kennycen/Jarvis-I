@@ -10,7 +10,8 @@ a log entry at the top of the log, and correct anything that is no longer true. 
 Mac, Windows and Linux, for people who aren't technical.
 
 **Branch:** `main`, in the public repo (`Kennycen/Jarvis-I`). `feat/freefall-merge` was merged on 22 December 2026 and
-`feat/visuals` on 24 December 2026; both branches are gone. `feat/camera` and `feat/drag-share-done` were merged on 25 December 2026.
+`feat/visuals` on 24 December 2026; both branches are gone. `feat/camera`, `feat/drag-share-done` and
+`feat/website-and-windows` were merged on 25 December 2026.
 
 | Phase | What | State |
 |---|---|---|
