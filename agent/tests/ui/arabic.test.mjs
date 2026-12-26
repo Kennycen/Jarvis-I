@@ -8,9 +8,8 @@ const read = (p) => fs.readFileSync(new URL(p, root), 'utf8');
 const WOFF = 'shared/fonts/readex-pro-arabic.woff2';
 assert.ok(fs.statSync(new URL(WOFF, root)).size > 10_000, 'the Arabic font file is bundled');
 assert.ok(fs.statSync(new URL('shared/fonts/OFL-ReadexPro.txt', root)).size > 1000, 'with its licence text');
-// LICENSES/ is left out of the repo until the app is ready to share (docs/HANDOFF.md); once it's back, the credit must be in it.
 const notices = new URL('../../../LICENSES/THIRD_PARTY_NOTICES.md', root);
-if (fs.existsSync(notices)) assert.match(fs.readFileSync(notices, 'utf8'), /Readex Pro/, 'and its credit');
+assert.match(fs.readFileSync(notices, 'utf8'), /Readex Pro/, 'and its credit');
 
 for (const [file, url] of [['desktop.html', 'shared/fonts/readex-pro-arabic.woff2'], ['onboarding/onboarding.css', '../shared/fonts/readex-pro-arabic.woff2']]) {
   const css = read(file);

@@ -1,5 +1,8 @@
 # Contributing
 
+Thank you for helping. For anything bigger than a small fix, [open an issue](https://github.com/Kennycen/Jarvis-I/issues) first, so
+nobody does work that can't be used. Security problems go through [SECURITY.md](SECURITY.md), not an issue.
+
 Start with [CLAUDE.md](CLAUDE.md) (layout, rules, traps) and [docs/HANDOFF.md](docs/HANDOFF.md) (what is going on now).
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the parts fit together.
 
@@ -20,6 +23,9 @@ You need a Mac with Apple silicon, Xcode's command line tools and Node 22 or new
 4. Try it in the real app: `scripts/build.sh dev`, then run `apps/desktop/src-tauri/target/debug/jarvis`.
 5. Update `docs/HANDOFF.md`, and the docs that describe what you changed.
 
+6. Open a pull request about one thing. The form asks what changed and how you know it works. AI-written code is welcome if
+   you read it, ran it and can explain it.
+
 Commit messages say what changed and why: `feat: open the panel in the middle of the screen`.
 
 ## Where things go
@@ -35,6 +41,7 @@ Commit messages say what changed and why: `feat: open the panel in the middle of
 | A command centre control | `apps/desktop/ui/panel/command.js` | Its choices in a `…Picker` function, tested in `command-panel.test.mjs` |
 | A settings page | `apps/desktop/ui/panel/panel.js` and a button in `index.html` | `panelpages.test.mjs` |
 | A card or drawing | `apps/desktop/ui/overlay/ink.js` | Its shape in `draw.mjs`, with tests in `draw.test.mjs` |
+| The website | `apps/website` ([how](apps/website/README.md)) | `npm run check` there |
 | Something the Mac must do | `apps/desktop/native/macos/hands/main.swift` | A `check(...)` in its `--self-test` |
 
 ## Style checks
@@ -46,4 +53,6 @@ Rust files: they were never formatted with it, and it would bury your change.
 ## Code from elsewhere
 
 Say where it came from. Code ported from Freefall keeps its MIT notice in the file header. Don't add anything with a
-non-commercial licence.
+non-commercial licence. Add it to [LICENSES/THIRD_PARTY_NOTICES.md](LICENSES/THIRD_PARTY_NOTICES.md) too.
+
+Your own changes are shared under this project's licence, the [AGPL-3.0](LICENSE).

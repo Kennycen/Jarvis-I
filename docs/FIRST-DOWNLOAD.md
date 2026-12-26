@@ -3,6 +3,9 @@
 **Goal:** someone who isn't technical can download Jarvis for an Apple silicon Mac from this repo's GitHub page, open it
 and start talking, and the licences are in order.
 
+**Changed on 25 December 2026:** the Claude sign-in stays until the first release and then comes out, so step 2 below becomes removing it. Windows comes along
+with the Mac version, and there is a website. The credits part of step 1 is done. How it all works: [PUBLISHING.md](PUBLISHING.md).
+
 **State:** on hold. The owner wants to test everything first and isn't sharing the app yet, so the licence work waits and
 the Claude Agent SDK stays in the app for now. Step 2 below has to happen before anyone else gets a copy.
 
