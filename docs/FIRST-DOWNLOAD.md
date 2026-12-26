@@ -30,7 +30,7 @@ the Claude Agent SDK stays in the app for now. Step 2 below has to happen before
   sign-in or to send requests through people's Claude plans without its approval. API keys are fine.
 - **Weather:** Open-Meteo's free service is for non-commercial use. Its examples include apps without subscriptions or
   advertising. It needs a credit.
-- The app id, `com.erictech.jarvis`, is still Eric Tech's. Changing it later would reset every user's permissions and keys.
+- The app id was Eric Tech's, `com.erictech.jarvis`. Since 0.3.0 it is `io.github.kennycen.jarvis`, and keys saved under the old one are found.
 - `npm audit` lists 9 known problems in the agent's packages, one of them critical (Windows only).
 - The build is for Apple silicon only. There is no Intel Mac here to test on.
 

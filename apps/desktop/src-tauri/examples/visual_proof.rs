@@ -316,7 +316,7 @@ fn main() {
         let _ = tx.lock().unwrap().send(news);
     });
     let mut context = tauri::generate_context!();
-    context.config_mut().identifier = "com.erictech.jarvis.proof".into();
+    context.config_mut().identifier = "io.github.kennycen.jarvis.proof".into();
     let all: Box<dyn Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync> = Box::new(tauri::generate_handler![visual::visual_say, proof_secret, proof_tick]);
     tauri::Builder::default()
         .invoke_handler(move |invoke| {

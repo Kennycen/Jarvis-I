@@ -5,7 +5,7 @@
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
-    "url": "https://github.com/EricTechPro/jarvis.git",
+    "url": "https://github.com/Kennycen/Jarvis-I.git",
     "directory": "agent"
   },
   "type": "module",

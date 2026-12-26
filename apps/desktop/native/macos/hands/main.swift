@@ -37,7 +37,7 @@ let me = ProcessInfo.processInfo.processIdentifier
 let myParent = getppid()
 // Never point at Jarvis itself (its overlay windows cover every screen).
 func isJarvis(_ pid: pid_t) -> Bool {
-    pid == me || pid == myParent || NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "com.erictech.jarvis"
+    pid == me || pid == myParent || [secretService, oldSecretService].contains(NSRunningApplication(processIdentifier: pid)?.bundleIdentifier)
 }
 
 // ---------- windows ----------
@@ -1679,13 +1679,31 @@ func runGuide(_ rest: [String]) -> Never {
 // The user's own API keys (Fish Audio) live in their login keychain: encrypted at rest, locked with their Mac
 // login, and readable without a prompt only by this signed helper. A secret comes in on stdin and goes out on
 // stdout, never in arguments (other processes can read those).
-let secretService = "com.erictech.jarvis"
+let secretService = "io.github.kennycen.jarvis"
+/// The app's ID up to version 0.2. Keys saved then are copied over the first time they are read.
+let oldSecretService = "com.erictech.jarvis"
 func secretName(_ i: Int) -> String {
     guard args.count > i, args[i].range(of: "^[a-z0-9-]{1,40}$", options: .regularExpression) != nil else { fail("bad secret name") }
     return args[i]
 }
-func secretQuery(_ name: String) -> [String: Any] {
-    [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: secretService, kSecAttrAccount as String: name]
+func secretQuery(_ name: String, _ service: String = secretService) -> [String: Any] {
+    [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: name]
+}
+func readSecret(_ name: String, _ service: String) -> (OSStatus, Data?) {
+    var q = secretQuery(name, service)
+    q[kSecReturnData as String] = true
+    q[kSecMatchLimit as String] = kSecMatchLimitOne
+    var item: CFTypeRef?
+    let st = SecItemCopyMatching(q as CFDictionary, &item)
+    return (st, item as? Data)
+}
+func saveSecret(_ name: String, _ data: Data) -> OSStatus {
+    let st = SecItemUpdate(secretQuery(name) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+    guard st == errSecItemNotFound else { return st }
+    var add = secretQuery(name)
+    add[kSecValueData as String] = data
+    add[kSecAttrLabel as String] = "Jarvis (\(name))"
+    return SecItemAdd(add as CFDictionary, nil)
 }
 
 // ---------- commands ----------
@@ -2699,33 +2717,32 @@ case "guide":
     runGuide(Array(args.dropFirst()))
 
 case "secret-get":
-    var q = secretQuery(secretName(1))
-    q[kSecReturnData as String] = true
-    q[kSecMatchLimit as String] = kSecMatchLimitOne
-    var item: CFTypeRef?
-    let st = SecItemCopyMatching(q as CFDictionary, &item)
+    let name = secretName(1)
+    var (st, item) = readSecret(name, secretService)
+    if st == errSecItemNotFound {
+        (st, item) = readSecret(name, oldSecretService)
+        // The person said no to macOS's question about the old key: as if there were none, or it would be asked again and again.
+        if st == errSecUserCanceled || st == errSecAuthFailed { st = errSecItemNotFound }
+        if st == errSecSuccess, let old = item { _ = saveSecret(name, old) }
+    }
     if st == errSecItemNotFound { out(["ok": true, "found": false]) }
-    guard st == errSecSuccess, let data = item as? Data, let value = String(data: data, encoding: .utf8) else { fail("keychain read failed (\(st))") }
+    guard st == errSecSuccess, let data = item, let value = String(data: data, encoding: .utf8) else { fail("keychain read failed (\(st))") }
     out(["ok": true, "found": true, "value": value])
 
 case "secret-set":
     let name = secretName(1)
     let raw = FileHandle.standardInput.readDataToEndOfFile()
     guard let text = String(data: raw, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty, text.utf8.count <= 4096 else { fail("no secret on stdin") }
-    let data = Data(text.utf8)
-    var st = SecItemUpdate(secretQuery(name) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-    if st == errSecItemNotFound {
-        var add = secretQuery(name)
-        add[kSecValueData as String] = data
-        add[kSecAttrLabel as String] = "Jarvis (\(name))"
-        st = SecItemAdd(add as CFDictionary, nil)
-    }
+    let st = saveSecret(name, Data(text.utf8))
     guard st == errSecSuccess else { fail("keychain save failed (\(st))") }
     out(["ok": true])
 
 case "secret-delete":
-    let st = SecItemDelete(secretQuery(secretName(1)) as CFDictionary)
-    guard st == errSecSuccess || st == errSecItemNotFound else { fail("keychain delete failed (\(st))") }
+    // Under both IDs, or a deleted key would come back from the old one.
+    for service in [secretService, oldSecretService] {
+        let st = SecItemDelete(secretQuery(secretName(1), service) as CFDictionary)
+        guard st == errSecSuccess || st == errSecItemNotFound else { fail("keychain delete failed (\(st))") }
+    }
     out(["ok": true])
 
 case "screencheck":

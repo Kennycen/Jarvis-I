@@ -19,7 +19,7 @@ enum Shot {
     /// A Jarvis process: run from the same folder as this helper, or the app itself.
     static func isOurs(_ pid: pid_t) -> Bool {
         if pid == getpid() || pid == getppid() { return true }
-        if NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "com.erictech.jarvis" { return true }
+        if let id = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier, ["io.github.kennycen.jarvis", "com.erictech.jarvis"].contains(id) { return true } // the second is its ID up to 0.2
         guard let p = path(pid) else { return false }
         return URL(fileURLWithPath: p).resolvingSymlinksInPath().deletingLastPathComponent().path == ourDir
     }

@@ -36,14 +36,13 @@ release its install buttons only show how to build Jarvis.
 
 ## Publish a release
 
-Not before this list is done:
+The owner chose to publish 0.3.0 on 25 December 2026 to try the download on a Mac, with the open points below still open:
 
 - [ ] **Take out the Claude sign-in**, or get Anthropic's approval. Anthropic doesn't let other apps offer it, and its library
       isn't open source, which doesn't fit the AGPL. An API key for Claude can stay. What to change: `models/claudecode.mjs`, what imports it, and the
       sign-in button.
 - [ ] Read OpenAI's terms for "Sign in with ChatGPT".
-- [ ] Change the app's id from `com.erictech.jarvis`, and the links to Eric Tech's repo in the app (help, diagnostics, "about").
-      Do it before the first release: later it would reset everyone's permissions and saved keys.
+- [x] The app's own ID, `io.github.kennycen.jarvis`, and help links to this repo (0.3.0). Don't change the ID again: it resets everyone's permissions.
 - [ ] The rest of [FIRST-DOWNLOAD.md](FIRST-DOWNLOAD.md), with the test on a clean Mac.
 - [ ] Windows was tried on a real PC.
 

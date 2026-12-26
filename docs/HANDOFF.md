@@ -202,6 +202,14 @@ scripts/check.sh
 
 ## Log
 
+### 2026-12-25: Our own app ID and version 0.3.0
+
+- **The owner chose to publish 0.3.0 as it is**, with the Claude sign-in still in it, to try installing from the website on a Mac. The open points are in [PUBLISHING.md](PUBLISHING.md).
+- **App ID:** `io.github.kennycen.jarvis` instead of `com.erictech.jarvis`. macOS asks for every permission once more. Keys saved under the old ID are copied over when they are first read
+  (`secret-get` in `hands/main.swift`; Linux: `secrets.mjs`), and deleting one deletes both. `tests/platform/identity.test.mjs` guards this. Tried with a made-up key in the real keychain.
+- **Help links** go to this repo. The website is live at jarvis-i-iota.vercel.app.
+- **Not signed with a fixed certificate yet:** the downloaded Mac app asks for its permissions, and for the keychain, again after each update, until the two secrets in PUBLISHING.md are set.
+
 ### 2026-12-25: A website, credits and a Windows build
 
 - **Website** (`apps/website`): one page in the app's own look. It asks GitHub for the newest published release. The install buttons then download the installer and show

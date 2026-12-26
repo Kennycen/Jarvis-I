@@ -99,7 +99,8 @@ export function createSecrets({ platform = process.platform, hands = '', dataDir
   }
 
   if (platform === 'linux') {
-    const attrs = (name) => ['service', 'com.erictech.jarvis', 'account', name];
+    const attrs = (name, service = 'io.github.kennycen.jarvis') => ['service', service, 'account', name];
+    const OLD = 'com.erictech.jarvis'; // the app's ID up to version 0.2: keys saved then are still found
     // secret-tool missing, or no keyring answering on the session bus: say which, so it can be fixed.
     const problem = (r) => {
       if (r.code === -1 && /ENOENT/.test(r.stderr)) return 'secret-tool isn\'t installed (it comes in libsecret-tools on Debian and Ubuntu, libsecret on Fedora and Arch)';
@@ -110,11 +111,13 @@ export function createSecrets({ platform = process.platform, hands = '', dataDir
       kind: 'keyring',
       async get(name) {
         check(name);
-        const r = await exec('secret-tool', ['lookup', ...attrs(name)]);
-        if (r.code === 0) return r.stdout || null;
-        // Not found: exit 1 with nothing said. Anything said is a keyring that couldn't be reached.
-        if (r.code === 1 && !String(r.stderr).trim()) return null;
-        throw new Error(problem(r));
+        for (const at of [attrs(name), attrs(name, OLD)]) {
+          const r = await exec('secret-tool', ['lookup', ...at]);
+          if (r.code === 0 && r.stdout) return r.stdout;
+          // Not found: exit 1 with nothing said. Anything said is a keyring that couldn't be reached.
+          if (r.code !== 0 && (r.code !== 1 || String(r.stderr).trim())) throw new Error(problem(r));
+        }
+        return null;
       },
       async set(name, value) {
         check(name);
@@ -123,8 +126,10 @@ export function createSecrets({ platform = process.platform, hands = '', dataDir
       },
       async delete(name) {
         check(name);
-        const r = await exec('secret-tool', ['clear', ...attrs(name)]);
-        if (r.code !== 0 && String(r.stderr).trim()) throw new Error(problem(r));
+        for (const at of [attrs(name), attrs(name, OLD)]) {
+          const r = await exec('secret-tool', ['clear', ...at]);
+          if (r.code !== 0 && String(r.stderr).trim()) throw new Error(problem(r));
+        }
       },
     };
   }

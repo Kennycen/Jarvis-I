@@ -1,7 +1,7 @@
 {
   "updates": [
     {
-      "version": null,
+      "version": "0.3.0",
       "date": "2026-12-25",
       "items": [
         { "kind": "new", "title": "Show me something", "text": "Ask “what am I holding?”. I look through the camera, only when you ask." },
@@ -10,7 +10,7 @@
       ]
     },
     {
-      "version": null,
+      "version": "0.3.0",
       "date": "2026-12-24",
       "items": [
         { "kind": "new", "title": "Visuals made for you", "text": "Ask how something works. I make a moving picture for it, with steps or a slider." },
@@ -43,7 +43,7 @@
       ]
     },
     {
-      "version": null,
+      "version": "0.3.0",
       "date": "2026-12-22",
       "items": [
         { "kind": "new", "title": "See what I can do", "text": "A page with everything I can help with, a search, and words to try for each one." },

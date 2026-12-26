@@ -29,7 +29,7 @@ for (const t of [mac, win, linux]) assert.ok(!/Behavior \(|, Voice \(/.test(t), 
 assert.match(win, /AI models \(.*Ollama and LM Studio, each with Connect or Disconnect.*Another server with Add server.*Its models can see images/);
 for (const t of [mac, win, linux]) {
   assert.match(t, /Save Diagnostics/);
-  assert.match(t, /github\.com\/EricTechPro\/jarvis/);
+  assert.match(t, /github\.com\/Kennycen\/Jarvis-I/);
   assert.ok(!/\$\{|undefined/.test(t), 'every part is filled in');
 }
 // The built-in abilities, and only on a Mac the ones that need one.

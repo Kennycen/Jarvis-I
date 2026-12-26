@@ -74,13 +74,18 @@ The details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Install
 
-| Your computer | State |
-|---|---|
-| Mac with Apple silicon (M1 or newer), macOS 13.5 or newer | Works. No download yet: build it as below |
-| Windows 10 or 11, 64-bit | Early version, being tested. No download yet. It can't black out password fields or limit itself to one app |
-| Linux, Intel Macs | Not yet |
+**[Get Jarvis from the website](https://jarvis-i-iota.vercel.app)**, or take the file from the [Releases page](https://github.com/Kennycen/Jarvis-I/releases/latest). You need nothing else: no Python, no Node, no Terminal.
 
-Downloads will be on the [Releases page](https://github.com/Kennycen/Jarvis-I/releases) and will need nothing else: no Python, no Node, no Terminal.
+| Your computer | File | State |
+|---|---|---|
+| Mac with Apple silicon (M1 or newer), macOS 13.5 or newer | `Jarvis-macos-arm64.dmg` | Works |
+| Windows 10 or 11, 64-bit | `Jarvis-windows-x64-setup.exe` | Early version, not tried much yet. It can't black out password fields or limit itself to one app |
+| Linux, Intel Macs | | Not yet |
+
+Jarvis isn't registered with Apple or Microsoft, which costs money every year, so your computer warns you the first time:
+
+- **Mac:** drag Jarvis into Applications and open it. Then go to **System Settings > Privacy & Security** and click **Open Anyway**.
+- **Windows:** at the blue warning, click **More info**, then **Run anyway**.
 
 ### Build it yourself on a Mac
 
