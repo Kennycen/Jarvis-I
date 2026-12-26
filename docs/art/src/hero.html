@@ -1,0 +1,46 @@
+<!doctype html>
+<!-- The picture at the top of the README. To make it again: run `python3 -m http.server` in the project folder, open
+     docs/art/src/hero.html in a browser 1280 wide, and save a picture of the page at double size as docs/art/jarvis-hero.png. -->
+<html lang="en"><meta charset="utf-8"><title>Jarvis</title>
+<style>
+  @font-face { font-family: Saira; src: url(../../../apps/website/app/fonts/saira.woff2); font-weight: 100 900; font-stretch: 50% 125%; }
+  * { box-sizing: border-box; margin: 0; }
+  body { position: relative; width: 1280px; height: 640px; overflow: hidden; color: #eaf8ff; font: 400 18px/1.4 Saira, sans-serif;
+    background: radial-gradient(circle at 815px 325px, #0d5688 0, #07304f 170px, #041a2e 262px, #0c4a77 276px, rgba(8, 48, 80, .55) 400px, transparent 640px), linear-gradient(160deg, #020813, #04162a); }
+  canvas, svg { position: absolute; }
+  #orb { left: 477px; top: -13px; width: 676px; height: 676px; filter: brightness(1.22) drop-shadow(0 0 10px rgba(111, 214, 255, .45)); }
+  .hud { inset: 0; fill: none; stroke: #6fd6ff; }
+  h1 { position: absolute; left: 66px; top: 196px; font-size: 146px; line-height: 1; font-weight: 600; font-stretch: 125%; letter-spacing: -.035em; color: #fff; text-shadow: 0 0 50px #020c18, 0 0 18px rgba(2, 12, 24, .9); }
+  .sub { position: absolute; left: 74px; top: 356px; font-size: 29px; line-height: 1.32; color: #c4e8f8; text-shadow: 0 0 14px #020c18, 0 0 6px #020c18; }
+  .cut { clip-path: polygon(13px 0, 100% 0, 100% calc(100% - 13px), calc(100% - 13px) 100%, 0 100%, 0 13px); }
+  .sheet { position: absolute; left: 924px; top: 74px; width: 300px; border-radius: 11px; background: #fbfdff; color: #10212e; box-shadow: 0 26px 60px -12px rgba(0, 10, 22, .85); }
+  .bar { display: flex; gap: 6px; align-items: center; padding: 9px 13px; font-size: 14.5px; font-weight: 600; color: #3c5262; background: #e8f0f5; border-radius: 11px 11px 0 0; }
+  .bar i { width: 9px; height: 9px; border-radius: 50%; background: #b0c4d0; } .bar i:nth-child(3) { margin-right: 6px; }
+  .row { display: flex; justify-content: space-between; padding: 9px 18px; border-top: 1px solid #dfe8ee; font-size: 17px; }
+  .row.sum { font-weight: 700; background: #f1f6f9; border-radius: 0 0 11px 11px; } .bad { color: #b3261e; }
+  .ring { left: 192px; top: 109px; width: 118px; height: 56px; overflow: visible; fill: none; stroke: #0a8fd0; stroke-width: 4; stroke-linecap: round; }
+  .says { position: absolute; left: 994px; top: 304px; width: 236px; padding: 14px 18px; background: rgba(2, 14, 26, .97); font-size: 17px; }
+  .sort { position: absolute; left: 962px; top: 424px; width: 236px; height: 158px; padding: 16px 20px; background: rgba(2, 14, 26, .97); display: flex; align-items: end; gap: 7px; }
+  .sort b { flex: 1; background: #1f6d9e; } .sort .on { background: #6fd6ff; }
+  .heard { position: absolute; left: 74px; top: 476px; display: flex; align-items: center; gap: 13px; height: 54px; padding: 0 26px 0 20px; background: #eaf8ff; color: #021420; font-size: 20px; font-weight: 600; }
+  .heard i { display: inline-block; width: 3px; margin-right: 3px; background: #0a7fb8; vertical-align: middle; }
+</style>
+<svg class="hud" viewBox="0 0 1280 640">
+  <g transform="translate(815 325)">
+    <circle r="272" stroke-width="1.5" opacity=".5" /><circle r="286" stroke-width="7" stroke-dasharray="2 9.3" opacity=".55" />
+    <path d="M-262-168A311 311 0 0 1-96-296M262 168A311 311 0 0 1 96 296" stroke-width="5" /><path d="M-311 0A311 311 0 0 0-262 168" stroke-width="2" opacity=".6" />
+  </g>
+</svg>
+<canvas id="orb" width="1352" height="1352"></canvas>
+<h1>Jarvis</h1>
+<p class="sub">Talk to your computer.<br>It sees, answers and clicks.</p>
+<div class="heard cut"><span><i style="height:8px"></i><i style="height:15px"></i><i style="height:24px"></i><i style="height:15px"></i><i style="height:8px"></i></span>Why doesn’t this add up?</div>
+<div class="sheet"><div class="bar"><i></i><i></i><i></i>Trip budget</div><div class="row"><span>Trains</span><span>164</span></div><div class="row"><span>Food</span><span>94 eur</span></div><div class="row sum"><span>Total</span><span class="bad">#VALUE!</span></div>
+  <svg class="ring" style="top:75px" viewBox="0 0 118 56"><path d="M80 7C46-2 10 8 7 28s34 26 62 22 44-18 38-32S70 1 34 10" /></svg></div>
+<div class="says cut">The total can’t add<br>“94 eur”, that’s text.</div>
+<div class="sort cut"><b style="height:22%"></b><b style="height:38%"></b><b class="on" style="height:55%"></b><b class="on" style="height:72%"></b><b style="height:88%"></b><b style="height:100%"></b></div>
+<script type="module">
+  import { drawOrb } from '../../../apps/website/lib/orb.js';
+  drawOrb(document.querySelector('#orb').getContext('2d'), { size: 1352, cells: 130, points: 2300, t: 3.2, voice: .08, form: 1 });
+</script>
+</html>

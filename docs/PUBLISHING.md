@@ -31,8 +31,8 @@ screen?"; a click in Notepad; Esc twice. If something fails: General, Help, Save
 1. On [vercel.com](https://vercel.com), sign in with GitHub, then **Add New**, **Project**, and import `Jarvis-I`.
 2. Set **Root Directory** to `apps/website`. Leave the rest as it is, and press **Deploy**.
 
-Vercel publishes it again after every push to `main`. The page is open to anyone with the address, but says "coming soon" until
-there is a release.
+Vercel publishes it again after every push to `main`. The page is open to anyone with the address, but until there is a
+release its install buttons only show how to build Jarvis.
 
 ## Publish a release
 
@@ -51,7 +51,7 @@ Then:
 
 1. Raise the version in `apps/desktop/src-tauri/tauri.conf.json` and `Cargo.toml`, and commit.
 2. Push a tag with the same number, like `v0.3.0`. GitHub makes a **draft** release that only the owner sees.
-3. Try both files, then press **Publish release**. The website's buttons switch on within about 10 minutes.
+3. Try both files, then press **Publish release**. The website's buttons download the installers within about 10 minutes.
 
 **Mac permissions after an update.** Without a fixed certificate, macOS asks for every permission again after each update. To avoid
 that, save the "Jarvis Self-Signed" certificate as the GitHub secrets `MACOS_CERT_P12` and `MACOS_CERT_PASSWORD`, and keep a backup.

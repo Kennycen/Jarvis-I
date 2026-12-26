@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { FILES, REPO_URL, readRelease } from './release.ts';
+import { bubbleSort } from './sort.ts';
 import { systemFrom } from './system.ts';
 
 const asset = (name: string, size = 67_197_916, base = REPO_URL) => ({ name, size, browser_download_url: `${base}/releases/download/v1.0.0/${name}` });
@@ -38,4 +39,10 @@ test('which computer', () => {
 test('the build workflow makes files with these names', () => {
   const workflow = readFileSync(new URL('../../../.github/workflows/installers.yml', import.meta.url), 'utf8');
   for (const name of Object.values(FILES)) assert.ok(workflow.includes(name), name);
+});
+
+test('the bubble sort in the demo ends in order, and every step says what the picture shows', () => {
+  const steps = bubbleSort([5, 3, 8, 1, 6, 2]);
+  assert.deepEqual(steps.at(-1)!.bars, [1, 2, 3, 5, 6, 8]);
+  for (const s of steps) if (s.look) assert.ok(s.bars[s.look[0]] < s.bars[s.look[1]], s.say);
 });

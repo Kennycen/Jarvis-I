@@ -203,10 +203,16 @@ scripts/check.sh
 
 ### 2026-12-25: A website, credits and a Windows build
 
-- **Website** (`apps/website`): one page in the app's own look. It asks GitHub for the newest published release and turns its buttons on by itself; until then they say
-  "coming soon". Freefall's own website isn't in its repo, so only the idea was taken: installers on GitHub, a page that links to them.
+- **Website** (`apps/website`): one page in the app's own look. It asks GitHub for the newest published release. The install buttons then download the installer and show
+  the steps; until there is one they show how to build Jarvis (Mac) or say it is being tested (Windows). A web page can't install anything by itself. Freefall's own website isn't in its repo, so only the idea was taken: installers on GitHub, a page that links to them.
 - **Installers** (`.github/workflows/installers.yml`, adapted from Eric Tech's): a push to `build/<anything>` makes a Windows and a Mac test build; a version tag makes a draft
-  release. It installs the Windows one on GitHub's machine and starts it. **It has never run:** it needs a push.
+  release. It installs the Windows one on GitHub's machine and starts it. First run (`build/windows-test`): the
+  Windows installer was made, installed and started its agent. GitHub had no free Mac, so the Mac one is still untried. 17 of 200 agent test files failed on Windows, most likely
+  because Git gives Windows other line endings; `.gitattributes` should fix that, not proven yet. Nobody has used Jarvis on a real Windows PC yet.
+- **The website's second design** (after "should be better designed, like Freefall's"): a large orb you can hold to talk, a desktop with three scenes to pick, a how-it-works
+  diagram, the four modes to try, and features as small working pieces. Checked at 1440, 1240, 1024, 768, 390 and 320 wide.
+- **README:** a new top picture (source: `docs/art/src/hero.html`), features, modes and how it works. Its other pictures are taken from the website. They are drawn examples, not
+  screenshots of the app.
 - **Credits:** `LICENSE`, `LICENSES/`, the README and the website. Eric Tech's Jarvis is itself based on Roamies by Ken Kai, so Ken Kai is named too.
 - `SECURITY.md`, issue and pull request forms, and [PUBLISHING.md](PUBLISHING.md) for the owner's steps. `scripts/check.sh` also checks the website, once its packages are installed.
 - **Left as it is:** the app's id and its help links still name Eric Tech's repo. PUBLISHING.md lists it for before the first release.

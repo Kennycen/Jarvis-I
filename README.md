@@ -1,36 +1,83 @@
 <div align="center">
 
-<img src="docs/art/jarvis-orb.gif" width="180" alt="JARVIS, a glowing orb of light that ripples as it speaks">
+<img src="docs/art/jarvis-hero.png" width="100%" alt="Jarvis: a glowing blue orb next to its name. Somebody asked why a trip budget doesn't add up, and Jarvis has circled the wrong cell and explains it.">
 
-<h1>JARVIS</h1>
+<h1>Jarvis</h1>
 
-<p><strong>Talk to your Mac like Jarvis from Iron Man.</strong></p>
+<p><strong>A free, open-source voice assistant that sees your screen and works your computer.</strong></p>
 
 <p>
-<a href="#install">Install</a> ·
-<a href="#privacy">Privacy</a> ·
-<a href="CONTRIBUTING.md">Contribute</a> ·
-<a href="#credits">Credits</a> ·
-<a href="LICENSE">AGPL-3.0</a>
+<a href="#what-it-does">Features</a> &nbsp;
+<a href="#how-it-works">How it works</a> &nbsp;
+<a href="#install">Install</a> &nbsp;
+<a href="#privacy">Privacy</a> &nbsp;
+<a href="CONTRIBUTING.md">Contribute</a> &nbsp;
+<a href="#credits">Credits</a>
 </p>
 
 </div>
 
+Hold two keys and say what you want. Jarvis looks at your screen, answers out loud like a dry British butler, and clicks and types in your own apps. You choose the AI behind it, and you can start with a free Gemini key.
+
 ## What it does
 
-- **Talks with you.** Hold a key and speak; JARVIS answers out loud in a calm, dry, British-butler manner and calls you "sir" (you can change that).
-- **Sees your screen.** It looks at what you are doing, points at the right button, draws on the screen, and can click for you when you allow it.
-- **Looks at what you hold up.** Ask "what am I holding?" or "where can I buy this?" and it looks through the camera, only when you ask.
-- **Shows you things.** Ask for a diagram, mind map, timeline, chart, map or table and a card appears on your screen. Ask how something works, and Jarvis makes a moving picture for that one question, with steps or a slider to play with.
-- **Does everyday jobs.** Weather, web and news search, YouTube summaries, volume and brightness, system health, messages, flights, reading PDFs and Office files, your Google Calendar, and your own notes as memory.
-- **Works from your phone.** Open a page on your phone, talk or type, and your Mac does it.
+### It works in your apps
+
+<img src="docs/art/jarvis-asks.png" width="100%" alt="Jarvis has written a reply to Sam in a mail window and asks: Send this reply to Sam?">
+
+Say "reply to Sam that Friday works". Jarvis finds the message, writes the answer and asks before it sends. It presses the real buttons in the apps you already have.
+
+### It draws the answer
+
+<img src="docs/art/jarvis-visual.png" width="100%" alt="A card on the screen shows bubble sort as moving bars, with a slider to go through the steps.">
+
+Ask how something works and Jarvis makes a moving picture for that one question, with steps or a slider to play with. It also points at buttons and draws on your screen.
+
+### And the rest
+
+| | Say or do this | What happens |
+|---|---|---|
+| **Explain the screen** | "What does this error mean?" | It looks and tells you, and can circle the spot |
+| **Show you how** | "Show me where to change my wallpaper" | It points, you click |
+| **Quick commands** | "Scroll down", "open Safari" | Done at once, without the AI, even offline |
+| **Longer jobs** | "Send an agent to compare three standing desks" | It works in the background while you carry on |
+| **Live call** | Turn on Live call | A hands-free conversation, no keys to hold |
+| **Your phone** | Scan a code on the same Wi-Fi | Talk to your computer from the sofa |
+| **Everyday things** | "What's the weather this weekend?" | Also web search, videos, flights, reminders and files |
+| **Memory** | "Remember that I like short answers" | You can see and remove everything it keeps |
+| **Repeat a task** | Do it once with Jarvis and save it | Say "run" and its name |
+| **Your services** | Connect Linear, Notion, GitHub and others | It can use them for you |
+| **Camera** (Mac) | "What am I holding?" | It looks only when you ask |
+| **Calendar, messages, settings** (Mac) | "What's on my calendar tomorrow?" | It always asks before a message goes out |
+
+### You decide how much it does
+
+| Mode | What Jarvis may do |
+|---|---|
+| **Guide** | Explains, points and draws. You do the clicking |
+| **Dry run** | Marks where it would click, and does nothing |
+| **Background** | Works inside the app while your pointer stays where it is. Jarvis starts in this mode |
+| **Drive** | Uses your real pointer. Move the mouse and it pauses |
+
+Press **Esc** twice to stop everything, in any app.
+
+## How it works
+
+<img src="docs/art/jarvis-how-it-works.png" width="100%" alt="You talk, your AI plans the steps, a safety check decides on each step, and Jarvis presses the buttons in your apps. After each step a fresh picture goes back to the AI. Simple commands skip the AI.">
+
+1. **You talk or type.** Jarvis turns your voice into text. Simple commands like "scroll down" go straight to step 3.
+2. **Your AI plans.** It gets your words and, when needed, a picture of the screen, and suggests one step at a time.
+3. **A safety check decides.** Fixed rules on your computer, not the AI, look at every step. A harmless one goes ahead, a risky one like sending or deleting waits for your yes, and a dangerous one is refused.
+4. **Jarvis does it.** A small helper checks once more and presses the button. Then it looks again and goes on with the next step.
+
+The details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Install
 
 | Your computer | State |
 |---|---|
 | Mac with Apple silicon (M1 or newer), macOS 13.5 or newer | Works. No download yet: build it as below |
-| Windows 10 or 11, 64-bit | Early and not tested yet. It can't black out password fields or limit itself to one app |
+| Windows 10 or 11, 64-bit | Early version, being tested. No download yet. It can't black out password fields or limit itself to one app |
 | Linux, Intel Macs | Not yet |
 
 Downloads will be on the [Releases page](https://github.com/Kennycen/Jarvis-I/releases) and will need nothing else: no Python, no Node, no Terminal.
@@ -55,10 +102,10 @@ The first build makes a signing certificate for this Mac, kept in its own keycha
 2. It asks for an AI key. Get a **free Gemini key** at <https://aistudio.google.com/apikey>, paste it into the window, and you are done. The key is kept in your Mac's keychain, never in this folder.
 3. Hold **⌃ + ⌥** (Control + Option) and talk.
 4. Simple commands like "scroll down", "next tab" or "open Notes" happen at once, even without internet.
-5. Or click the Jarvis icon in the menu bar: a window opens in the middle of the screen where you can type, and change the AI model, the voice and the microphone. **What I can do** in the list on the left shows everything JARVIS can help with, and the pages below it are the settings.
-6. Doing something private? Under **What I can see**, pick one app. JARVIS then sees and uses only that app until you pick **Every app** again.
+5. Or click the Jarvis icon in the menu bar: a window opens in the middle of the screen where you can type, and change the AI model, the voice and the microphone. **What I can do** in the list on the left shows everything Jarvis can help with, and the pages below it are the settings.
+6. Doing something private? Under **What I can see**, pick one app. Jarvis then sees and uses only that app until you pick **Every app** again.
 
-Weather, your calendar, messages, YouTube, flights and files work without any extra key. macOS asks once before JARVIS may use your calendar.
+Weather, your calendar, messages, YouTube, flights and files work without any extra key. macOS asks once before Jarvis may use your calendar.
 
 ## Use from your phone
 
@@ -69,7 +116,7 @@ It is off until you turn it on, either in the setup guide (step "Use me from you
 3. **The first time, the phone warns that the connection isn't private.** That's expected: your Mac made its own certificate, so nothing goes through anyone else's server. On iPhone tap **Show Details → Visit this website**; on Android **Advanced → Proceed**.
 4. Tap **Link this phone**. To keep it, use Share → **Add to Home Screen**.
 
-Then hold the orb to talk or type a message. Replies show (and can be read aloud), yes/no questions from JARVIS pop up as buttons, the screen view shows your Mac live, and the quick buttons do play/pause, volume, mute, lock and stop talking.
+Then hold the orb to talk or type a message. Replies show (and can be read aloud), yes/no questions from Jarvis pop up as buttons, the screen view shows your Mac live, and the quick buttons do play/pause, volume, mute, lock and stop talking.
 
 - No camera? The panel shows the address and an 8-letter code to type instead. A code works for 5 minutes; **New code** makes another.
 - Tapping the screen view only clicks on the Mac when **Let phone taps click** (Phone page) is on and the mode is Background or Drive. Apps on the hands-off list (password managers, Terminal and the like) are never clicked.
@@ -83,8 +130,8 @@ Ready-made settings you can copy into `~/Jarvis/Data/settings.json` (keys stay i
 ## Privacy
 
 - Your questions and the screen pictures they need go to the AI you chose (Gemini, if you follow the guide). The panel shows who gets what: your voice, spoken replies, phone recordings and the services you connected too. Web searches go to the search engine. Your notes, memory and keys stay on your Mac.
-- Password fields are blacked out before a picture is used. If JARVIS can't tell whether you are typing a password, it takes no picture and says why. A password you made visible ("show password") is not hidden, and on a very large page a password field you aren't using can be missed.
-- Other AI apps on your Mac (Claude Code, Codex, Cursor) can use JARVIS only after you switch that on (Abilities > Connections) and allow each one. They can then see your screen and give JARVIS a task. They can't change the mode or answer a question for you.
+- Password fields are blacked out before a picture is used. If Jarvis can't tell whether you are typing a password, it takes no picture and says why. A password you made visible ("show password") is not hidden, and on a very large page a password field you aren't using can be missed.
+- Other AI apps on your Mac (Claude Code, Codex, Cursor) can use Jarvis only after you switch that on (Abilities > Connections) and allow each one. They can then see your screen and give Jarvis a task. They can't change the mode or answer a question for you.
 - Keys live in the macOS keychain. Your notes and memory live in `~/Jarvis/Data`. Nothing secret is stored in this folder.
 - Found a security problem? [SECURITY.md](SECURITY.md) says how to report it privately.
 
