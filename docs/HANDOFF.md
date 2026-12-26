@@ -202,6 +202,16 @@ scripts/check.sh
 
 ## Log
 
+### 2026-12-26: The website's third design, and new README pictures
+
+- **The orb is the desktop's own look now:** `apps/website/lib/orb.js` draws it with the same colours, cells, dither, glow and opening as `overlay/jarvis.js` and `overlay/10-dither.js`.
+  If the orb changes in the app, change it there too; a test compares the colours. The hero's orb follows the pointer and answers when you hold the button.
+- **More on the page,** ordered like Freefall's website: the YouTube video (nothing loads from YouTube until someone presses play), six scenes, the orb's states, eight main jobs,
+  modes and what it asks about, all 41 features, a day with Jarvis, and the AIs. The list of features is `lib/features.ts`; a test fails when the app's own list has another one.
+- **Colour:** gold for what you press and what waits for a yes, one armour-red section. Blue stays the base, as the owner decided.
+- **The page names Iron Man** as the inspiration, by the owner's wish, and says it has no connection with Marvel or Disney. See point 4 above before the app is shared more widely.
+- **README:** the video, a moving picture of the orb (`docs/art/src/orb.html`), and new pictures. The scenes are taken from the website; they are drawn examples, not screenshots.
+
 ### 2026-12-26: Jarvis updates itself (0.3.1)
 
 - **The owner asked for it.** The app part was already written and switched off. It is on now, except in debug builds: Jarvis looks for a new version, says so, and installs it when

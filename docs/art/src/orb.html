@@ -1,0 +1,27 @@
+<!doctype html>
+<!-- The moving picture of the orb in the README: it opens, shows its four states, and closes. Open it as hero.html says.
+     For docs/art/jarvis-orb.gif: call `show(n)` for n = 0 to FRAMES - 1, save a picture of the page each time (1040 by 326),
+     and join them at 15 a second. -->
+<html lang="en"><meta charset="utf-8"><title>The Jarvis orb</title>
+<style>
+  @font-face { font-family: Saira; src: url(../../../apps/website/app/fonts/saira.woff2); font-weight: 100 900; font-stretch: 50% 125%; }
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1040px; height: 326px; display: grid; grid-template-columns: repeat(4, 1fr); padding: 12px 20px 0; overflow: hidden; background: #04121f; color: #eaf8ff; font: 600 22px/1 Saira, sans-serif; text-align: center; }
+  canvas { display: block; width: 240px; height: 240px; margin: 0 auto 14px; }
+</style>
+<div><canvas data-mode="rest"></canvas>Waiting</div><div><canvas data-mode="listen"></canvas>Listening</div><div><canvas data-mode="think"></canvas>Thinking</div><div><canvas data-mode="talk"></canvas>Speaking</div>
+<script type="module">
+  import { drawOrb, orbSpin } from '../../../apps/website/lib/orb.js';
+  const FRAMES = 72, IN = 13, OUT = 9;
+  const orbs = [...document.querySelectorAll('canvas')];
+  for (const c of orbs) c.width = c.height = 240;
+  window.FRAMES = FRAMES;
+  window.show = (n) => {
+    const t = n / 15, form = Math.min(1, n / IN, (FRAMES - 1 - n) / OUT);
+    for (const c of orbs) drawOrb(c.getContext('2d'), { size: 240, cells: 40, rad: 14, t: t + 1.2, spin: 0.4 + orbSpin(c.dataset.mode) * t, mode: c.dataset.mode, form });
+  };
+  const start = performance.now();
+  if (!navigator.webdriver) (function play() { window.show(Math.floor((performance.now() - start) / 1000 * 15) % FRAMES); requestAnimationFrame(play); })();
+  window.show(IN);
+</script>
+</html>

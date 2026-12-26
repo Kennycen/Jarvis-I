@@ -1,12 +1,13 @@
 <div align="center">
 
-<img src="docs/art/jarvis-hero.png" width="100%" alt="Jarvis: a glowing blue orb next to its name. Somebody asked why a trip budget doesn't add up, and Jarvis has circled the wrong cell and explains it.">
+<img src="docs/art/jarvis-hero.png" width="100%" alt="Jarvis: its orb of glowing blue pixels inside gold and blue rings. Somebody said: Reply to Sam that Friday works. Jarvis has written the mail and asks: Shall I send it, sir?">
 
 <h1>Jarvis</h1>
 
 <p><strong>A free, open-source voice assistant that sees your screen and works your computer.</strong></p>
 
 <p>
+<a href="https://youtu.be/QQE-lGPz8Xs?si=3gAIJSAUzePTIGkw">Video</a> &nbsp;
 <a href="#what-it-does">Features</a> &nbsp;
 <a href="#how-it-works">How it works</a> &nbsp;
 <a href="#install">Install</a> &nbsp;
@@ -18,6 +19,18 @@
 </div>
 
 Hold two keys and say what you want. Jarvis looks at your screen, answers out loud like a dry British butler, and clicks and types in your own apps. You choose the AI behind it, and you can start with a free Gemini key.
+
+## Watch it work
+
+<a href="https://youtu.be/QQE-lGPz8Xs?si=3gAIJSAUzePTIGkw"><img src="docs/art/jarvis-video.jpg" width="100%" alt="Watch the Jarvis video on YouTube: it talks, draws and works your Mac."></a>
+
+**[Watch the video on YouTube](https://youtu.be/QQE-lGPz8Xs?si=3gAIJSAUzePTIGkw)**
+
+## Meet the orb
+
+<img src="docs/art/jarvis-orb.gif" width="100%" alt="Four orbs of blue pixels sparkle into view: waiting, listening, thinking and speaking.">
+
+Jarvis lives on your screen as an orb of light. It turns slowly while it waits, ripples while you speak, spins faster while it thinks, and its core swells with every word it says.
 
 ## What it does
 
@@ -32,6 +45,12 @@ Say "reply to Sam that Friday works". Jarvis finds the message, writes the answe
 <img src="docs/art/jarvis-visual.png" width="100%" alt="A card on the screen shows bubble sort as moving bars, with a slider to go through the steps.">
 
 Ask how something works and Jarvis makes a moving picture for that one question, with steps or a slider to play with. It also points at buttons and draws on your screen.
+
+### It helps all day
+
+<img src="docs/art/jarvis-features.png" width="100%" alt="Four examples: a live call about a budget, the camera looking at a coffee mug, the phone page, and a weather card.">
+
+Talk hands-free in a live call, hold something up to the camera, or use it from your phone.
 
 ### And the rest
 
@@ -51,6 +70,8 @@ Ask how something works and Jarvis makes a moving picture for that one question,
 | **Calendar, messages, settings** (Mac) | "What's on my calendar tomorrow?" | It always asks before a message goes out |
 
 ### You decide how much it does
+
+<img src="docs/art/jarvis-control.png" width="100%" alt="The four modes, Esc pressed twice to stop everything, and the things Jarvis always asks about first, such as paying or typing a password.">
 
 | Mode | What Jarvis may do |
 |---|---|
@@ -160,4 +181,4 @@ Every part, file and licence is listed in [LICENSES/THIRD_PARTY_NOTICES.md](LICE
 [AGPL-3.0](LICENSE). You may use, change and share it; if you share a changed version, share its source under the same licence.
 One part is not open source: the Claude sign-in uses Anthropic's own library, under Anthropic's terms.
 
-Not connected with Marvel or Disney, who own the names Jarvis and Iron Man.
+Jarvis is a fan's project, inspired by the AI butler in Iron Man. It is not connected with Marvel or Disney, who own the names Jarvis and Iron Man.

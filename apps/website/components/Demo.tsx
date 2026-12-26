@@ -2,12 +2,16 @@
 // A small desktop with Jarvis at work. Pick a request and it plays once; the buttons and the slider in it work.
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { bubbleSort } from '../lib/sort.ts';
+import { WEEK } from '../lib/week.ts';
 import { Orb } from './Orb.tsx';
 
 const SCENES = [
   { id: 'error', say: 'Why doesn’t this add up?', does: 'Looks and explains', beats: [900, 1500, 1100] },
   { id: 'reply', say: 'Reply to Sam that Friday works', does: 'Works in your apps', beats: [900, 1700, 2100] },
   { id: 'sort', say: 'Show me how bubble sort works', does: 'Draws the answer', beats: [900, 1800, 900] },
+  { id: 'show', say: 'Where do I change my wallpaper?', does: 'Points, and you click', beats: [900, 1700, 1300] },
+  { id: 'weather', say: 'What’s the weather this weekend?', does: 'Answers with a card', beats: [900, 1500, 900] },
+  { id: 'agent', say: 'Compare three standing desks', does: 'Works in the background', beats: [900, 1600, 4200] },
 ] as const;
 type Scene = (typeof SCENES)[number]['id'];
 const LAST = 3; // beats: 0 at rest, 1 listening, 2 on its way, 3 done
@@ -85,6 +89,51 @@ function Sorting({ beat, calm }: { beat: number; calm: boolean }) {
   );
 }
 
+function Settings({ beat }: { beat: number }) {
+  return (
+    <div className="win prefs">
+      <p className="win-bar"><i /><i /><i />Settings</p>
+      <div className="prefs-in">
+        <ul><li>Wi-Fi</li><li>Sound</li><li>Displays</li><li className="culprit">Wallpaper{beat >= 2 && <svg className="ring" viewBox="0 0 120 50" preserveAspectRatio="none" aria-hidden="true"><path d="M20 9C48 0 104 2 112 21c7 18-32 27-62 25C22 44 3 36 7 22 10 11 34 5 62 6" /></svg>}</li><li>Battery</li><li>Keyboard</li></ul>
+        <div><b>Displays</b><span /><span /><span /></div>
+      </div>
+    </div>
+  );
+}
+
+function Forecast() {
+  return (
+    <div className="card weather forecast">
+      <p className="place">Lisbon <b>17°</b></p>
+      <ul>{WEEK.map(([d, low, high]) => <li key={d}><span>{d}</span><i style={{ marginLeft: `${(low - 8) * 8}%`, width: `${(high - low) * 8}%` }} /><b>{high}°</b></li>)}</ul>
+    </div>
+  );
+}
+
+const STEPS = ['Finding three desks', 'Reading the reviews', 'Writing the comparison'];
+function Agent({ beat }: { beat: number }) {
+  const [at, setAt] = useState(0);
+  useEffect(() => {
+    if (beat < 2) return;
+    if (beat >= LAST) { setAt(STEPS.length); return; }
+    const timer = setInterval(() => setAt((n) => Math.min(STEPS.length, n + 1)), 1300);
+    return () => clearInterval(timer);
+  }, [beat]);
+  return (
+    <>
+      <div className="win mail notes">
+        <p className="win-bar"><i /><i /><i />Notes</p>
+        <div className="letter"><p><b>Dinner on Saturday</b></p><p>Tomatoes, basil, a good bread</p><p>Ask Sam about the wine<span className="caret" /></p></div>
+      </div>
+      {beat >= 2 && (
+        <div className="card steps"><p><b>Standing desks</b></p>
+          <ol>{STEPS.map((s, i) => <li key={s} className={i < at ? 'done' : i === at ? 'now' : ''}>{s}</li>)}</ol>
+        </div>
+      )}
+    </>
+  );
+}
+
 export function Demo() {
   const [scene, setScene] = useState<Scene>('error');
   const [beat, setBeat] = useState(0), [run, setRun] = useState(0);
@@ -120,9 +169,15 @@ export function Demo() {
           {scene === 'error' && <Sheet beat={beat} />}
           {scene === 'reply' && <Mail beat={beat} answer={answer} onAnswer={setAnswer} />}
           {scene === 'sort' && <Sorting beat={beat} calm={calm} />}
+          {scene === 'show' && <Settings beat={beat} />}
+          {scene === 'weather' && beat >= 2 && <Forecast />}
+          {scene === 'agent' && <Agent beat={beat} />}
+          {scene === 'show' && beat >= 3 && <p className="card says" role="status">Wallpaper is the fourth one down, sir. Click it and pick a picture.</p>}
+          {scene === 'weather' && beat >= 3 && <p className="card says" role="status">Dry both days, and Sunday is the warmer one. No umbrella, sir.</p>}
+          {scene === 'agent' && beat >= 3 && <p className="card says" role="status">The comparison is ready, sir. You didn’t have to stop writing.</p>}
           {scene === 'error' && beat >= 3 && <p className="card says" role="status">The total can’t add “94 eur”, because that’s text. Type 94 and it works.</p>}
         </div>
-        <div className="buddy"><Orb cells={44} points={300} talking={beat === 1 || beat === 3} /></div>
+        <div className="buddy"><Orb cells={36} rad={14} mode={beat === 1 ? 'listen' : beat === 2 ? 'think' : beat === 3 && now.id !== 'sort' ? 'talk' : 'rest'} /></div>
         <p className={beat === 1 ? 'heard on' : 'heard'}><span className="wave" aria-hidden="true"><i /><i /><i /><i /><i /></span>{words || 'Hold the talk keys and speak'}</p>
       </div>
     </div>

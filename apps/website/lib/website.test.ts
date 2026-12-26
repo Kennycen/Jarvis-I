@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import vm from 'node:vm';
+import { FEATURES } from './features.ts';
 import { FILES, REPO_URL, readRelease } from './release.ts';
 import { bubbleSort } from './sort.ts';
 import { systemFrom } from './system.ts';
+import { VIDEO_ID } from './video.ts';
+
+const repo = (path: string) => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8');
 
 const asset = (name: string, size = 67_197_916, base = REPO_URL) => ({ name, size, browser_download_url: `${base}/releases/download/v1.0.0/${name}` });
 
@@ -37,7 +42,7 @@ test('which computer', () => {
 });
 
 test('the build workflow makes files with these names', () => {
-  const workflow = readFileSync(new URL('../../../.github/workflows/installers.yml', import.meta.url), 'utf8');
+  const workflow = repo('.github/workflows/installers.yml');
   for (const name of Object.values(FILES)) assert.ok(workflow.includes(name), name);
 });
 
@@ -45,4 +50,25 @@ test('the bubble sort in the demo ends in order, and every step says what the pi
   const steps = bubbleSort([5, 3, 8, 1, 6, 2]);
   assert.deepEqual(steps.at(-1)!.bars, [1, 2, 3, 5, 6, 8]);
   for (const s of steps) if (s.look) assert.ok(s.bars[s.look[0]] < s.bars[s.look[1]], s.say);
+});
+
+test('the list of features is the app’s own, and says which ones need a Mac', () => {
+  const window: { JarvisFeatures?: { features(state: object): { id: string; items: { id: string }[] }[] } } = {};
+  vm.runInNewContext(repo('apps/desktop/ui/panel/features.js'), { window });
+  const both = { model: { id: 'x' }, mode: 'background', actions: true, snap: true, macros: {}, voice: { on: true, wake: true } };
+  const ids = (state: object) => [...window.JarvisFeatures!.features(state)].flatMap((g) => [...g.items].map((x) => x.id));
+  const mac = ids({ ...both, os: 'mac', camera: true, private: {}, hidden: { apps: [] }, steadyPointer: false }), windows = ids({ ...both, os: 'win' });
+  const ours = FEATURES.flatMap((g) => g.items);
+  assert.deepEqual(ours.map((f) => f.id).sort(), [...mac].sort());
+  assert.deepEqual(ours.filter((f) => f.mac).map((f) => f.id).sort(), mac.filter((id) => !windows.includes(id)).sort());
+});
+
+test('the orb has the colours of the app’s orb', async () => {
+  const { PALETTE } = await import('./orb.js');
+  const pal = JSON.parse(/pal: (\[\[.*?\]\])/.exec(repo('apps/desktop/ui/overlay/12-sidekick.js'))![1]) as number[][];
+  assert.deepEqual(PALETTE, pal.map((c) => `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`));
+});
+
+test('the README links to the same video', () => {
+  assert.ok(repo('README.md').includes(`https://youtu.be/${VIDEO_ID}`));
 });

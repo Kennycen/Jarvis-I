@@ -19,7 +19,7 @@ export function Modes() {
         <svg className="arrow" viewBox="0 0 120 90"><path d="M8 14C44 6 84 18 98 66M98 66 80 54M98 66l12-20" /></svg>
         <span className="target" />
         <svg className="pointer" viewBox="0 0 20 24"><path d="M2 1.5v18l4.8-4.4 3.2 7.2 3.4-1.5-3.2-7H17z" /></svg>
-        <div className="buddy"><Orb cells={44} points={300} talking={mode === 'guide'} /></div>
+        <div className="buddy"><Orb cells={36} rad={14} mode={mode === 'guide' ? 'talk' : 'rest'} /></div>
       </div>
       <fieldset className="mode-pick">
         <legend className="sr">Mode</legend>
