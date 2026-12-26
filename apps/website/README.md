@@ -13,11 +13,13 @@ npm run build     # what Vercel runs
 
 | To change | Look in |
 |---|---|
-| The words | `app/page.tsx` |
+| The words | `app/page.tsx`, and the part of the page they are in under `components/` |
+| The list of all features | `lib/features.ts` (follows the app's own list; a test compares them) |
+| The video | `lib/video.ts`, `public/video.jpg` |
 | Colours and layout | `app/globals.css` (the colours are the app's own) |
 | The install buttons and steps | `components/InstallButtons.tsx`, `components/Install.tsx`, `lib/release.ts` |
-| The three scenes and the four modes | `components/Demo.tsx`, `components/Modes.tsx` |
-| The orb | `lib/orb.js`, also used by `docs/art/src/hero.html` for the README's top picture |
+| The six scenes and the four modes | `components/Demo.tsx`, `components/Modes.tsx` |
+| The orb | `lib/orb.js`, a copy of how the app draws it, also used by `docs/art/src` for the README's pictures |
 | The other README pictures | Pictures of this page: the second and third scene, and the section "From your voice to a click" |
 | The picture of the panel | `public/panel.png`: `apps/desktop/ui/panel/index.html` with sample data, 1132 x 760, at twice the size |
 
