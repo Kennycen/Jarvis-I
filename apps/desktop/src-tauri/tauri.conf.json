@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Jarvis",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "identifier": "io.github.kennycen.jarvis",
   "build": {
     "frontendDist": "../dist"
@@ -34,5 +34,14 @@
     "externalBin": [
       "binaries/jarvis-node"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDJBNUVGNzUxQjdFNjExNDgKUldSSUVlYTNVZmRlS2pWaW4xL2ZtK3AxY2wrVWpCTnBBbWFPdlh4Kyt6aXM5clcybkpudEluU08K",
+      "endpoints": [
+        "https://github.com/Kennycen/Jarvis-I/releases/latest/download/latest.json"
+      ],
+      "requireSignedVersion": true
+    }
   }
 }

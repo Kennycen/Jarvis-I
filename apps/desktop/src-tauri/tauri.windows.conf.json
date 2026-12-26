@@ -10,6 +10,11 @@
       "binaries/jarvis-voice",
       "binaries/jarvis-hands",
       "binaries/jarvis-node"
-    ]
+    ],
+    "windows": {
+      "nsis": {
+        "installerHooks": "nsis/hooks.nsh"
+      }
+    }
   }
 }

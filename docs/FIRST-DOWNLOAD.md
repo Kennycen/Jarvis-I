@@ -56,7 +56,7 @@ the Claude Agent SDK stays in the app for now. Step 2 below has to happen before
 8. **A clean-Mac test.** A new user account on this Mac, with the file downloaded through Safari, from the download to the
    first spoken answer. No Terminal, no Python, no developer tools.
 9. **Download page:** a GitHub Release with a short README for people who aren't technical.
-10. **Updates.** "Check for updates" tells people about a new version and opens the page. Updating by itself comes later.
+10. **Updates.** Done in 0.3.1: Jarvis tells people about a new version and installs it when they click Update ([how](PUBLISHING.md#updates)).
 
 ## Later, each with its own plan
 
