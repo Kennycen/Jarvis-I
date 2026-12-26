@@ -75,7 +75,12 @@ copies read. `scripts/update-feed.mjs` writes it, and stops the release if a fil
 **If a release turns out bad:** publish a fixed one with a higher number. Deleting it stops new people from getting it, but Jarvis never goes back to an
 older version by itself.
 
-**Mac permissions after an update.** The owner chose not to use a fixed certificate (26 December 2026), so macOS asks for every
-permission again after each update. System Settings may still show Jarvis as on: people then remove it with the − button and add it again. Jarvis
-says so when it notices. To avoid all this later, save the "Jarvis Self-Signed" certificate, which is free and needs no Apple account, as the
-GitHub secrets `MACOS_CERT_P12` and `MACOS_CERT_PASSWORD`, and keep a backup.
+**Mac permissions after an update.** From 0.3.1 on, releases are signed with a fixed certificate, "Jarvis Self-Signed", so macOS keeps people's
+permissions. It is free, needs no Apple account and lasts until December 2036. It doesn't remove the warning when a download is first opened: only Apple's paid
+account does.
+
+- It is in the GitHub secrets `MACOS_CERT_P12` and `MACOS_CERT_PASSWORD`. The owner's copies are `~/.tauri/jarvis-mac-certificate.p12` and
+  `~/.tauri/jarvis-mac-certificate-password.txt`.
+- **Keep a backup of both files.** With another certificate, everyone has to allow every permission again.
+- It isn't the certificate `scripts/build.sh` uses on this Mac, though the name is the same: macOS doesn't let that one's key be copied. Changing between a copy built
+  here and a downloaded one asks for the permissions again.

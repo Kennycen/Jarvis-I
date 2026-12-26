@@ -214,7 +214,8 @@ scripts/check.sh
 - **Tried on a Mac** with two throwaway copies and a stand-in agent: 0.3.0 found 0.3.1, replaced itself and restarted. A changed file and an old version sold as new were both refused. Not tried: the
   Update button by hand, and a download from GitHub (both need a release after 0.3.1).
 - **The key is on GitHub.** The Mac and Windows files of the test build passed the release's own check. 12 of 202 agent test files fail on Windows, the same 12 as for 0.3.0; nobody has looked into them yet.
-- **No fixed Mac certificate, by the owner's choice:** permissions are asked again after each update. Jarvis's explanation now says to remove it from the list and add it again when it already looks on.
+- **A fixed Mac certificate for releases.** The owner first left it out, then asked for it the same day, so people allow permissions once. It is new and only for releases
+  ([where it is](PUBLISHING.md#updates)). Not proven on a real update yet: 0.3.2 will show it. If a permission is lost anyway, Jarvis says to remove it from the list and add it again.
 
 ### 2026-12-25: Our own app ID and version 0.3.0
 
