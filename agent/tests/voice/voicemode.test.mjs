@@ -36,13 +36,17 @@ assert.equal(lv.liveVoice, 'Puck');
 
 // The Gemini Live model: 3.8, or the older one whose voice stays the same, until Google switches that off.
 {
-  const { LIVE_MODELS, setLiveModel, liveModelOf, takesLanguage, talkModeOf } = await import('../../src/voice/voicemode.mjs');
+  const { LIVE_MODELS, setLiveModel, liveModelOf, mayStayQuiet, takesLanguage, talkModeOf } = await import('../../src/voice/voicemode.mjs');
   // Live without a key for calls: Classic, as long as Classic can listen. The pick stays Live, for when there is a key.
   const mode = (voiceMode, key, classic) => talkModeOf({ voiceMode }, { key, classic });
   assert.equal(mode('live', true, true), 'live'); assert.equal(mode('live', false, true), 'classic');
   assert.equal(mode('live', false, false), 'live', 'the call then says what it needs'); assert.equal(mode('classic', true, true), 'classic'); assert.equal(mode(undefined, true, false), 'classic');
   const OLD = 'gemini-2.5-flash-native-audio-preview-12-2025', now = Date.parse('2027-03-31T12:00:00Z'), after = Date.parse('2027-04-02T00:00:00Z');
-  assert.deepEqual(LIVE_MODELS.map((m) => m.id), [DEFAULT_LIVE_MODEL, OLD]);
+  assert.deepEqual(LIVE_MODELS.map((m) => m.id), [DEFAULT_LIVE_MODEL, 'gemini-live-1', OLD]);
+  // Live 1 (December 2026) is there to try: nobody is moved to it, and what it does by itself isn't assumed.
+  const one = {}; assert.equal(setLiveModel(one, 'gemini-live-1'), true); assert.equal(liveModelOf(one, after), 'gemini-live-1');
+  assert.equal(liveModelOf({ liveModel: 'gemini-3.8-live' }, after), 'gemini-3.8-live', 'a pick stays');
+  assert.equal(LIVE_MODELS[1].trial, true); assert.equal(takesLanguage('gemini-live-1'), false); assert.equal(mayStayQuiet('gemini-live-1'), false);
   const m = {};
   assert.equal(liveModelOf(m, now), DEFAULT_LIVE_MODEL);
   assert.equal(setLiveModel(m, 'gemini-9'), false); assert.deepEqual(m, {});
@@ -53,6 +57,16 @@ assert.equal(lv.liveVoice, 'Puck');
   assert.equal(takesLanguage(DEFAULT_LIVE_MODEL), true); assert.equal(takesLanguage(OLD), false); assert.equal(takesLanguage('gemini-live-duplex-1'), false);
 }
 
+// One voice for calls and for typed messages, until they pick another. The old Gemini for calls is only listed for who uses it.
+{
+  const { liveModelsFor, sameVoice } = await import('../../src/voice/voicemode.mjs');
+  const now = { tts: 'gemini', service: 'gemini', own: 'Kore', call: 'Kore' };
+  assert.equal(sameVoice(now), true); assert.equal(sameVoice({ ...now, call: 'Puck' }), false);
+  assert.equal(sameVoice({ ...now, tts: 'mac' }), false); assert.equal(sameVoice({ ...now, tts: 'openai', service: 'openai', call: 'cedar' }), true, 'OpenAI has one voice for both');
+  const OLD = 'gemini-2.5-flash-native-audio-preview-12-2025';
+  assert.deepEqual(liveModelsFor('gemini-3.8-live').map((m) => m.name), ['Gemini 3.8 Live', 'Gemini Live 1']);
+  assert.deepEqual(liveModelsFor(OLD).map((m) => m.id).at(-1), OLD, 'whoever picked it still sees it');
+}
 // Wiring (sidekick.mjs runs at import, so it is read as text): defaults, menu pick that saves, panel state, panel row.
 const side = src('../../src/sidekick.mjs'), panel = src('../../../apps/desktop/ui/panel/panel.js');
 assert.match(side, /voiceMode: DEFAULT_VOICE_MODE/);
@@ -65,7 +79,7 @@ assert.match(sw, /setVoiceMode\(config, mode\)/);
 assert.match(sw, /saveConfig\(\)/);
 assert.match(sw, /menu\(\)/);
 assert.match(side, /voiceMode: voiceModeOf\(config\)/, 'panelState reports the active mode');
-assert.match(panel, /picks\('How we talk', \[\['classic', 'Classic'\], \['live', 'Live call'\]\], state\.voiceMode/);
+assert.match(panel, /cards\('How we talk', ways, state\.voiceMode/);
 assert.match(side, /id\.startsWith\('livemodel:'\)/);
 { // A Live call has its own rule for talking before a tool, so Classic's line is taken out of its prompt (and is there to be).
   const cut = side.match(/const SPEAK_FIRST = \/(.*)\/m;/)[1];
@@ -91,13 +105,13 @@ assert.match(guide, /name: 'ai',[^\n]*ready: \(\) => ai\.ready\(\)/);
 assert.match(guide, /'sizes', 'ai-version'\]\)/, 'arrow keys move between Classic and Live');
 // Setup's "How should I reply?" step in Live: no Text or Voice pick, Continue on, and the voice picker saves the Live
 // voice (ob_livevoice → setLiveVoice → config.liveVoice, which the Live call reads), shown from obState's liveVoice.
-assert.match(side, /m\.type === 'ob_livevoice'\) \{ if \(setLiveVoice\(config, m\.voice, GEMINI_VOICES\)\) saveConfig\(\); obState\(\); \}/);
+assert.match(side, /m\.type === 'ob_livevoice'\) \{ keepSame\(\(\) => \{ if \(setLiveVoice\(config, m\.voice, GEMINI_VOICES\)\) saveConfig\(\); \}\); obState\(\); \}/);
 assert.match(ob, /liveVoice: liveVoiceOf\(config, geminiVoice\(\)\)/, 'obState reports the voice Live speaks in');
 assert.match(side, /voice: liveVoiceOf\(config, geminiVoice\(\)\) \};\n    return createLiveBrain\(\{ emit, key, \.\.\.who, tools, system: liveSystem/, 'the Live call speaks in that same voice');
 assert.match(guide, /ready: \(\) => replies\.live\(\) \|\| replies\.mode\(\) === 'text' \|\| replies\.on\(\)/, 'Live continues straight away');
 assert.match(guide, /if \(replies\.live\(\)\) return replies\.renderLive\(\);/);
 const rl = guide.slice(guide.indexOf('renderLive() {'), guide.indexOf('choose(id) {'));
-assert.match(rl, /\$\('replies'\)\.hidden = true;/, 'Live hides Text only and Voice + text');
+assert.match(rl, /\$\('replies'\)\.hidden = true;/, 'Live hides the two ways to answer');
 assert.match(rl, /\['tts-row', 'studio-row', 'fish-form', 'fish-change'\]/, 'and the services and key field');
 assert.match(rl, /\$\('gvoice'\)\.value = state\.liveVoice/);
 assert.match(guide, /else if \(replies\.live\(\)\) \{ state\.liveVoice = v; send\(\{ type: 'ob_livevoice', voice: v \}\); \}/);

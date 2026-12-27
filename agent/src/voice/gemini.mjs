@@ -11,10 +11,10 @@ export const GEMINI_MODELS = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts
 // The one used unless the user picks the other: the fast, cheap one.
 export const GEMINI_MODEL = 'gemini-3.8-flash-lite-tts';
 // The two the user picks between (Settings > Voice in the panel). per10s: USD for ten seconds of speech, from
-// Google's pricing page (Nov 2026, the price through 2026; it doubles on Jan 1, 2027). Both have a free tier.
+// Google's pricing page (Nov 2026, the price through 2026; it doubles on Jan 1, 2027: next). Both have a free tier.
 export const GEMINI_CHOICES = [
-  { id: 'gemini-3.8-flash-lite-tts', name: 'Flash Lite', per10s: 0.0015 },
-  { id: 'gemini-3.8-flash-tts', name: 'Flash', per10s: 0.00225 },
+  { id: 'gemini-3.8-flash-lite-tts', name: 'Gemini 3.8 Flash-Lite', per10s: 0.0015, next: { from: '2027-01-01', per10s: 0.003 } },
+  { id: 'gemini-3.8-flash-tts', name: 'Gemini 3.8 Flash', per10s: 0.00225, next: { from: '2027-01-01', per10s: 0.0045 } },
 ];
 export const GEMINI_RATE = 24000;
 // Played a little fast so the voice sits higher: 1.06 is about one semitone up (and 6% quicker).

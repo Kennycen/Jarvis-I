@@ -563,6 +563,8 @@ func onlyInvisible(_ s: String) -> Bool {
     return s.unicodeScalars.contains { zw.contains($0) } && s.unicodeScalars.allSatisfy { zw.contains($0) || CharacterSet.whitespacesAndNewlines.contains($0) }
 }
 /// The done line for typing that couldn't be read back; the sidecar keys its "check the screen" note on it.
+let ONE_LINE_BOX = "this box holds one line, so the code would lose its line breaks, and nothing was put in. Find the code editor itself: a bigger text box, or click_at in it and then type."
+let PASTE_FAILED = "pasting the code didn't show in the editor, so I stopped. Take a screenshot to see what is there before you try again."
 let TYPED_UNCONFIRMED = "typed text, but couldn't confirm the field took it (check the screen)"
 
 /// Puts the cursor in a field, replaces its text and reads back what it shows. Never types unless the field
@@ -631,7 +633,15 @@ func typeInto(_ app: AXUIElement, _ e: AXUIElement, _ text: String) -> (ok: Bool
     } else {
         let body = String(text.drop { $0.isNewline || $0 == "\t" }) // as keys those would send the form or leave the field
         _ = pressKey("cmd+a")
-        if body.isEmpty { _ = pressKey("delete") } else { typeText(body) }
+        if body.isEmpty { _ = pressKey("delete") }
+        else {
+            let was = str(e, kAXValueAttribute), way = howToPut(text, web: inWebPage(e), shows: was)
+            if way != .type { _ = pasteText(String(text.drop { $0.isNewline }), app, borrow: way == .paste) { fillTook(str(e, kAXValueAttribute) ?? "", text) } }
+            if !userBusy, wrongFront == nil, fillAfterPaste(way, before: was, now: str(e, kAXValueAttribute), there: way != .type && fillTook(str(e, kAXValueAttribute) ?? "", text)) {
+                if way != .type { _ = pressKey("cmd+a") }
+                typeText(body)
+            }
+        }
     }
     Thread.sleep(forTimeInterval: 0.12)
     return (true, reread({ str(e, kAXValueAttribute) }, until: { $0 == nil || userBusy || isSecure(e) || fillTook($0!, text, hint: str(e, "AXPlaceholderValue") ?? "") }) ?? "")
@@ -1719,6 +1729,8 @@ case "--self-test":
     missingChecks(check)
     labelChecks(check)
     typedChecks(check)
+    layoutChecks(check)
+    pasteChecks(check)
     loadedChecks(check)
     opensChecks(check)
     dragChecks(check)
@@ -2308,12 +2320,18 @@ case "act":
             let text = s["text"] as? String ?? "", into = focusedEl(app), before = into.flatMap { str($0, kAXValueAttribute) }
             let selected = into.flatMap { attr($0, kAXSelectedTextAttribute) as? String } // "" when nothing is, nil when the field doesn't tell
             if text.hasPrefix("\t") { out(["ok": false, "error": "Step \(i + 1): a text can't start with a tab, so nothing was typed. Use {do:'key', key:'tab'} for that, then type the rest.", "done": done]) }
+            let code = hasLayout(text)
+            if code, let into, oneLineBox(axRole(into)) { out(["ok": false, "error": "Step \(i + 1): \(ONE_LINE_BOX)", "done": done]) }
             checkTyping(text, into: into, label: "", s, w.pid)
             // A break that goes in as a real Return may press what Return presses there, like a dialog's button.
-            if pressesReturn(text, each: hidden), !isMessageBox(focusOf(into), app: NSRunningApplication(processIdentifier: w.pid)?.bundleIdentifier) { checkKey("return", s, app, w.pid) }
+            if !code, pressesReturn(text, each: hidden), !isMessageBox(focusOf(into), app: NSRunningApplication(processIdentifier: w.pid)?.bundleIdentifier) { checkKey("return", s, app, w.pid) }
             emitStep(i, "type", into, text: text)
-            typeText(text, each: hidden)
-            if userBusy || wrongFront != nil { break }
+            let shows = { into.flatMap { str($0, kAXValueAttribute) } }
+            // A Return at the end is meant as a key, like the one that sends a message.
+            let way = !code && (hidden || text.hasSuffix("\n")) ? .type : howToPut(text, web: into.map(inWebPage) ?? false, shows: before)
+            let pasted = way != .type && pasteText(text, app, borrow: way == .paste) { typeVerdict(before: before, now: shows(), text: text, selected: selected) == .took }
+            if !userBusy, wrongFront == nil, typeAfterPaste(way, pasted: pasted) { typeText(text, each: hidden) }
+            if userBusy || needsDrive || wrongFront != nil { break }
             // Typing the app dropped (some ignore keys sent in the background) must stop here: a following
             // Return would submit whatever the field held before. A field with no value to read back can't be
             // checked, so it's reported as unconfirmed instead of typed.
@@ -2324,6 +2342,7 @@ case "act":
                 // Unconfirmed and still as it was: a page that shows the text late.
                 let now = reread({ into.flatMap { str($0, kAXValueAttribute) } }, until: { v in verdict(v) == .took || (verdict(v) == .unconfirmed && (v == nil || v == "" || v != before)) })
                 switch verdict(now) {
+                case .dropped where code: out(["ok": false, "error": "Step \(i + 1): \(PASTE_FAILED)", "done": done])
                 case .dropped:
                     out(["ok": false, "error": "Step \(i + 1): typed, but the text field still shows \"\(qt(told(focusOf(into).label, now ?? "")))\", so I stopped before the next step. Use {do:'fill', field, text} instead, or the open tool for a web address or a site's search results page.", "done": done])
                 case .changed:
@@ -2357,16 +2376,20 @@ case "act":
             }
             let label = (info["label"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? name
             guard FIELD_ROLES.contains(axRole(e)) || isEditable(e) else { out(["ok": false, "error": "Step \(i + 1): \"\(qt(label))\" isn't a text field, so nothing was typed.", "done": done]) }
+            let code = hasLayout(text)
+            if code, oneLineBox(axRole(e)) { out(["ok": false, "error": "Step \(i + 1): \(ONE_LINE_BOX)", "done": done]) }
             checkTyping(text, into: e, label: label, s, w.pid)
             emitStep(i, "fill", e, label: label, text: text)
             let isDate = ["AXDateField", "AXTimeField", "AXDateTimeArea"].contains(axRole(e))
             let was = str(e, kAXValueAttribute) ?? "", hint = str(e, "AXPlaceholderValue") ?? "", readable = ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"].contains(axRole(e)) && !isSecure(e)
             // Something else is there now (an editor that made bullets of it): typing it all again would do the same.
-            func rewritten(_ r: (ok: Bool, shows: String)) -> Bool { r.ok && readable && fillVerdict(before: was, shows: r.shows.trimmingCharacters(in: .whitespacesAndNewlines), text: text, hint: hint) == .changed }
+            func seen(_ shows: String) -> String { code ? shows : shows.trimmingCharacters(in: .whitespacesAndNewlines) } // the first line's indentation counts
+            func rewritten(_ r: (ok: Bool, shows: String)) -> Bool { r.ok && readable && fillVerdict(before: was, shows: seen(r.shows), text: text, hint: hint) == .changed }
             func took(_ r: (ok: Bool, shows: String)) -> Bool {
                 guard r.ok else { return false }
-                let sh = r.shows.trimmingCharacters(in: .whitespacesAndNewlines)
+                let sh = seen(r.shows)
                 if axRole(e) == "AXSecureTextField" || str(e, kAXSubroleAttribute) == "AXSecureTextField" { return sh.isEmpty || sh.count == text.count }
+                if code, fillVerdict(before: was, shows: sh, text: text) == .unconfirmed { return true }
                 if ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"].contains(axRole(e)) { return fillTook(sh, text, hint: hint) }
                 return true
             }
@@ -2375,7 +2398,7 @@ case "act":
             if inBackground, !userBusy, !took(r), !rewritten(r) { r = withRealCursor { typeInto(app, e, text) } ?? busy }
             if userBusy || needsDrive || wrongFront != nil { break }
             if !r.ok { out(["ok": false, "error": "Step \(i + 1): couldn't put the cursor in \"\(qt(label))\", so nothing was typed.", "done": done]) }
-            let shows = r.shows.trimmingCharacters(in: .whitespacesAndNewlines)
+            let shows = seen(r.shows)
             // Password fields show dots: the right number of them is a match. (They're secure fields, so the check
             // below never runs on them; this note is why.)
             let secure = axRole(e) == "AXSecureTextField" || str(e, kAXSubroleAttribute) == "AXSecureTextField"
@@ -2386,6 +2409,8 @@ case "act":
             if rewritten(r) {
                 out(["ok": false, "error": "Step \(i + 1): filled in \"\(qt(label))\", but the field doesn't show it as written. It now has \"\(qt(told(label, shows)))\" there. Don't type it again: look at what is there and fix only what's wrong.", "done": done + ["filled in \(label) (not as written)"]])
             }
+            if code, plain, fillVerdict(before: was, shows: shows, text: text) == .unconfirmed { done.append(TYPED_UNCONFIRMED); controls = walk(app, w); break }
+            if code, plain, !fillTook(shows, text, hint: hint) { out(["ok": false, "error": "Step \(i + 1): \(PASTE_FAILED)", "done": done]) }
             if plain, !fillTook(shows, text, hint: hint) {
                 var settable: DarwinBoolean = true
                 AXUIElementIsAttributeSettable(e, kAXValueAttribute as CFString, &settable)

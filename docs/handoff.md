@@ -29,7 +29,7 @@ merged, and the old branches were deleted on 26 December 2026. A test build make
 | 7f | The camera | built and installed (25 December); the owner tried it and says it works (the log shows one look with the real camera). Still to try: a barcode, small print, and looking through it in a call |
 | 7g | Actions that are right | done and merged: a test of clicking and typing (4 of 10 before, 10 of 10 after), and the fixes. Reviewed and fixed; the tries by hand were skipped. Next: prove that a whole task worked |
 | 7h | Dragging, sharing questions and done checks | done, merged and installed: three ideas from Freefall, rebuilt. The clicking test in Drive gave 12 of 13; the drag has a likely fix that wasn't tried, because the owner chose to stop testing here |
-| 8 | Website, installers, licence check and the first download | the website is live and 0.3.0 is published. Automatic updates (0.3.1) are merged and tried on a Mac and on GitHub's Windows PC. Next: the owner tries the 0.3.1 draft and publishes it ([how](publishing.md)); then a small 0.3.2 is the first real update. The open points of the licence check are listed there |
+| 8 | Website, installers, licence check and the first download | the website is live and 0.3.0 is published. Automatic updates (0.3.1) are merged and tried on a Mac and on GitHub's Windows PC. 0.3.1 is published (26 December). Next: 0.3.2, the first real update for people who have it ([how](publishing.md)), with the Gemini fixes of 27 December once the owner finds them stable. The open points of the licence check are listed there |
 
 The plans and designs of finished work, and the older log, are in git history. To read them: `git log --stat -- docs`, then `git show <commit>^:<file>`.
 
@@ -96,6 +96,14 @@ scripts/check.sh
 
 ## Known problems
 
+- **Gemini's fixes of 27 December were only partly seen for real.** One Live call put code in OneCompiler in one step without an error; the diagram fix came after that call. Not tried
+  with a real key: Gemini looking at a screenshot in Classic (tested with the real library and a stand-in for Google), Gemini Live 1, and `bench/coding.mjs`. Pasting letters and lists on web
+  pages was tried with simulated input in two editors, not with real keys.
+- **Long code can't be confirmed in Monaco editors** (VS Code's, on many websites): they tell other programs only about 10 lines. Jarvis then looks at a screenshot instead.
+- **Google's library throws away Gemini's thought signatures** (a note Gemini gets back with each step, meant to keep its reasoning together) and sends a filler Google allows. What
+  that costs in accuracy isn't known. It is in `@kenkaiiii/gg-ai`, also in its newest version.
+- **A call's memory step came back empty once** (27 December, `memory_failed` after 120 s, on Gemini 3.1 Flash-Lite). Cause not looked for.
+
 - **Dragging hasn't worked in a real app yet (25 December).** The clicking test in Drive, installed app, Chrome: 12 of 13. Double-click and right-click worked. The drag gave up after
   0.1 s with "no visible text", just after the page changed. Likely, not proven: Chrome hadn't told of its new words yet; `click_text` gets past that by reading a picture, a drag
   doesn't. It now looks again for 1.5 s, and the log says `why` if it still misses. The owner chose not to test further; if someone does: the test in Drive, then in Background (10), then in a few apps of your own.
@@ -149,21 +157,21 @@ scripts/check.sh
 - **No real Live call was made with the screen watching or with "Listen while I talk"**, on Gemini or OpenAI. Both are tested with a
   stand-in. Google's full-duplex voice allows about 5 free calls a day, and which voice names it takes isn't confirmed (if it
   refuses one, the call starts again without it). Anything else that goes wrong falls back to the ordinary Gemini call.
-- **The Live fixes of 23 December weren't tried in a real call**: the language setting, the "Steadier voice" model and clicks on Gemini's
+- **The Live fixes of 23 December weren't tried in a real call**: the language setting, Gemini 2.5 for calls ("Steadier voice" until 27 December) and clicks on Gemini's
   0–1000 grid. A changing voice is Google's bug in `gemini-3.8-live`: fewer pictures should make it rarer, not end it.
 - **Drive's gliding pointer and the single press (`press.swift`) weren't tried in real apps.** The rules have self-tests; a helper built by
   hand has no Accessibility permission. Try buttons, a menu and a dropdown.
 - **How long a Live call takes to react is measured once: 2.9 s to the first voice.** Timing lines before 24 December are wrong (often 1 ms). In `live_end`,
   `replies` well above `turns` means Jarvis repeats itself; `repeats` counts actions Gemini asked for twice.
-- **"Steadier voice" (`gemini-2.5-flash-native-audio-preview-12-2025`) doesn't do things in a call.** 24 December: 0 actions in its 4 logged calls
+- **Gemini 2.5 for calls (`gemini-2.5-flash-native-audio-preview-12-2025`, "Steadier voice" until 27 December) doesn't do things in a call.** 24 December: 0 actions in its 4 logged calls
   (silence, or "Internal error occurred."), 27 in the 5 calls earlier that day, before it was picked. Small talk works. Why Google's model does this isn't known: we send
   34 tools, about 49,000 characters, `draw` alone 19,000. To find out, make test calls with the owner's key (ask first) with fewer tools and a smaller `draw`.
-  It is marked `weak` in `voicemode.mjs`. `live_end` now has a `trace` of what came back (kinds, never words): read that first.
-- **Real calls on "Newest" work** (24 December, 17:23 and 17:27 UTC): it opened Chrome, YouTube and Gmail, and after its own steps handed a mail draft to a
+  It is marked `weak` in `voicemode.mjs`, and only offered to those who picked it before. `live_end` now has a `trace` of what came back (kinds, never words): read that first.
+- **Real calls on Gemini 3.8 Live (`gemini-3.8-live`, the recommended one) work** (24 December, 17:23 and 17:27 UTC): it opened Chrome, YouTube and Gmail, and after its own steps handed a mail draft to a
   worker (Claude Haiku), which finished in 9 s. Two calls, one task handed over: more kinds of tasks still need trying.
 - **`gemini-3.8-live` may stay quiet on purpose** when it thinks nobody talks to it (Google's guide). Such a turn is logged with `quiet`, nothing more. None of
   the silence handling was seen in a real call with that model.
-- **Three Live calls in a row broke or stayed silent on 24 December** ("Internal error occurred."), probably with the "Steadier voice" model.
+- **Three Live calls in a row broke or stayed silent on 24 December** ("Internal error occurred."), probably with Gemini 2.5.
   `live_start` and `live_end` now say which `model` a call used: check that before blaming anything else.
 - **Boxes without a name weren't tried in Outlook** since they are told apart by place (`whichControl`, `rematch`). Tested with made-up lists.
 - **No real account was out of credit or usage** when the notice was built: it is tested with the services' known messages.
@@ -202,6 +210,24 @@ scripts/check.sh
 ## Log
 
 Only the newest work. Older entries were taken out on 26 December 2026 and are in git history: `git show eef1c49:docs/HANDOFF.md`.
+
+### 2026-12-27: Gemini gets tasks right more often
+
+The owner found Gemini, in Live calls and in Classic, much less accurate than Claude, most of all with code. Most of it was Jarvis, not the free key: a free key gets the same models, with lower limits.
+
+- **Code was typed, and editors added their own indentation.** In the owner's call Gemini's code was right and three tries at typing it broke it. Code is pasted now (`paste.swift`), the old
+  clipboard comes back, and the check after it sees lines and indentation; before, it called broken code fine. One-line boxes refuse code. Letters and lists on web pages are pasted too.
+- **Gemini was blind in Classic and in background tasks.** The library sent the words "[image image/png]" for every screenshot a tool took. The picture goes along now (`geminisees.mjs`).
+- **Diagrams failed.** In the same call Gemini's two drawings were refused for their form. Both real ones draw now (`drawloose.mjs`), and a refused call is in the log (`tool_refused`).
+- **The smallest model was first in the list,** so it was easy to pick. The usual one comes first now, and the small ones say "small: talk only". Nobody's pick was changed.
+- **After a limit per minute** a long task kept sending every old list of a window's controls. All but the newest two shrink now.
+- **Gemini Live 1** (`gemini-live-1`) can be picked for calls, marked as new. Gemini 3.8 Live stays the default, and Classic stays on `gemini-3.8-flash` until `bench/coding.mjs` says otherwise.
+- **The Speaking page was made clear,** because the owner couldn't tell what its choices meant. It shows only what the way in use needs: How we talk, then Live call, or in Classic When I answer.
+  Each choice says what it means without hovering, and models have their real names. There is only ever one voice to pick. In Live it is the call's, and a switch says whether typed messages are read aloud in it too (`keepSame` in `sidekick.mjs`). Two voices from before stay until one press joins them.
+  The call's model is called "Which Gemini you talk to", with a line on what it does and who gets the longer tasks (`callWords`): the owner took it for speech to text.
+  Quality is Standard or Best, with the price, in Classic only; the new prices of 1 January 2027 are in `gemini.mjs` (`next`). Nobody's saved choices changed. The design: [superpowers/specs](superpowers/specs/2026-12-27-speaking-page-design.md).
+- **Next:** the owner tries a call and Classic; then the coding test with the owner's yes (8 tasks, up to 24 requests; a free key has about 20 a day for each model). The plan, with what was
+  found: [superpowers/plans](superpowers/plans/2026-12-27-gemini-accuracy.md).
 
 ### 2026-12-26: The website moves, official logos, and tidy docs
 

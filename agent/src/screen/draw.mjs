@@ -6,6 +6,7 @@
 import { z } from 'zod';
 import { checkUrl } from '../safety/safety.mjs';
 import { COUNTRIES } from './countries.mjs';
+import { placeParts } from './drawloose.mjs';
 
 export const LIMITS = { beats: 12, marks: 40, points: 200, parts3d: 40, atoms: 120, photoBytes: 800_000, iconBytes: 64_000,
   nodes: 16, links: 24, columns: 6, rows: 12, bars: 12, labels: 8, pins: 12, shade: 40, routes: 8, steps: 10, tex: 300, vertices: 16, questions: 6, cardsShown: 4 };
@@ -98,7 +99,8 @@ function tidyBeat(b) {
   // No line to say (#117): it draws without a caption instead of the whole drawing failing.
   return { ...b, say: typeof b.say === 'string' ? b.say : '', marks: Array.isArray(marks) ? marks.map(tidyMark) : marks };
 }
-export function tidyDraw(a) {
+export function tidyDraw(call) {
+  const a = placeParts(call);
   if (!isObj(a) || !Array.isArray(a.beats)) return a;
   const extra = loose(a, CALL_KEYS);
   let beats = Object.keys(extra).length && a.beats.length === 1 && isObj(a.beats[0]) ? [{ ...extra, ...a.beats[0] }] : a.beats;

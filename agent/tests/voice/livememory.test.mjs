@@ -167,5 +167,6 @@ const setup = (tools = []) => {
   fs.mkdirSync(path.join(TMP, 'Plain'));
   assert.match(secondBrainBlock(path.join(TMP, 'Plain')), /look in the second brain first[^\n]*search_files/, 'no index: search it');
   assert.match(LIVE_GUIDANCE, /never say you don't know something about them before looking/i, 'the call says it too');
+  assert.match(LIVE_GUIDANCE, /Code is never read aloud: say in a few words what it does and whether it ran\./);
 }
 console.log('livememory ok');

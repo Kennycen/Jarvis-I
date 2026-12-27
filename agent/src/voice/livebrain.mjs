@@ -6,6 +6,7 @@
 //   {type:'tool', id, name, args}      a tool started (args as Gemini sent them)
 //   {type:'toolEnd', id, name, ok, output}  it finished (ok false: it failed, was refused or was cancelled); output: its
 //                                      answer's text or error (none when cancelled)
+//   {type:'refused', id, name, where}  it called a tool with arguments the tool can't take: nothing was done
 //   {type:'repeat', name}  Gemini asked again for something that still runs, or was only just opened: not done twice
 // A cancelled call (they cut in) is aborted and gets no answer. A picture in a tool's result (a screenshot) goes into
 // the call as an image, its text as the answer. news() holds a background agent's report until the call is quiet.
@@ -13,9 +14,10 @@ import { resolveToolSchema } from '@kenkaiiii/gg-ai';
 import { unknownToolMessage } from '@kenkaiiii/gg-agent';
 import { createLive, val } from './live.mjs';
 import { SLOW_TOOLS } from '../core/tools.mjs';
+import { badArgs } from '../core/badargs.mjs';
 import { DEFAULT_LIVE_MODEL, takesLanguage } from './voicemode.mjs';
 
-export const LIVE_GUIDANCE = `You're in a live voice call: everything you say is heard out loud, the moment you say it, and they can cut in any time. Talk like on the phone: one to three short sentences, plain words, contractions. No markdown, lists, emoji, links, code, file paths, bracketed cues or tags like [happy]: they'd be read aloud. Name the site, file or app instead. When something they ask for needs your tools, say one short line first, like "On it.", then do all the steps without a word: nothing between steps, nothing about trying another way. Speak again when it's done, when you're stuck or when you need something from them: one short sentence. That is for the whole task, not for every tool, whatever else you were told about it. Never repeat what you already said in this call, not in other words either, unless they ask. While something runs in the background (the web, a file) you can still answer what they say. Never say you don't know something about them before looking it up with your tools (their second brain, if they have one). Never say you can't use a site or an app before you tried: open it and work it like any other, or hand it to your operator. What one tool can't do isn't what you can't do; only a mode, a block or a step that really failed is a reason to say no, and then say which.`;
+export const LIVE_GUIDANCE = `You're in a live voice call: everything you say is heard out loud, the moment you say it, and they can cut in any time. Talk like on the phone: one to three short sentences, plain words, contractions. No markdown, lists, emoji, links, code, file paths, bracketed cues or tags like [happy]: they'd be read aloud. Name the site, file or app instead. Code is never read aloud: say in a few words what it does and whether it ran. When something they ask for needs your tools, say one short line first, like "On it.", then do all the steps without a word: nothing between steps, nothing about trying another way. Speak again when it's done, when you're stuck or when you need something from them: one short sentence. That is for the whole task, not for every tool, whatever else you were told about it. Never repeat what you already said in this call, not in other words either, unless they ask. While something runs in the background (the web, a file) you can still answer what they say. Never say you don't know something about them before looking it up with your tools (their second brain, if they have one). Never say you can't use a site or an app before you tried: open it and work it like any other, or hand it to your operator. What one tool can't do isn't what you can't do; only a mode, a block or a step that really failed is a reason to say no, and then say which.`;
 // Which language to talk in, when they haven't picked one.
 const ANY_LANGUAGE = `Reply in the language they're speaking and keep that one language for the whole call: never switch because a bit of audio was unclear or sounded foreign, only when they clearly switch themselves. If you're not sure, use English.`;
 
@@ -144,7 +146,9 @@ export function createLiveBrain({ emit, tools, system, slow = LIVE_SLOW, speechL
         response = { output: text };
         ok = true;
       } catch (err) {
-        response = { error: err?.message || String(err) };
+        const bad = badArgs(name, err);
+        if (bad) emit({ type: 'refused', id, name, where: bad.where });
+        response = { error: bad?.text ?? (err?.message || String(err)) };
       }
       running.delete(id);
       if (ac.signal.aborted) flush();

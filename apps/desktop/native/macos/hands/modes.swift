@@ -485,7 +485,7 @@ func leaveWhenStopped() {
     for sig in [SIGTERM, SIGINT] {
         signal(sig, SIG_IGN)
         let s = DispatchSource.makeSignalSource(signal: sig, queue: .global(qos: .userInteractive))
-        s.setEventHandler { letGo(); Shot.endTool(); progress(["ev": "return"])
+        s.setEventHandler { letGo(); giveClipBack(); Shot.endTool(); progress(["ev": "return"])
             stoppedLock.lock()
             let o: [String: Any] = ["ok": false, "done": stoppedDone, "error": "Stopped partway: the step it was on may be half done, and nothing after it ran."]
             if let d = try? JSONSerialization.data(withJSONObject: o) { FileHandle.standardOutput.write(d + Data("\n".utf8)) }

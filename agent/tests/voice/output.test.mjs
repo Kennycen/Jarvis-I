@@ -17,7 +17,7 @@ const setup = ({ ready = true, keys = ['gemini', 'fish', 'voicestudio'] } = {}) 
   const st = { replies: 'voice', tts: 'gemini', voice: 'Kore', said: 0, needs: [] };
   const wait = () => new Promise((r) => setTimeout(r, 5));
   const apply = createOutput({
-    text: async () => { st.replies = 'text'; }, live: (v) => { st.live = v; }, loaded: async () => {},
+    text: async () => { st.replies = 'text'; }, live: (v) => { st.live = v; }, call: () => ({ tts: 'openai', voice: 'cedar' }), loaded: async () => {},
     hasKey: (t) => keys.includes(t), needKey: (t) => st.needs.push(t), setVoice: (t, v) => { st.voice = v; },
     use: async (t) => { st.tts = t; await wait(); }, ready: async (t) => { await wait(); return t !== 'voicestudio' || ready; },
     on: () => { st.replies = 'voice'; st.said++; },
@@ -34,6 +34,10 @@ t = setup(); await Promise.all([t.pick('output:voicestudio:a1'), t.pick('output:
 assert.deepEqual([t.st.tts, t.st.said], ['fish', 1], 'two picks: the last one, said once');
 t = setup({ keys: [] }); t.st.replies = 'text'; await t.pick('output:fish');
 assert.deepEqual([t.st.needs, t.st.replies, t.st.tts], [['fish'], 'text', 'gemini'], 'no key: nothing changes');
+// "Same as in calls": the voice of a call, whichever service that is with; without its key it's asked for.
+assert.deepEqual(parseOutput('output:same'), { mode: 'same' });
+t = setup({ keys: ['openai'] }); await t.pick('output:same'); assert.deepEqual([t.st.tts, t.st.voice, t.st.replies, t.st.said], ['openai', 'cedar', 'voice', 1]);
+t = setup({ keys: ['gemini'] }); await t.pick('output:same'); assert.deepEqual(t.st.needs, ['openai']);
 t = setup(); await t.pick('output:live:Puck'); assert.equal(t.st.live, 'Puck');
 await t.pick('nonsense');
 console.log('output tests: passed');

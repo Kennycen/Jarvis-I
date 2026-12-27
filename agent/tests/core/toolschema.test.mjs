@@ -88,6 +88,8 @@ console.log('tool schema ok');
 assert.equal(tools.some((t) => t.name === 'act_in_app'), process.platform === 'darwin' || !!process.env.JARVIS_HANDS, 'act_in_app follows the helper');
 if (process.platform === 'darwin') {
   const actInApp = tools.find((t) => t.name === 'act_in_app').description;
+  // Code came out broken in online editors, and was then called done without having been run.
+  assert.match(actInApp, /Code: put the whole program in one fill or type step, with real line breaks and its indentation; never one line at a time\. Replace what the editor holds unless they want it kept\. Then run it, read the output, and fix what is wrong before you say it works\./);
   assert.match(actInApp, /youtube\.com\/results\?search_query=/);
   // ...but when the user asks for the page's own search box, it uses the box.
   assert.match(actInApp, /unless the user asks you to use the box: then fill it/);

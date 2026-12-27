@@ -6,11 +6,18 @@ export const DEFAULT_LIVE_MODEL = 'gemini-3.8-live';
 
 /** The Gemini Live models to pick from. until: the last day Google runs it.
  *  weak: it talks, but goes silent when asked to do something: no action in 4 calls of 24 December 2026, where the newest did 27.
- *  @type {{ id: string, name: string, until?: string, weak?: boolean }[]} */
+ *  trial: newer, not yet tried in enough real calls to be the usual one. Google says it finishes tasks of many steps more
+ *  often; a free key gets 5 requests a minute and 20 a day. It can think first, but only with tools that don't hold up the
+ *  call, and ours do (livebrain.mjs), so that is left out.
+ *  @type {{ id: string, name: string, until?: string, weak?: boolean, trial?: boolean }[]} */
 export const LIVE_MODELS = [
-  { id: DEFAULT_LIVE_MODEL, name: 'Newest' },
-  { id: 'gemini-2.5-flash-native-audio-preview-12-2025', name: 'Steadier voice', until: '2027-03-31', weak: true },
+  { id: DEFAULT_LIVE_MODEL, name: 'Gemini 3.8 Live' },
+  { id: 'gemini-live-1', name: 'Gemini Live 1', trial: true },
+  { id: 'gemini-2.5-flash-native-audio-preview-12-2025', name: 'Gemini 2.5 Live', until: '2027-03-31', weak: true },
 ];
+
+/** The models offered: a weak one only to whoever uses it already, so nobody new picks it. @param {string} now the one in use */
+export const liveModelsFor = (now) => LIVE_MODELS.filter((m) => !m.weak || m.id === now);
 
 /** Picks the Gemini Live model; false (nothing changed) for one that isn't on the list. */
 export function setLiveModel(config, id) {
@@ -48,6 +55,10 @@ export function setVoiceMode(config, mode) {
 
 // The Gemini Live voice: the one in config, else the Gemini voice the current look speaks in (closest to Jarvis today).
 export const liveVoiceOf = (config, lookVoice) => config?.liveVoice || lookVoice;
+
+/** Whether what they type is read out in the voice of a call: the same service, and the same voice of it (OpenAI has one for both).
+ *  @param {{ tts: string, service: string, own: string, call: string }} o  own: Gemini's voice for reading out; call: the voice of a call */
+export const sameVoice = ({ tts, service, own, call }) => tts === service && (service === 'openai' || own === call);
 
 // Picks the Live voice (setup's reply step in Live); false (nothing changed) for a name not in the prebuilt list.
 export function setLiveVoice(config, voice, voices) {

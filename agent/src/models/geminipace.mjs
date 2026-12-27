@@ -4,6 +4,8 @@
 // details"), so the library gave up at once. Here such a refusal is said in plain words, which makes the library wait and
 // try again, and for a while less of the conversation is sent, so the next steps fit. A limit per day stays a refusal.
 
+import { forGemini } from './geminisees.mjs';
+
 /** Tokens of conversation sent with each step while the limit is near (else up to 120k). */
 export const TIGHT_TOKENS = 20_000;
 const TIGHT_MS = 10 * 60_000;
@@ -20,7 +22,7 @@ export function paceGemini(registry, onLimit) {
   if (!registry.list().includes('gemini')) return;
   const entry = registry.get('gemini');
   registry.register('gemini', { ...entry, stream: (/** @type {any} */ o) => {
-    const result = entry.stream(o), read = result[Symbol.asyncIterator].bind(result);
+    const result = entry.stream(Array.isArray(o?.messages) ? { ...o, messages: forGemini(o.messages) } : o), read = result[Symbol.asyncIterator].bind(result);
     result[Symbol.asyncIterator] = async function* () {
       try { yield* read(); } catch (e) {
         // The same error object, so whoever else waits for this reply sees the same words.

@@ -12,6 +12,7 @@ const SCENES = {
   'typed-message': '<label>Note<textarea aria-label="Note" rows="16"></textarea></label>',
   'new-line': '<div contenteditable="true" role="textbox" aria-multiline="true" aria-label="Page"><div>Languages: Python</div><div>Tools: Postman, Jest</div><div>Interests: chess</div></div>',
   'read-back': '<label>Reply<input aria-label="Reply"></label>',
+  code: '<label>Code<textarea aria-label="Code" rows="12" spellcheck="false"></textarea></label>',
   'late-2': '<p>One moment.</p>',
   'late-6': '<p>One moment.</p>',
   popup: '<button class="big">Open report</button><div class="over"><div role="dialog" aria-modal="true" aria-label="Welcome"><h2>Welcome</h2><button>Close</button></div></div>',
@@ -46,6 +47,19 @@ function inPage(scenes, late) {
     if (b) { clicks.push(b.textContent.replace(/[\u202a-\u202e]/g, '')); state(); }
   });
   box.addEventListener('input', state);
+  // The code box does what code editors do: a typed line break gets the indentation of the line before it, on top of what
+  // is typed. Pasted text goes in as it is.
+  box.addEventListener('beforeinput', (/** @type {any} */ e) => {
+    const text = e.inputType === 'insertLineBreak' ? '\n' : e.data ?? '';
+    if (id !== 'code' || e.inputType === 'insertFromPaste' || !text.includes('\n')) return;
+    e.preventDefault();
+    const f = e.target;
+    for (const part of text.split(/(\n)/)) {
+      const line = f.value.slice(0, f.selectionStart).split('\n').at(-1);
+      f.setRangeText(part === '\n' ? `\n${line.match(/^ */)[0]}` : part, f.selectionStart, f.selectionEnd, 'end');
+    }
+    state();
+  });
   // Double and right clicks, with the page's own menu instead of the browser's, and a card dropped on a pile.
   const thing = (/** @type {any} */ e) => e.target.closest?.('.thing')?.textContent ?? '';
   let dragged = '';

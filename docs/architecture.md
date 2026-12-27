@@ -86,9 +86,13 @@ checks that nothing overlaps or is cut off. What's wrong goes back to the AI onc
 | `voice/macvoice.mjs` | the Mac's own voice (`say`) |
 | `core/turnclock.mjs` | where a request's time went (pictures, tools, the AI), for the `timing` lines |
 | `bench/everyday.mjs` | 25 everyday requests to a real AI, scored, with tools that only pretend; `--old=` puts an older copy beside it |
+| `bench/coding.mjs` | eight small Python tasks to a real AI through Jarvis's own instructions; the code is run in a sealed box and counted as right, wrong or broken |
+| `models/geminisees.mjs`, `models/geminipace.mjs` | what Gemini is sent in Classic and background tasks: the pictures its tools took, which the library leaves out, and less of the conversation after a limit per minute |
+| `screen/drawloose.mjs`, `core/badargs.mjs` | drawings an AI got nearly right are put right; anything else it can't have meant is said back in a line, and logged as `tool_refused` |
+| `hands/layout.swift`, `hands/paste.swift` | code is pasted, never typed, and only counts as in when its lines and indentation are right |
 | `bench/speed.mjs` | how fast Jarvis was, from the `timing` lines in its log |
 | `bench/accuracy.mjs` | how often an action in an app failed, and why, from the same log |
-| `src/practice/` | "Test clicking and typing" in General, Help: ten exercises on a page this Mac serves to itself. The page says what it really received. No AI is asked |
+| `src/practice/` | "Test clicking and typing" in General, Help: eleven exercises on a page this Mac serves to itself. The page says what it really received. No AI is asked |
 | `phone/quick.mjs` | the quick buttons (play/pause, volume, mute, lock) |
 
 Every phone action is checked by `checkPhoneAction` in `safety.mjs`; a tap also goes through the hands helper's `HANDS_OFF` list. Masked asks (keys) never reach a phone.

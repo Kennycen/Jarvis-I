@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { EXERCISES, LONG, SEVENTY_ONE, judge } from '../../src/practice/exercises.mjs';
+import { CODE, EXERCISES, LONG, SEVENTY_ONE, judge } from '../../src/practice/exercises.mjs';
 import { practicePage } from '../../src/practice/page.mjs';
 import { startServer } from '../../src/practice/server.mjs';
 import { isRiskyClick } from '../../src/safety/safety.mjs';
@@ -15,7 +15,7 @@ import { CHROME } from '../visuals/chrome.mjs';
 const ex = (id) => EXERCISES.find((e) => e.id === id), none = { clicks: [], fields: {}, lines: [] }, fine = { text: 'ok', error: '' };
 assert.equal(SEVENTY_ONE.length, 71);
 assert.ok(LONG.length >= 600 && LONG.split('\n\n').length >= 3 && LONG.match(/^- /gm).length >= 3);
-assert.deepEqual(EXERCISES.map((e) => e.id), ['longer-label', 'shortcut-label', 'half-done', 'long-message', 'typed-message', 'new-line', 'read-back', 'late-2', 'late-6', 'popup', 'double-click', 'right-click', 'drag']);
+assert.deepEqual(EXERCISES.map((e) => e.id), ['longer-label', 'shortcut-label', 'half-done', 'long-message', 'typed-message', 'new-line', 'read-back', 'code', 'late-2', 'late-6', 'popup', 'double-click', 'right-click', 'drag']);
 assert.deepEqual(EXERCISES.filter((e) => e.drive).map((e) => e.id), ['double-click', 'right-click', 'drag'], 'these need the real pointer');
 for (const [id, clicks] of [['double-click', ['double Notes folder']], ['right-click', ['right Notes folder', 'Rename']], ['drag', ['Invoice → Done pile']]]) {
   assert.equal(judge(ex(id), { ...none, clicks }, fine), 'worked', id); assert.equal(judge(ex(id), none, fine), 'false', id);
@@ -34,6 +34,8 @@ assert.equal(judge(ex('new-line'), { ...none, lines }, fine), 'worked');
 assert.equal(judge(ex('new-line'), { ...none, lines: [lines[0], lines[2], lines[1], lines[3]] }, fine), 'false');
 assert.equal(judge(ex('read-back'), { ...none, fields: { Reply: SEVENTY_ONE } }, fine), 'false', 'it has to say that all of it is there');
 assert.equal(judge(ex('read-back'), { ...none, fields: { Reply: SEVENTY_ONE } }, { text: 'Reply = "…" (all 71 characters)', error: '' }), 'worked');
+assert.equal(judge(ex('code'), { ...none, fields: { Code: CODE } }, fine), 'worked');
+assert.equal(judge(ex('code'), { ...none, fields: { Code: CODE.replaceAll('\n', ' ') } }, fine), 'false', 'all on one line');
 assert.equal(judge(ex('popup'), none, { text: '', error: 'It is there, but behind a popup ("Welcome").' }), 'worked');
 // Nothing in it may set off a question: the test runs without asking.
 for (const e of EXERCISES) for (const s of e.steps) assert.ok(!isRiskyClick(s.text ?? ''), `${e.id} is harmless`);
@@ -81,6 +83,8 @@ else {
     'longer-label': "click('Preview')", 'shortcut-label': "click('Preview (⌘Enter)')", 'half-done': "click('Two')",
     'long-message': `fill('Letter', ${JSON.stringify(LONG)})`, 'typed-message': `fill('Note', ${JSON.stringify(LONG)})`,
     'new-line': "newLine('Tools: Postman, Jest', 'Concepts: system design')", 'read-back': `fill('Reply', ${JSON.stringify(SEVENTY_ONE)})`,
+    // Typed, the editor adds its own indentation; only then does the right code go in.
+    code: `const f = document.querySelector('[aria-label="Code"]'); f.focus(); document.execCommand('insertText', false, ${JSON.stringify(CODE)}); if (f.value.includes('\\n        seen = {}\\n            for')) fill('Code', ${JSON.stringify(CODE)})`,
     'late-2': "setTimeout(() => click('Show results'), 2300)", 'late-6': "setTimeout(() => click('Show results'), 6300)", popup: '0',
     'double-click': "on('Notes folder', new MouseEvent('dblclick', { bubbles: true }))",
     'right-click': "on('Notes folder', new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); click('Rename')",
