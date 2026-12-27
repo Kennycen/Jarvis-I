@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from 'react';
 import type { Release, System } from '../lib/release.ts';
 import { systemFrom } from '../lib/system.ts';
+import { AppleLogo, MicrosoftLogo } from './Icons.tsx';
 
 const never = () => () => {};
 export const useSystem = () => useSyncExternalStore(never, () => systemFrom(navigator.userAgent, navigator.maxTouchPoints), () => null);
@@ -13,18 +14,12 @@ export const SYSTEMS: Record<System, { name: string; needs: string }> = {
   windows: { name: 'Windows', needs: 'Windows 10 or 11, early version' },
 };
 
-function Logo({ system }: { system: System }) {
-  return system === 'mac'
-    ? <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M3.5 4h13v9h-13zM1.5 16h17" /></svg>
-    : <svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M3 3h6.4v6.4H3zM10.6 3H17v6.4h-6.4zM3 10.6h6.4V17H3zM10.6 10.6H17V17h-6.4z" /></svg>;
-}
-
 export function InstallButton({ system, release, main }: { system: System; release: Release; main: boolean }) {
   const file = release.state === 'out' ? release.files[system] : undefined;
   return (
     <a className={main ? 'button main' : 'button'} href={file?.url ?? `#install-${system}`}
       onClick={file ? () => setTimeout(() => { location.hash = `install-${system}`; }, 300) : undefined}>
-      <Logo system={system} />Install on {SYSTEMS[system].name}
+      {system === 'mac' ? <AppleLogo /> : <MicrosoftLogo />}Install on {SYSTEMS[system].name}
     </a>
   );
 }

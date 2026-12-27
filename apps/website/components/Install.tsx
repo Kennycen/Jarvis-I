@@ -2,6 +2,8 @@
 // What to do on each system. The visitor's own is open first; a press on an install button opens that one.
 import { useEffect, useRef, useState } from 'react';
 import { REPO_URL, type Release, type System } from '../lib/release.ts';
+import { GUIDES, onGitHub } from '../lib/links.ts';
+import { AppleLogo, MicrosoftLogo } from './Icons.tsx';
 import { InstallButton, SYSTEMS, useSystem } from './InstallButtons.tsx';
 
 const BUILD = `git clone ${REPO_URL}.git\ncd Jarvis-I\n./scripts/setup.sh`;
@@ -37,7 +39,7 @@ export function Install({ release }: { release: Release }) {
       <div className="tabs" role="tablist" aria-label="Your computer">
         {(['mac', 'windows'] as const).map((s) => (
           <button key={s} type="button" role="tab" id={`tab-${s}`} aria-selected={open === s} aria-controls="install-panel" tabIndex={open === s ? 0 : -1}
-            ref={(el) => { tabs.current[s] = el; }} onClick={() => setPicked(s)} onKeyDown={(e) => move(e.key)}>{SYSTEMS[s].name}</button>
+            ref={(el) => { tabs.current[s] = el; }} onClick={() => setPicked(s)} onKeyDown={(e) => move(e.key)}>{s === 'mac' ? <AppleLogo /> : <MicrosoftLogo size={18} />}{SYSTEMS[s].name}</button>
         ))}
       </div>
       <div id="install-panel" role="tabpanel" aria-labelledby={`tab-${open}`} className="install-panel">
@@ -80,6 +82,7 @@ export function Install({ release }: { release: Release }) {
           </>
         )}
       </div>
+      <p className="more-help">Stuck on a step? <a href={onGitHub(GUIDES.start)}>Read the setup guide on GitHub</a></p>
     </div>
   );
 }

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import { FEATURES } from './features.ts';
+import { GUIDES } from './links.ts';
 import { FILES, REPO_URL, readRelease } from './release.ts';
 import { bubbleSort } from './sort.ts';
 import { systemFrom } from './system.ts';
@@ -71,4 +72,14 @@ test('the orb has the colours of the app’s orb', async () => {
 
 test('the README links to the same video', () => {
   assert.ok(repo('README.md').includes(`https://youtu.be/${VIDEO_ID}`));
+});
+
+test('the guides the page leads to are in the repo', () => {
+  for (const path of ['docs/README.md', 'CONTRIBUTING.md', 'SECURITY.md', ...Object.values(GUIDES)]) assert.ok(existsSync(new URL(`../../../${path}`, import.meta.url)), path);
+});
+
+test('every AI on the page has its logo', () => {
+  const logos = [...readFileSync(new URL('../app/page.tsx', import.meta.url), 'utf8').matchAll(/logo: '([\w-]+)'/g)].map((m) => m[1]);
+  assert.equal(logos.length, 12);
+  for (const name of logos) assert.ok(existsSync(new URL(`../public/logos/${name}.svg`, import.meta.url)), name);
 });

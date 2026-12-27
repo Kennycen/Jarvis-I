@@ -56,7 +56,8 @@ Smaller ideas and numbers from Freefall are named in the comments where they are
 
 ## The website
 
-[Next.js](https://nextjs.org) and [React](https://react.dev), both MIT.
+[Next.js](https://nextjs.org), [React](https://react.dev) and [Motion](https://motion.dev), all MIT. The Apple and GitHub logos are drawn with the paths from [Simple Icons](https://simpleicons.org) (CC0), and the
+AI companies' logos come from [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT). The logos themselves are trademarks of their owners.
 
 ## In this repo's history only
 

@@ -1,4 +1,9 @@
-// One day, in the order it happens: what someone says, and what Jarvis answers.
+'use client';
+// One day, in the order it happens: what someone says, and what Jarvis answers. The sky behind it goes from morning to
+// night, and the sun travels down with you as you scroll.
+import { motion, useScroll, useTransform } from 'motion/react';
+import { useRef } from 'react';
+
 const DAY = [
   { time: '08:00', you: 'Morning, Jarvis.', jarvis: 'Good morning, sir. Two things are due today. One of them is the report you’ve been avoiding.', what: 'Morning briefing' },
   { time: '10:20', you: 'Reply to Sam that Friday works.', jarvis: 'Written. Shall I send it?', what: 'Your own apps' },
@@ -9,11 +14,19 @@ const DAY = [
 ];
 
 export function Day() {
+  const list = useRef<HTMLDivElement>(null);
+  const { scrollYProgress } = useScroll({ target: list, offset: ['start 55%', 'end 55%'] });
+  const top = useTransform(scrollYProgress, (v) => `${v * 100}%`);
+  const sun = useTransform(scrollYProgress, [0, 0.45, 0.75, 1], ['#fff3cf', '#ffd45e', '#ff7d3b', '#dff2fc']);
+  const glow = useTransform(sun, (c) => `0 0 0 10px color-mix(in srgb, ${c} 22%, transparent), 0 0 70px 14px ${c}`);
   return (
-    <ol className="day">
-      {DAY.map((d) => (
-        <li key={d.time}><time dateTime={d.time}>{d.time}</time><p className="you">“{d.you}”</p><p className="reply">{d.jarvis}</p><p className="what">{d.what}</p></li>
-      ))}
-    </ol>
+    <div className="day-in" ref={list}>
+      <div className="day-line" aria-hidden="true"><motion.i style={{ scaleY: scrollYProgress }} /><motion.b style={{ top, backgroundColor: sun, boxShadow: glow }} /></div>
+      <ol className="day">
+        {DAY.map((d) => (
+          <li key={d.time}><time dateTime={d.time}>{d.time}</time><div><p className="you">“{d.you}”</p><p className="reply">{d.jarvis}</p><p className="what">{d.what}</p></div></li>
+        ))}
+      </ol>
+    </div>
   );
 }

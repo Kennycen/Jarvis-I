@@ -3,12 +3,14 @@ import { Controls } from '../components/Controls.tsx';
 import { Day } from '../components/Day.tsx';
 import { Demo } from '../components/Demo.tsx';
 import { FeatureList } from '../components/FeatureList.tsx';
-import { Hero } from '../components/Hero.tsx';
+import { GitHubLogo } from '../components/Icons.tsx';
 import { Install } from '../components/Install.tsx';
 import { Orb } from '../components/Orb.tsx';
+import { Ride } from '../components/Ride.tsx';
 import { Tiles } from '../components/Tiles.tsx';
 import { Video } from '../components/Video.tsx';
 import { FEATURES } from '../lib/features.ts';
+import { DOCS_URL, GUIDES, onGitHub } from '../lib/links.ts';
 import { STATES } from '../lib/orb-states.ts';
 import { REPO_URL, latestRelease } from '../lib/release.ts';
 import panel from '../public/panel.png';
@@ -16,7 +18,19 @@ import panel from '../public/panel.png';
 export const revalidate = 600;
 
 const COUNT = FEATURES.reduce((n, g) => n + g.items.length, 0);
-const AIS = ['Gemini', 'Claude', 'OpenAI', 'OpenRouter', 'Grok', 'DeepSeek', 'Kimi', 'GLM', 'MiniMax', 'Hugging Face'];
+// Their logos are in public/logos, unchanged.
+const AIS: { name: string; logo: string; note?: string }[] = [
+  { name: 'Gemini', logo: 'gemini', note: 'Free to start' }, { name: 'Claude', logo: 'claude' }, { name: 'OpenAI', logo: 'openai' }, { name: 'OpenRouter', logo: 'openrouter' },
+  { name: 'Grok', logo: 'grok' }, { name: 'DeepSeek', logo: 'deepseek' }, { name: 'Kimi', logo: 'kimi' }, { name: 'GLM', logo: 'glm' }, { name: 'MiniMax', logo: 'minimax' },
+  { name: 'Hugging Face', logo: 'hugging-face' }, { name: 'Ollama', logo: 'ollama', note: 'On your computer' }, { name: 'LM Studio', logo: 'lm-studio', note: 'On your computer' },
+];
+
+// The bottom of the page: where else to go.
+const FOOTER: { title: string; links: [string, string][] }[] = [
+  { title: 'Jarvis', links: [['How it works', '#how'], ['Features', '#features'], ['Control', '#control'], ['A day with Jarvis', '#day'], ['Install', '#install']] },
+  { title: 'Docs', links: [['All guides', DOCS_URL], ['Get started', onGitHub(GUIDES.start)], ['Use it from your phone', onGitHub(GUIDES.phone)], ['Privacy in detail', onGitHub(GUIDES.privacy)], ['How it is built', onGitHub(GUIDES.architecture)]] },
+  { title: 'Project', links: [['Source code', REPO_URL], ['Releases', `${REPO_URL}/releases`], ['Report a problem', `${REPO_URL}/issues`], ['Contribute', onGitHub('CONTRIBUTING.md')], ['Report a security problem', onGitHub('SECURITY.md')]] },
+];
 
 const QUESTIONS = [
   ['Is this the Jarvis from the films?', 'It’s a fan’s version of the idea: a calm, dry butler you talk to, who gets on with the work. It has its own voice and look, and has no connection with Marvel or Disney. It calls you “sir” until you tell it otherwise.'],
@@ -36,40 +50,24 @@ export default async function Home() {
         <div className="wrap">
           <a className="mark" href="#main"><Orb className="mark-orb" cells={20} rad={8} floor={false} />Jarvis</a>
           <nav aria-label="Page">
-            <a href="#how">How it works</a><a href="#features">Features</a><a href="#control">Control</a><a href="#privacy">Privacy</a><a href={REPO_URL}>GitHub</a>
+            <a href="#how">How it works</a><a href="#features">Features</a><a href="#control">Control</a><a href="#privacy">Privacy</a><a className="docs" href={DOCS_URL}>Docs</a>
+            <a className="to-github" href={REPO_URL} aria-label="Jarvis on GitHub" title="Jarvis on GitHub"><GitHubLogo /></a>
             <a className="go" href="#install">Install</a>
           </nav>
         </div>
       </header>
 
       <main id="main">
-        <Hero release={release} />
+        <Ride release={release} />
 
+        <div className="light daybreak">
         <section className="wrap part film-part" id="video"><Video /></section>
 
         <section className="wrap part first" id="demo">
           <div className="head"><h2>Ask for something and watch</h2><p>Jarvis lives on your screen as a small orb. It goes to what you’re talking about.</p></div>
           <Demo />
         </section>
-
-        <section className="ice" id="how">
-          <div className="wrap part">
-            <div className="head"><h2>From your voice to a click</h2><p>The AI you pick does the planning. A separate safety check, on your computer, looks at every step before it happens.</p></div>
-            <div className="flow">
-              <div className="node n1"><h3>You talk</h3><p>Hold two keys and speak, or type.</p><p className="quote"><span className="wave" aria-hidden="true"><i /><i /><i /><i /><i /></span>Reply to Sam that Friday works</p></div>
-              <div className="node n2"><h3>Your AI plans</h3><p>It gets your words and a picture of the screen.</p><ul className="plan"><li>Click “Reply”</li><li>Type “Hi Sam, Friday at 10…”</li><li>Click “Send”</li></ul></div>
-              <div className="node n3"><h3>Safety checks</h3><p>Fixed rules decide, not the AI.</p><ul className="gate"><li><b>Goes ahead</b> Click “Reply”</li><li><b>Goes ahead</b> Type the text</li><li className="wait"><b>Asks you</b> Click “Send”</li></ul></div>
-              <div className="node n4"><h3>Your apps</h3><p>Jarvis presses the real buttons.</p><Orb className="node-orb" cells={36} rad={14} /></div>
-              <svg className="wires" viewBox="0 0 1180 446" aria-hidden="true">
-                <path className="skip-wire" d="M130 86V44Q130 28 146 28H727Q743 28 743 44V74" /><path className="wire" d="M262 215H300M568 215H606M875 215H913" />
-                <path className="back" d="M1050 344V392Q1050 408 1034 408H453Q437 408 437 392V352" /><path className="pulse" pathLength="1" d="M1050 344V392Q1050 408 1034 408H453Q437 408 437 392V352" />
-                <path className="tip" d="M735 74l8 8 8-8M293 207l8 8-8 8M599 207l8 8-8 8M906 207l8 8-8 8" /><path className="tip" d="M429 356l8-8 8 8" />
-              </svg>
-              <p className="note above">“Scroll down” and other simple commands skip the AI</p>
-              <p className="note below">After each step, a fresh picture goes back to the AI</p>
-            </div>
-          </div>
-        </section>
+        </div>
 
         <section className="wrap part" id="orb">
           <div className="head"><h2>The orb shows what it’s doing</h2><p>It floats over your apps, so one look tells you whether it heard you.</p></div>
@@ -83,22 +81,26 @@ export default async function Home() {
 
         <Controls />
 
+        <div className="light">
         <section className="wrap part" id="everything">
           <div className="head"><h2>All {COUNT} features</h2><p>The words in quotes work as they are. Say them, or type them.</p></div>
           <FeatureList />
         </section>
 
-        <section className="ice" id="day">
+        <section className="wrap part first" id="ai">
+          <div className="head"><h2>Runs on the AI you choose</h2><p>Start with a free Gemini key, and change to another AI whenever you like. Models on your own computer work too, through Ollama or LM Studio.</p></div>
+          <ul className="ais" aria-label="AI services it works with">
+            {AIS.map((a) => <li key={a.name}><img src={`/logos/${a.logo}.svg`} alt="" width="34" height="34" />{a.name}{a.note && <small>{a.note}</small>}</li>)}
+          </ul>
+          <Image className="shot" src={panel} alt="The Jarvis window, with a field to ask in, two ways to talk, and which AI does what." sizes="(max-width: 1180px) 100vw, 1132px" />
+        </section>
+        </div>
+
+        <section className="sky-day" id="day">
           <div className="wrap part">
             <div className="head"><h2>A day with Jarvis</h2><p>It answers like a butler who has seen worse. You can change what it calls you.</p></div>
             <Day />
           </div>
-        </section>
-
-        <section className="wrap part" id="ai">
-          <div className="head"><h2>Runs on the AI you choose</h2><p>Start with a free Gemini key, and change to another AI whenever you like. Models on your own computer work too, through Ollama or LM Studio.</p></div>
-          <ul className="ais" aria-label="AI services it works with">{AIS.map((a) => <li key={a}>{a}{a === 'Gemini' && <small>Free to start</small>}</li>)}<li className="local">Ollama<small>On your computer</small></li><li className="local">LM Studio<small>On your computer</small></li></ul>
-          <Image className="shot" src={panel} alt="The Jarvis window, with a field to ask in, two ways to talk, and which AI does what." sizes="(max-width: 1180px) 100vw, 1132px" />
         </section>
 
         <section className="part private" id="privacy">
@@ -124,9 +126,15 @@ export default async function Home() {
 
       <footer className="foot">
         <div className="wrap">
+          <div className="foot-top">
+            <div className="foot-mark"><p className="mark"><Orb className="mark-orb" cells={20} rad={8} floor={false} />Jarvis</p><p>Free and open source.</p><a className="button" href={REPO_URL}><GitHubLogo size={22} />See it on GitHub</a></div>
+            {FOOTER.map((f) => <nav key={f.title} aria-label={f.title}><h2>{f.title}</h2><ul>{f.links.map(([name, to]) => <li key={name}><a href={to}>{name}</a></li>)}</ul></nav>)}
+          </div>
+          <div className="foot-credits">
           <p>Jarvis is a changed version of <a href="https://github.com/EricTechPro/jarvis">Jarvis by Eric Tech</a>, which is based on <a href="https://github.com/KenKaiii/Roamies">Roamies by Ken Kai</a>. Parts of it come from <a href="https://github.com/walidboulanouar/freefall">Freefall</a> and its contributors.</p>
           <p>Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), place names from <a href="https://www.geonames.org/">GeoNames</a>. <a href={`${REPO_URL}/blob/main/LICENSES/THIRD_PARTY_NOTICES.md`}>All credits</a></p>
-          <p>Open source under the <a href={`${REPO_URL}/blob/main/LICENSE`}>AGPL-3.0</a>. <a href={`${REPO_URL}/blob/main/SECURITY.md`}>Report a security problem</a>. Not connected with Marvel or Disney.</p>
+          <p>Open source under the <a href={`${REPO_URL}/blob/main/LICENSE`}>AGPL-3.0</a>. Not connected with Marvel or Disney. Product names and logos belong to their owners.</p>
+          </div>
         </div>
       </footer>
     </>

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import type { ReactNode } from 'react';
 import { latestRelease } from '../lib/release.ts';
+import { Settle } from '../components/Settle.tsx';
 import './globals.css';
 
 const saira = localFont({ src: './fonts/saira.woff2', variable: '--font-saira', weight: '100 900', declarations: [{ prop: 'font-stretch', value: '50% 125%' }] });
@@ -20,12 +21,12 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export const viewport: Viewport = { themeColor: '#020810', colorScheme: 'dark' };
+export const viewport: Viewport = { themeColor: '#03101f', colorScheme: 'dark' };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${saira.variable} ${mono.variable}`}>
-      <body>{children}</body>
+      <body><Settle>{children}</Settle></body>
     </html>
   );
 }
