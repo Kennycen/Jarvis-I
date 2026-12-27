@@ -20,3 +20,16 @@ export const providerOrder = (known) => [...new Set([...FIRST, ...known.filter((
  * @returns {string | undefined}
  */
 export const firstService = (current, order, works) => [...(current ? [current] : []), ...order].find(works);
+
+/**
+ * A service's models as the list shows them: the usual one first, the smallest ones last and named as such.
+ * @template {{ id: string, name: string }} M
+ * @param {M[]} models
+ * @param {string | undefined} usual
+ * @returns {M[]}
+ */
+export function modelList(models, usual) {
+  const small = (/** @type {M} */ m) => /\blite\b/i.test(m.name);
+  const place = (/** @type {M} */ m) => (m.id === usual ? 0 : small(m) ? 2 : 1);
+  return models.map((m) => (small(m) && m.id !== usual ? { ...m, name: `${m.name} (small: talk only)` } : m)).sort((a, b) => place(a) - place(b));
+}

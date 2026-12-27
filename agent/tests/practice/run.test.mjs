@@ -1,7 +1,7 @@
 // Running the practice test: every exercise in turn, stopping, a page that isn't open, and when it may start.
 // Run: npm test -- run.test
 import assert from 'node:assert/strict';
-import { EXERCISES, LONG, SEVENTY_ONE } from '../../src/practice/exercises.mjs';
+import { CODE, EXERCISES, LONG, SEVENTY_ONE } from '../../src/practice/exercises.mjs';
 import { createPractice, whyNot } from '../../src/practice/run.mjs';
 
 const none = { clicks: [], fields: {}, lines: [] };
@@ -10,7 +10,7 @@ const GOT = {
   'longer-label': { ...none, clicks: ['Preview'] }, 'shortcut-label': { ...none, clicks: ['Preview (⌘Enter)'] }, 'half-done': { ...none, clicks: ['Two'] },
   'long-message': { ...none, fields: { Letter: LONG } }, 'typed-message': { ...none, fields: { Note: LONG } },
   'new-line': { ...none, lines: ['Languages: Python', 'Tools: Postman, Jest', 'Concepts: system design', 'Interests: chess'] },
-  'read-back': { ...none, fields: { Reply: SEVENTY_ONE } }, 'late-2': { ...none, clicks: ['Show results'] }, 'late-6': { ...none, clicks: ['Show results'] }, popup: none,
+  'read-back': { ...none, fields: { Reply: SEVENTY_ONE } }, code: { ...none, fields: { Code: CODE } }, 'late-2': { ...none, clicks: ['Show results'] }, 'late-6': { ...none, clicks: ['Show results'] }, popup: none,
   'double-click': { ...none, clicks: ['double Notes folder'] }, 'right-click': { ...none, clicks: ['right Notes folder', 'Rename'] }, drag: { ...none, clicks: ['Invoice → Done pile'] },
 };
 const SAYS = { 'read-back': 'Reply = "…" (all 71 characters)' }, FAILS = { 'half-done': 'No "Plus sign". Steps that already ran: clicked "Two".', popup: 'It is there, but behind a popup ("Welcome").' };
@@ -31,18 +31,18 @@ function setup({ got = {}, seen = async () => true, act = null, mode = 'drive' }
   const s = w.p.state();
   assert.deepEqual(s.rows.map((r) => r.id), EXERCISES.map((e) => e.id));
   assert.deepEqual(s.rows.filter((r) => r.result !== 'worked'), [{ id: 'new-line', label: EXERCISES[5].label, result: 'false' }]);
-  assert.equal(s.running, false); assert.equal(s.note, '12 of 13 worked.');
+  assert.equal(s.running, false); assert.equal(s.note, '13 of 14 worked.');
   assert.equal(w.begins, EXERCISES.length); assert.equal(w.closed, 1, 'the server is closed');
   assert.deepEqual(w.opened, ['http://127.0.0.1:1/x/'], 'one tab');
-  assert.deepEqual(w.logged, [['practice_miss', { id: 'new-line', clicks: 0, fields: [4], lines: [17, 25] }], ['practice', { worked: 12, failed: 0, false: 1, ids: ['new-line'] }]], 'counts, names and lengths only');
+  assert.deepEqual(w.logged, [['practice_miss', { id: 'new-line', clicks: 0, fields: [4], lines: [17, 25] }], ['practice', { worked: 13, failed: 0, false: 1, ids: ['new-line'] }]], 'counts, names and lengths only');
   assert.deepEqual(w.acted[0], ['longer-label', { target: 'browser', steps: EXERCISES[0].steps }]);
   assert.ok(w.changes > EXERCISES.length, 'the panel hears of each');
 }
 { // Background: without the ones that need the real pointer, and it says how to test those.
   const w = setup({ mode: 'background' });
   await w.p.start();
-  assert.equal(w.p.state().rows.length, 10); assert.ok(w.acted.every(([id]) => !['double-click', 'right-click', 'drag'].includes(id)));
-  assert.equal(w.p.state().note, '10 of 10 worked. Switch to Drive and run it again to test dragging, double clicks and right clicks.');
+  assert.equal(w.p.state().rows.length, 11); assert.ok(w.acted.every(([id]) => !['double-click', 'right-click', 'drag'].includes(id)));
+  assert.equal(w.p.state().note, '11 of 11 worked. Switch to Drive and run it again to test dragging, double clicks and right clicks.');
 }
 { // An error is one that Jarvis noticed.
   const w = setup({ got: { 'long-message': none }, act: async (x) => { if (x.now === 'long-message') throw new Error('No field'); } });
@@ -61,7 +61,7 @@ function setup({ got = {}, seen = async () => true, act = null, mode = 'drive' }
   await w.p.start();
   assert.match(w.p.state().note, /practice page isn't open/); assert.equal(w.acted.length, 0); assert.equal(w.closed, 1);
   there = true; await w.p.start();
-  assert.equal(w.p.state().rows.length, 13); assert.equal(w.closed, 2);
+  assert.equal(w.p.state().rows.length, 14); assert.equal(w.closed, 2);
 }
 { // Pressed twice: one test.
   const w = setup();

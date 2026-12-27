@@ -186,6 +186,7 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
         if (e.done) endTurn();
         return;
       case 'repeat': stats.repeats++; return;
+      case 'refused': log('tool_refused', { turn: request, id: e.id, name: e.name, where: e.where }); return;
       case 'silent': { // heard, and nothing came back: asked once more, then they're told
         stats.silent++;
         if (e.quiet) { log('live_silent', { why: e.why, reason: e.reason, quiet: true }); return; } // this model may choose to

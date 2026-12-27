@@ -47,7 +47,7 @@ import { MAC_DEFAULT_VOICE, macVoices } from './voice/macvoice.mjs';
 import { openaiConnect } from './voice/openailive.mjs';
 import { callsText, chatText, forgetTalk, noteCall, noteChat } from './voice/sharedtalk.mjs';
 import { OPENAI_DEFAULT_VOICE, OPENAI_LIVE_MODEL, OPENAI_VOICES } from './voice/realtime.mjs';
-import { DEFAULT_LIVE_MODEL, DEFAULT_VOICE_MODE, LIVE_MODELS, LIVE_PROVIDERS, liveModelOf, liveProviderOf, liveVoiceOf, setLiveModel, setLiveVoice, setVoiceMode, talkModeOf, voiceModeOf } from './voice/voicemode.mjs';
+import { DEFAULT_LIVE_MODEL, DEFAULT_VOICE_MODE, LIVE_MODELS, LIVE_PROVIDERS, liveModelOf, liveModelsFor, liveProviderOf, liveVoiceOf, sameVoice, setLiveModel, setLiveVoice, setVoiceMode, talkModeOf, voiceModeOf } from './voice/voicemode.mjs';
 import { cancelHighlightOpen, createLiveCall, lookAtArea, openForHighlight } from './voice/livecall.mjs';
 import { listenThenAsk } from './screen/areaask.mjs';
 import { KEY_NAME as SYNC_KEY, MIN_PASSPHRASE, checkFolder, folderReady, merge as syncMerge, newDevice, prepareFolder, readRemotes, suggestFolders, tooMuchGone, writeOwn } from './memory/sync.mjs';
@@ -86,7 +86,7 @@ import { SLOTS, isSetting, resolveEffort } from './models/effort.mjs';
 import { pickNotch } from './screen/notch.mjs';
 import { FISH_CHOICES } from './voice/fish.mjs';
 import { createOutput, parseOutput } from './voice/output.mjs';
-import { firstService, providerOrder } from './models/pickorder.mjs';
+import { firstService, modelList, providerOrder } from './models/pickorder.mjs';
 import { switchOffer } from './models/switchoffer.mjs';
 import { GEMINI_CHOICES, GEMINI_DEFAULT_VOICE, GEMINI_LOOK_VOICES, GEMINI_MODEL, GEMINI_VOICES } from './voice/gemini.mjs';
 import { DEFAULT_ADDRESS, accentFor, cleanAddress, personaLine } from './core/persona.mjs';
@@ -224,7 +224,7 @@ const DEFAULTS = {
   studioVoices: {}, // look → its VoiceStudio voice (a saved profile id; none: the selected engine's default voice)
   fishModel: FISH_CHOICES[0].id, // Drama 3 (most expressive) or S2.1 Pro (natural pace, cheaper)
   geminiVoices: {}, // look → the Gemini voice it speaks in, where picked in the setup guide or the panel (else GEMINI_LOOK_VOICES)
-  geminiModel: GEMINI_MODEL, // Flash Lite (quick, cheaper) or Flash (studio quality)
+  geminiModel: GEMINI_MODEL, // Standard (Flash-Lite: quick, cheaper) or Best (Flash: studio quality)
   address: DEFAULT_ADDRESS, // what JARVIS calls them: 'sir', "ma'am" or a name (persona.mjs)
   phoneEnabled: false, // the phone remote (phone/): off until switched on in Settings → Phone or the setup guide
   phoneTapClicks: false, // a tap on the phone's screen view clicks on the Mac (in a mode that acts)
@@ -1930,7 +1930,7 @@ const liveCall = createLiveCall({
   onEnd: callEnded,
   // The one they picked goes silent (a fault at Google): the newest is offered, and changed only on their yes.
   otherVoice: () => (liveProvider() !== 'gemini' || config.liveDuplex || liveModelOf(config) === DEFAULT_LIVE_MODEL ? null
-    : { name: `the ${LIVE_MODELS.find((m) => m.id === DEFAULT_LIVE_MODEL).name.toLowerCase()} voice`, weak: !!LIVE_MODELS.find((m) => m.id === liveModelOf(config))?.weak, use: () => { setLiveModel(config, DEFAULT_LIVE_MODEL); saveConfig(); menu(); } }),
+    : { name: LIVE_MODELS.find((m) => m.id === DEFAULT_LIVE_MODEL).name, weak: !!LIVE_MODELS.find((m) => m.id === liveModelOf(config))?.weak, use: () => { setLiveModel(config, DEFAULT_LIVE_MODEL); saveConfig(); menu(); } }),
   model: liveModelNow, answered: () => outages.works(liveProvider(), 'live'),
   failed: (reason, message) => { if (reason === 'quota') outage(liveProvider(), 'live', new Error(message)); },
 });
@@ -2398,15 +2398,34 @@ async function setReplies(mode) {
   else say('Text only from now on.', 'happy');
 }
 
+// The voice of a call, and whether what they type is read out in it (then the two stay the same: keepSame).
+const callVoice = () => (liveProvider() === 'openai' ? { tts: 'openai', voice: config.openaiVoice } : { tts: 'gemini', voice: liveVoiceOf(config, geminiVoice()) });
+const voiceSame = () => sameVoice({ tts: tts().id, service: liveProvider(), own: geminiVoice(), call: callVoice().voice });
+/** Changes the voice of a call. Answers read out in it move along, unless the new service has no key to read with. @param {() => void} change */
+function keepSame(change) {
+  const was = voiceModeOf(config) === 'live' && voiceSame();
+  change();
+  const { tts: id, voice } = callVoice();
+  if (!was || voiceSame() || !hasVoiceKey(id)) return;
+  if (id === 'gemini') setGeminiVoice(voice, { quiet: true });
+  if (tts().id === id) return;
+  config.tts = id; agentStale = true; saveConfig();
+  useTts(id).then(menu, (e) => console.error('voice', e.message));
+}
+
 // The command centre's one Output choice (voice/output.mjs): text, or a service and its voice, or a Live call's voice.
 // Settings has these as three controls; here they change together and I speak once, in the new voice.
 const setOutput = createOutput({
   text: () => setReplies('text'),
-  live: (v, service) => { setLiveProvider(service); if (service === 'openai') return setOpenaiVoice(v, { quiet: true }); if (setLiveVoice(config, v, GEMINI_VOICES)) saveConfig(); menu(); },
+  live: (v, service) => { setLiveProvider(service); if (service === 'openai') return setOpenaiVoice(v, { quiet: true }); keepSame(() => { if (setLiveVoice(config, v, GEMINI_VOICES)) saveConfig(); }); menu(); },
+  call: callVoice,
   loaded: () => voiceKeysLoaded,
   hasKey: (id) => !!TTS[id]?.local || hasVoiceKey(id),
   needKey: (id) => { openPanel('speaking'); panelNote(`Add a ${TTS[id].name} key first, then I can speak with it.`, true); },
-  setVoice: (id, v) => { if (id === 'gemini') setGeminiVoice(v, { quiet: true }); else if (id === 'openai') setOpenaiVoice(v, { quiet: true }); else if (id === 'mac') setMacVoice(v, { quiet: true }); else if (id === 'voicestudio') setStudioVoice(v, { quiet: true }); },
+  setVoice: (id, v) => {
+    // The voice of a call follows this one until it's picked: another one for typed messages leaves the call's as it is.
+    if (id === 'gemini' && v !== geminiVoice() && voiceModeOf(config) === 'live' && !config.liveVoice) setLiveVoice(config, geminiVoice(), GEMINI_VOICES);
+    if (id === 'gemini') setGeminiVoice(v, { quiet: true }); else if (id === 'openai') setOpenaiVoice(v, { quiet: true }); else if (id === 'mac') setMacVoice(v, { quiet: true }); else if (id === 'voicestudio') setStudioVoice(v, { quiet: true }); },
   use: async (id) => { if (id === tts().id) return; config.tts = id; agentStale = true; saveConfig(); await useTts(id); menu(); },
   ready: async (id) => !TTS[id].local || studioReady(),
   on: () => { config.replies = 'voice'; agentStale = true; saveConfig(); menu(); if (onboarding) obState(); speakLine('This is how I sound.'); },
@@ -2500,7 +2519,7 @@ function setMacVoice(v, { quiet = false } = {}) {
 function setLiveProvider(id) {
   if (!LIVE_PROVIDERS.includes(id) || id === config.liveProvider) return;
   const was = liveProvider();
-  config.liveProvider = id; saveConfig();
+  keepSame(() => { config.liveProvider = id; saveConfig(); });
   if (was !== id) liveCall.hangUp('switch');
   menu(); if (onboarding) obState();
 }
@@ -2511,7 +2530,7 @@ const notesBy = () => (hasVoiceKey('gemini') ? 'Gemini' : hasVoiceKey('openai') 
 // What the panel and the guide show for these voices.
 const voiceChoices = () => ({
   openaiKey: hasVoiceKey('openai'), openaiShared: ttsKeys.openai === 'shared', openaiVoice: config.openaiVoice, openaiVoices: OPENAI_VOICES,
-  macKey: !!TTS.mac, macVoice: config.macVoice, macVoices: macList.map(({ id, label }) => ({ id, name: label })), liveProvider: liveProvider(), liveDuplex: !!config.liveDuplex, liveModel: liveModelOf(config), liveModels: LIVE_MODELS, liveWatch: !!liveWatch,
+  macKey: !!TTS.mac, macVoice: config.macVoice, macVoices: macList.map(({ id, label }) => ({ id, name: label })), liveProvider: liveProvider(), liveDuplex: !!config.liveDuplex, liveModel: liveModelOf(config), liveModels: liveModelsFor(liveModelOf(config)), voiceSame: voiceSame(), liveWatch: !!liveWatch,
 });
 
 async function removeVoiceKey(id = tts().id) {
@@ -2955,7 +2974,7 @@ function panelState() {
         signedIn: !!oauthOn.get(p), keySaved: !!meta && apiKeyStorageKeys(p).some((k) => storedKeys.has(k)),
         // Kimi and Xiaomi: which kind of key is being added (plan or pay-per-token).
         kinds: meta && keyKinds(meta).length > 1 ? keyKinds(meta).map(([id, label, billing]) => ({ id, label, billing })) : null,
-        models: on ? runnable(p).map((mm) => ({ id: mm.id, name: mm.name, levels: mm.supportsThinking ? levelsOf(p, mm.id) : [] })) : [],
+        models: on ? modelList(runnable(p), FAST[p]).map((mm) => ({ id: mm.id, name: mm.name, levels: mm.supportsThinking ? levelsOf(p, mm.id) : [] })) : [],
       };
     }),
     // The AI models page's local rows: each server, connected or not, and why its models aren't in the menu.
@@ -3744,7 +3763,7 @@ async function onGuide(m) {
   else if (m.type === 'ob_openaivoice') setOpenaiVoice(m.voice);
   else if (m.type === 'ob_macvoice') setMacVoice(m.voice);
   else if (m.type === 'ob_liveprovider') setLiveProvider(m.provider);
-  else if (m.type === 'ob_livevoice') { if (setLiveVoice(config, m.voice, GEMINI_VOICES)) saveConfig(); obState(); } // the next Live call speaks in it
+  else if (m.type === 'ob_livevoice') { keepSame(() => { if (setLiveVoice(config, m.voice, GEMINI_VOICES)) saveConfig(); }); obState(); } // the next Live call speaks in it
   else if (m.type === 'ob_studiovoice' && typeof m.voice === 'string') setStudioVoice(m.voice);
   else if (m.type === 'ob_studiocheck') { await speech.checkLocal(); obState(); }
   else if (['ob_fishkey', 'ob_geminikey', 'ob_openaikey'].includes(m.type) && typeof m.key === 'string') {

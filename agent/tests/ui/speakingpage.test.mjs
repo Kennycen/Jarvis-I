@@ -1,0 +1,105 @@
+// The Speaking page as people read it: the real panel/index.html and panel.js in a linkedom DOM, in the browser preview.
+// It follows situations (in a call, when you type), says what each choice means without hovering, and has one voice for
+// both unless they want two. Run: npm test -- speakingpage
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import { parseHTML } from 'linkedom';
+
+const ROOT = new URL('../../../apps/desktop/ui/panel/', import.meta.url);
+const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+const html = fs.readFileSync(new URL('index.html', ROOT), 'utf8').replace(/<script[\s\S]*?<\/script>/g, '');
+const w = parseHTML(html);
+const noop = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : noop), apply: () => noop, construct: () => noop });
+const sent = [];
+const capture = (...a) => { const s = a.map(String).join(' '); const m = s.match(/^\[preview\] would send (.*)$/); if (m) sent.push(JSON.parse(m[1])); };
+const page = {
+  matchMedia: () => ({ matches: true, addEventListener() {} }), innerWidth: 800, innerHeight: 600, devicePixelRatio: 1, Jarvis: noop,
+  requestAnimationFrame: () => 0, cancelAnimationFrame() {}, performance, Date, Math, JSON, Promise, Map, Set, setTimeout, clearTimeout, setInterval, clearInterval, URLSearchParams,
+  location: { search: '?tab=speaking' }, navigator: { platform: 'MacIntel', userAgent: 'Macintosh' },
+  console: { log: capture, info() {}, warn() {}, error() {}, debug() {} },
+  fetch: () => Promise.resolve({ json: () => ({ updates: [] }) }), CSS: { escape: (s) => String(s).replace(/["\\]/g, '\\$&') },
+  getComputedStyle: () => ({ rowGap: '0', getPropertyValue: () => '' }),
+  document: w.document,
+};
+for (const k of ['Event', 'CustomEvent', 'KeyboardEvent', 'MouseEvent', 'Node', 'HTMLElement']) if (k in w.window) page[k] = w.window[k];
+page.window = page; page.self = page;
+page.addEventListener = () => {}; page.removeEventListener = () => {};
+w.window.HTMLCanvasElement.prototype.getContext = () => noop;
+w.window.HTMLElement.prototype.focus = function () {};
+w.window.HTMLElement.prototype.getClientRects = () => [];
+w.window.HTMLElement.prototype.getBoundingClientRect = () => ({ top: 0, left: 0, width: 10, height: 10, right: 10, bottom: 10 });
+w.window.HTMLElement.prototype.animate = () => ({ finished: Promise.resolve(), cancel() {} });
+vm.createContext(page);
+for (const f of ['command.js', 'room.js', 'tour.js', 'panel.js']) vm.runInContext(fs.readFileSync(new URL(f, ROOT), 'utf8'), page); // in index.html's order
+await tick(30);
+const base = { geminiKey: true, geminiVoices: [{ id: 'Kore', style: 'Firm' }, { id: 'Puck', style: 'Upbeat' }], geminiVoice: 'Kore', liveVoice: 'Kore', liveProvider: 'gemini', liveModel: 'gemini-3.8-live', liveDuplex: false,
+  liveModels: [{ id: 'gemini-3.8-live', name: 'Gemini 3.8 Live' }, { id: 'gemini-live-1', name: 'Gemini Live 1', trial: true }], geminiModel: 'gemini-3.8-flash-lite-tts',
+  geminiModels: [{ id: 'gemini-3.8-flash-lite-tts', name: 'Gemini 3.8 Flash-Lite', per10s: 0.0015 }, { id: 'gemini-3.8-flash-tts', name: 'Gemini 3.8 Flash', per10s: 0.00225 }],
+  openaiKey: false, fishKey: false, macKey: true, macVoice: 'Daniel', macVoices: [{ id: 'Daniel', name: 'Daniel' }, { id: 'Samantha', name: 'Samantha' }], studio: null, tts: 'gemini', replies: 'voice', voiceSame: true, voiceMode: 'live' };
+let sample; { const real = page.__panel; page.__panel = (m) => { if (m.state) sample ??= m.state; return real(m); }; }
+page.__panel({ kind: 'state', state: { ...(await new Promise((r) => { const old = page.__panel; page.__panel = (m) => { if (m.state) r(m.state); return old(m); }; w.document.querySelector('[data-k^="voicemode:live"]').dispatchEvent(new page.Event('click')); })), ...base } });
+const $ = (q) => w.document.querySelector(q), $$ = (q) => [...w.document.querySelectorAll(q)];
+const show = async (o) => { page.__panel({ kind: 'state', state: { ...sample, ...base, ...o } }); await tick(20); };
+const click = async (q) => { assert.ok($(q), q); $(q).dispatchEvent(new page.Event('click')); await tick(10); };
+const text = () => $$('.group').map((g) => g.textContent).join('\n'), heads = () => $$('.group h2').map((h) => h.textContent);
+const values = (k) => [...$(`select[data-k="${k}"]`).querySelectorAll('option')].map((o) => o.value);
+const acts = () => sent.filter((m) => m.type === 'panel_act' || m.id).map((m) => m.id);
+
+{ // In Live: how we talk, the call, and what they type; each says when it applies.
+  await show({});
+  assert.deepEqual(heads(), ['How we talk', 'In a call', 'When you type to me']);
+  assert.match(text(), /always answer out loud/); assert.match(text(), /Talk freely|Hands-free/);
+  for (const old of [/Read out by/i, /Spoken replies/i, /Steadier/i, /\bUsual\b/, /Flash Lite/, /Live voice model/i]) assert.doesNotMatch(text(), old);
+  assert.equal(values('answervoice')[0], 'output:same'); assert.match($('select[data-k="answervoice"] option[value="output:same"]').textContent, /^Same as in calls \(Kore\)$/);
+  assert.equal($$('#pane-speaking select').length, 2, 'the voice of a call, and of answers: no third one');
+}
+{ // The Gemini models by their real names, with what they are for in sight, once asked for.
+  assert.equal($('[data-k="livemodel:gemini-live-1"]'), null, 'not at first');
+  await click('[data-k="more-call"]');
+  assert.equal($('[data-k="more-call"]').getAttribute('aria-expanded'), 'true');
+  const one = $('[data-k="livemodel:gemini-live-1"]'), usual = $('[data-k="livemodel:gemini-3.8-live"]');
+  assert.match(usual.textContent, /Gemini 3\.8 Live.*Recommended.*tasks on your Mac/s); assert.match(one.textContent, /Gemini Live 1.*New.*about 20 requests a day/s);
+  assert.equal(usual.getAttribute('aria-checked'), 'true'); assert.equal(one.dataset.tip, undefined, 'nothing hides in a tooltip');
+  await click('[data-k="more-call"]'); assert.equal($('[data-k="livemodel:gemini-live-1"]'), null);
+}
+{ // Quality instead of Flash and Flash Lite, with the price and the model.
+  await click('[data-k="more-voice"]');
+  assert.match($('[data-k="geminimodel:gemini-3.8-flash-lite-tts"]').textContent, /Standard.*\$0\.18 per 100 replies.*Gemini 3\.8 Flash-Lite/s);
+  assert.match($('[data-k="geminimodel:gemini-3.8-flash-tts"]').textContent, /Best.*\$0\.27 per 100 replies.*Gemini 3\.8 Flash/s);
+  for (const s of ['openai', 'fish']) assert.ok($(`[data-k="addkey:${s}"]`), `a key for ${s} can be added here`);
+}
+{ // Google's price changes on a day: said before it, and the new one after.
+  const at = (from) => show({ geminiModels: base.geminiModels.map((m) => ({ ...m, next: { from, per10s: m.per10s * 2 } })) });
+  await at('2199-01-01'); assert.match($('[data-k="geminimodel:gemini-3.8-flash-lite-tts"]').textContent, /\$0\.18 per 100 replies \(\$0\.36 from /);
+  await at('2020-01-01'); assert.match($('[data-k="geminimodel:gemini-3.8-flash-lite-tts"]').textContent, /\$0\.36 per 100 replies, with/); assert.doesNotMatch(text(), /\$0\.18/);
+}
+{ // Live picked without a key: they talk in Classic for now, and it says so.
+  await show({ liveNeedsKey: true, geminiKey: false, tts: 'mac' });
+  assert.deepEqual(heads(), ['How we talk', 'In a call', 'When I answer']); assert.doesNotMatch($('[data-k="voicemode:live"]').textContent, /Uses your/); await show({ liveProvider: 'openai', liveNeedsKey: true, tts: 'mac' });
+  assert.match($('[data-k="voicemode:live"]').textContent, /Needs an OpenAI key/, 'the service they picked, not the other one that has a key'); await show({ liveNeedsKey: true, geminiKey: false, tts: 'mac' });
+  assert.match(text(), /need a Gemini API key, so we talk in Classic for now/); assert.ok(!values('answervoice').includes('output:same'));
+}
+{ // Another voice for typed messages; with OpenAI there is one voice for both, so its list isn't there twice.
+  await show({ voiceSame: false, tts: 'mac' }); assert.equal($('select[data-k="answervoice"]').value, 'output:mac:Daniel');
+  await show({ liveProvider: 'openai', tts: 'openai', openaiKey: true, openaiVoice: 'cedar', openaiVoices: [{ id: 'cedar', name: 'Cedar' }, { id: 'marin', name: 'Marin' }] });
+  assert.ok(!values('answervoice').some((v) => v.startsWith('output:openai'))); assert.equal($('[data-k="more-call"]'), null, 'nothing more to pick for OpenAI');
+}
+{ // Classic: no call, and other words for the rest; without calls there is nothing to be the same as.
+  await show({ voiceMode: 'classic' });
+  assert.deepEqual(heads(), ['How we talk', 'When I answer']); assert.ok(!values('answervoice').includes('output:same'));
+  assert.equal($('select[data-k="answervoice"]').value, 'output:gemini:Kore');
+}
+{ // Text only: no voice to choose. Reading aloud starts with something that works and costs nothing by surprise.
+  await show({ replies: 'text' }); assert.equal($('select[data-k="answervoice"]'), null); assert.equal($('[data-k="more-voice"]'), null);
+  await click('[data-k="replies:voice"]'); assert.equal(acts().at(-1), 'replies:voice', 'their own voice works: it stays');
+  await show({ replies: 'text', tts: 'fish' }); await click('[data-k="replies:voice"]'); assert.equal(acts().at(-1), 'output:same');
+  await show({ replies: 'text', tts: 'fish', voiceMode: 'classic', geminiKey: false, openaiKey: true }); await click('[data-k="replies:voice"]'); assert.equal(acts().at(-1), 'output:mac', 'the free one, not the billed key');
+}
+{ // The way to a key opens the part it is in.
+  await show({}); if ($('[data-k="more-voice"]').getAttribute('aria-expanded') === 'true') await click('[data-k="more-voice"]');
+  const s = $('select[data-k="answervoice"]'); Object.defineProperty(s, 'value', { value: 'add:voice', writable: true }); s.dispatchEvent(new page.Event('change')); await tick(10);
+  assert.equal($('[data-k="more-voice"]').getAttribute('aria-expanded'), 'true');
+}
+console.log('speaking page tests: passed');
+process.exit(0); // the page's own timers would keep it running

@@ -6,12 +6,13 @@ const VOICE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
 const MAC_VOICE_ID = /^[\p{L}\p{N}][\p{L}\p{M}\p{N} ().,'_-]{0,99}$/u; // "Eddy (English (UK))"
 
 /**
- * 'output:text', 'output:<service>', 'output:<service>:<voice>', 'output:live:<voice>' (Gemini) or 'output:live-openai:<voice>'.
+ * 'output:text', 'output:same' (the voice of a call), 'output:<service>', 'output:<service>:<voice>', 'output:live:<voice>' (Gemini) or 'output:live-openai:<voice>'.
  * @param {unknown} id
- * @returns {{ mode: 'text' } | { mode: 'live', service: 'gemini' | 'openai', voice: string } | { mode: 'voice', tts: string, voice: string | null } | null}
+ * @returns {{ mode: 'text' } | { mode: 'same' } | { mode: 'live', service: 'gemini' | 'openai', voice: string } | { mode: 'voice', tts: string, voice: string | null } | null}
  */
 export function parseOutput(id) {
   if (id === 'output:text') return { mode: 'text' };
+  if (id === 'output:same') return { mode: 'same' };
   const m = /^output:(live|live-openai|gemini|openai|mac|fish|voicestudio)(?::(.+))?$/s.exec(String(id ?? ''));
   if (!m) return null;
   const [, kind, voice = null] = m;
@@ -26,6 +27,7 @@ export function parseOutput(id) {
  * @param {{
  *   text: () => Promise<void>, live: (voice: string, service: 'gemini' | 'openai') => void, loaded: () => Promise<unknown>,
  *   hasKey: (tts: string) => boolean, needKey: (tts: string) => void, setVoice: (tts: string, voice: string) => void,
+ *   call: () => { tts: string, voice: string },
  *   use: (tts: string) => Promise<void>, ready: (tts: string) => Promise<boolean>, on: () => void,
  * }} deps
  * @returns {(choice: ReturnType<typeof parseOutput>) => Promise<void>}
@@ -39,10 +41,11 @@ export function createOutput(deps) {
     if (choice.mode === 'live') return deps.live(choice.voice, choice.service);
     await deps.loaded();
     if (stale()) return;
-    if (!deps.hasKey(choice.tts)) return deps.needKey(choice.tts);
-    if (choice.voice) deps.setVoice(choice.tts, choice.voice);
-    await deps.use(choice.tts);
+    const { tts, voice } = choice.mode === 'same' ? deps.call() : choice;
+    if (!deps.hasKey(tts)) return deps.needKey(tts);
+    if (voice) deps.setVoice(tts, voice);
+    await deps.use(tts);
     if (stale()) return;
-    if (await deps.ready(choice.tts) && !stale()) deps.on();
+    if (await deps.ready(tts) && !stale()) deps.on();
   };
 }

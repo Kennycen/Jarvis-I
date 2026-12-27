@@ -39,19 +39,48 @@
     return { value: now, groups: [...groups, more('add:ai', 'Add another AI…')] };
   }
 
+  const geminiItems = (state, kind) => (state.geminiVoices ?? []).map((v) => ({ value: `output:${kind}:${v.id}`, label: `${v.id}, ${v.style.toLowerCase()}` }));
+  const openaiItems = (state, kind) => (state.openaiVoices ?? []).map((v) => ({ value: `output:${kind}:${v.id}`, label: v.name }));
+  // The voice of a call: only those of the service it's with (callPicker).
+  const callVoicePicker = (state) => (liveWith(state) === 'openai' ? { value: `output:live-openai:${state.openaiVoice}`, groups: [{ label: 'OpenAI voices', items: openaiItems(state, 'live-openai') }] }
+    : { value: `output:live:${state.liveVoice}`, groups: [{ label: 'Gemini voices', items: geminiItems(state, 'live') }] });
+
+  // The voice that reads answers aloud (the Speaking page): one list of all that can be used now. With calls on, it starts
+  // with the call's own voice. That one, and OpenAI's while the call is with OpenAI (one voice for both), aren't listed twice.
+  function answerPicker(state) {
+    const live = inLive(state), who = liveWith(state), groups = [], studio = 'output:voicestudio';
+    if (live) groups.push({ label: 'One voice for everything', items: [{ value: 'output:same', label: `Same as in calls (${who === 'openai' ? state.openaiVoices?.find((v) => v.id === state.openaiVoice)?.name ?? 'OpenAI' : state.liveVoice})` }] });
+    if (state.geminiKey) groups.push({ label: 'Gemini voices', items: geminiItems(state, 'gemini').filter((v) => !(live && who === 'gemini' && v.value === `output:gemini:${state.liveVoice}`)) });
+    if (state.openaiKey && !(live && who === 'openai')) groups.push({ label: 'OpenAI voices', items: openaiItems(state, 'openai') });
+    if (state.fishKey) groups.push({ label: 'Fish Audio', items: [{ value: 'output:fish', label: `${state.name ?? 'Jarvis'}, Fish Audio` }] });
+    if (state.macKey) groups.push({ label: 'Mac voices (free, no key)', items: (state.macVoices ?? []).map((v) => ({ value: `output:mac:${v.id}`, label: v.name })) });
+    const saved = (state.studio?.ok && state.studio.voices) || [];
+    groups.push({ label: 'VoiceStudio (free app, on this computer)', items: [{ value: `${studio}:default`, label: 'VoiceStudio, its own voice' }, ...saved.map((v) => ({ value: `${studio}:${v.id}`, label: `${v.name}, VoiceStudio` }))] });
+    const value = live && state.voiceSame ? 'output:same' : state.tts === 'voicestudio' ? `${studio}:${saved.some((v) => v.id === state.studio.voice) ? state.studio.voice : 'default'}`
+      : state.tts === 'fish' ? 'output:fish' : `output:${state.tts}:${state[`${state.tts}Voice`]}`;
+    // Their pick can't speak right now (its key is gone): it stays in the list, and says why.
+    if (!groups.some((g) => g.items.some((i) => i.value === value))) groups.unshift({ label: 'Your pick', items: [{ value, label: `${VOICES[state.tts] ?? 'Your voice'}${canSpeak(state) ? '' : ' (needs a key)'}` }] });
+    if (!(state.geminiKey && state.openaiKey && state.fishKey)) groups.push(more('add:voice', 'Add another voice service…'));
+    return { value, groups: groups.filter((g) => g.items.length) };
+  }
+  const VOICES = { gemini: 'Gemini', openai: 'OpenAI', mac: 'Mac voice', fish: 'Fish Audio', voicestudio: 'VoiceStudio' };
+  const canSpeak = (state) => state.tts === 'voicestudio' || !!state[`${state.tts}Key`];
+  // What "read it aloud" does: their own voice if it can speak, else the call's, else the Mac's free one. Never another
+  // billed service by itself. null: nothing can speak yet, so they pick a voice or add a key first.
+  const aloudPick = (state) => (canSpeak(state) ? 'replies:voice' : inLive(state) ? 'output:same' : state.macKey ? 'output:mac' : null);
+
+  // The Gemini models a call can use, by their real names, and what each is for.
+  const callModels = (state) => (state.liveModels ?? []).map((m) => ({ id: m.id, name: m.name, ...(m.trial
+    ? { tag: 'New', text: 'Made for longer tasks. A free key gets about 20 requests a day, so calls can end sooner.' }
+    : m.until ? { tag: `Ends ${new Date(`${m.until}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}`, text: 'Only good for talking. It often goes silent when you ask it to do something.' }
+      : { tag: 'Recommended', text: `Tried the most. Does tasks on your ${state.os === 'mac' ? 'Mac' : 'computer'}.` }) }));
+
   function outputPicker(state) {
-    const gemini = (kind) => (state.geminiVoices ?? []).map((v) => ({ value: `output:${kind}:${v.id}`, label: `${v.id}, ${v.style.toLowerCase()}` }));
-    const openai = (kind) => (state.openaiVoices ?? []).map((v) => ({ value: `output:${kind}:${v.id}`, label: v.name }));
-    if (inLive(state)) {
-      // The voices of the service the call is with (callPicker).
-      const withOpenai = state.liveProvider === 'openai';
-      return { value: withOpenai ? `output:live-openai:${state.openaiVoice}` : `output:live:${state.liveVoice}`,
-        groups: [withOpenai ? { label: 'OpenAI voices', items: openai('live-openai') } : { label: 'Gemini voices', items: gemini('live') }] };
-    }
+    if (inLive(state)) return callVoicePicker(state);
     const vs = state.studio?.ok ? state.studio : null, studio = 'output:voicestudio';
     const groups = [{ label: 'No voice', items: [{ value: 'output:text', label: 'Text only' }] }];
-    if (state.geminiKey) groups.push({ label: 'Gemini voices', items: gemini('gemini') });
-    if (state.openaiKey) groups.push({ label: 'OpenAI voices', items: openai('openai') });
+    if (state.geminiKey) groups.push({ label: 'Gemini voices', items: geminiItems(state, 'gemini') });
+    if (state.openaiKey) groups.push({ label: 'OpenAI voices', items: openaiItems(state, 'openai') });
     if (state.fishKey) groups.push({ label: 'Fish Audio', items: [{ value: 'output:fish', label: `${state.name ?? 'Jarvis'}, Fish Audio` }] });
     const saved = vs?.voices ?? [];
     const value = state.replies !== 'voice' ? 'output:text' : ['gemini', 'openai', 'mac'].includes(state.tts) ? `output:${state.tts}:${state[`${state.tts}Voice`]}` : state.tts === 'fish' ? 'output:fish'
@@ -96,7 +125,7 @@
     return {
       call: `Talks with you, and does quick things like opening an app.${!state[`${who}Key`] ? " It can't start without a key." : who === 'openai' ? ' Billed to your OpenAI account.' : ''}`,
       main: `${main}${state.model && onChatgptPlan(state) ? ' Using ChatGPT plan.' : ''}`,
-      voice: live ? `How ${service} sounds in the call.` : state.replies === 'voice' ? `Only reads my answers out. ${SPEAKS[state.tts] ?? ''}`.trim() : 'I answer in writing.',
+      voice: live ? `How ${service} sounds in the call${state.voiceSame && state.replies === 'voice' ? ', and when I read answers aloud' : ''}.` : state.replies === 'voice' ? `Only reads my answers aloud. ${SPEAKS[state.tts] ?? ''}`.trim() : 'I answer in writing.',
     };
   }
 
@@ -277,5 +306,5 @@
     };
   }
 
-  window.JarvisCommand = { modePicker, privatePicker, modelPicker, outputPicker, callPicker, talkWays, jobWords, onChatgptPlan, micPicker, micActs, nowLine, create };
+  window.JarvisCommand = { modePicker, privatePicker, modelPicker, outputPicker, callVoicePicker, answerPicker, aloudPick, callModels, callPicker, talkWays, jobWords, onChatgptPlan, micPicker, micActs, nowLine, create };
 })();

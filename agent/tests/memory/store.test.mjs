@@ -198,6 +198,14 @@ console.log('store tests: all passed');
   assert.equal(upToQ2(later), upToQ2(f), 'earlier messages are byte-identical between calls');
   const cur = S5.fitContext([{ role: 'system', content: 'sys' }, { role: 'user', content: 'q' }, ...read('r9')], { budgetTokens: 1e6 });
   assert.match(cur.at(-1).content[0].content, /link "Billing"/, 'a read from the current request stays whole');
+  // One long task over the limit (a free Gemini key allows so much a minute): its own older reads shrink, the newest two
+  // and what they asked for stay. Before, nothing of the request being worked on got smaller, so every step hit the limit again.
+  const big = (id) => read(id).map((m) => (m.role === 'tool' ? { ...m, content: m.content.map((r) => ({ ...r, content: `${r.content}\n${'button "x"\n'.repeat(2000)}` })) } : m));
+  const task = [{ role: 'system', content: 'sys' }, { role: 'user', content: 'Fill in the whole form.' }, ...big('b1'), ...big('b2'), ...big('b3'), ...big('b4')];
+  const size = (x) => JSON.stringify(x).length, less = S5.fitContext(task, { budgetTokens: 10_000 }), lens = less.filter((m) => m.role === 'tool').map(size);
+  assert.ok(lens[0] < 700 && lens[1] < 700 && lens[2] > 20_000 && lens[3] > 20_000, `the older reads shrink: ${lens}`);
+  assert.equal(less[1].content, 'Fill in the whole form.', 'what they asked for is still there, word for word');
+  assert.deepEqual(S5.fitContext(task, { budgetTokens: 1e6 }), task, 'with room to spare all of it stays');
   console.log('cache stability tests: passed');
 }
 

@@ -17,6 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Agent } from '@kenkaiiii/gg-agent';
+import { providerRegistry } from '@kenkaiiii/gg-ai';
 import { claudeCodeEnv, resolveClaudeCodeBinary } from '@kenkaiiii/gg-core';
 import { z } from 'zod';
 import { agentEvents } from '../src/core/agentstream.mjs';
@@ -156,18 +157,20 @@ console.log(c === 'front' ? fs.readFileSync(${JSON.stringify(front)}, 'utf8') : 
   }
 }
 
-/** What the AI does with it. @param {NonNullable<Request>} r @param {{ make: (o: any) => { prompt: (c: any) => AsyncIterable<any> }, site: boolean }} o @returns {Promise<{ calls: Call[], text: string }>} */
-export async function answer(r, { make, site }) {
+/** What the AI does with it. gives: other answers from the tools (undefined: the usual one). enough: stops as soon as it did this.
+ *  @param {NonNullable<Request>} r @param {{ make: (o: any) => { prompt: (c: any) => AsyncIterable<any> }, site: boolean, gives?: (name: string, args: any) => string | undefined, enough?: (calls: Call[]) => boolean }} o @returns {Promise<{ calls: Call[], text: string }>} */
+export async function answer(r, { make, site, gives = () => undefined, enough = () => false }) {
   /** @type {Call[]} */ const calls = [];
   const tools = r.tools.filter((t) => t.input_schema).map((t) => ({
     name: t.name, description: t.description, parameters: z.fromJSONSchema(t.input_schema),
-    execute: async (/** @type {any} */ args) => { calls.push({ name: t.name, args }); const x = pretend(t.name, args, site); if (x instanceof Error) throw x; return x; },
+    execute: async (/** @type {any} */ args) => { calls.push({ name: t.name, args }); const x = gives(t.name, args) ?? pretend(t.name, args, site); if (x instanceof Error) throw x; return x; },
   }));
   const agent = make({ system: r.system, tools, maxTurns: 6, priorMessages: r.messages.slice(0, -1), signal: AbortSignal.timeout(120_000) });
   let text = '';
   for await (const e of agentEvents(/** @type {any} */ (agent.prompt(r.messages.at(-1).content)))) {
     if (e.type === 'text_delta') text += e.text;
     if (e.type === 'error') throw e.error;
+    if (enough(calls)) break;
   }
   return { calls, text };
 }
@@ -192,19 +195,25 @@ export async function round({ dir, questions, make, site, atOnce = 4, take = () 
   return rows;
 }
 
+/** An AI by its name ("gemini:gemini-3.8-flash"), with the account Jarvis is signed in to; it costs that account's requests.
+ *  @param {string} spec @param {string} cwd an empty folder @returns {Promise<(o: any) => any>} */
+export async function realAi(spec, cwd) {
+  const { openAuth } = await import('../src/models/providers.mjs');
+  const { paceGemini } = await import('../src/models/geminipace.mjs');
+  const provider = spec.slice(0, spec.indexOf(':')), model = spec.slice(spec.indexOf(':') + 1), auth = openAuth();
+  paceGemini(providerRegistry, () => {}); // as in the app: what Gemini is sent, and its limit per minute
+  const claude = provider === 'anthropic' && (await auth.hasClaudeCodeLogin().catch(() => false)) ? resolveClaudeCodeBinary() : null;
+  const creds = claude ? null : await keyFor({ auth, provider, model, secrets: createSecrets({ hands: '/Applications/Jarvis.app/Contents/MacOS/jarvis-hands' }) });
+  return (o) => (claude ? new ClaudeCodeAgent({ thinking: 'low', ...o, model, executable: claude, env: claudeCodeEnv(), cwd })
+    : new Agent({ thinking: 'low', ...o, provider, model, apiKey: creds?.accessToken, accountId: creds?.accountId, baseUrl: creds?.baseUrl }));
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2), spec = args.find((a) => !a.startsWith('--')), flag = (/** @type {string} */ n) => args.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3);
   const only = flag('only')?.split(','), old = flag('old'), questions = only ? QUESTIONS.filter((q) => only.includes(q.id)) : QUESTIONS;
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-everyday-results-'));
   /** @type {((o: any) => any) | null} */ let make = null;
-  if (spec) {
-    const { openAuth } = await import('../src/models/providers.mjs');
-    const provider = spec.slice(0, spec.indexOf(':')), model = spec.slice(spec.indexOf(':') + 1), auth = openAuth();
-    const claude = provider === 'anthropic' && (await auth.hasClaudeCodeLogin().catch(() => false)) ? resolveClaudeCodeBinary() : null;
-    const creds = claude ? null : await keyFor({ auth, provider, model, secrets: createSecrets({ hands: '/Applications/Jarvis.app/Contents/MacOS/jarvis-hands' }) });
-    make = (o) => (claude ? new ClaudeCodeAgent({ ...o, model, thinking: 'low', executable: claude, env: claudeCodeEnv(), cwd: out })
-      : new Agent({ ...o, provider, model, thinking: 'low', apiKey: creds?.accessToken, accountId: creds?.accountId, baseUrl: creds?.baseUrl }));
-  }
+  if (spec) make = await realAi(spec, out);
   let left = Number(process.env.MAX) || Infinity;
   const take = () => left-- > 0;
   const versions = [...(old ? [{ name: 'before', dir: path.join(old, 'agent'), site: false }] : []), { name: 'now', dir: fileURLToPath(new URL('..', import.meta.url)), site: true }];

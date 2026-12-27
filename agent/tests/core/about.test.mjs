@@ -15,14 +15,14 @@ assert.match(mac, /Show JARVIS, Ask JARVIS…, Ask About an Area…, Stop, Mode,
 assert.match(mac, /Look: JARVIS, a light-blue LED globe of light/);
 assert.ok(!/GlayOS|Ultren|Sarah|Adrian|Rita X/.test(mac), 'only the one look');
 assert.match(mac, /Wake word \(say "Hey Jarvis"/);
-assert.match(mac, /Read out by: Gemini, OpenAI, Mac voice \([^)]*\), Fish Audio or VoiceStudio/);
+assert.match(mac, /When you type to me[^]*Same as in calls[^]*Mac voice/); assert.match(mac, /Voice quality: Standard[^]*or Best/); assert.ok(!/Read out by|Flash Lite/.test(mac));
 assert.match(win, /bottom right of the taskbar/);
 assert.ok(!/Ask About an Area|Wake word|Voice Control|Cursor, a little arrow/.test(win), 'features this copy lacks are left out');
 assert.match(linux, /AppIndicator extension/);
 assert.match(linux, /In-app updates are off in this build/);
 assert.match(linux, /Wake word \(say "Hey Jarvis"/, 'the wake word on Windows and Linux too (#97)');
 // The settings pages as the panel names them (Speaking, Listening, Shortcuts, General since the split; Routines is an Abilities tab).
-assert.match(mac, /Speaking \(Replies:.*Listening \(Voice Control.*Shortcuts \(.*General \(Sound Effects/);
+assert.match(mac, /Speaking \(How we talk:.*Listening \(Voice Control.*Shortcuts \(.*General \(Sound Effects/);
 assert.match(linux, /Shortcuts \(the commands to bind/, 'no global keys there: the commands to bind');
 for (const t of [mac, win, linux]) assert.ok(!/Behavior \(|, Voice \(/.test(t), 'no old page names');
 // The AI models page's local servers (#63, #66): Ollama, LM Studio and any other server, as the panel names them.

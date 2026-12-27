@@ -97,7 +97,7 @@ export function whoGets({ model, others = [], serverOf = () => null, labels = {}
     lines.push({ id: 'calls', title: 'Calls and typed chats', text: `${worker ? `Longer tasks in a call ${does}. ` : ''}After a call, ${to.length ? `${list(to)} gets what was said, ${why}` : `what was said is read again on ${here}, ${why}`}.${shared ? ` A new call starts with the latest of today's chat and calls, so ${live} gets that.` : ''}` });
   }
   const said = !replies ? '' : ['mac', 'voicestudio'].includes(replies) ? `are made on ${here}` : `go to ${companyOf(replies, labels)}, to be read out`;
-  if (said) lines.push({ id: 'replies', title: 'Spoken replies', text: `They ${said}.` });
+  if (said) lines.push({ id: 'replies', title: 'Answers read aloud', text: `They ${said}.` });
   if (phone) lines.push({ id: 'phone', title: 'Recordings from your phone', text: phone === here ? `They stay on ${here}.` : `They go to ${phone}, to turn them into text.` });
   if (connections.length) lines.push({ id: 'connections', title: 'Your connections', text: `${list(connections)} ${connections.length === 1 ? 'gets' : 'get'} what I look up or change there.` });
   const apps = !outside ? '' : outside.length ? list(outside) : 'The AI apps you allow';

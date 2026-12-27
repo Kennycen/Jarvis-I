@@ -562,7 +562,7 @@
   });
 
   // ---------------------------------------------------------------- step 3: how replies come
-  // Text only, or Voice + text (spoken with Fish Audio, Gemini or VoiceStudio). Fish Audio and Gemini need the user's
+  // Shown as text, or read aloud too (spoken with Fish Audio, Gemini or VoiceStudio). Fish Audio and Gemini need the user's
   // own key: picking one opens the field, and the key is checked before voice turns on. VoiceStudio runs on this
   // computer and needs no key, only to be open: its status shows instead, with Check again. With Gemini and
   // VoiceStudio there's also a voice to choose (Fish Audio's comes with the look).
@@ -571,10 +571,10 @@
   // the UI: the #fish-link button in index.html reads "Get a free key (affiliate link)".
   const FISH_URL = 'https://fish.audio/?fpr=o3gtlu';
   const TTS = {
-    gemini: { name: 'Gemini', link: 'https://aistudio.google.com/apikey', get: 'Get a free key', note: 'Spoken replies are billed to your own Google AI Studio account.', send: 'ob_geminikey' },
+    gemini: { name: 'Gemini', link: 'https://aistudio.google.com/apikey', get: 'Get a free key', note: 'Reading my answers aloud is billed to your own Google AI Studio account.', send: 'ob_geminikey' },
     openai: { name: 'OpenAI', link: 'https://platform.openai.com/api-keys', get: 'Get a key', note: "Billed to your own OpenAI account. A ChatGPT plan doesn't cover it.", send: 'ob_openaikey' },
     mac: { name: 'Mac voice' }, // free, no key
-    fish: { name: 'Fish Audio', link: FISH_URL, get: 'Get a free key (affiliate link)', note: 'Spoken replies are billed to your own Fish Audio account.', send: 'ob_fishkey' },
+    fish: { name: 'Fish Audio', link: FISH_URL, get: 'Get a free key (affiliate link)', note: 'Reading my answers aloud is billed to your own Fish Audio account.', send: 'ob_fishkey' },
     voicestudio: { name: 'VoiceStudio', local: true },
   };
   // A row on this step coming or going: grows into its room and fades in, or the reverse, rather than popping.
@@ -609,12 +609,12 @@
     ready: () => replies.live() || replies.mode() === 'text' || replies.on(),
     render() {
       if (replies.live()) return replies.renderLive();
-      $('voice-lead').textContent = 'Text shows in my bubbles. Voice also says it out loud. Change it any time in the Jarvis panel.';
+      $('voice-lead').textContent = 'You always see my answer. I can read it aloud too. Change it any time in the Jarvis panel.';
       $('replies').hidden = false;
       const mode = replies.mode(), on = replies.on(), t = TTS[replies.tts()];
       const CARDS = [
-        ['text', 'Text only', 'Answers in my bubbles'],
-        ['voice', 'Voice + text', on ? 'Voice is on' : mode === 'voice' ? (t.local ? 'Needs VoiceStudio open' : t.send ? `Needs ${t.name === 'OpenAI' ? 'an' : 'a'} ${t.name} key` : 'Starting…') : 'Said out loud too'],
+        ['text', 'Show my answer as text', 'In my bubbles'],
+        ['voice', 'Show it and read it aloud', on ? 'Voice is on' : mode === 'voice' ? (t.local ? 'Needs VoiceStudio open' : t.send ? `Needs ${t.name === 'OpenAI' ? 'an' : 'a'} ${t.name} key` : 'Starting…') : 'Nice when you look away'],
       ];
       $('replies').replaceChildren(...CARDS.map(([id, name, sub]) => {
         const checked = mode === id;
@@ -1565,7 +1565,7 @@
       tts: ['gemini', 'openai', 'mac'].includes(q.get('tts')) ? q.get('tts') : 'fish', geminiKey: q.get('gemini') === '1', geminiVoice: 'Kore', liveVoice: 'Kore',
       openaiKey: q.get('openai') === '1', openaiVoice: 'cedar', openaiVoices: [{ id: 'cedar', name: 'Cedar' }, { id: 'marin', name: 'Marin' }], liveProvider: q.get('openai') === '1' ? 'openai' : 'gemini',
       whoGets: { lines: [['screen', 'Your questions and screen pictures', 'Go to Google, when you ask something.'], ['voice', 'Your voice', `It stays on this ${win ? 'computer' : 'Mac'}.`],
-        ...(q.get('replies') === 'voice' ? [['replies', 'Spoken replies', 'They go to OpenAI, to be read out.'], ['phone', 'Recordings from your phone', 'They go to Google, to turn them into text.']] : []),
+        ...(q.get('replies') === 'voice' ? [['replies', 'Answers read aloud', 'They go to OpenAI, to be read out.'], ['phone', 'Recordings from your phone', 'They go to Google, to turn them into text.']] : []),
         ['web', 'What I look up on the web', 'Goes to the search engine and to the sites I open for you.']].map(([id, title, text]) => ({ id, title, text })) },
       macKey: !win, macVoice: 'Daniel', macVoices: [{ id: 'Daniel', name: 'Daniel · British English' }, { id: 'Samantha', name: 'Samantha · American English' }],
       geminiVoices: [['Zephyr', 'Bright'], ['Puck', 'Upbeat'], ['Charon', 'Informative'], ['Kore', 'Firm']].map(([id, style]) => ({ id, style })),

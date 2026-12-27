@@ -35,6 +35,7 @@ private func holdsNumber(_ shows: String, _ text: String) -> Bool {
 /// empty fields give as what they hold.
 func fillTook(_ shows: String, _ text: String, hint: String = "") -> Bool {
     if isBlank(text) { return isBlank(shows) || shows == hint }
+    if hasLayout(text) { return sameLayout(shows, text) }
     let t = loose(text)
     return t.isEmpty ? shows.contains(text.trimmingCharacters(in: .whitespacesAndNewlines)) : loose(shows).contains(t) || holdsNumber(shows, text)
 }
@@ -44,13 +45,15 @@ func fillTook(_ shows: String, _ text: String, hint: String = "") -> Bool {
 enum TypeVerdict { case took, changed, dropped, unconfirmed }
 /// The same for a field that was filled in. Empty counts as dropped: filling it again repeats nothing.
 func fillVerdict(before: String, shows: String, text: String, hint: String = "") -> TypeVerdict {
-    fillTook(shows, text, hint: hint) ? .took : shows.isEmpty || loose(shows) == loose(before) ? .dropped : .changed
+    if hasLayout(text) { return sameLayout(shows, text) ? .took : shows.isEmpty || shows == before ? .dropped : showsPart(shows, of: text) ? .unconfirmed : .changed }
+    return fillTook(shows, text, hint: hint) ? .took : shows.isEmpty || loose(shows) == loose(before) ? .dropped : .changed
 }
 /// Whether typing reached the field, from its value before and after: the text is there once more, or it was typed over
 /// itself (selected: what was selected before), or it's a web document's hidden input (nothing to read back there; the
 /// result shows on screen).
 func typingTook(before: String, now: String, text: String, selected: String? = nil) -> Bool {
     if onlyInvisible(before) && onlyInvisible(now) { return true }
+    if hasLayout(text) { return now == before ? selected.map { sameLayout($0, text) } == true : layoutTimes(now, text) > layoutTimes(before, text) }
     let t = loose(text), was = loose(before), shows = loose(now)
     if now == before { return !t.isEmpty && selected.map { loose($0) == t || holdsNumber($0, text) } == true }
     let times = { (s: String) in s.components(separatedBy: t).count - 1 }
@@ -64,7 +67,8 @@ func typeVerdict(before: String?, now: String?, text: String, selected: String? 
     // A chat box empties itself when the Return at the end sends the message.
     if text.hasSuffix("\n"), !t.isEmpty, now.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .unconfirmed }
     if typingTook(before: was, now: now, text: text, selected: selected) { return .took }
-    guard now == was else { return .changed }
+    guard now == was else { return hasLayout(text) && showsPart(now, of: text) ? .unconfirmed : .changed }
+    if hasLayout(text) { return selected == nil && sameLayout(now, text) ? .unconfirmed : .dropped }
     // Nothing changed. The words may have been typed over themselves, if the field doesn't tell what was selected.
     return t.isEmpty || (selected == nil && (loose(now).contains(t) || holdsNumber(now, text))) ? .unconfirmed : .dropped
 }

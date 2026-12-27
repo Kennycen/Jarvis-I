@@ -94,7 +94,7 @@ assert.deepEqual(values(o.groups), ['output:live:Kore', 'output:live:Puck'], 'a 
 // What each AI does, in the same words on Home and on the AI models page.
 {
   const j = (s) => plain(C.jobWords({ model: { id: 'x' }, voiceMode: 'classic', replies: 'voice', tts: 'gemini', geminiKey: true, ...s }));
-  assert.match(j().main, /all you say or type.*tasks/); assert.match(j().voice, /Only reads my answers out.*Gemini key/);
+  assert.match(j().main, /all you say or type.*tasks/); assert.match(j().voice, /Only reads my answers aloud.*Gemini key/);
   const live = { voiceMode: 'live', liveProvider: 'gemini' };
   assert.match(j(live).main, /longer tasks.*what you type/); assert.match(j(live).call, /Talks with you.*quick things/); assert.match(j(live).voice, /Gemini sounds/);
   assert.match(j({ ...live, whoDoes: { tasks: true, worker: 'Claude Sonnet 5' } }).main, /Answers what you type\. Longer tasks go to Claude Sonnet 5/);

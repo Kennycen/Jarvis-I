@@ -131,6 +131,7 @@ const approxChars = (m) => (m.role === 'tool' ? m.content.reduce((n, r) => n + t
 // Window reads from earlier requests are out of date and large; they shrink to their first line.
 const READ_TOOLS = new Set(['read_window']);
 const OLD_READ = "[The full list of this window's controls was shown for an earlier request and has been trimmed since to save space; your answer then was based on all of it. The screen has likely changed: read it again if you need it now.]";
+const EARLIER_READ = "[The full list of this window's controls was here and has been trimmed to save space. The window has likely changed: read it again if you need it.]", KEEP_READS = 2;
 const textOfResult = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((p) => p?.text ?? '').join('') : '');
 
 const KEEP_SHOTS = 3;
@@ -138,7 +139,7 @@ const KEEP_SHOTS = 3;
  * Before each model call. Window reads from before the newest request collapse to a line, and only the
  * newest three image-bearing messages keep their images (older ones collapse to a line), so an older
  * message changes at most once and the prompt cache keeps hitting. If the history is over budget, the
- * oldest exchanges are dropped (cutting at a user message so tool calls stay paired).
+ * older window reads of the task itself shrink too, then the oldest exchanges are dropped (cutting at a user message so tool calls stay paired).
  */
 export function fitContext(messages, { budgetTokens, force = false }) {
   // Images come from screenshot tool results and from area snaps in the user's own message.
@@ -163,8 +164,14 @@ export function fitContext(messages, { budgetTokens, force = false }) {
   const budget = (force ? 0.6 : 1) * budgetTokens * 3.6;
   let total = out.reduce((n, m) => n + approxChars(m), 0);
   if (total <= budget) return out;
+  // A long task: its own older reads go first. The newest two stay (often the window before and after a step).
+  const reads = out.flatMap((m, i) => (i > current && m.role === 'tool' && m.content.some((r) => READ_TOOLS.has(names.get(r.toolCallId))) ? [i] : [])).slice(0, -KEEP_READS);
+  out = out.map((m, i) => (reads.includes(i) ? { ...m, content: m.content.map((r) => (READ_TOOLS.has(names.get(r.toolCallId)) ? { ...r, content: `${textOfResult(r.content).split('\n')[0]}\n${EARLIER_READ}` } : r)) } : m));
+  total = out.reduce((n, m) => n + approxChars(m), 0);
+  if (total <= budget) return out;
   const sys = out.filter((m) => m.role === 'system');
   let rest = out.filter((m) => m.role !== 'system');
+  const whole = rest.length;
   while (total > budget && rest.length > 2) {
     let cut = rest.findIndex((m, i) => i > 0 && m.role === 'user');
     if (cut < 0) break;
@@ -173,7 +180,7 @@ export function fitContext(messages, { budgetTokens, force = false }) {
   }
   const first = rest[0];
   const note = '[Older parts of this conversation were trimmed to save space.]\n';
-  if (first?.role === 'user' && typeof first.content === 'string' && !first.content.startsWith(note)) rest[0] = { ...first, content: note + first.content };
+  if (rest.length < whole && first?.role === 'user' && typeof first.content === 'string' && !first.content.startsWith(note)) rest[0] = { ...first, content: note + first.content };
   return [...sys, ...rest];
 }
 

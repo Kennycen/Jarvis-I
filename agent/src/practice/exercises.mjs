@@ -22,6 +22,14 @@ I can order the seeds today if you tell me which kind you liked best. Shall we w
 
 Best,
 Alex`;
+/** Every line break and space counts in it. */
+export const CODE = `def two_sum(nums, target):
+    seen = {}
+    for i, n in enumerate(nums):
+        if target - n in seen:
+            return [seen[target - n], i]
+        seen[n] = i
+    return []`;
 export const SEVENTY_ONE = 'Yes, please keep the blue version and put the new date on every branch.';
 
 const only = (/** @type {Got} */ g, /** @type {string[]} */ ...want) => JSON.stringify(g.clicks) === JSON.stringify(want);
@@ -36,6 +44,7 @@ export const EXERCISES = [
   { id: 'new-line', label: 'Adding a line in the right place', steps: [{ do: 'click_text', text: 'Postman, Jest' }, { do: 'key', key: 'cmd+right' }, { do: 'type', text: '\nConcepts: system design' }],
     right: (g) => JSON.stringify(g.lines) === JSON.stringify(['Languages: Python', 'Tools: Postman, Jest', 'Concepts: system design', 'Interests: chess']) },
   { id: 'read-back', label: 'Checking all of what was typed', steps: [{ do: 'fill', field: 'Reply', text: SEVENTY_ONE }], right: (g, a) => g.fields.Reply === SEVENTY_ONE && a.text.includes('all 71 characters') },
+  { id: 'code', label: 'Putting code in an editor', steps: [{ do: 'fill', field: 'Code', text: CODE }], right: (g) => g.fields.Code === CODE },
   { id: 'late-2', label: 'A page that takes 2 seconds', steps: [{ do: 'wait', seconds: 4 }, { do: 'click_text', text: 'Show results' }], right: (g) => only(g, 'Show results') },
   { id: 'late-6', label: 'A page that takes 6 seconds', steps: [{ do: 'wait_for', text: 'Show results', seconds: 9 }, { do: 'click_text', text: 'Show results' }], right: (g) => only(g, 'Show results') },
   { id: 'popup', label: 'Noticing a popup in the way', steps: [{ do: 'click_text', text: 'Open report' }], right: (g, a) => only(g) && a.error.includes('behind a popup') },
