@@ -1,4 +1,4 @@
-// The two copy-paste starters in docs/ (settings.classic.example.json, settings.live.example.json) use only real
+// The two copy-paste starters in docs/examples/ (settings.classic.example.json, settings.live.example.json) use only real
 // settings, so they can't drift from DEFAULTS in sidekick.mjs, and each reads back as its own voice mode. Run: npm test
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -20,7 +20,7 @@ const DEFAULT_KEYS = new Set([...body.matchAll(/(\w+)\s*:/g)].map((m) => m[1]));
 for (const k of ['provider', 'voiceMode', 'liveModel', 'liveVoice', 'allowActions', 'secondBrain', 'tts']) assert.ok(DEFAULT_KEYS.has(k), `the DEFAULTS reader finds ${k}`);
 assert.ok(!DEFAULT_KEYS.has('code'), 'nested keys are not top-level ones');
 
-const example = (name) => JSON.parse(src(`../../../docs/${name}`));
+const example = (name) => JSON.parse(src(`../../../docs/examples/${name}`));
 const classic = example('settings.classic.example.json');
 const live = example('settings.live.example.json');
 
@@ -36,8 +36,8 @@ assert.equal(voiceModeOf(live), 'live');
 assert.equal(live.liveModel, 'gemini-3.8-live');
 assert.equal(live.liveVoice, 'Charon');
 
-// The README points to both.
-const readme = src('../../../README.md');
-assert.match(readme, /docs\/settings\.classic\.example\.json/);
-assert.match(readme, /docs\/settings\.live\.example\.json/);
+// The setup guide points to both.
+const guide = src('../../../docs/getting-started.md');
+assert.match(guide, /examples\/settings\.classic\.example\.json/);
+assert.match(guide, /examples\/settings\.live\.example\.json/);
 console.log('settings examples tests: passed');

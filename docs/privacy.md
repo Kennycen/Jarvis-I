@@ -1,0 +1,11 @@
+# What goes where
+
+What leaves your computer, what stays on it, and how passwords are kept out of the pictures. On Windows, Jarvis can't black out password fields or keep to one app yet, so close anything private before you ask about your screen.
+
+- Your questions and the screen pictures they need go to the AI you chose (Gemini, if you follow the guide). The panel shows who gets what: your voice, spoken replies, phone recordings and the services you connected too. Web searches go to the search engine. Your notes, memory and keys stay on your Mac.
+- Password fields are blacked out before a picture is used. If Jarvis can't tell whether you are typing a password, it takes no picture and says why. A password you made visible ("show password") is not hidden, and on a very large page a password field you aren't using can be missed.
+- Other AI apps on your Mac (Claude Code, Codex, Cursor) can use Jarvis only after you switch that on (Abilities > Connections) and allow each one. They can then see your screen and give Jarvis a task. They can't change the mode or answer a question for you.
+- Keys live in the macOS keychain. Your notes and memory live in `~/Jarvis/Data`. Nothing secret is stored in the project's folder.
+- Found a security problem? [SECURITY.md](../SECURITY.md) says how to report it privately.
+
+[All guides](README.md)

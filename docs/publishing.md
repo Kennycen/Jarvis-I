@@ -7,7 +7,6 @@ How the Windows test build, the website and a release work. Nothing here happens
 1. GitHub builds the installers on its own Windows and Mac computers ([installers.yml](../.github/workflows/installers.yml)).
 2. The files sit on this repo's Releases page.
 3. The website (`apps/website`, on Vercel) asks GitHub for the newest release and links to its files.
-
 4. Installed copies look at the newest release 20 seconds after they start and every 6 hours, and offer it ("Updates" below).
 
 People need nothing else: Node, the agent and the helpers are inside the installer. On Windows the speech model is downloaded
@@ -45,7 +44,9 @@ The owner chose to publish 0.3.0 on 25 December 2026 to try the download on a Ma
       sign-in button.
 - [ ] Read OpenAI's terms for "Sign in with ChatGPT".
 - [x] The app's own ID, `io.github.kennycen.jarvis`, and help links to this repo (0.3.0). Don't change the ID again: it resets everyone's permissions.
-- [ ] The rest of [FIRST-DOWNLOAD.md](FIRST-DOWNLOAD.md), with the test on a clean Mac.
+- [ ] A list of every npm and Rust package with its licence, made by a script, and checked by `scripts/check.sh`.
+- [ ] The credits in the app's own About text: Eric Tech, Ken Kai, Freefall, Open-Meteo, GeoNames and the fonts.
+- [ ] A test on a clean Mac: a new user account, the file downloaded with Safari, from the download to the first spoken answer without the Terminal.
 - [ ] Windows was tried on a real PC.
 
 Then:

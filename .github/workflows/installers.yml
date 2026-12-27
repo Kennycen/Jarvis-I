@@ -49,7 +49,7 @@ jobs:
       - name: A release needs the update key
         if: github.ref_type == 'tag' && env.HAS_UPDATE_KEY != 'true'
         run: |
-          echo "::error::The secret TAURI_SIGNING_PRIVATE_KEY is missing, so installed copies couldn't update to this release. See docs/PUBLISHING.md."
+          echo "::error::The secret TAURI_SIGNING_PRIVATE_KEY is missing, so installed copies couldn't update to this release. See docs/publishing.md."
           exit 1
 
   build:

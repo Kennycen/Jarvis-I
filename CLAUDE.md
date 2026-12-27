@@ -4,7 +4,7 @@ Jarvis is a voice-and-screen assistant for the Mac with an Iron Man personality:
 draws and acts. It is a fork of Eric Tech's Jarvis (AGPL), and it is
 being merged with the best of [Freefall](https://github.com/walidboulanouar/freefall) (MIT).
 
-**Read [docs/HANDOFF.md](docs/HANDOFF.md) first.** It says which phase the merge is in, what is done and what is next.
+**Read [docs/handoff.md](docs/handoff.md) first.** It says which phase the merge is in, what is done and what is next.
 Update it before every commit.
 
 ## Layout
@@ -19,6 +19,7 @@ Update it before every commit.
 | `apps/website` | The website people download from: Next.js and React, for Vercel. Not part of the app |
 | `agent/src` | Agent: Node, ES modules, sorted by job (`core`, `models`, `voice`, `screen`, `safety`, ...) |
 | `agent/tests` | Its tests, in the same folders, plus `ui` and `e2e` |
+| `docs` | User guides ([index](docs/README.md), linked from the website), and the pages for developers |
 
 ## Commands
 
@@ -64,7 +65,7 @@ Live calls (Gemini or OpenAI) skip steps 1 and 3: `live.mjs`, `livebrain.mjs` an
   the UI, and never change a model the user picked.
 - **Private use for now:** signing in with Claude, ChatGPT or any other account is fine. Legal questions wait until the
   owner wants to share the app; they don't block features.
-- **No releases or installers** until the licence check in HANDOFF is done. The repo is public by the owner's choice.
+- **No releases or installers** until the licence check in [publishing](docs/publishing.md) is done. The repo is public by the owner's choice.
   Credits are in `LICENSES/THIRD_PARTY_NOTICES.md`: add to it when you port code or add a package.
 - **Don't push.** Commit only when the owner has agreed to it. Don't commit experiments.
 - **Ported Freefall code** keeps its MIT notice in the file header. Never bring back code from the old Python
@@ -92,4 +93,4 @@ Live calls (Gemini or OpenAI) skip steps 1 and 3: `live.mjs`, `livebrain.mjs` an
 
 ## More
 
-[Architecture](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Publishing](docs/PUBLISHING.md) · [Decisions](docs/decisions/)
+[Architecture](docs/architecture.md) · [Contributing](CONTRIBUTING.md) · [Publishing](docs/publishing.md) · [Decisions](docs/decisions/)

@@ -1,0 +1,240 @@
+# Handoff
+
+For the next developer or AI. Read this before starting, and update it before every commit: move the phase marker, add
+a log entry at the top of the log, and correct anything that is no longer true. Keep it under two pages.
+
+## Where we are
+
+**Goal:** an open-source "OpenAI Skydive" with a Jarvis personality, by merging the best of
+[Freefall](https://github.com/walidboulanouar/freefall) into this app. Later it must install like any normal program on
+Mac, Windows and Linux, for people who aren't technical.
+
+**Branch:** `main`, in the public repo (`Kennycen/Jarvis-I`). It is the only branch: everything else was
+merged, and the old branches were deleted on 26 December 2026. A test build makes its own `build/...` branch ([how](publishing.md#try-the-windows-version)).
+
+| Phase | What | State |
+|---|---|---|
+| 0 | Docs for the next developer or AI | done |
+| 1 | New folder layout, stable signing, lint and one check command | done |
+| 2 | Centre command centre, Gemini-first model picker | done, tried by the owner |
+| 3 | Modes (Dry-run, Background, Drive, Guide), Esc twice, wider risk checks | done, tried by the owner |
+| 4 | Instant commands, early start, voice without Gemini | done, tried by the owner |
+| 5 | Password masking, Private mode, "who gets what", app notes | done, tried by the owner |
+| 6 | Macros, MCP server for other agents | done, tried by the owner |
+| 7 | The 10 Python skills rewritten in Node | done, tried by the owner |
+| 7b | What Freefall had and Jarvis didn't | built and installed, checks pass, not tried in real apps, with real calls or by the owner |
+| 7c | Live calls that finish the job | parts 1 to 3 (voice, clicking, Drive's pointer) built, installed and tested with stand-ins; the owner tried them, which led to 2b and 2c; part 4 (calls and chats share; a worker does the longer tasks) built; part 5 (proof) next: about 12 tasks (Outlook, browser, clicking in apps, reading the screen), 5 times each, before and after, with both accounts, only Gemini, and only Claude; at least 9 in 10 must work |
+| 7d | Visuals made on the spot | done: the owner asked for bubble sort and understood it without help |
+| 7e | Smarter Jarvis | built and installed (24 December): listening (smart pause, tap setting, stray talk), common sense, one hands-free switch, the last 10 minutes, clearer rules for cards, and the before-and-after test. Next: the owner tries it with their own voice; the same test with Gemini, a few requests a day (its free tier allows about 20) |
+| 7f | The camera | built and installed (25 December); the owner tried it and says it works (the log shows one look with the real camera). Still to try: a barcode, small print, and looking through it in a call |
+| 7g | Actions that are right | done and merged: a test of clicking and typing (4 of 10 before, 10 of 10 after), and the fixes. Reviewed and fixed; the tries by hand were skipped. Next: prove that a whole task worked |
+| 7h | Dragging, sharing questions and done checks | done, merged and installed: three ideas from Freefall, rebuilt. The clicking test in Drive gave 12 of 13; the drag has a likely fix that wasn't tried, because the owner chose to stop testing here |
+| 8 | Website, installers, licence check and the first download | the website is live and 0.3.0 is published. Automatic updates (0.3.1) are merged and tried on a Mac and on GitHub's Windows PC. Next: the owner tries the 0.3.1 draft and publishes it ([how](publishing.md)); then a small 0.3.2 is the first real update. The open points of the licence check are listed there |
+
+The plans and designs of finished work, and the older log, are in git history. To read them: `git log --stat -- docs`, then `git show <commit>^:<file>`.
+
+## What the owner decided
+
+- Free and open source, built on Jarvis I. Not a rewrite on Freefall.
+- The GitHub repo stays public. Eric Tech, Ken Kai, Freefall and everyone else are credited in the README, `LICENSES/` and on the website (25 December 2026; before, `LICENSES/` was left out).
+- The website is React (Next.js), in this repo, for Vercel. One version of the app, with the Claude sign-in left in until the first release; it comes out then.
+  A Windows version comes along with the Mac one (25 December 2026).
+- Clicking the icon opens one window in the middle of the screen: a list of pages on the left, the command centre as Home.
+  It can be made any size, like a normal app, and opens at the size it was left at (24 December 2026; before, one fixed size). One button closes it; Quit is on the General page (22 December 2026; before, settings sat behind a gear).
+  A click somewhere else doesn't close it (24 December 2026).
+- New users get a short tour the first time the window opens, and "Show me around" brings it back (24 December 2026). The owner
+  chose it over a checklist on Home.
+- **ChatGPT stays on OpenAI's own "Sign in with ChatGPT"** (24 December 2026). The owner first asked for Freefall's way (running the
+  Codex program), and chose to keep ours after comparing both. Claude sign-in stays as it is for now.
+- **Private use only for now (23 December 2026).** The owner isn't sharing Jarvis with anyone, so signing in with Claude, ChatGPT or
+  any other account and using that plan's normal usage is fine, and so is the Claude Agent SDK. Don't hold back or remove a
+  feature for legal reasons, and don't raise them again: the owner looks at them before sharing, with the list below.
+- When you tap to talk, Jarvis sends on a smart pause; "Send when I tap again" is a setting (24 December 2026).
+- Never assume Chrome or any other brand: Jarvis goes by what each person has and uses (24 December 2026).
+- Default mode is Background: work inside apps, ask only before sending, deleting, paying or entering passwords.
+  With "Skip Allow prompts" on, still asked: sending, paying, passwords, card numbers, quitting an app and deleting for good. No longer asked
+  (24 December 2026): using the mouse, closing a window or tab, and deletes that can be undone in Outlook, Mail, Gmail, Notes and Finder. Sending can be
+  allowed for good per app or website with "Always allow here".
+- Handing over personal data (contacts, location, calendar, photos) and emptying a Trash always ask, also with "Skip Allow prompts" on (25 December 2026).
+  A plain "Share" and "Upload documents" don't.
+- No second AI that checks the work (25 December 2026). Jarvis says when it couldn't confirm its last step instead.
+- Dragging stays inside one window, and always needs the mouse: Background asks for it (25 December 2026).
+- The steps of a long task sit in the top-right corner and never follow the orb (24 December 2026).
+- Take over what Freefall does today, as it does it (23 December 2026). So a Live call watches the screen the whole time.
+- Gemini is recommended (free tier). Every other provider stays a real choice.
+- Keep the blue HUD look.
+- For the first download (22 December 2026): the name stays "Jarvis" for now, this repo keeps its history, "Sign in with
+  Claude" stays, and it is for the Mac without a paid Apple account.
+
+Technical decisions and their reasons are in [decisions/](decisions/).
+
+- The camera (25 December 2026): only when the owner asks, with a switch on the General page; pictures aren't saved to disk; Jarvis never works out who someone is from their
+  face; not for other AI apps, background agents or scheduled jobs, and not in Private mode; it opens shops but never buys.
+- Calls and chats share what was said, on by default, with a switch (24 December 2026). The owner knows a call's AI gets the latest of the chat.
+- One AI talks, another does tasks with more than one step (23 December 2026), by role and never by brand: Jarvis must work
+  fully with only a Gemini key, only Claude, or any other single account.
+
+## Must be settled before anyone else installs it
+
+None of this blocks work while only the owner uses it.
+
+1. **Licences.** The app is AGPL (`LICENSE`), and `LICENSES/THIRD_PARTY_NOTICES.md` names what it is built on, with the old
+   commits that hold non-commercial Mark LV code (they stay, by the owner's choice). Still to do: a list of every package, made by a script.
+   Weather comes from Open-Meteo: free for non-commercial use only, and it must be credited (CC BY 4.0; place names from
+   GeoNames). The credit is on the website and in the README, not in the app's About text yet. Check the terms again if money is ever involved.
+2. **The orb** is settled: porting Mark LV's was planned but never done. `overlay/jarvis.js` still draws the original globe.
+3. **Claude Agent SDK** is proprietary and bundled, which doesn't fit the AGPL: it has to come out of the
+   download ([open points](publishing.md#publish-a-release)). Anthropic's rules also limit offering Claude sign-in in other apps; the owner decides before the first release.
+4. **The name.** "Jarvis" and Iron Man belong to Marvel/Disney. Kept for now by the owner.
+
+## Check the current state
+
+```sh
+git log --oneline -5
+scripts/check.sh
+```
+
+## Known problems
+
+- **Dragging hasn't worked in a real app yet (25 December).** The clicking test in Drive, installed app, Chrome: 12 of 13. Double-click and right-click worked. The drag gave up after
+  0.1 s with "no visible text", just after the page changed. Likely, not proven: Chrome hadn't told of its new words yet; `click_text` gets past that by reading a picture, a drag
+  doesn't. It now looks again for 1.5 s, and the log says `why` if it still misses. The owner chose not to test further; if someone does: the test in Drive, then in Background (10), then in a few apps of your own.
+- **A press that changes nothing visible costs about 1.5 s more** (first two exercises: 1.2 and 0.8 s before, 2.3 and 2.4 s now), because Jarvis looks again before it doubts. The limit is in
+  `main.swift` (`changedLater`). If apps give odd answers about what is at a spot, `sameSpot` refuses clicks that would have been fine.
+- **Done checks and dragging:** the Windows helper has none of this. A wrong result that does change the screen isn't noticed. File, Open and Cmd+O in the Finder can still start a script, as before.
+- **The camera was tried once for real (25 December):** one look, with Claude Sonnet 5.5, worked and took 6.2 s, which may include macOS asking for permission. Not tried: a barcode
+  and shops, small print, and "look through my camera" in a call; those only ran with stand-ins (`JARVIS_TEST_CAMERA` puts a picture file in the camera's place). If a look
+  stays slow: about 0.9 s of it is waiting for the light to settle (`SETTLE` in `camera.swift`).
+  Mac only, and not from the phone. The AI decides when it is meant; if words from a page or window were read in the same request, Jarvis asks first
+  (not with "Skip Allow prompts" on). Shops and prices are as good as the web search of the AI in use.
+- **After an install macOS can ask again for Jarvis's saved keys (seen four times, 24 and 25 December; twice in a row on the 25th, so opening it again isn't always enough).** `jarvis-hands` waits 15 s for the answer, then the log says "keychain unavailable"
+  and the link for other AI apps stays off until Jarvis is opened again. Next: say so in the panel, and try again by itself.
+- **The last 10 minutes (24 December):** a private window in Safari can't be told from a normal one, so its title is kept; Chrome, Edge and Firefox say it in the title. With a
+  Claude sign-in, Claude Code keeps its own copy of what is sent, in `~/.gg/claude-code/config/projects`; "Who gets what" says so. Mac only.
+- **The smart pause was tried with four recordings of a computer voice, not with a real person (24 December).** The waits are at the top of `turnend.swift`
+  (1.5 s after a short sentence, 2.5 s after a long one, 3.5 s when unsure, 5 s mid-sentence, 20 s after "hold on", 1 s more with sound in the room). `session end` in
+  `sidekick-voice.log` says which one it was. The word lists are English; other languages always get 2.5 s. A whole sentence followed by a long
+  think is still sent. The Windows helper has none of this, so the setting shows on a Mac only.
+- **Stray talk was tried with one sentence on Claude only (24 December):** right each time. It is only asked when the mic opened by itself; `not_for_me` in the log
+  counts the times. The line about their apps, and links opening in the browser in front, are Mac only: elsewhere it's the default browser.
+- **The reasons for a missed click weren't tried on a real page (24 December; installed, and it starts).** Tested with made-up lists and a stand-in helper: one
+  started by hand has no Accessibility permission. Also not measured: whether `why-missing` answers within 3 s on a very big page. Try first: ask for
+  half a word on a web page, and for words behind a popup, then look for `why` in the log.
+- **Fewer questions, the steps panel and the new cards weren't tried in real apps (24 December; installed, and it starts).** Tested with stand-ins, and the cards in Chrome
+  with made-up data. Try first: delete a draft in Outlook, send one mail with "Always allow here", and type in the Claude extension. If
+  Chrome doesn't tell the extension apart from the page, Jarvis keeps asking there and offers no "Always".
+- **A second AI wasn't tried with real accounts (24 December; it's installed and starts).** The question after connecting one was tested with stand-ins
+  and made-up keys, and the setup page in Chrome with sample data. A real Claude or ChatGPT sign-in while Gemini answers is still to do.
+- **The hand-over in a call wasn't tried with a real Live model (24 December).** `handover-sidecar` runs it with the real agent, a pretend call and
+  a pretend worker. Whether Gemini writes a good brief, and doesn't grumble at being stopped, only a real call shows. If two steps is too few,
+  it's `IN_CALL_STEPS` in `handover.mjs`.
+- **Shared calls and chats weren't tried in a real call (24 December).** The whole path runs in a test with the real agent, a pretend call and a
+  pretend chat AI. How good a real summary is, and how well a real call picks up the chat, only a real call shows.
+- **Resizing is only partly tried by hand (24 December).** In the installed app the window was resized, its size was saved and the tour
+  opened. Still to try: the size after a restart, a double click on the header, and a second screen. The size rules have tests.
+- **Not tried by hand in the app or with a real ChatGPT account (24 December; it's installed and starts):** the window that stays open, how it goes behind the
+  browser and comes back, how it makes way in Drive, and the message after the first ChatGPT sign-in. The pages were tried in a browser
+  with sample data, the rules have tests.
+- **A quit asked for by macOS can hang (24 December, seen twice; the second time it was still running after 8 seconds).** After a quit Apple event the voice
+  helper stopped, but the shell and agent were still running over 15 seconds later; a normal stop signal ended them. "Quit Jarvis" in
+  the menu takes another path (`app.exit(0)`) and wasn't tried. Cause not looked for yet; it may hold up a restart of the Mac.
+
+- Windows and Linux code exists but isn't built or tested here.
+- **`send_message` was only tried against a stand-in app.** Try it first with a message to yourself. It relies on Messages
+  naming its window after the open chat and on WhatsApp showing the name at the top; if that's wrong it stops, it doesn't send.
+- `work_on_file` can't make mp3 or xlsx files, make a PDF smaller, or open mkv, avi, webm and old Office files (.xls, .ppt).
+  Real .rar, .webp and camera files weren't tried. On Windows and Linux it only does text, Office, table and zip/tar files.
+- **The calendar's Swift side (`calendar.swift`) has no tests of its own** and was never run: it needs the installed app's
+  permission. Try adding, moving and deleting an event, and one day of a repeating event, in a calendar that doesn't matter.
+- **No real Live call was made with the screen watching or with "Listen while I talk"**, on Gemini or OpenAI. Both are tested with a
+  stand-in. Google's full-duplex voice allows about 5 free calls a day, and which voice names it takes isn't confirmed (if it
+  refuses one, the call starts again without it). Anything else that goes wrong falls back to the ordinary Gemini call.
+- **The Live fixes of 23 December weren't tried in a real call**: the language setting, the "Steadier voice" model and clicks on Gemini's
+  0–1000 grid. A changing voice is Google's bug in `gemini-3.8-live`: fewer pictures should make it rarer, not end it.
+- **Drive's gliding pointer and the single press (`press.swift`) weren't tried in real apps.** The rules have self-tests; a helper built by
+  hand has no Accessibility permission. Try buttons, a menu and a dropdown.
+- **How long a Live call takes to react is measured once: 2.9 s to the first voice.** Timing lines before 24 December are wrong (often 1 ms). In `live_end`,
+  `replies` well above `turns` means Jarvis repeats itself; `repeats` counts actions Gemini asked for twice.
+- **"Steadier voice" (`gemini-2.5-flash-native-audio-preview-12-2025`) doesn't do things in a call.** 24 December: 0 actions in its 4 logged calls
+  (silence, or "Internal error occurred."), 27 in the 5 calls earlier that day, before it was picked. Small talk works. Why Google's model does this isn't known: we send
+  34 tools, about 49,000 characters, `draw` alone 19,000. To find out, make test calls with the owner's key (ask first) with fewer tools and a smaller `draw`.
+  It is marked `weak` in `voicemode.mjs`. `live_end` now has a `trace` of what came back (kinds, never words): read that first.
+- **Real calls on "Newest" work** (24 December, 17:23 and 17:27 UTC): it opened Chrome, YouTube and Gmail, and after its own steps handed a mail draft to a
+  worker (Claude Haiku), which finished in 9 s. Two calls, one task handed over: more kinds of tasks still need trying.
+- **`gemini-3.8-live` may stay quiet on purpose** when it thinks nobody talks to it (Google's guide). Such a turn is logged with `quiet`, nothing more. None of
+  the silence handling was seen in a real call with that model.
+- **Three Live calls in a row broke or stayed silent on 24 December** ("Internal error occurred."), probably with the "Steadier voice" model.
+  `live_start` and `live_end` now say which `model` a call used: check that before blaming anything else.
+- **Boxes without a name weren't tried in Outlook** since they are told apart by place (`whichControl`, `rematch`). Tested with made-up lists.
+- **No real account was out of credit or usage** when the notice was built: it is tested with the services' known messages.
+- With the screen tools `BLOCKING`, Gemini 3.8 doesn't always say when talking over it dropped an action (an open bug at Google).
+- **The password manager black box wasn't seen in the real app.** It goes by the app's id and name (`vaults.swift`), so one that
+  isn't on the list is only covered by the ordinary password masking.
+- **Hidden apps, double and right click, and acting early weren't tried in real apps.** Tested with stand-ins and the helper's own
+  tests only. Hiding goes by app: for one website, Safari's File, Add to Dock makes it an app that can be hidden.
+- Settings, messages, the calendar and most of health are Mac only for now; elsewhere they say so.
+- **A real login page has not been tried yet.** The masking rules have self-tests, but a helper built by hand has no
+  Accessibility permission, so only the installed app can show the black box. Try Safari and Chrome first.
+- Masking needs apps to report their password fields. One that doesn't, or a password shown as plain text, isn't hidden.
+  On a very large page a password field that isn't in use can be missed: the search has a time limit.
+- Macros are only made from typed or spoken requests in Classic, not from a Live call (one can be run there). A macro finds
+  buttons by their words, so it stops working when the app changes language; the AI then takes over.
+- `jarvis mcp` was tested with a stand-in client, not yet with the real Claude Code, Codex or Cursor.
+- An outside app's task has no file tools, but it can read what an app shows on screen, so also a file it finds through
+  Finder. The question for each app says "look at your screen and work in your apps". An outside app that quits after it was
+  given its task's id leaves the task running: its row and Esc twice stop it.
+- Private mode refuses the usual macOS shortcuts that leave an app, but not ones the user made themselves.
+  An unmasked file exists for a moment in the user's own temp folder, before its name is given to anyone.
+- Windows and Linux have no masking and no Private mode. The setup guide says so there and the picker isn't shown.
+- The Windows helper has the modes too, but only its rules (`logic.rs`) are tested. `act.rs` compiles for Windows (checked from the Mac, 25 December); the
+  voice helper and the shell can only be checked on Windows. It pauses in Drive only between steps, `click_at` doesn't check what is under the spot, and
+  Return in a dialog doesn't check which button it presses.
+- Apps that don't say what has the keyboard can't be checked for "Return sends". The list of chat apps covers the usual ones.
+- **OpenAI's voices, Live calls and phone notes were never tried against the real service**: there was no key to test with.
+  They are built from OpenAI's docs and tested with a stand-in socket. Try them first when a key is at hand.
+- OpenAI switches off `tts-1` and `gpt-4o-mini-tts` on 6 January 2027 and `gpt-realtime` on 20 January 2027. Jarvis uses
+  `gpt-realtime-2.1`, `gpt-realtime-2.1-mini` and `gpt-transcribe` (names in `voice/realtime.mjs`, `phone/transcribe.mjs`).
+- A dropped OpenAI Live call can't be resumed, as a Gemini one can. It ends and offers Classic. OpenAI also ends one after an hour.
+- The Mac's own voice reads every language with the accent of the voice picked.
+- `npm audit` lists 8 library problems with no safe fix yet: `linkedom` with `htmlparser2` and `domutils` (through ggcoder), and `c8`'s, which is only used for
+  tests. The others, with the critical one for Windows (`cross-spawn`), were fixed on 25 December.
+
+## Log
+
+Only the newest work. Older entries were taken out on 26 December 2026 and are in git history: `git show eef1c49:docs/HANDOFF.md`.
+
+### 2026-12-26: The website moves, official logos, and tidy docs
+
+- **The first screen flows into a scene that stays in place while you scroll:** one request from voice to click, in four chapters (talk, plan, check, click). It replaces the
+  how-it-works diagram. The orb of the first screen flies into the desktop. `components/Ride.tsx` draws it, and `lib/ride.ts` holds all its timing, with tests. It uses Motion
+  (`motion`, MIT). Phones get their own layout; with less motion, in a low window or without script it stands finished.
+- **Colour:** the page goes through one day: night with a sunrise, daylight, the red safety part, a sky from morning to night (`#day`, the sun moves with you), night. Blue stays the base.
+- **Logos:** Apple, Microsoft and GitHub in `components/Icons.tsx`, the AI companies in `public/logos`, all unchanged. The word GitHub in the menu became GitHub's mark.
+- **Docs:** the website's "Docs" and footer lead to `docs/` on GitHub. The guides for users moved there from the README ([index](README.md)). File names are lower case now, the example
+  settings are in `examples/`, and the finished plans and FIRST-DOWNLOAD.md are gone; what was still open in it is in [publishing.md](publishing.md#publish-a-release).
+- **Left as they were:** the README's pictures. `jarvis-how-it-works.png` shows the diagram the website no longer has; it still says it right.
+
+### 2026-12-26: The website's third design, and new README pictures
+
+- **The orb is the desktop's own look now:** `apps/website/lib/orb.js` draws it with the same colours, cells, dither, glow and opening as `overlay/jarvis.js` and `overlay/10-dither.js`.
+  If the orb changes in the app, change it there too; a test compares the colours. The hero's orb follows the pointer and answers when you hold the button.
+- **More on the page,** ordered like Freefall's website: the YouTube video (nothing loads from YouTube until someone presses play), six scenes, the orb's states, eight main jobs,
+  modes and what it asks about, all 41 features, a day with Jarvis, and the AIs. The list of features is `lib/features.ts`; a test fails when the app's own list has another one.
+- **Colour:** gold for what you press and what waits for a yes, one armour-red section. Blue stays the base, as the owner decided.
+- **The page names Iron Man** as the inspiration, by the owner's wish, and says it has no connection with Marvel or Disney. See point 4 above before the app is shared more widely.
+- **README:** the video, a moving picture of the orb (`docs/art/src/orb.html`), and new pictures. The scenes are taken from the website; they are drawn examples, not screenshots.
+
+### 2026-12-26: Jarvis updates itself (0.3.1)
+
+- **The owner asked for it.** The app part was already written and switched off. It is on now, except in debug builds: Jarvis looks for a new version, says so, and installs it when
+  the person clicks Update. 0.3.0 can't do this, so its users download 0.3.1 by hand once.
+- **Signed with the owner's key** (`~/.tauri/jarvis-updater.key`, not in the repo; it needs a backup and a GitHub secret, see [publishing.md](publishing.md#updates)). Each signature also names its version, so an
+  old file can't pass for a new one.
+- **Release build:** makes the signed files and `latest.json` (`scripts/update-feed.mjs`, which checks each signature as the app does), and stops without the key.
+- **Windows:** the installer closes Jarvis's helpers during an update (`src-tauri/nsis/hooks.nsh`), because Windows can't replace running programs. The build now tries an update while
+  Jarvis runs: every program was replaced.
+- **Tried on a Mac** with two throwaway copies and a stand-in agent: 0.3.0 found 0.3.1, replaced itself and restarted. A changed file and an old version sold as new were both refused. Not tried: the
+  Update button by hand, and a download from GitHub (both need a release after 0.3.1).
+- **The key is on GitHub.** The Mac and Windows files of the test build passed the release's own check. 12 of 202 agent test files fail on Windows, the same 12 as for 0.3.0; nobody has looked into them yet.
+- **A fixed Mac certificate for releases.** The owner first left it out, then asked for it the same day, so people allow permissions once. It is new and only for releases
+  ([where it is](publishing.md#updates)). Not proven on a real update yet: 0.3.2 will show it. If a permission is lost anyway, Jarvis says to remove it from the list and add it again.

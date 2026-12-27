@@ -11,7 +11,7 @@
 <a href="#what-it-does">Features</a> &nbsp;
 <a href="#how-it-works">How it works</a> &nbsp;
 <a href="#install">Install</a> &nbsp;
-<a href="#privacy">Privacy</a> &nbsp;
+<a href="docs/README.md">Guides</a> &nbsp;
 <a href="CONTRIBUTING.md">Contribute</a> &nbsp;
 <a href="#credits">Credits</a>
 </p>
@@ -91,11 +91,11 @@ Press **Esc** twice to stop everything, in any app.
 3. **A safety check decides.** Fixed rules on your computer, not the AI, look at every step. A harmless one goes ahead, a risky one like sending or deleting waits for your yes, and a dangerous one is refused.
 4. **Jarvis does it.** A small helper checks once more and presses the button. Then it looks again and goes on with the next step.
 
-The details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The details are in [docs/architecture.md](docs/architecture.md).
 
 ## Install
 
-**[Get Jarvis from the website](https://jarvis-i-iota.vercel.app)**, or take the file from the [Releases page](https://github.com/Kennycen/Jarvis-I/releases/latest). You need nothing else: no Python, no Node, no Terminal.
+**[Get Jarvis from the website](https://jarvis-i-iota.vercel.app/#install)**, or take the file from the [Releases page](https://github.com/Kennycen/Jarvis-I/releases/latest). You need nothing else: no Python, no Node, no Terminal.
 
 | Your computer | File | State |
 |---|---|---|
@@ -108,62 +108,24 @@ Jarvis isn't registered with Apple or Microsoft, which costs money every year, s
 - **Mac:** drag Jarvis into Applications and open it. Then go to **System Settings > Privacy & Security** and click **Open Anyway**.
 - **Windows:** at the blue warning, click **More info**, then **Run anyway**.
 
-### Build it yourself on a Mac
+The setup guide in the app does the rest. **[Get started](docs/getting-started.md)** has every step, and how to build Jarvis yourself.
 
-You do this once. Open the **Terminal** app, then:
+## Guides
 
-```bash
-git clone https://github.com/Kennycen/Jarvis-I.git
-cd Jarvis-I
-./scripts/setup.sh
-```
-
-It prints one plain line for each step, installs what is missing (Rust and other tools), builds the app and puts **Jarvis** in your Applications folder. The first build takes a while. If a step fails it tells you what to do.
-
-The first build makes a signing certificate for this Mac, kept in its own keychain. Because of it, **macOS asks for permissions (screen, microphone, accessibility) once**, not after every rebuild. If you had an older build installed, it asks one more time.
-
-## First run
-
-1. Open **Jarvis** from Applications. A setup guide walks you through everything; no Terminal needed from here on.
-2. It asks for an AI key. Get a **free Gemini key** at <https://aistudio.google.com/apikey>, paste it into the window, and you are done. The key is kept in your Mac's keychain, never in this folder.
-3. Hold **⌃ + ⌥** (Control + Option) and talk.
-4. Simple commands like "scroll down", "next tab" or "open Notes" happen at once, even without internet.
-5. Or click the Jarvis icon in the menu bar: a window opens in the middle of the screen where you can type, and change the AI model, the voice and the microphone. **What I can do** in the list on the left shows everything Jarvis can help with, and the pages below it are the settings.
-6. Doing something private? Under **What I can see**, pick one app. Jarvis then sees and uses only that app until you pick **Every app** again.
-
-Weather, your calendar, messages, YouTube, flights and files work without any extra key. macOS asks once before Jarvis may use your calendar.
-
-## Use from your phone
-
-It is off until you turn it on, either in the setup guide (step "Use me from your phone?") or later:
-
-1. On the Mac, click the Jarvis icon → **Phone**, and switch on **Phone remote**.
-2. With the phone on the same Wi-Fi, scan the QR code with its camera and open the link.
-3. **The first time, the phone warns that the connection isn't private.** That's expected: your Mac made its own certificate, so nothing goes through anyone else's server. On iPhone tap **Show Details → Visit this website**; on Android **Advanced → Proceed**.
-4. Tap **Link this phone**. To keep it, use Share → **Add to Home Screen**.
-
-Then hold the orb to talk or type a message. Replies show (and can be read aloud), yes/no questions from Jarvis pop up as buttons, the screen view shows your Mac live, and the quick buttons do play/pause, volume, mute, lock and stop talking.
-
-- No camera? The panel shows the address and an 8-letter code to type instead. A code works for 5 minutes; **New code** makes another.
-- Tapping the screen view only clicks on the Mac when **Let phone taps click** (Phone page) is on and the mode is Background or Drive. Apps on the hands-off list (password managers, Terminal and the like) are never clicked.
-- Each linked phone is listed with **Remove**, which stops it at once. Up to 10 phones.
-- It only answers on your home network (port 8443), never the internet. If the live connection is blocked, the page quietly switches to a slower polling mode and keeps working.
-
-## Starter settings
-
-Ready-made settings you can copy into `~/Jarvis/Data/settings.json` (keys stay in the keychain): [Classic](docs/settings.classic.example.json) or [Live](docs/settings.live.example.json).
+| Guide | What it helps with |
+|---|---|
+| **[Get started](docs/getting-started.md)** | Download it, open it the first time, and ask your first question |
+| [Use it from your phone](docs/phone.md) | Link your phone and talk to your Mac from the sofa |
+| [What goes where](docs/privacy.md) | What leaves your computer, and what stays |
+| [All guides](docs/README.md) | These, and the pages for developers |
 
 ## Privacy
 
-- Your questions and the screen pictures they need go to the AI you chose (Gemini, if you follow the guide). The panel shows who gets what: your voice, spoken replies, phone recordings and the services you connected too. Web searches go to the search engine. Your notes, memory and keys stay on your Mac.
-- Password fields are blacked out before a picture is used. If Jarvis can't tell whether you are typing a password, it takes no picture and says why. A password you made visible ("show password") is not hidden, and on a very large page a password field you aren't using can be missed.
-- Other AI apps on your Mac (Claude Code, Codex, Cursor) can use Jarvis only after you switch that on (Abilities > Connections) and allow each one. They can then see your screen and give Jarvis a task. They can't change the mode or answer a question for you.
-- Keys live in the macOS keychain. Your notes and memory live in `~/Jarvis/Data`. Nothing secret is stored in this folder.
-- Found a security problem? [SECURITY.md](SECURITY.md) says how to report it privately.
+Your questions and the screen pictures they need go to the AI you chose. Your notes, memory and keys stay on your computer. On a Mac, password fields are blacked out before a picture is used. [What goes where](docs/privacy.md) has the details, and [SECURITY.md](SECURITY.md) says how to report a security problem privately.
 
 ## For developers
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) to set up and make a change, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the parts fit together, and [docs/HANDOFF.md](docs/HANDOFF.md) for what is being worked on. AI assistants start with [CLAUDE.md](CLAUDE.md). The website is in [apps/website](apps/website).
+See [CONTRIBUTING.md](CONTRIBUTING.md) to set up and make a change, [docs/architecture.md](docs/architecture.md) for how the parts fit together, and [docs/handoff.md](docs/handoff.md) for what is being worked on. AI assistants start with [CLAUDE.md](CLAUDE.md). The website is in [apps/website](apps/website).
 
 ## Credits
 
