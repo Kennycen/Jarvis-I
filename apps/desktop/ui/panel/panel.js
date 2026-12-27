@@ -900,8 +900,9 @@
         hasKey && callVoices.groups[0].items.length ? select('Voice', 'callvoice', callVoices, act) : null,
         ...(calls ? typedRows(C) : []),
         hasKey && liveWith === 'gemini' ? opens('call', 'More call options',
-          state.liveDuplex ? null : el('p', { className: 'sub', textContent: 'Gemini model for calls' }),
-          state.liveDuplex ? null : cards('Gemini model for calls', C.callModels(state), state.liveModel, (x) => act(`livemodel:${x}`), 'livemodel'),
+          state.liveDuplex ? null : el('p', { className: 'sub', textContent: 'Which Gemini you talk to' }),
+          state.liveDuplex ? null : el('p', { className: 'why wrap', textContent: `${C.callWords(state)} Not sure? Keep the recommended one.` }),
+          state.liveDuplex ? null : cards('Which Gemini you talk to', C.callModels(state), state.liveModel, (x) => act(`livemodel:${x}`), 'livemodel'),
           toggle('Listen while I talk', `I keep hearing you while I speak. Uses another Gemini model${state.liveDuplex ? ', so there is none to pick here' : ''}. Best in English, about 5 free calls a day, and tasks can start a little later.`, !!state.liveDuplex, () => act('liveduplex'), 'liveduplex')) : null) : null,
       calls ? null : group('When I answer', null, null, ...answerRows(C, select)),
     ];
@@ -1744,6 +1745,8 @@
     // ?tts=openai or ?tts=mac: that service speaks. ?openai: only an OpenAI key, so Live is with OpenAI.
     if (['openai', 'mac'].includes(q.get('tts'))) Object.assign(s, { tts: q.get('tts'), openaiKey: true });
     if (q.has('openai')) Object.assign(s, { openaiKey: true, openaiShared: true, geminiKey: false, fishKey: false, tts: 'openai', liveProvider: 'openai' });
+    const sameNow = () => { s.liveVoice ??= s.geminiVoice; return s.tts === s.liveProvider && (s.tts === 'openai' || s.geminiVoice === s.liveVoice); };
+    s.voiceSame = sameNow();
     // ?plan: signed in with ChatGPT and answering on that plan. ?plan=new: right after the first sign-in.
     if (q.has('plan')) {
       const oa = s.providers.find((p) => p.id === 'openai');
@@ -1786,7 +1789,6 @@
       if (args.msg?.type === 'copy_problem') setTimeout(() => window.__panel({ kind: 'copied', which: 'problem', ok: q.get('copy') !== 'fail' }), 150);
       const id = args.msg?.id ?? '';
       // The command centre's pickers.
-      const sameNow = () => { s.liveVoice ??= s.geminiVoice; return s.tts === s.liveProvider && (s.tts === 'openai' || s.geminiVoice === s.liveVoice); };
       const again = () => { s.voiceSame = sameNow(); setTimeout(() => window.__panel({ kind: 'state', state: s }), 120); };
       const on = s.providers.find((p) => id.startsWith(`model:${p.id}:`)), md = on?.models.find((x) => id === `model:${on.id}:${x.id}`);
       if (md) { s.model = { provider: on.id, id: md.id, name: md.name, providerLabel: on.label }; again(); }

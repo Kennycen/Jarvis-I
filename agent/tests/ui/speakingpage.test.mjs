@@ -76,9 +76,17 @@ const voicePicks = () => $$('#pane-speaking select').length;
   await click('[data-k="more-call"]');
   assert.equal($('[data-k="more-call"]').getAttribute('aria-expanded'), 'true');
   const one = $('[data-k="livemodel:gemini-live-1"]'), usual = $('[data-k="livemodel:gemini-3.8-live"]');
-  assert.match(usual.textContent, /Gemini 3\.8 Live.*Recommended.*tasks on your Mac/s); assert.match(one.textContent, /Gemini Live 1.*New.*about 20 requests a day/s);
+  assert.match(usual.textContent, /Gemini 3\.8 Live.*Recommended.*Tried the most/s); assert.match(one.textContent, /Gemini Live 1.*New.*tried less.*about 20 requests a day/s); assert.doesNotMatch(one.textContent, /longer tasks/, 'those go to the main AI');
   assert.equal(usual.getAttribute('aria-checked'), 'true'); assert.equal(one.dataset.tip, undefined, 'nothing hides in a tooltip');
   await click('[data-k="more-call"]'); assert.equal($('[data-k="livemodel:gemini-live-1"]'), null);
+}
+{ // What that Gemini is for, and who gets the longer tasks: their main AI by name, the one picked for tasks, or nobody else.
+  const line = async (o) => { await show(o); if (!$('[data-k="livemodel:gemini-3.8-live"]')) await click('[data-k="more-call"]'); return text(); };
+  const claude = { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', provider: 'anthropic' }, does = (o) => ({ model: claude, whoDoes: { line: '', tasks: true, worker: '', ...o } });
+  assert.match(await line(does({})), /Which Gemini you talk to.*It listens, thinks and talks with you in a call\. Longer tasks go to your main AI, Claude Sonnet 5\.5\..*Not sure\? Keep the recommended one/s);
+  assert.match(await line({ ...does({}), model: { id: 'x', name: 'Borrowed' }, chosen: claude }), /your main AI, Claude Sonnet 5\.5/, 'not the model a job is borrowing');
+  assert.match(await line(does({ worker: 'GPT-6.2 Sol' })), /Longer tasks go to GPT-6\.2 Sol\./);
+  assert.match(await line(does({ tasks: false })), /It does the longer tasks too\./); assert.doesNotMatch(text(), /go to/);
 }
 { // Classic: quality instead of Flash and Flash Lite, with the price and the model.
   await show({ voiceMode: 'classic' });

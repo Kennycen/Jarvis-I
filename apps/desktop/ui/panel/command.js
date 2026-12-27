@@ -70,9 +70,15 @@
 
   // The Gemini models a call can use, by their real names, and what each is for.
   const callModels = (state) => (state.liveModels ?? []).map((m) => ({ id: m.id, name: m.name, ...(m.trial
-    ? { tag: 'New', text: 'Made for longer tasks. A free key gets about 20 requests a day, so calls can end sooner.' }
+    ? { tag: 'New', text: 'Newer, and tried less with Jarvis. A free key gets about 20 requests a day, so calls can end sooner.' }
     : m.until ? { tag: `Ends ${new Date(`${m.until}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}`, text: 'Only good for talking. It often goes silent when you ask it to do something.' }
-      : { tag: 'Recommended', text: `Tried the most. Does tasks on your ${state.os === 'mac' ? 'Mac' : 'computer'}.` }) }));
+      : { tag: 'Recommended', text: 'Tried the most with Jarvis, so it is the safe pick.' }) }));
+
+  // What the AI in a call is for, in a sentence: it's the one they talk to, not only its ears and voice.
+  function callWords(state) {
+    const d = state.whoDoes ?? {}, main = (state.chosen ?? state.model)?.name;
+    return `It listens, thinks and talks with you in a call. ${d.tasks === false || !main ? 'It does the longer tasks too.' : `Longer tasks go to ${d.worker || `your main AI, ${main}`}.`}`;
+  }
 
   function outputPicker(state) {
     if (inLive(state)) return callVoicePicker(state);
@@ -305,5 +311,5 @@
     };
   }
 
-  window.JarvisCommand = { modePicker, privatePicker, modelPicker, outputPicker, callVoicePicker, answerPicker, aloudPick, callModels, callPicker, talkWays, jobWords, onChatgptPlan, micPicker, micActs, nowLine, create };
+  window.JarvisCommand = { modePicker, privatePicker, modelPicker, outputPicker, callVoicePicker, answerPicker, aloudPick, callModels, callWords, callPicker, talkWays, jobWords, onChatgptPlan, micPicker, micActs, nowLine, create };
 })();
