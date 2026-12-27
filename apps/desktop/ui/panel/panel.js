@@ -880,31 +880,42 @@
     ];
   }
   const TTS_NAMES = { gemini: 'Gemini', openai: 'OpenAI', mac: 'Mac voice', fish: 'Fish Audio', voicestudio: 'VoiceStudio' };
-  // It follows situations: in a call, and what they type (in Classic: all I answer). What a choice means is always in sight.
+  // Only what the way in use needs, and only ever one voice to pick: the call's (which also reads aloud what they type),
+  // or in Classic the one that answers. What a choice means is always in sight.
   function speakingPage() {
     const C = window.JarvisCommand, live = state.voiceMode === 'live', calls = live && !state.liveNeedsKey, liveWith = state.liveProvider === 'openai' ? 'openai' : 'gemini';
     const select = (label, k, p, onpick) => el('div', { className: 'setting' }, el('span', { id: `lbl-${k}`, textContent: label }),
       el('span', { className: 'px field select' }, el('select', { 'aria-labelledby': `lbl-${k}`, 'data-k': k, on: { change: (e) => onpick(e.target.value, e.target) } },
         p.groups.map((g) => { const o = el('optgroup', { label: g.label }); o.append(...g.items.map((i) => el('option', { value: i.value, textContent: i.label, selected: i.value === p.value }))); return o; }))));
     const ways = C.talkWays(state).map((w) => ({ id: w.id, name: w.name, text: w.text, more: w.id === 'classic' ? `Your main AI answers. ${w.with}` : !w.ready || w.provider === liveWith ? w.with : `Needs ${liveWith === 'openai' ? 'an OpenAI' : 'a Gemini'} key.` }));
-    const callVoices = C.callVoicePicker(state);
+    const callVoices = C.callVoicePicker(state), hasKey = !!state[`${liveWith}Key`];
     return [
       group('How we talk', null, null, cards('How we talk', ways, state.voiceMode ?? 'classic', (x) => act(`voicemode_${x}`), 'voicemode')),
-      live ? group('In a call', `I always answer out loud, and you see the words too.${state.liveWatch ? ' I see your screen while the call lasts, about once a second. Passwords stay hidden.' : ''}`, null,
+      live ? group('Live call', `I always answer out loud, and you see the words too.${state.liveWatch ? ' I see your screen while the call lasts, about once a second. Passwords stay hidden.' : ''}`, null,
         el('div', { className: 'setting' }, el('span', { textContent: 'Talk with' }), picks('Talk with', [['gemini', 'Gemini'], ['openai', 'OpenAI']], liveWith, (x) => act(`liveprovider:${x}`), 'liveprovider')),
         el('p', { className: 'why wrap', textContent: "Gemini has a free tier, with limits. OpenAI is billed to your OpenAI account; a ChatGPT plan doesn't cover it." }),
         // The key goes on the AI models page: one saved here would also change the voice that reads aloud.
-        state[`${liveWith}Key`] ? null : el('p', { className: 'why wrap late', role: 'alert' }, `Live calls need ${liveWith === 'openai' ? 'an OpenAI' : 'a Gemini'} API key${calls ? '' : ', so we talk in Classic for now'}. `,
+        hasKey ? null : el('p', { className: 'why wrap late', role: 'alert' }, `Live calls need ${liveWith === 'openai' ? 'an OpenAI' : 'a Gemini'} API key${calls ? '' : ', so we talk in Classic for now'}. `,
           link('Add it on the AI models page', () => openKey(liveWith), { k: 'live-key' })),
-        callVoices.groups[0].items.length ? select('Voice', 'callvoice', callVoices, act) : null,
-        liveWith === 'gemini' ? opens('call', 'More call options',
+        hasKey && callVoices.groups[0].items.length ? select('Voice', 'callvoice', callVoices, act) : null,
+        ...(calls ? typedRows(C) : []),
+        hasKey && liveWith === 'gemini' ? opens('call', 'More call options',
           state.liveDuplex ? null : el('p', { className: 'sub', textContent: 'Gemini model for calls' }),
           state.liveDuplex ? null : cards('Gemini model for calls', C.callModels(state), state.liveModel, (x) => act(`livemodel:${x}`), 'livemodel'),
           toggle('Listen while I talk', `I keep hearing you while I speak. Uses another Gemini model${state.liveDuplex ? ', so there is none to pick here' : ''}. Best in English, about 5 free calls a day, and tasks can start a little later.`, !!state.liveDuplex, () => act('liveduplex'), 'liveduplex')) : null) : null,
-      group(calls ? 'When you type to me' : 'When I answer', calls ? 'Outside a call, your main AI answers what you type.' : null, null, ...answerRows(C, select)),
+      calls ? null : group('When I answer', null, null, ...answerRows(C, select)),
     ];
   }
-  // Text, or read aloud too; then the voice, and under More voice options its quality and the services' keys.
+  // With calls on, what they type has no voice of its own: it's read aloud in the call's, or not. Two voices from before
+  // stay until they say so (the other one can be free, or another account's).
+  function typedRows(C) {
+    const on = state.replies === 'voice', two = on && !state.voiceSame, other = state.tts === 'gemini' ? state.geminiVoice : state.tts === 'mac' ? 'the Mac voice' : TTS_NAMES[state.tts];
+    return [
+      toggle('Also read aloud when you type', `When you type instead of calling, I write my answer. With this on, you hear it too${two ? '' : ', in the same voice'}.`, on, () => act(on ? 'replies:text' : C.aloudPick(state)), 'aloud'),
+      two ? el('p', { className: 'why wrap' }, `My answers are still read aloud by ${other}. `, link('Use the call voice', () => act('output:same'), { k: 'onevoice' })) : null,
+    ];
+  }
+  // Classic: text, or read aloud too; then the voice, and under More voice options its quality and the services' keys.
   function answerRows(C, select) {
     if (state.replies === 'voice') ui.aloud = false;
     const aloud = state.replies === 'voice' || !!ui.aloud, tts = TTS_NAMES[state.tts] ? state.tts : 'fish', local = tts === 'voicestudio', ready = local || !!state[`${tts}Key`];

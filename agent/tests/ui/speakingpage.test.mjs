@@ -1,6 +1,6 @@
 // The Speaking page as people read it: the real panel/index.html and panel.js in a linkedom DOM, in the browser preview.
-// It follows situations (in a call, when you type), says what each choice means without hovering, and has one voice for
-// both unless they want two. Run: npm test -- speakingpage
+// It follows situations (in a call, when you type), says what each choice means without hovering, and there is only ever one
+// voice to pick. Run: npm test -- speakingpage
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -40,19 +40,36 @@ const base = { geminiKey: true, geminiVoices: [{ id: 'Kore', style: 'Firm' }, { 
 let sample; { const real = page.__panel; page.__panel = (m) => { if (m.state) sample ??= m.state; return real(m); }; }
 page.__panel({ kind: 'state', state: { ...(await new Promise((r) => { const old = page.__panel; page.__panel = (m) => { if (m.state) r(m.state); return old(m); }; w.document.querySelector('[data-k^="voicemode:live"]').dispatchEvent(new page.Event('click')); })), ...base } });
 const $ = (q) => w.document.querySelector(q), $$ = (q) => [...w.document.querySelectorAll(q)];
-const show = async (o) => { page.__panel({ kind: 'state', state: { ...sample, ...base, ...o } }); await tick(20); };
+// From here on only the states of this test: the preview answers a click with its own a moment later.
+const panel = page.__panel; page.__panel = () => {};
+const show = async (o) => { panel({ kind: 'state', state: { ...sample, ...base, ...o } }); await tick(20); };
 const click = async (q) => { assert.ok($(q), q); $(q).dispatchEvent(new page.Event('click')); await tick(10); };
 const text = () => $$('.group').map((g) => g.textContent).join('\n'), heads = () => $$('.group h2').map((h) => h.textContent);
 const values = (k) => [...$(`select[data-k="${k}"]`).querySelectorAll('option')].map((o) => o.value);
 const acts = () => sent.filter((m) => m.type === 'panel_act' || m.id).map((m) => m.id);
 
-{ // In Live: how we talk, the call, and what they type; each says when it applies.
+const voicePicks = () => $$('#pane-speaking select').length;
+{ // In Live: one voice, for the call and for what they type. Typing only has a switch: read aloud, or not.
   await show({});
-  assert.deepEqual(heads(), ['How we talk', 'In a call', 'When you type to me']);
-  assert.match(text(), /always answer out loud/); assert.match(text(), /Talk freely|Hands-free/);
-  for (const old of [/Read out by/i, /Spoken replies/i, /Steadier/i, /\bUsual\b/, /Flash Lite/, /Live voice model/i]) assert.doesNotMatch(text(), old);
-  assert.equal(values('answervoice')[0], 'output:same'); assert.match($('select[data-k="answervoice"] option[value="output:same"]').textContent, /^Same as in calls \(Kore\)$/);
-  assert.equal($$('#pane-speaking select').length, 2, 'the voice of a call, and of answers: no third one');
+  assert.deepEqual(heads(), ['How we talk', 'Live call']);
+  assert.match(text(), /always answer out loud/); assert.match(text(), /Hands-free/);
+  for (const old of [/Read out by/i, /Spoken replies/i, /Steadier/i, /\bUsual\b/, /Flash Lite/, /Live voice model/i, /Same as in calls/]) assert.doesNotMatch(text(), old);
+  assert.equal(voicePicks(), 1); assert.equal($('select[data-k="callvoice"]').value, 'output:live:Kore'); assert.equal($('[data-k="more-voice"]'), null);
+  assert.equal($('[data-k="aloud"]').getAttribute('aria-checked'), 'true'); assert.match(text(), /When you type.*same voice/s);
+  await click('[data-k="aloud"]'); assert.equal(acts().at(-1), 'replies:text');
+  // Switched on, it is the call's voice, whatever read aloud before.
+  await show({ replies: 'text', tts: 'mac', voiceSame: false }); assert.equal($('[data-k="aloud"]').getAttribute('aria-checked'), 'false'); assert.equal($('[data-k="onevoice"]'), null);
+  await click('[data-k="aloud"]'); assert.equal(acts().at(-1), 'output:same'); assert.equal(voicePicks(), 1);
+}
+{ // Somebody who has two voices from before keeps them, sees that, and one press makes it one.
+  await show({ voiceSame: false, tts: 'mac' }); assert.equal(voicePicks(), 1); assert.match(text(), /My answers are still read aloud by the Mac voice/); assert.doesNotMatch(text(), /same voice/);
+  await click('[data-k="onevoice"]'); assert.equal(acts().at(-1), 'output:same');
+  await show({ voiceSame: false, geminiVoice: 'Puck' }); assert.match(text(), /still read aloud by Puck/);
+}
+{ // With OpenAI: its voices, and nothing more to pick.
+  await show({ liveProvider: 'openai', tts: 'openai', openaiKey: true, openaiVoice: 'cedar', openaiVoices: [{ id: 'cedar', name: 'Cedar' }, { id: 'marin', name: 'Marin' }] });
+  assert.equal(voicePicks(), 1); assert.deepEqual(values('callvoice'), ['output:live-openai:cedar', 'output:live-openai:marin']); assert.equal($('[data-k="more-call"]'), null);
+  await show({});
 }
 { // The Gemini models by their real names, with what they are for in sight, once asked for.
   assert.equal($('[data-k="livemodel:gemini-live-1"]'), null, 'not at first');
@@ -63,41 +80,36 @@ const acts = () => sent.filter((m) => m.type === 'panel_act' || m.id).map((m) =>
   assert.equal(usual.getAttribute('aria-checked'), 'true'); assert.equal(one.dataset.tip, undefined, 'nothing hides in a tooltip');
   await click('[data-k="more-call"]'); assert.equal($('[data-k="livemodel:gemini-live-1"]'), null);
 }
-{ // Quality instead of Flash and Flash Lite, with the price and the model.
+{ // Classic: quality instead of Flash and Flash Lite, with the price and the model.
+  await show({ voiceMode: 'classic' });
   await click('[data-k="more-voice"]');
   assert.match($('[data-k="geminimodel:gemini-3.8-flash-lite-tts"]').textContent, /Standard.*\$0\.18 per 100 replies.*Gemini 3\.8 Flash-Lite/s);
   assert.match($('[data-k="geminimodel:gemini-3.8-flash-tts"]').textContent, /Best.*\$0\.27 per 100 replies.*Gemini 3\.8 Flash/s);
   for (const s of ['openai', 'fish']) assert.ok($(`[data-k="addkey:${s}"]`), `a key for ${s} can be added here`);
 }
 { // Google's price changes on a day: said before it, and the new one after.
-  const at = (from) => show({ geminiModels: base.geminiModels.map((m) => ({ ...m, next: { from, per10s: m.per10s * 2 } })) });
+  const at = (from) => show({ voiceMode: 'classic', geminiModels: base.geminiModels.map((m) => ({ ...m, next: { from, per10s: m.per10s * 2 } })) });
   await at('2199-01-01'); assert.match($('[data-k="geminimodel:gemini-3.8-flash-lite-tts"]').textContent, /\$0\.18 per 100 replies \(\$0\.36 from /);
   await at('2020-01-01'); assert.match($('[data-k="geminimodel:gemini-3.8-flash-lite-tts"]').textContent, /\$0\.36 per 100 replies, with/); assert.doesNotMatch(text(), /\$0\.18/);
 }
 { // Live picked without a key: they talk in Classic for now, and it says so.
   await show({ liveNeedsKey: true, geminiKey: false, tts: 'mac' });
-  assert.deepEqual(heads(), ['How we talk', 'In a call', 'When I answer']); assert.doesNotMatch($('[data-k="voicemode:live"]').textContent, /Uses your/); await show({ liveProvider: 'openai', liveNeedsKey: true, tts: 'mac' });
+  assert.deepEqual(heads(), ['How we talk', 'Live call', 'When I answer']); assert.equal(voicePicks(), 1, 'the one of Classic'); assert.equal($('[data-k="more-call"]'), null); assert.doesNotMatch($('[data-k="voicemode:live"]').textContent, /Uses your/); await show({ liveProvider: 'openai', liveNeedsKey: true, tts: 'mac' });
   assert.match($('[data-k="voicemode:live"]').textContent, /Needs an OpenAI key/, 'the service they picked, not the other one that has a key'); await show({ liveNeedsKey: true, geminiKey: false, tts: 'mac' });
   assert.match(text(), /need a Gemini API key, so we talk in Classic for now/); assert.ok(!values('answervoice').includes('output:same'));
 }
-{ // Another voice for typed messages; with OpenAI there is one voice for both, so its list isn't there twice.
-  await show({ voiceSame: false, tts: 'mac' }); assert.equal($('select[data-k="answervoice"]').value, 'output:mac:Daniel');
-  await show({ liveProvider: 'openai', tts: 'openai', openaiKey: true, openaiVoice: 'cedar', openaiVoices: [{ id: 'cedar', name: 'Cedar' }, { id: 'marin', name: 'Marin' }] });
-  assert.ok(!values('answervoice').some((v) => v.startsWith('output:openai'))); assert.equal($('[data-k="more-call"]'), null, 'nothing more to pick for OpenAI');
-}
-{ // Classic: no call, and other words for the rest; without calls there is nothing to be the same as.
+{ // Classic: no call, and other words for the rest.
   await show({ voiceMode: 'classic' });
-  assert.deepEqual(heads(), ['How we talk', 'When I answer']); assert.ok(!values('answervoice').includes('output:same'));
+  assert.deepEqual(heads(), ['How we talk', 'When I answer']); assert.equal(voicePicks(), 1); assert.ok(!values('answervoice').includes('output:same'));
   assert.equal($('select[data-k="answervoice"]').value, 'output:gemini:Kore');
 }
-{ // Text only: no voice to choose. Reading aloud starts with something that works and costs nothing by surprise.
-  await show({ replies: 'text' }); assert.equal($('select[data-k="answervoice"]'), null); assert.equal($('[data-k="more-voice"]'), null);
+{ // Classic, text only: no voice to choose. Reading aloud starts with something that works and costs nothing by surprise.
+  await show({ voiceMode: 'classic', replies: 'text' }); assert.equal($('select[data-k="answervoice"]'), null); assert.equal($('[data-k="more-voice"]'), null);
   await click('[data-k="replies:voice"]'); assert.equal(acts().at(-1), 'replies:voice', 'their own voice works: it stays');
-  await show({ replies: 'text', tts: 'fish' }); await click('[data-k="replies:voice"]'); assert.equal(acts().at(-1), 'output:same');
   await show({ replies: 'text', tts: 'fish', voiceMode: 'classic', geminiKey: false, openaiKey: true }); await click('[data-k="replies:voice"]'); assert.equal(acts().at(-1), 'output:mac', 'the free one, not the billed key');
 }
 { // The way to a key opens the part it is in.
-  await show({}); if ($('[data-k="more-voice"]').getAttribute('aria-expanded') === 'true') await click('[data-k="more-voice"]');
+  await show({ voiceMode: 'classic' }); if ($('[data-k="more-voice"]').getAttribute('aria-expanded') === 'true') await click('[data-k="more-voice"]');
   const s = $('select[data-k="answervoice"]'); Object.defineProperty(s, 'value', { value: 'add:voice', writable: true }); s.dispatchEvent(new page.Event('change')); await tick(10);
   assert.equal($('[data-k="more-voice"]').getAttribute('aria-expanded'), 'true');
 }

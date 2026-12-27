@@ -222,9 +222,9 @@ The owner found Gemini, in Live calls and in Classic, much less accurate than Cl
 - **The smallest model was first in the list,** so it was easy to pick. The usual one comes first now, and the small ones say "small: talk only". Nobody's pick was changed.
 - **After a limit per minute** a long task kept sending every old list of a window's controls. All but the newest two shrink now.
 - **Gemini Live 1** (`gemini-live-1`) can be picked for calls, marked as new. Gemini 3.8 Live stays the default, and Classic stays on `gemini-3.8-flash` until `bench/coding.mjs` says otherwise.
-- **The Speaking page was made clear,** because the owner couldn't tell what its choices meant. It follows situations now: How we talk, In a call, When you type to me (in Classic: When I answer).
-  Each choice says what it means without hovering, and models have their real names. Calls and typed messages have one voice ("Same as in calls") until another is picked: `keepSame` in `sidekick.mjs`.
-  Quality is Standard or Best, with the price; the new prices of 1 January 2027 are in `gemini.mjs` (`next`). Nobody's saved choices changed. The design: [superpowers/specs](superpowers/specs/2026-12-27-speaking-page-design.md).
+- **The Speaking page was made clear,** because the owner couldn't tell what its choices meant. It shows only what the way in use needs: How we talk, then Live call, or in Classic When I answer.
+  Each choice says what it means without hovering, and models have their real names. There is only ever one voice to pick. In Live it is the call's, and a switch says whether typed messages are read aloud in it too (`keepSame` in `sidekick.mjs`). Two voices from before stay until one press joins them.
+  Quality is Standard or Best, with the price, in Classic only; the new prices of 1 January 2027 are in `gemini.mjs` (`next`). Nobody's saved choices changed. The design: [superpowers/specs](superpowers/specs/2026-12-27-speaking-page-design.md).
 - **Next:** the owner tries a call and Classic; then the coding test with the owner's yes (8 tasks, up to 24 requests; a free key has about 20 a day for each model). The plan, with what was
   found: [superpowers/plans](superpowers/plans/2026-12-27-gemini-accuracy.md).
 

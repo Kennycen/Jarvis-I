@@ -15,7 +15,7 @@ assert.match(mac, /Show JARVIS, Ask JARVIS…, Ask About an Area…, Stop, Mode,
 assert.match(mac, /Look: JARVIS, a light-blue LED globe of light/);
 assert.ok(!/GlayOS|Ultren|Sarah|Adrian|Rita X/.test(mac), 'only the one look');
 assert.match(mac, /Wake word \(say "Hey Jarvis"/);
-assert.match(mac, /When you type to me[^]*Same as in calls[^]*Mac voice/); assert.match(mac, /Voice quality: Standard[^]*or Best/); assert.ok(!/Read out by|Flash Lite/.test(mac));
+assert.match(mac, /one voice to pick[^]*Also read aloud when you type[^]*When I answer[^]*Mac voice/); assert.match(mac, /Voice quality: Standard[^]*or Best/); assert.ok(!/Read out by|Flash Lite/.test(mac));
 assert.match(win, /bottom right of the taskbar/);
 assert.ok(!/Ask About an Area|Wake word|Voice Control|Cursor, a little arrow/.test(win), 'features this copy lacks are left out');
 assert.match(linux, /AppIndicator extension/);

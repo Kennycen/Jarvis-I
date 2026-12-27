@@ -10,6 +10,8 @@
 2. **In a call** (Live only): who you talk with, the voice, and under "More call options" which Gemini model, by its real name.
 3. **When you type to me** (in Classic: **When I answer**): as text, or read aloud too. Then one list with every voice. While they use calls it starts with "Same as in calls". Under "More voice options": quality and price, and keys for voice services.
 
+**Changed the same day.** The owner tried it and asked why there were still two voices to choose. In Live there is now one: the call's. "When you type to me" became one switch under it, "Also read aloud when you type", always in the call's voice. "Same as in calls" and "More voice options" are gone from Live; quality and the other services' voices are in Classic. Somebody with two voices from before keeps them, sees a line that says so, and joins them with one press. Without a key for calls only Classic's voice shows. Where the text below differs, this counts.
+
 **Rules**
 
 - What a choice means is always in sight, never only on hover.

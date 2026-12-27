@@ -45,18 +45,17 @@
   const callVoicePicker = (state) => (liveWith(state) === 'openai' ? { value: `output:live-openai:${state.openaiVoice}`, groups: [{ label: 'OpenAI voices', items: openaiItems(state, 'live-openai') }] }
     : { value: `output:live:${state.liveVoice}`, groups: [{ label: 'Gemini voices', items: geminiItems(state, 'live') }] });
 
-  // The voice that reads answers aloud (the Speaking page): one list of all that can be used now. With calls on, it starts
-  // with the call's own voice. That one, and OpenAI's while the call is with OpenAI (one voice for both), aren't listed twice.
+  // The voice that reads answers aloud in Classic (the Speaking page): one list of all that can be used now. With calls on
+  // there is only the call's voice to pick.
   function answerPicker(state) {
-    const live = inLive(state), who = liveWith(state), groups = [], studio = 'output:voicestudio';
-    if (live) groups.push({ label: 'One voice for everything', items: [{ value: 'output:same', label: `Same as in calls (${who === 'openai' ? state.openaiVoices?.find((v) => v.id === state.openaiVoice)?.name ?? 'OpenAI' : state.liveVoice})` }] });
-    if (state.geminiKey) groups.push({ label: 'Gemini voices', items: geminiItems(state, 'gemini').filter((v) => !(live && who === 'gemini' && v.value === `output:gemini:${state.liveVoice}`)) });
-    if (state.openaiKey && !(live && who === 'openai')) groups.push({ label: 'OpenAI voices', items: openaiItems(state, 'openai') });
+    const groups = [], studio = 'output:voicestudio';
+    if (state.geminiKey) groups.push({ label: 'Gemini voices', items: geminiItems(state, 'gemini') });
+    if (state.openaiKey) groups.push({ label: 'OpenAI voices', items: openaiItems(state, 'openai') });
     if (state.fishKey) groups.push({ label: 'Fish Audio', items: [{ value: 'output:fish', label: `${state.name ?? 'Jarvis'}, Fish Audio` }] });
     if (state.macKey) groups.push({ label: 'Mac voices (free, no key)', items: (state.macVoices ?? []).map((v) => ({ value: `output:mac:${v.id}`, label: v.name })) });
     const saved = (state.studio?.ok && state.studio.voices) || [];
     groups.push({ label: 'VoiceStudio (free app, on this computer)', items: [{ value: `${studio}:default`, label: 'VoiceStudio, its own voice' }, ...saved.map((v) => ({ value: `${studio}:${v.id}`, label: `${v.name}, VoiceStudio` }))] });
-    const value = live && state.voiceSame ? 'output:same' : state.tts === 'voicestudio' ? `${studio}:${saved.some((v) => v.id === state.studio.voice) ? state.studio.voice : 'default'}`
+    const value = state.tts === 'voicestudio' ? `${studio}:${saved.some((v) => v.id === state.studio.voice) ? state.studio.voice : 'default'}`
       : state.tts === 'fish' ? 'output:fish' : `output:${state.tts}:${state[`${state.tts}Voice`]}`;
     // Their pick can't speak right now (its key is gone): it stays in the list, and says why.
     if (!groups.some((g) => g.items.some((i) => i.value === value))) groups.unshift({ label: 'Your pick', items: [{ value, label: `${VOICES[state.tts] ?? 'Your voice'}${canSpeak(state) ? '' : ' (needs a key)'}` }] });
@@ -65,9 +64,9 @@
   }
   const VOICES = { gemini: 'Gemini', openai: 'OpenAI', mac: 'Mac voice', fish: 'Fish Audio', voicestudio: 'VoiceStudio' };
   const canSpeak = (state) => state.tts === 'voicestudio' || !!state[`${state.tts}Key`];
-  // What "read it aloud" does: their own voice if it can speak, else the call's, else the Mac's free one. Never another
+  // What "read it aloud" does: with calls on, the call's voice; else their own if it can speak, else the Mac's free one. Never another
   // billed service by itself. null: nothing can speak yet, so they pick a voice or add a key first.
-  const aloudPick = (state) => (canSpeak(state) ? 'replies:voice' : inLive(state) ? 'output:same' : state.macKey ? 'output:mac' : null);
+  const aloudPick = (state) => (inLive(state) ? 'output:same' : canSpeak(state) ? 'replies:voice' : state.macKey ? 'output:mac' : null);
 
   // The Gemini models a call can use, by their real names, and what each is for.
   const callModels = (state) => (state.liveModels ?? []).map((m) => ({ id: m.id, name: m.name, ...(m.trial
