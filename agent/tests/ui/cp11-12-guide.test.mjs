@@ -104,6 +104,25 @@ const FAKE_KEY = 'sk-cp12-GUIDE-0123456789abcdef';
   g.reply({ kind: 'firstlook', text: 'scroll down', would: 'scroll the page down', ms: 0 });
   assert.match(g.$('try-said').textContent, /^I would scroll the page down\..*no AI\. Nothing moved\.$/);
   assert.equal(g.$('try-said').getAttribute('role'), 'status', 'screen readers hear it');
+  const pc = openGuide(); await tick(); pc.reply(state({ step: 0, platform: 'win32' })); await tick(); // the first time it opens
+  assert.deepEqual([...pc.$('tries').querySelectorAll('button')].map((b) => b.textContent), ['“scroll down”', '“next tab”', '“open Notepad”'], 'Windows has no Notes');
+}
+
+// Reading answers aloud needs no key where the computer has a voice of its own: that one speaks until they pick another.
+{
+  const aloud = async (over) => {
+    const g = openGuide();
+    await tick(); g.reply(state({ step: 4, ...over })); await tick();
+    g.sent.length = 0;
+    [...g.$('replies').querySelectorAll('button')].find((b) => /read it aloud/.test(b.textContent)).onclick();
+    return g;
+  };
+  let g = await aloud({ platform: 'win32', tts: 'gemini', macKey: true, macName: 'Windows voice', macVoices: [{ id: 'Microsoft David', name: 'David' }] });
+  assert.deepEqual(g.sent, [{ type: 'ob_tts', provider: 'mac' }]); assert.equal(g.$('fish-form').hidden, true, 'no key is asked for');
+  g = await aloud({ tts: 'gemini', geminiKey: true, macKey: true });
+  assert.deepEqual(g.sent, [{ type: 'ob_replies', mode: 'voice' }], 'one with a key already speaks');
+  g = await aloud({ platform: 'linux', tts: 'gemini' });
+  assert.deepEqual(g.sent, []); assert.equal(g.$('fish-form').hidden, false, 'no voice of its own: the key is asked for');
 }
 
 // CP-11 resume + Classic/Live: a saved step reopens there; picking Live saves it (ob_voicemode) and shows only

@@ -2,7 +2,7 @@
 // the name OpenAI is given in "Sign in with ChatGPT": its terms ask every app to use its own.
 // bundle.sh runs this over the bundles after esbuild: `node rebrand.mjs <file>…`. Each page's words must be found in
 // one of the files, or the build fails (a library update changed them; update the pair here).
-// Only these: the rest of the library's wording, and about.mjs's "Sign-in is shared with GG Coder", stay.
+// Only what a person can meet, also through the AI repeating it: the rest of the library's wording stays.
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -17,6 +17,15 @@ export const REBRAND = [
   ['Authorization: `Bearer ${options.apiKey}`,\n    "User-Agent": GG_CODER_USER_AGENT', 'Authorization: `Bearer ${options.apiKey}`,\n    "User-Agent": "Jarvis"'],
   // A connection's (MCP server's) OAuth callback (@kenkaiiii/ggcoder/mcp).
   ['<p>You can close this tab and return to GG Coder.</p>', '<p>You can close this tab and return to Jarvis.</p>'],
+  // And the name that service shows when it asks whether to let the app in.
+  ['client_name: "GG Coder"', 'client_name: "Jarvis"'],
+  // Hints with an error, and what the AI is told, which it can pass on.
+  ['Check or raise what GG Coder may use at', 'Check or raise what Jarvis may use at'],
+  ['and allow GG Coder through firewall', 'and allow Jarvis through firewall'],
+  ["GG Coder blocked this for the user's safety.", "Jarvis blocked this for the user's safety."],
+  ["GG Coder's tools for working in the user's project.", "Jarvis's tools for working on the user's computer."],
+  ['which GG Coder downloads once', 'which Jarvis downloads once'],
+  ['Manage what GG Coder may use at', 'Manage what Jarvis may use at'],
 ];
 
 /** Rebrands the pages in these files in place; throws naming any page found in none of them. */

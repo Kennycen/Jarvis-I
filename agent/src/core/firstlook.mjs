@@ -5,7 +5,7 @@
 // (c) 2026 Freefall contributors. The full licence text is at the top of instant.mjs, which does the reading.
 import { matchInstant } from './instant.mjs';
 
-export const FIRST_LOOKS = ['scroll down', 'next tab', 'open Notes'];
+export const FIRST_LOOKS = ['scroll down', 'next tab', 'open Notes', 'open Notepad']; // the page shows the one this computer has
 
 /** What Jarvis would do with one of these, and how long reading it took; null for anything else.
  *  @param {unknown} text @param {{ mac?: boolean, now?: () => number }} [o] @returns {{ text: string, would: string, ms: number } | null} */

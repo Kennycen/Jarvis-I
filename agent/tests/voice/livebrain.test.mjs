@@ -5,9 +5,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
-import { createTools } from '../../src/core/tools.mjs';
-import { createLiveBrain, liveDeclarations } from '../../src/voice/livebrain.mjs';
-import { SLOW_TOOLS } from '../../src/core/tools.mjs';
+
+// The screen tools are there on a Mac, and elsewhere once the app says where its helper is; nothing here runs it.
+if (process.platform !== 'darwin') process.env.JARVIS_HANDS ||= 'no-such-helper';
+const { SLOW_TOOLS, createTools } = await import('../../src/core/tools.mjs');
+const { createLiveBrain, liveDeclarations } = await import('../../src/voice/livebrain.mjs');
 
 const noop = async () => {};
 const base = { allowActions: () => true, ui: () => {}, openUrl: noop, onCommitments: noop, showList: noop, fmtWhen: String, commitmentsText: () => '', userName: 'Test' };

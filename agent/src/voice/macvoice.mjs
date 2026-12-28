@@ -24,6 +24,16 @@ export function wavData(b) {
   return Buffer.alloc(0);
 }
 
+/** The samples a second a WAV file has, or null. @param {Buffer} b */
+export function wavRate(b) {
+  for (let i = 12; b.toString('latin1', 0, 4) === 'RIFF' && i + 16 <= b.length;) {
+    const n = b.readUInt32LE(i + 4);
+    if (b.toString('latin1', i, i + 4) === 'fmt ') return b.readUInt32LE(i + 12) || null;
+    i += 8 + n + (n % 2);
+  }
+  return null;
+}
+
 /**
  * The voices in `say -v ?`: the Mac's own language first, then English, then the rest.
  * @param {string} text @param {string} [lang] a locale like 'en-GB'
@@ -46,7 +56,7 @@ export class MacVoice {
   /** @param {any} o */
   constructor({ voice = MAC_DEFAULT_VOICE, say = SAY, onAudio, onEnd, onError, timeout = 30_000 }) {
     this.voice = voice; this.cmd = say; this.onAudio = onAudio; this.onEnd = onEnd; this.onError = onError; this.timeout = timeout;
-    /** @type {{ text: string, child: any, pcm: Buffer | null, started: boolean }[]} */
+    /** @type {{ text: string, child: any, pcm: Buffer | null, rate?: number | null, started: boolean }[]} */
     this.jobs = [];
     this.state = 'open'; this.heard = false;
     /** @type {string | null} */ this.dir = null;
@@ -65,13 +75,16 @@ export class MacVoice {
   abort() { this.close(); }
 
   pump() { for (const j of this.jobs.slice(0, AHEAD)) if (!j.started) this.run(j); }
-  /** @param {{ text: string, child: any, pcm: Buffer | null, started: boolean }} j */
+  /** What makes the sound file; winvoice.mjs has Windows' way. @param {string} file */
+  args(file) { return ['-v', this.voice, '-o', file, '--file-format=WAVE', `--data-format=LEI16@${MAC_RATE}`, '-f', '-']; }
+  get name() { return 'Mac'; }
+  /** @param {{ text: string, child: any, pcm: Buffer | null, rate?: number | null, started: boolean }} j */
   run(j) {
     j.started = true;
     try { this.dir ??= fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-say-')); } catch (e) { return this.fail(e); }
     const file = path.join(this.dir, `${this.n++}.wav`);
     // The words go in through standard input: they're never read as options, and don't show in the process list.
-    const child = j.child = spawn(this.cmd, ['-v', this.voice, '-o', file, '--file-format=WAVE', `--data-format=LEI16@${MAC_RATE}`, '-f', '-'], { stdio: ['pipe', 'ignore', 'pipe'], timeout: this.timeout });
+    const child = j.child = spawn(this.cmd, this.args(file), { stdio: ['pipe', 'ignore', 'pipe'], timeout: this.timeout, windowsHide: true });
     let said = '';
     child.stderr.on('data', (d) => { said += d; });
     child.stdin.on('error', () => {});
@@ -80,15 +93,15 @@ export class MacVoice {
       j.child = null;
       if (this.state === 'done') return;
       let pcm = Buffer.alloc(0);
-      try { pcm = Buffer.from(wavData(fs.readFileSync(file))); fs.rmSync(file, { force: true }); } catch {}
-      if (!pcm.length) return this.fail(new Error(/not found/i.test(said) ? `the Mac voice "${this.voice}" isn't installed any more. Pick another on the Speaking page` : 'the Mac made no sound file'));
+      try { const wav = fs.readFileSync(file); pcm = Buffer.from(wavData(wav)); j.rate = wavRate(wav); fs.rmSync(file, { force: true }); } catch {}
+      if (!pcm.length) return this.fail(new Error(/not found/i.test(said) ? `the ${this.name} voice "${this.voice}" isn't installed any more. Pick another on the Speaking page` : `${this.name === 'Mac' ? 'the Mac' : this.name} made no sound file`));
       j.pcm = pcm;
       this.drain();
     });
     child.stdin.end(j.text);
   }
   drain() {
-    while (this.state !== 'done' && this.jobs[0]?.pcm) { const j = this.jobs.shift(); this.heard = true; this.onAudio?.(j?.pcm); }
+    while (this.state !== 'done' && this.jobs[0]?.pcm) { const j = this.jobs.shift(); this.heard = true; this.onAudio?.(j?.pcm, j?.rate ?? undefined); }
     if (this.state === 'done') return;
     this.pump();
     if (this.state === 'ending' && !this.jobs.length) { this.close(); this.onEnd?.(); }

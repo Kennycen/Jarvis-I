@@ -13,7 +13,7 @@ Update it before every commit.
 |---|---|
 | `apps/desktop/src-tauri` | Shell: Rust (Tauri 2). Windows, tray icon, global keys. `build.rs` compiles the Swift helpers |
 | `apps/desktop/native/macos` | Swift helpers: `hands` (clicking, reading apps), `voice` (microphone, speech), `shared` |
-| `apps/desktop/native/windows` | Their Windows twins in Rust. Kept, not built or tested here |
+| `apps/desktop/native/windows` | Their Windows twins in Rust: `cargo test` in each, on a Windows PC |
 | `apps/desktop/ui` | Plain browser JS: `overlay` (orb, drawings, cards), `visual` (visuals made on the spot, in a sealed window), `panel` (command centre, settings), `onboarding` (first run) |
 | `apps/phone` | The page the phone opens |
 | `apps/website` | The website people download from: Next.js and React, for Vercel. Not part of the app |

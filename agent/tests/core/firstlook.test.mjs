@@ -8,7 +8,7 @@ for (const mac of [true, false]) for (const text of FIRST_LOOKS) {
   const r = firstLook(text, { mac });
   assert.ok(r, text); assert.equal(r.text, text); assert.ok(r.would && Number.isFinite(r.ms) && r.ms >= 0);
 }
-assert.equal(firstLook('scroll down').would, 'scroll the page down'); assert.equal(firstLook('open Notes').would, 'open Notes'); assert.match(firstLook('next tab').would, /next tab/);
+assert.equal(firstLook('scroll down').would, 'scroll the page down'); assert.equal(firstLook('open Notes').would, 'open Notes'); assert.equal(firstLook('open Notepad', { mac: false }).would, 'open Notepad'); assert.match(firstLook('next tab').would, /next tab/);
 let t = 0; assert.equal(firstLook('scroll down', { now: () => (t += 3) }).ms, 3);
 // Only the ones offered: whatever else comes from the page is not read.
 for (const x of ['type hello', 'open https://example.com', '', null, 7]) assert.equal(firstLook(x), null);

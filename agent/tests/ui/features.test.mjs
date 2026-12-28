@@ -16,6 +16,9 @@ const mac = { os: 'mac', snap: true, model: { id: 'x' }, mode: 'background', act
 const win = { ...mac, os: 'win', snap: false, macros: null, private: null };
 const rows = (s) => plain(F.features(s)).flatMap((g) => g.items);
 const by = (s, id) => rows(s).find((x) => x.id === id);
+// Words to try name apps the computer has, and no clicks at the pointer where the helper can't.
+assert.equal(by(mac, 'quick').say, 'Open Safari'); assert.equal(by(win, 'quick').say, 'Open Notepad'); assert.ok(!/click/.test(by(win, 'quick').text));
+assert.match(by(win, 'act').say, /^Open Notepad/); assert.ok(!/Safari|Notes and|Finder/.test(JSON.stringify(rows(win).map((x) => [x.say, x.text]))));
 
 // Groups are the page's tabs, and each is short enough to read at a glance.
 const groups = plain(F.features(mac));

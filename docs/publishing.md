@@ -47,7 +47,7 @@ The owner chose to publish 0.3.0 on 25 December 2026 to try the download on a Ma
 - [ ] A list of every npm and Rust package with its licence, made by a script, and checked by `scripts/check.sh`.
 - [ ] The credits in the app's own About text: Eric Tech, Ken Kai, Freefall, Open-Meteo, GeoNames and the fonts.
 - [ ] A test on a clean Mac: a new user account, the file downloaded with Safari, from the download to the first spoken answer without the Terminal.
-- [ ] Windows was tried on a real PC.
+- [ ] Windows was tried on a real PC. Most of it was, on 27 December 2026; still to try: talking to it with the keys held.
 
 Then:
 

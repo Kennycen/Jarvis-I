@@ -86,7 +86,7 @@ assert.match(words(await setup().go({ why: 'read' })), /word for word/i);
   assert.match(tool.description, /only when they ask/i); assert.match(tool.description, /holding/);
 }
 { // Only the chat and a call have it: background agents, scheduled jobs and other AI apps get their tools elsewhere.
-  const src = fileURLToPath(new URL('../../src/', import.meta.url)), files = fs.readdirSync(src, { recursive: true }).map(String).filter((f) => f.endsWith('.mjs'));
+  const src = fileURLToPath(new URL('../../src/', import.meta.url)), files = fs.readdirSync(src, { recursive: true }).map((f) => String(f).replaceAll('\\', '/')).filter((f) => f.endsWith('.mjs'));
   assert.deepEqual(files.filter((f) => /cameraTool\(\{/.test(fs.readFileSync(path.join(src, f), 'utf8'))).sort(), ['screen/camera.mjs', 'sidekick.mjs']);
   const { toolsFor, OPERATOR_TOOLS, SCREEN_TOOLS } = await import('../../src/agents/agents.mjs');
   assert.ok(![...OPERATOR_TOOLS, ...SCREEN_TOOLS].includes('look_through_camera'));
@@ -94,7 +94,7 @@ assert.match(words(await setup().go({ why: 'read' })), /word for word/i);
 }
 { // On the Mac the camera is opened in one file.
   const mac = fileURLToPath(new URL('../../../apps/desktop/native/macos/', import.meta.url));
-  const files = fs.readdirSync(mac, { recursive: true }).map(String).filter((f) => f.endsWith('.swift'));
+  const files = fs.readdirSync(mac, { recursive: true }).map((f) => String(f).replaceAll('\\', '/')).filter((f) => f.endsWith('.swift'));
   assert.deepEqual(files.filter((f) => /AVCaptureSession\(|for: \.video/.test(fs.readFileSync(path.join(mac, f), 'utf8'))), ['hands/camera.swift']);
   const plist = fs.readFileSync(new URL('../../../apps/desktop/src-tauri/Info.plist', import.meta.url), 'utf8'), rights = fs.readFileSync(new URL('../../../apps/desktop/src-tauri/Jarvis.entitlements', import.meta.url), 'utf8');
   assert.match(plist, /<key>NSCameraUsageDescription<\/key>/); assert.match(rights, /com\.apple\.security\.device\.camera<\/key>\s*<true\/>/, 'without it macOS refuses the camera to a signed app');

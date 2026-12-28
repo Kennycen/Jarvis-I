@@ -205,8 +205,9 @@ if (process.platform !== 'win32') { // Rubbish on the socket doesn't take it dow
 }
 
 assert.equal(cleanClient('claude-code'), 'Claude Code'); assert.equal(cleanClient('cursor-vscode'), 'Cursor'); assert.equal(cleanClient('  my\nagent <b> “x”  '), 'my agent <b> x'); assert.equal(cleanClient(''), 'An unnamed app'); assert.equal(cleanClient(7), 'An unnamed app'); assert.ok(cleanClient('x'.repeat(200)).length <= 40);
-assert.equal(setupFor('claude', '/Applications/Jarvis.app/Contents/MacOS/jarvis'), "claude mcp add --scope user jarvis -- '/Applications/Jarvis.app/Contents/MacOS/jarvis' mcp");
-assert.equal(setupFor('codex', "/A b/it's/jarvis"), "codex mcp add jarvis -- '/A b/it'\\''s/jarvis' mcp");
+if (process.platform === 'win32') assert.equal(setupFor('claude', 'C:\\Users\\Ann Lee\\AppData\\Local\\Jarvis\\jarvis.exe'), 'claude mcp add --scope user jarvis -- "C:\\Users\\Ann Lee\\AppData\\Local\\Jarvis\\jarvis.exe" mcp');
+else assert.equal(setupFor('claude', '/Applications/Jarvis.app/Contents/MacOS/jarvis'), "claude mcp add --scope user jarvis -- '/Applications/Jarvis.app/Contents/MacOS/jarvis' mcp");
+if (process.platform !== 'win32') assert.equal(setupFor('codex', "/A b/it's/jarvis"), "codex mcp add jarvis -- '/A b/it'\\''s/jarvis' mcp");
 assert.deepEqual(JSON.parse(setupFor('cursor', '/x/jarvis')), { mcpServers: { jarvis: { command: '/x/jarvis', args: ['mcp'] } } });
 assert.equal(setupFor('nope', '/x'), null);
 

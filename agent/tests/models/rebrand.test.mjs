@@ -17,7 +17,7 @@ const distJs = (pkg) => {
 };
 
 // Each page's words are still in the libraries as installed (else the build would fail; this says why sooner).
-const libs = distJs('gg-core') + distJs('ggcoder') + distJs('gg-ai');
+const libs = distJs('gg-core') + distJs('ggcoder') + distJs('gg-ai') + distJs('gg-agent');
 for (const [from] of REBRAND) assert.ok(libs.includes(from), `still in the library: ${from}`);
 assert.ok(REBRAND.some(([from, to]) => /signed in to GG Coder/.test(from) && /signed in to Jarvis\./.test(to)), 'the ChatGPT sign-in page');
 assert.ok(REBRAND.some(([from, to]) => /return to GG Coder/.test(from) && /return to Jarvis\./.test(to)), 'a connection\'s sign-in page');
@@ -25,6 +25,9 @@ assert.ok(REBRAND.some(([from, to]) => /return to GG Coder/.test(from) && /retur
 // What OpenAI is told: "Sign in with ChatGPT" asks each app to use its own name.
 assert.ok(REBRAND.some(([from, to]) => from === 'AGENT_NAME = "GG Coder"' && to === 'AGENT_NAME = "Jarvis"'), 'the name in the sign-in');
 assert.ok(REBRAND.some(([from, to]) => /Bearer \$\{options\.apiKey\}/.test(from) && /"User-Agent": GG_CODER_USER_AGENT/.test(from) && /"User-Agent": "Jarvis"/.test(to)), 'and in every request on a ChatGPT plan');
+assert.ok(REBRAND.some(([from, to]) => from === 'client_name: "GG Coder"' && to === 'client_name: "Jarvis"'), 'the name a connected service asks about');
+// Setup's own pages don't name it either: the credits are in the README and LICENSES.
+for (const f of ['index.html', 'onboarding.js']) assert.doesNotMatch(fs.readFileSync(path.join(here, '..', '..', '..', 'apps', 'desktop', 'ui', 'onboarding', f), 'utf8'), /GG Coder/, f);
 // And Jarvis is registered as itself: not under a registration GG Coder made on this computer.
 const side = fs.readFileSync(path.join(here, '..', '..', 'src', 'sidekick.mjs'), 'utf8');
 assert.match(side, /loginChatGPT\(cb, \{ registrationFile: path\.join\(DATA_DIR, 'openai-client\.json'\)/);

@@ -22,6 +22,10 @@ for (const k of Object.keys(env)) if (/_API_KEY$|^JARVIS_HANDS$|^JARVIS_AGENT$/.
 // A hands helper that does nothing and has a stand-in for every key: the real screen and keychain are never used.
 env.JARVIS_HANDS = path.join(home, 'hands.mjs');
 fs.writeFileSync(env.JARVIS_HANDS, `#!${process.execPath}\nconsole.log(JSON.stringify(process.argv[2]?.startsWith('secret-') ? { ok: true, found: true, value: 'FAKE-0123456789abcdef' } : { ok: false, error: 'nothing here' }));`, { mode: 0o755 });
+if (process.platform === 'win32') {
+  const { createSecrets } = await import('../../src/safety/secrets.mjs'), keys = createSecrets({ dataDir: path.dirname(file) });
+  for (const k of ['gemini-tts', 'openai-voice']) await keys.set(k, 'FAKE-0123456789abcdef');
+}
 const child = spawn(process.execPath, ['--import', pathToFileURL(preload).href, SIDEKICK], { env, stdio: ['pipe', 'pipe', 'pipe'] });
 const out = []; let buf = '', err = '';
 child.stderr.on('data', (d) => { err += d; });

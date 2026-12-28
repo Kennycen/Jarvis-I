@@ -18,7 +18,7 @@ assert.deepEqual(await notes.add('Mail', "  Sign emails with 'Best, Sam'  "), { 
 await notes.add('mail.app', 'Keep it short');
 assert.deepEqual(notes.all(), [{ app: 'Mail', notes: ["Sign emails with 'Best, Sam'", 'Keep it short'] }], 'the same app, under its first name');
 assert.deepEqual(saved(), { version: 1, apps: { Mail: ["Sign emails with 'Best, Sam'", 'Keep it short'] } });
-assert.equal(fs.statSync(file).mode & 0o777, 0o600, 'only they can read it');
+if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600, 'only they can read it');
 assert.equal(notes.forApp('Mailspring'), null, 'another app that starts the same gets nothing');
 assert.equal(notes.forApp('MAIL').notes.length, 2);
 assert.equal(createAppNotes(file).forApp('Mail').notes.length, 2, 'read back from the file');

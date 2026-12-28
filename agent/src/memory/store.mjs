@@ -2,6 +2,7 @@
 // Writes are atomic (temp file, fsync, rename) and serialised per file, files are private (0600),
 // and a file that fails to parse is kept aside as *.corrupt-<time> instead of being overwritten.
 import { dataPaths, jarvisDir } from '../platform/datadir.mjs';
+import { replaceFile } from '../platform/replacefile.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, renameSync } from 'node:fs';
 import fs from 'node:fs/promises';
@@ -29,7 +30,7 @@ export function writeJson(file, data, { backup = false } = {}) {
       await fh.close();
     }
     if (backup && existsSync(file)) await fs.copyFile(file, `${file}.bak`).catch(() => {});
-    await fs.rename(tmp, file);
+    try { await replaceFile(tmp, file); } catch (e) { await fs.rm(tmp, { force: true }).catch(() => {}); throw e; }
   };
   const next = (chains.get(file) ?? Promise.resolve()).then(run, run);
   chains.set(file, next.catch(() => {}));

@@ -3,7 +3,7 @@
   const K = window.JarvisKit, { el, thing, setMarks, MEANINGS } = K;
 
   // A number, maybe with a unit: never broken over two rows.
-  const NUMBER = /^\S*\d\S*( \S{1,4})?$/, wide = new Map(); // wide: a value → its longest word, in text sizes
+  const NUMBER = /^\S*\d\S*( \S{1,4})?$/, wide = K.widths = new Map(); // wide: a value → its longest word, in text sizes
   const longest = (v, f) => { if (!wide.has(v)) wide.set(v, Math.max(0, ...v.split(/\s+/).map((q) => K.textW(q, `600 100px ${f}`) / 100))); return wide.get(v); };
   /** Whether a word has too little room in its cell. A Latin one may be hyphenated once, others not at all. */
   const squeezed = (cell) => {

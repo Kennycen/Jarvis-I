@@ -173,7 +173,7 @@
         if (!state?.voice || !vm) return [];
         return [
           { id: 'mic', title: 'Microphone', desc: this.sys.input === false ? 'No microphone found yet. Plug one in.' : 'So you can talk to me.', pane: 'privacy-microphone' },
-          { id: 'voice', title: 'My voice', desc: vm.status === 'error' ? vm.error : vm.status === 'downloading' ? `Downloading ${vm.size}. You can keep going.` : vm.status === 'ready' ? `Speech stays on ${thisPC()}.` : `One-time download, ${vm.size}. Speech stays on this PC.` },
+          { id: 'voice', title: 'Hearing you', desc: vm.status === 'error' ? vm.error : vm.status === 'downloading' ? `Downloading ${vm.size}. You can keep going.` : vm.status === 'ready' ? `Speech stays on ${thisPC()}.` : `One-time download, ${vm.size}. Speech stays on this PC.` },
         ];
       }
       return [
@@ -311,7 +311,7 @@
       setTimeout(() => {
         if (!at('perms')) return;
         const left = perms.rows().filter((r) => perms.status(r.id) !== 'granted').length;
-        if (!isMac()) quip(left === 0 ? 'Already sorted!' : perms.status('mic') === 'denied' ? 'Unblock the mic' : 'Grab my voice!');
+        if (!isMac()) quip(left === 0 ? 'Already sorted!' : perms.status('mic') === 'denied' ? 'Unblock the mic' : 'Get what I need to hear you!');
         else quip(left === 0 ? 'Already sorted!' : left === 1 ? 'Just one to allow' : 'Tap Allow on each one');
       }, 900);
       const tick = async () => {
@@ -392,7 +392,7 @@
       }));
       if (kept) $('ai-version').querySelector('[aria-checked="true"]')?.focus();
       $('ai-lead').textContent = live ? (ai.liveOn() ? `Live talks through ${TTS[ai.liveWith()].name}. Your key is connected, you're set.` : ai.liveWith() === 'openai' ? 'Live talks through OpenAI. Paste an OpenAI API key. Calls are billed to your OpenAI account.' : 'Live talks through Gemini. Paste a Gemini API key, it is free to get.')
-        : ai.mode === 'key' ? 'Pick where your key is from, then paste it.' : "Sign in with an AI account you have. Using GG Coder? You're already in.";
+        : ai.mode === 'key' ? 'Pick where your key is from, then paste it.' : 'Sign in with an AI account you have.';
       // Live needs only its key. With that in, a second AI can be added too, for what's typed.
       const also = live && ai.liveOn();
       const note = !!o || !!state?.planWelcome; // a message says enough: the lines above it make way, so it all fits
@@ -407,7 +407,7 @@
         const busy = ai.busy === p.id;
         const b = el('button', { className: `px prov${p.connected ? ' on' : ''}${busy ? ' busy' : ''}`, type: 'button' },
           el('span', { textContent: p.name }), led(p.connected ? 'on' : busy ? 'busy' : ''),
-          el('small', { textContent: busy ? ai.waitText() : p.connected ? 'Connected' : p.here ? 'Found on this Mac: one click' : p.id === 'openai' ? 'Uses your Plus or Pro plan' : p.company }));
+          el('small', { textContent: busy ? ai.waitText() : p.connected ? 'Connected' : p.here ? `Found on ${isMac() ? 'this Mac' : thisPC()}: one click` : p.id === 'openai' ? 'Uses your Plus or Pro plan' : p.company }));
         if (p.id === 'openai' && !busy && !p.connected) b.setAttribute('aria-label', 'Continue with ChatGPT. Uses your Plus or Pro plan');
         if (busy) b.setAttribute('aria-label', `${p.name}: ${ai.waitText()}. Click to cancel.`);
         b.onclick = () => (busy ? ai.cancel() : ai.login(p));
@@ -573,7 +573,7 @@
   const TTS = {
     gemini: { name: 'Gemini', link: 'https://aistudio.google.com/apikey', get: 'Get a free key', note: 'Reading my answers aloud is billed to your own Google AI Studio account.', send: 'ob_geminikey' },
     openai: { name: 'OpenAI', link: 'https://platform.openai.com/api-keys', get: 'Get a key', note: "Billed to your own OpenAI account. A ChatGPT plan doesn't cover it.", send: 'ob_openaikey' },
-    mac: { name: 'Mac voice' }, // free, no key
+    mac: { name: 'Mac voice' }, // free, no key; state.macName has its name on Windows
     fish: { name: 'Fish Audio', link: FISH_URL, get: 'Get a free key (affiliate link)', note: 'Reading my answers aloud is billed to your own Fish Audio account.', send: 'ob_fishkey' },
     voicestudio: { name: 'VoiceStudio', local: true },
   };
@@ -627,7 +627,7 @@
       const saved = replies.hasKey();
       if (!saved || mode !== 'voice') replies.changing = false;
       showRow($('tts-row'), mode === 'voice');
-      look.radios('tts', Object.entries(TTS).filter(([id]) => id !== 'mac' || state?.macKey).map(([id, x]) => [id, x.name]), replies.tts(), replies.provider);
+      look.radios('tts', Object.entries(TTS).filter(([id]) => id !== 'mac' || state?.macKey).map(([id, x]) => [id, id === 'mac' ? state.macName ?? x.name : x.name]), replies.tts(), replies.provider);
       // VoiceStudio: ready (and its engine), or exactly why not.
       const vs = t.local && state?.tts === replies.tts() ? state?.studio : null;
       showRow($('studio-row'), mode === 'voice' && !!t.local);
@@ -676,6 +676,8 @@
     choose(id) {
       if (replies.mode() === id && (id === 'text' || state?.replies === 'voice')) return;
       replies.pick = id; $('fish-error').hidden = true;
+      // No key yet: this computer's own voice is free and speaks at once. Another can be picked under it.
+      if (id === 'voice' && state?.macKey && !replies.prov && !replies.hasKey() && !TTS[replies.tts()].local) return replies.provider('mac');
       if (id === 'text' || replies.hasKey() || TTS[replies.tts()].local) {
         if (state?.replies === id) quip(id === 'text' ? 'Text it is!' : 'Voice it is!');
         send({ type: 'ob_replies', mode: id });
@@ -830,7 +832,7 @@
     tryLabel() {
       const k = state?.keys, vm = state?.voiceModel; if (!k) return;
       const tl = $('try-label');
-      if (!isMac() && vm && vm.status !== 'ready') tl.replaceChildren(vm.status === 'downloading' ? `Try it once my voice has downloaded (${pctOf(vm)}%).` : 'Download my voice in step 2 to try it.');
+      if (!isMac() && vm && vm.status !== 'ready') tl.replaceChildren(vm.status === 'downloading' ? `Try it once the download is done (${pctOf(vm)}%).` : 'Get “Hearing you” in step 2 to try it.');
       // Once talking worked, the next try teaches drawing (circle something while holding the keys).
       else if (canCircle() && keys.heard && !keys.drew) tl.replaceChildren('Now hold ', capsEl(capsFor(k.talk)), ' and circle something as you ask');
       // Wayland: a button stands in for the talk shortcut, which may not be bound yet.
@@ -1361,12 +1363,12 @@
 
   // "See it work first": the agent reads one of these as it would a real command, and only says what it would do
   // (core/firstlook.mjs). Needs no AI, key or permission.
-  const FIRST_LOOKS = ['scroll down', 'next tab', 'open Notes'];
-  $('tries').replaceChildren(...FIRST_LOOKS.map((text) => {
+  const firstLooks = () => $('tries').replaceChildren(...['scroll down', 'next tab', state?.platform === 'win32' ? 'open Notepad' : 'open Notes'].map((text) => {
     const b = el('button', { className: 'px chord', type: 'button' }, el('span', { className: 'px cap', textContent: `“${text}”` }));
     b.onclick = () => send({ type: 'ob_firstlook', text });
     return b;
   }));
+  firstLooks();
   const onFirstLook = (m) => {
     $('try-said').textContent = `I would ${m.would}. Understood ${m.ms < 1 ? 'in under 1 ms' : `in ${m.ms} ms`}, with no AI. Nothing moved.`;
     act('hype');
@@ -1407,7 +1409,7 @@
   });
 
   const ALL = [
-    { name: 'welcome', enter: 'drop', next: "Let's go", onEnter: () => { look.render(); setTimeout(() => { if (at('welcome')) { act('wave'); quip('Hi there!'); } }, 650); } },
+    { name: 'welcome', enter: 'drop', next: "Let's go", onEnter: () => { look.render(); firstLooks(); setTimeout(() => { if (at('welcome')) { act('wave'); quip('Hi there!'); } }, 650); } },
     // Windows: the voice download is optional, so it can be skipped.
     { name: 'perms', enter: 'materialize', next: 'Continue', onEnter: perms.enter, onLeave: perms.leave, ready: () => perms.done(), get skip() { return !isMac(); } },
     // Why the model matters (Jarvis isn't a chatbot): read before picking one.
@@ -1567,7 +1569,7 @@
       whoGets: { lines: [['screen', 'Your questions and screen pictures', 'Go to Google, when you ask something.'], ['voice', 'Your voice', `It stays on this ${win ? 'computer' : 'Mac'}.`],
         ...(q.get('replies') === 'voice' ? [['replies', 'Answers read aloud', 'They go to OpenAI, to be read out.'], ['phone', 'Recordings from your phone', 'They go to Google, to turn them into text.']] : []),
         ['web', 'What I look up on the web', 'Goes to the search engine and to the sites I open for you.']].map(([id, title, text]) => ({ id, title, text })) },
-      macKey: !win, macVoice: 'Daniel', macVoices: [{ id: 'Daniel', name: 'Daniel · British English' }, { id: 'Samantha', name: 'Samantha · American English' }],
+      macKey: true, macName: win ? 'Windows voice' : 'Mac voice', macVoice: win ? 'Microsoft David' : 'Daniel', macVoices: win ? [{ id: 'Microsoft David', name: 'David · American English' }, { id: 'Microsoft Zira', name: 'Zira · American English' }] : [{ id: 'Daniel', name: 'Daniel · British English' }, { id: 'Samantha', name: 'Samantha · American English' }],
       geminiVoices: [['Zephyr', 'Bright'], ['Puck', 'Upbeat'], ['Charon', 'Informative'], ['Kore', 'Firm']].map(([id, style]) => ({ id, style })),
       keys: q.get('platform') === 'win32' ? { talk: ['control', 'option'], write: ['control', 'shift'], summon: 'Control+Shift+KeyS', snap: 'Control+Shift+KeyA' } : { talk: ['control', 'option'], write: win ? ['control', 'shift'] : ['option', 'command'], summon: 'Control+Alt+KeyS', snap: 'Control+Alt+KeyA' }, connected: null,
       voiceModel: win ? { status: q.get('model') || 'missing', done: q.get('model') === 'downloading' ? 281601575 : 0, total: 670479942, error: q.get('model') === 'error' ? 'Download failed. Check your internet.' : null, size: '670 MB' } : null,
@@ -1679,7 +1681,7 @@
           for (let i = 0; i < words.length; i += 3) { t += 70 + ((i * 37) % 90); reply({ kind: 'chat', e: { type: 'text', text: (i ? ' ' : '') + words.slice(i, i + 3).join(' ') } }, t); }
           reply({ kind: 'chat_turn', n, total: 4, lead: lead.replace('[wave] ', ''), question, hint }, t + 250);
         }
-      } else if (m.type === 'ob_firstlook') { reply({ kind: 'firstlook', text: m.text, would: m.text === 'scroll down' ? 'scroll the page down' : m.text === 'next tab' ? 'press the keys for the next tab' : 'open Notes', ms: 0 });
+      } else if (m.type === 'ob_firstlook') { reply({ kind: 'firstlook', text: m.text, would: m.text === 'scroll down' ? 'scroll the page down' : m.text === 'next tab' ? 'press the keys for the next tab' : m.text, ms: 0 });
       } else if (m.type === 'ob_showcase') {
         // A card a beat, then done (&showcase=fail: it can't draw).
         clearTimeout(showcase.at); showcase.n = 0;

@@ -83,7 +83,8 @@ checks that nothing overlaps or is cut off. What's wrong goes back to the AI onc
 | `voice/geminiduplex.mjs`, `voice/stopwords.mjs` | "Listen while I talk": Google's full-duplex voice made to look like an ordinary Gemini call, with that call as the way back. The second knows a spoken "stop" |
 | `core/limits.mjs`, `core/outage.mjs` | an AI that can't answer. The first picks the next model (backups); the second only tells the user it is out of credit or usage, until it works again |
 | `core/firstlook.mjs` | the welcome page's demo: reads an instant command and says what it would do |
-| `voice/macvoice.mjs` | the Mac's own voice (`say`) |
+| `voice/macvoice.mjs`, `voice/winvoice.mjs` | the Mac's own voice (`say`), and Windows' (`jarvis-voice --say`), which takes its place in the settings |
+| `platform/replacefile.mjs`, `platform/winfolders.mjs` | Windows: replacing a file another program has open, and where OneDrive keeps the Desktop and Documents |
 | `core/turnclock.mjs` | where a request's time went (pictures, tools, the AI), for the `timing` lines |
 | `bench/everyday.mjs` | 25 everyday requests to a real AI, scored, with tools that only pretend; `--old=` puts an older copy beside it |
 | `bench/coding.mjs` | eight small Python tasks to a real AI through Jarvis's own instructions; the code is run in a sealed box and counted as right, wrong or broken |

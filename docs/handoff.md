@@ -29,7 +29,7 @@ merged, and the old branches were deleted on 26 December 2026. A test build make
 | 7f | The camera | built and installed (25 December); the owner tried it and says it works (the log shows one look with the real camera). Still to try: a barcode, small print, and looking through it in a call |
 | 7g | Actions that are right | done and merged: a test of clicking and typing (4 of 10 before, 10 of 10 after), and the fixes. Reviewed and fixed; the tries by hand were skipped. Next: prove that a whole task worked |
 | 7h | Dragging, sharing questions and done checks | done, merged and installed: three ideas from Freefall, rebuilt. The clicking test in Drive gave 12 of 13; the drag has a likely fix that wasn't tried, because the owner chose to stop testing here |
-| 8 | Website, installers, licence check and the first download | the website is live and 0.3.0 is published. Automatic updates (0.3.1) are merged and tried on a Mac and on GitHub's Windows PC. 0.3.1 is published (26 December). Next: 0.3.2, the first real update for people who have it ([how](publishing.md)), with the Gemini fixes of 27 December once the owner finds them stable. The open points of the licence check are listed there |
+| 8 | Website, installers, licence check and the first download | the website is live and 0.3.0 is published. Automatic updates (0.3.1) are merged and tried on a Mac and on GitHub's Windows PC. 0.3.1 is published (26 December). 0.3.2, the first real update for people who have it, has the Gemini and Windows fixes of 27 December: tagged, and a draft until the owner publishes it ([how](publishing.md)). Windows users need it: the voice download of 0.3.1 is broken. The open points of the licence check are listed there |
 
 The plans and designs of finished work, and the older log, are in git history. To read them: `git log --stat -- docs`, then `git show <commit>^:<file>`.
 
@@ -147,7 +147,7 @@ scripts/check.sh
   helper stopped, but the shell and agent were still running over 15 seconds later; a normal stop signal ended them. "Quit Jarvis" in
   the menu takes another path (`app.exit(0)`) and wasn't tried. Cause not looked for yet; it may hold up a restart of the Mac.
 
-- Windows and Linux code exists but isn't built or tested here.
+- Linux code exists but isn't built or tested here. Windows was built and tried on the owner's PC (27 December); what wasn't tried is in the log.
 - **`send_message` was only tried against a stand-in app.** Try it first with a message to yourself. It relies on Messages
   naming its window after the open chat and on WhatsApp showing the name at the top; if that's wrong it stops, it doesn't send.
 - `work_on_file` can't make mp3 or xlsx files, make a PDF smaller, or open mkv, avi, webm and old Office files (.xls, .ppt).
@@ -194,8 +194,8 @@ scripts/check.sh
 - Private mode refuses the usual macOS shortcuts that leave an app, but not ones the user made themselves.
   An unmasked file exists for a moment in the user's own temp folder, before its name is given to anyone.
 - Windows and Linux have no masking and no Private mode. The setup guide says so there and the picker isn't shown.
-- The Windows helper has the modes too, but only its rules (`logic.rs`) are tested. `act.rs` compiles for Windows (checked from the Mac, 25 December); the
-  voice helper and the shell can only be checked on Windows. It pauses in Drive only between steps, `click_at` doesn't check what is under the spot, and
+- The Windows helper has the modes too, but only its rules (`logic.rs`) are tested. `act.rs` passed its
+  own try against a real Notepad (`jarvis-hands --smoke`, 27 December). It pauses in Drive only between steps, `click_at` doesn't check what is under the spot, and
   Return in a dialog doesn't check which button it presses.
 - Apps that don't say what has the keyboard can't be checked for "Return sends". The list of chat apps covers the usual ones.
 - **OpenAI's voices, Live calls and phone notes were never tried against the real service**: there was no key to test with.
@@ -203,13 +203,28 @@ scripts/check.sh
 - OpenAI switches off `tts-1` and `gpt-4o-mini-tts` on 6 January 2027 and `gpt-realtime` on 20 January 2027. Jarvis uses
   `gpt-realtime-2.1`, `gpt-realtime-2.1-mini` and `gpt-transcribe` (names in `voice/realtime.mjs`, `phone/transcribe.mjs`).
 - A dropped OpenAI Live call can't be resumed, as a Gemini one can. It ends and offers Classic. OpenAI also ends one after an hour.
-- The Mac's own voice reads every language with the accent of the voice picked.
+- The Mac's and Windows' own voices read every language with the accent of the voice picked.
 - `npm audit` lists 8 library problems with no safe fix yet: `linkedom` with `htmlparser2` and `domutils` (through ggcoder), and `c8`'s, which is only used for
   tests. The others, with the critical one for Windows (`cross-spawn`), were fixed on 25 December.
 
 ## Log
 
 Only the newest work. Older entries were taken out on 26 December 2026 and are in git history: `git show eef1c49:docs/HANDOFF.md`.
+
+### 2026-12-27: Windows, on a real PC
+
+The owner couldn't install the voice on Windows, missed a speaking voice, and saw the name "GG Coder". Jarvis was built, installed and tried on their Windows 11 PC for the first time.
+
+- **The voice download failed for everyone.** The author of the speech model rewrote its history, so the version we pinned was gone (404), and Jarvis blamed the internet. It is
+  taken from a tag now, with two older places behind it (`MODEL.bases` in `voicemodel.mjs`), the same files by SHA-256. **0.3.1 on Windows can't be fixed without an update.** A copy of our own would keep this from happening again.
+- **Windows speaks with its own voices:** `say.rs` in the voice helper and `winvoice.mjs`. Free, no key. Its id is `mac` everywhere in the settings; `macName` has the name to show. Without a key, "read it aloud" in the setup guide picks the computer's own voice, on the Mac too.
+- **"GG Coder"** is the app the agent framework comes from; the texts that named it are gone. The credits stay.
+- **Settings could get lost:** Windows refuses to replace a file another program has open. `replacefile.mjs` tries again for 3.6 s.
+- **OneDrive has the Desktop and Documents on many PCs** (`winfolders.mjs`). "Open my desktop" and the AI know it now, and deleting all of OneDrive, or `%USERPROFILE%`, is blocked.
+- **All agent tests pass on Windows;** 17 files failed before. One was a real mistake: words in a visual were measured before the font was in, which cut long Arabic words.
+- **Tried in the installed app:** the setup guide, the download (22 s), the Windows voice, typed questions with Claude, a picture of the screen, "open Notepad", and typing into it after a yes.
+  **Not tried:** holding the talk keys and speaking, the wake word, circling, a Live call, the phone, an update to a next version, Windows 10, and a PC with two screens.
+- **0.3.2** has this and the Gemini fixes. The owner approved it on 27 December. Pushing the tag makes a draft on GitHub; people get it once the owner presses Publish ([how](publishing.md)). The Gemini fixes were made on a Mac and not tried again there in this build.
 
 ### 2026-12-27: Gemini gets tasks right more often
 
@@ -261,6 +276,6 @@ The owner found Gemini, in Live calls and in Classic, much less accurate than Cl
   Jarvis runs: every program was replaced.
 - **Tried on a Mac** with two throwaway copies and a stand-in agent: 0.3.0 found 0.3.1, replaced itself and restarted. A changed file and an old version sold as new were both refused. Not tried: the
   Update button by hand, and a download from GitHub (both need a release after 0.3.1).
-- **The key is on GitHub.** The Mac and Windows files of the test build passed the release's own check. 12 of 202 agent test files fail on Windows, the same 12 as for 0.3.0; nobody has looked into them yet.
+- **The key is on GitHub.** The Mac and Windows files of the test build passed the release's own check. The agent tests that failed on Windows were fixed on 27 December.
 - **A fixed Mac certificate for releases.** The owner first left it out, then asked for it the same day, so people allow permissions once. It is new and only for releases
   ([where it is](publishing.md#updates)). Not proven on a real update yet: 0.3.2 will show it. If a permission is lost anyway, Jarvis says to remove it from the list and add it again.

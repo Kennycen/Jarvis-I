@@ -9,6 +9,7 @@ import path from 'node:path';
 import { redactKeys } from '../core/diagnostics.mjs';
 import { BLOCK, checkFetch, checkRead, checkSkill } from '../safety/safety.mjs';
 import { jarvisRoot } from '../memory/store.mjs';
+import { replaceFile } from '../platform/replacefile.mjs';
 
 export const SKILLS_DIR = path.join(jarvisRoot(), 'Skills');
 export const MAX_SKILLS = 60, MAX_STEPS = 6000, MAX_DESC = 200;
@@ -128,7 +129,7 @@ export async function saveSkill({ name, description, steps }) {
   await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
   const tmp = `${file}.${process.pid}.${randomBytes(3).toString('hex')}.tmp`;
   await fs.writeFile(tmp, skillText({ name: oneLine(name, 60), description: desc, steps: body }), { mode: 0o600 });
-  await fs.rename(tmp, file);
+  await replaceFile(tmp, file);
   return { slug, name: oneLine(name, 60), description: desc, path: file, created: !had };
 }
 

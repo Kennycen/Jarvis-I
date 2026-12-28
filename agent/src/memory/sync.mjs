@@ -12,6 +12,7 @@ import fs from 'node:fs/promises';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { replaceFile } from '../platform/replacefile.mjs';
 
 export const SUBDIR = 'Jarvis Sync';
 export const OLD_SUBDIR = 'Roamies Sync'; // a folder set up before the rename
@@ -217,7 +218,7 @@ export async function writeOwn(dir, device, data, key) {
   await fs.mkdir(sub, { recursive: true });
   const file = path.join(sub, `${device}.json`), tmp = path.join(sub, `.${device}.${randomBytes(3).toString('hex')}.tmp`);
   await fs.writeFile(tmp, JSON.stringify({ version: 1, device, enc: seal(key, data, device) }), { mode: 0o600 });
-  await fs.rename(tmp, file);
+  await replaceFile(tmp, file);
   return file;
 }
 

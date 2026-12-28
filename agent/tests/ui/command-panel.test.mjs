@@ -179,6 +179,7 @@ assert.deepEqual(last(), ['liveprovider:openai', 'voicemode_live'], 'the call go
 view.update({ ...full, model: { provider: 'openai', id: 'g', name: 'GPT' }, providers: [{ id: 'openai', label: 'OpenAI', on: true, signedIn: true, models: [{ id: 'g', name: 'GPT' }] }] });
 assert.match($('#cmd-model-hint').textContent, /Using ChatGPT plan/); assert.equal($('#cmd-usage').hidden, false);
 click('#cmd-usage'); assert.deepEqual(last(), ['usage:openai']);
+view.update({ ...full, os: 'win' }); assert.match($('.cmd-try').textContent, /Open Notepad/); assert.ok(!/Safari/.test($('.cmd-try').textContent), 'Windows has no Safari');
 view.update(full); assert.equal($('#cmd-usage').hidden, true);
 click('.cmd-now button'); assert.deepEqual(last(), ['new']);
 view.update({ ...full, busy: true, busySince: Date.now(), status: { state: 'busy', text: 'Opening Safari' } });

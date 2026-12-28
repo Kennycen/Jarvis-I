@@ -244,7 +244,7 @@ assert.match(agentSystem('maker', { dir: '/x', returns: 'answer' }), /report is 
   const children = [], events = [], opened = [], revealed = [];
   const fork = (runner, args, opts) => {
     const c = new EventEmitter();
-    Object.assign(c, { runner, opts, sent: [], connected: true, signals: [], send(m) { c.sent.push(m); }, kill(sig) { c.signals.push(sig); if (sig === 'SIGTERM' && !c.stubborn) setImmediate(() => c.emit('close', null, sig)); } });
+    Object.assign(c, { runner, opts, sent: [], connected: true, signals: [], send(m) { c.sent.push(m); if (m.t === 'stop' && process.platform === 'win32' && !c.stubborn) setImmediate(() => c.emit('close', 0, null)); }, kill(sig) { c.signals.push(sig); if (sig === 'SIGTERM' && !c.stubborn) setImmediate(() => c.emit('close', null, sig)); } });
     children.push(c);
     return c;
   };
@@ -354,7 +354,9 @@ assert.match(agentSystem('maker', { dir: '/x', returns: 'answer' }), /report is 
   await mgr.start({ type: 'organizer', title: 'Tidy', brief: 'Tidy Downloads.' });
   await assert.rejects(mgr.start({ type: 'maker', title: 'Four', brief: 'x' }), /3 agents are already working, and 3 at once is the most/);
   assert.ok(mgr.stop(b.id));
-  assert.deepEqual(children[1].signals, ['SIGTERM']);
+  // Windows has no signal a program can answer to: there it's asked over its channel.
+  const WIN = process.platform === 'win32', politely = (c) => (WIN ? c.sent.some((m) => m.t === 'stop') && !c.signals.length : c.signals.join() === 'SIGTERM');
+  assert.ok(politely(children[1]));
   await tick();
   assert.equal(mgr.get(b.id).state, 'stopped');
   assert.equal(lastOf('gone').agent.id, b.id);
@@ -367,9 +369,9 @@ assert.match(agentSystem('maker', { dir: '/x', returns: 'answer' }), /report is 
   h.stubborn = true;
   T += 61_000; t.emit('message', { t: 'beat' });
   mgr.check();
-  assert.deepEqual(h.signals, ['SIGTERM']);
+  assert.ok(politely(h));
   await new Promise((r) => setTimeout(r, 3100));
-  assert.deepEqual(h.signals, ['SIGTERM', 'SIGKILL'], 'killed for good after 3 s');
+  assert.deepEqual(h.signals, WIN ? ['SIGKILL'] : ['SIGTERM', 'SIGKILL'], 'killed for good after 3 s');
   h.emit('close', null, 'SIGKILL'); await tick();
   assert.equal(mgr.get(children[2].sent[0].agent.id).reason, 'Froze (no heartbeat for a minute)');
   t.emit('message', { t: 'tick' });

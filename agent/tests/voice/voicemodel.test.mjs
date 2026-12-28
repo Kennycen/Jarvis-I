@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { downloadModel, isReady, totalBytes } from '../../src/voice/voicemodel.mjs';
+import { MODEL, downloadModel, isReady, totalBytes } from '../../src/voice/voicemodel.mjs';
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-model-test-'));
 process.on('exit', () => fs.rmSync(TMP, { recursive: true, force: true }));
@@ -16,7 +16,7 @@ let requests = [], cutAfter = null, corrupt = false;
 const server = http.createServer((req, res) => {
   const body = files[req.url.slice(1)];
   requests.push({ url: req.url, range: req.headers.range });
-  if (!body) { res.writeHead(404).end(); return; }
+  if (!body) { res.writeHead(req.url === '/missing.bin' ? 500 : 404).end(); return; }
   const from = Number(/bytes=(\d+)-/.exec(req.headers.range ?? '')?.[1] ?? 0);
   const slice = body.subarray(from);
   res.writeHead(from ? 206 : 200, { 'content-length': slice.length });
@@ -26,7 +26,7 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const model = {
   id: 'test-model',
-  base: `http://127.0.0.1:${server.address().port}/`,
+  bases: [`http://127.0.0.1:${server.address().port}/`],
   files: Object.entries(files).map(([name, b]) => ({ name, size: b.length, sha256: sha(b) })),
 };
 const opts = { model, retryDelay: 1 };
@@ -73,7 +73,19 @@ await downloadModel(dir2, opts);
 fs.truncateSync(path.join(dir2, 'vocab.txt'), 3);
 assert.equal(isReady(dir2, model), false);
 
-// Stopping reports 'aborted'; a missing file is a network error after retries.
+// One place no longer has it (what happened in December 2026): the next one is used at once, for every file.
+{
+  requests = [];
+  const moved = { ...model, bases: [`${model.bases[0]}old/`, model.bases[0]] }, dir4 = path.join(TMP, 'moved');
+  await downloadModel(dir4, { ...opts, model: moved, retries: 0 });
+  assert.equal(isReady(dir4, moved), true);
+  assert.deepEqual(requests.map((r) => r.url), ['/old/enc.onnx', '/enc.onnx', '/vocab.txt']);
+  // In none of them: said as what it is, not as a problem with their internet.
+  await assert.rejects(downloadModel(path.join(TMP, 'gone'), { ...opts, model: { ...model, bases: [moved.bases[0]] }, retries: 3 }), (e) => e.code === 'gone');
+  assert.ok(MODEL.bases.length > 1 && MODEL.bases.every((b) => /^https:\/\/huggingface\.co\/.+\/$/.test(b)));
+}
+
+// Stopping reports 'aborted'; a server that keeps failing is a network error after retries.
 const ac = new AbortController(); ac.abort();
 await assert.rejects(downloadModel(path.join(TMP, 'd'), { ...opts, signal: ac.signal }), (e) => e.code === 'aborted');
 await assert.rejects(downloadModel(path.join(TMP, 'e'), { ...opts, model: { ...model, files: [{ name: 'missing.bin', size: 5, sha256: 'x' }] }, retries: 1 }), (e) => e.code === 'network');

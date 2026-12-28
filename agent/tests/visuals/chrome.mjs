@@ -1,6 +1,6 @@
 // Runs visuals in the Chrome that is installed, without a window, and gives back what a probe found in each: for the
 // kit's tests, which are about what really fits on a page. Several run in one Chrome, each in a frame of its own size.
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import os from 'node:os';
@@ -17,9 +17,29 @@ export const KIT = list('KIT'), CSS = list('CSS');
 
 const window = { Jarvis: {} };
 vm.runInNewContext(ui('frame.js'), { window });
+// The app gives the page its own fonts; these tests go by the computer's. Windows' Arabic is too wide for that, so there the
+// page gets the app's Arabic one.
+const FONTS = process.platform !== 'win32' ? '' : [...host.matchAll(/\['([^']+)', '([^']+)', '([^']*)'\]/g)].filter(([, name]) => name === 'Jarvis Arabic').map(([, name, file, more]) => `@font-face{font-family:"${name}";src:url(data:font/woff2;base64,${readFileSync(new URL(`../../../apps/desktop/ui/shared/fonts/${file}.woff2`, import.meta.url)).toString('base64')}) format("woff2");${more}}`).join('');
+/** Ends Chrome with everything it started, and removes its folder. Windows keeps files locked until the last one is gone,
+ *  and a while after: a folder that stays then is only a leftover in the temp folder. @param {any} chrome @param {string} dir */
+export async function endChrome(chrome, dir) {
+  if (chrome?.pid && chrome.exitCode === null) {
+    const gone = new Promise((r) => { chrome.on('close', r); });
+    if (process.platform === 'win32') { try { execFileSync('taskkill', ['/PID', String(chrome.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { chrome.kill('SIGKILL'); } } else chrome.kill('SIGKILL');
+    await gone;
+  }
+  for (let n = 0; ; n++) {
+    try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); return; } catch (e) {
+      if (process.platform !== 'win32') throw e;
+      if (n >= 10) return;
+      await new Promise((r) => { setTimeout(r, 200); });
+    }
+  }
+}
+
 /** The sealed page for a program, with a probe run after it. probe: the text of an async function; its result comes back. */
 export function pageFor(program, { lang = 'en', reduced = false, probe = 'async () => null' } = {}) {
-  const html = window.Jarvis.visualFrame.page({ kit: KIT.map(ui).join('\n'), css: CSS.map(ui).join('\n'), program, lang, reduced, fonts: '' });
+  const html = window.Jarvis.visualFrame.page({ kit: KIT.map(ui).join('\n'), css: CSS.map(ui).join('\n'), program, lang, reduced, fonts: FONTS });
   const ask = `<script>(async () => { let r; try { await JarvisKit.checked; r = { ok: await (${probe})() }; } catch (e) { r = { error: String(e && e.stack || e) }; } parent.postMessage({ probe: r }, '*'); })();</script>`;
   return html.replace('</body>', () => `${ask}</body>`);
 }
@@ -45,9 +65,8 @@ async function openIn(serve) {
     });
   } finally {
     clearTimeout(late);
-    if (chrome?.pid) { const gone = new Promise((r) => { chrome.on('close', r); }); chrome.kill('SIGKILL'); await gone; }
     server?.closeAllConnections(); server?.close();
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    await endChrome(chrome, dir);
   }
 }
 

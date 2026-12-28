@@ -910,7 +910,7 @@
   // With calls on, what they type has no voice of its own: it's read aloud in the call's, or not. Two voices from before
   // stay until they say so (the other one can be free, or another account's).
   function typedRows(C) {
-    const on = state.replies === 'voice', two = on && !state.voiceSame, other = state.tts === 'gemini' ? state.geminiVoice : state.tts === 'mac' ? 'the Mac voice' : TTS_NAMES[state.tts];
+    const on = state.replies === 'voice', two = on && !state.voiceSame, other = state.tts === 'gemini' ? state.geminiVoice : state.tts === 'mac' ? `the ${state.macName ?? 'Mac voice'}` : TTS_NAMES[state.tts];
     return [
       toggle('Also read aloud when you type', `When you type instead of calling, I write my answer. With this on, you hear it too${two ? '' : ', in the same voice'}.`, on, () => act(on ? 'replies:text' : C.aloudPick(state)), 'aloud'),
       two ? el('p', { className: 'why wrap' }, `My answers are still read aloud by ${other}. `, link('Use the call voice', () => act('output:same'), { k: 'onevoice' })) : null,
@@ -942,7 +942,7 @@
           fish.length ? el('p', { className: 'sub', textContent: 'Fish Audio voice model' }) : null,
           fish.length ? cards('Fish Audio voice model', fish, state.fishModel, (x) => act(`fishmodel:${x}`), 'fishmodel') : null,
           fish.length && state.fishFree ? el('p', { className: 'why wrap late', textContent: "No credit left, so it's on Fish's free tier." }) : null,
-          tts === 'mac' ? el('p', { className: 'why wrap', textContent: 'Get more and better Mac voices in System Settings → Accessibility → Spoken Content → System Voice.' }) : null,
+          tts === 'mac' ? el('p', { className: 'why wrap', textContent: state.os === 'win' ? 'Add more voices in Windows: Settings → Time & language → Speech → Add voices. Then open this page again.' : 'Get more and better Mac voices in System Settings → Accessibility → Spoken Content → System Voice.' }) : null,
           local ? el('p', { className: 'sub', textContent: 'How much it speaks' }) : null,
           local ? picks('How much it speaks', [['short', 'Short'], ['medium', 'Medium'], ['full', 'Everything']], state.voice?.studioSpeak ?? 'short', (x) => act(`studiospeak_${x}`), 'studiospeak') : null,
           local ? el('p', { className: 'why wrap', textContent: 'VoiceStudio is slow. The full answer always shows as text.' }) : null,
@@ -1153,7 +1153,7 @@
     return group('Link a phone', null, null,
       el('div', { className: 'qrrow' }, qr, el('ol', { className: 'steps' },
         el('li', { textContent: "Point your phone's camera at the code and open the link." }),
-        el('li', { textContent: "The first time, your phone warns the connection isn't private. That's expected: this Mac made its own certificate. Tap Show Details, then Visit Website (on Android: Advanced, then Proceed)." }),
+        el('li', { textContent: "The first time, your phone warns the connection isn't private. That's expected: this computer made its own certificate. Tap Show Details, then Visit Website (on Android: Advanced, then Proceed)." }),
         el('li', { textContent: 'Tap Link this phone. To keep it handy, add the page to your Home Screen.' }))),
       el('p', { className: 'hint', textContent: `No camera? Open ${p.pairing.url.split('/?')[0]} on the phone and type the code ${p.pairing.code}. It works until ${until}.` }),
       el('div', { className: 'links' }, link('New code', () => act('phone:code'), { k: 'phone:code' })));
@@ -1168,7 +1168,7 @@
             { off: 'Everything beside your cursor, as usual.', spread: 'Everything in the notch, widening sideways.', drop: state.notchReal ? 'Everything in a capsule that drops from the notch.' : 'Everything in a capsule at the top of the screen.' })) : null,
         state.gameMode != null ? toggle('Game mode', 'In a fullscreen game, I move to a panel at the edge of the screen.', state.gameMode, () => act('gamemode'), 'gamemode') : null,
         toggle('Allow file edits and commands', 'Clicking and typing in apps goes by the mode, not by this.', state.actions, () => act('actions'), 'actions'),
-        state.actions ? toggle('Skip Allow prompts', 'Go ahead without most questions, also when a step needs your mouse. Deleting in Outlook, Mail, Gmail, Notes and Finder goes ahead when it can be undone. I still ask before I send, pay, quit, delete for good or type a password.', state.skipAllow, () => act('skipallow'), 'skipallow') : null,
+        state.actions ? toggle('Skip Allow prompts', `Go ahead without most questions, also when a step needs your mouse. ${state.os === 'mac' ? 'Deleting in Outlook, Mail, Gmail, Notes and Finder goes ahead when it can be undone. ' : ''}I still ask before I send, pay, quit, delete for good or type a password.`, state.skipAllow, () => act('skipallow'), 'skipallow') : null,
         state.steadyPointer != null ? toggle('Steady pointer', 'For a head pointer, eye tracker or joystick. In Drive mode, small drift no longer pauses me. A real move still does.', state.steadyPointer, () => act('steadypointer'), 'steadypointer') : null,
         state.learnSkills != null ? toggle('Learn skills', 'After a long task that worked, I keep the how-to for next time.', state.learnSkills, () => act('learnskills'), 'learnskills') : null,
         state.lately != null ? toggle('Know what you were just doing', 'With a question, I also get the names and pages of what was in front in the last 10 minutes. Not in Private mode, and never from hidden apps. Off forgets it at once.', state.lately, () => act('lately'), 'lately') : null,

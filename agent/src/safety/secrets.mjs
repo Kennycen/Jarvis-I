@@ -8,6 +8,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { replaceFile } from '../platform/replacefile.mjs';
 
 const NAME = /^[a-z0-9-]{1,40}$/;
 
@@ -71,7 +72,7 @@ export function createSecrets({ platform = process.platform, hands = '', dataDir
       await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
       const tmp = `${file}.${process.pid}.tmp`;
       await fs.writeFile(tmp, JSON.stringify(all, null, 2), { mode: 0o600 });
-      await fs.rename(tmp, file);
+      await replaceFile(tmp, file);
     };
     return {
       kind,

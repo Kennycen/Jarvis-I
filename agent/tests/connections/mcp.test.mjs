@@ -185,7 +185,7 @@ console.log('mcp ok');
   console.log('mcp tools ok');
 }
 
-{ // The old Python skills' entry goes, once; other connections stay as they are, also one of that name the user made.
+if (process.platform !== 'win32') { // (They were never set up on Windows.) The old Python skills' entry goes, once; other connections stay as they are, also one of that name the user made.
   const file = path.join(DIR, 'old-skills.json'), notes = { command: 'npx', args: ['-y', '@acme/notes-mcp'], enabled: false };
   const m = createMcp({ file, secrets, manager: fake });
   fs.writeFileSync(file, JSON.stringify({ mcpServers: { 'mark-skills': { command: '/x/skills/.venv/bin/python', args: ['-I', '/x/skills/server.py'], env: { GEMINI_API_KEY: '@jarvis-gemini-key' }, enabled: true }, notes } }));

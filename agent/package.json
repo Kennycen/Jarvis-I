@@ -16,7 +16,7 @@
     "build": "./scripts/bundle.sh",
     "test": "node tests/run.mjs",
     "coverage": "c8 --all --src . --exclude \"tests/**\" --exclude \"bench/**\" --exclude \"node_modules/**\" --exclude \"beats/**\" --exclude \"dist/**\" --reporter=text-summary --reporter=json-summary node tests/run.mjs",
-    "lint": "cd .. && agent/node_modules/.bin/eslint --config agent/eslint.config.mjs agent apps",
+    "lint": "cd .. && node agent/node_modules/eslint/bin/eslint.js --config agent/eslint.config.mjs agent apps",
     "types": "tsc -p tsconfig.json"
   },
   "dependencies": {

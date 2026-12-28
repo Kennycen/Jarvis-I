@@ -1,5 +1,7 @@
 // The speech model for voice on Windows and Linux: NVIDIA Parakeet TDT 0.6B v3, int8 ONNX export (CC-BY-4.0,
-// huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx), pinned to one commit and checked by SHA-256.
+// huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx). The SHA-256 of each file is what pins it: where it comes from may
+// change. In December 2026 the author replaced the files and the one version Jarvis asked for was gone, so nobody could
+// download it any more; now there are several places, tried in turn (their own tag for this version first).
 // Downloaded once into the user's local app data; interrupted downloads resume where they stopped.
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
@@ -7,10 +9,13 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { dataPaths } from '../platform/datadir.mjs';
+import { replaceFile } from '../platform/replacefile.mjs';
+
+const HOME = 'https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/';
 
 export const MODEL = {
   id: 'parakeet-tdt-0.6b-v3-int8',
-  base: 'https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce/',
+  bases: [`${HOME}onnx-asr-v0.13/`, `${HOME}96a516af41686ac16739edcdf3f3292d8cab5789/`, `${HOME}30888a17aa193ffcca9f8c9348bc03cee370bcc5/`],
   files: [
     { name: 'encoder-model.int8.onnx', size: 652183999, sha256: '6139d2fa7e1b086097b277c7149725edbab89cc7c7ae64b23c741be4055aff09' },
     { name: 'decoder_joint-model.int8.onnx', size: 18202004, sha256: 'eea7483ee3d1a30375daedc8ed83e3960c91b098812127a0d99d1c8977667a70' },
@@ -47,7 +52,7 @@ const fail = (code, message) => Object.assign(new Error(message), { code });
 /**
  * Fetches every missing file, verifies it and writes the ready marker.
  * onProgress({ done, total }) runs often; throttle it in the caller.
- * Errors carry a code: 'disk' (not enough space), 'checksum', 'network' or 'aborted'.
+ * Errors carry a code: 'disk' (not enough space), 'checksum', 'gone' (it isn't in any of the places), 'network' or 'aborted'.
  */
 export async function downloadModel(dir, { model = MODEL, onProgress = () => {}, signal, fetchImpl = fetch, retries = 4, retryDelay = 2000 } = {}) {
   await fs.mkdir(dir, { recursive: true });
@@ -67,6 +72,7 @@ export async function downloadModel(dir, { model = MODEL, onProgress = () => {},
   } catch (e) { if (e.code === 'disk') throw e; }
   onProgress({ done, total });
 
+  let at = 0; // the place in use: one that doesn't have a file is passed over for the rest too
   for (const f of model.files) {
     const final = path.join(dir, f.name), part = `${final}.part`;
     if (existsSync(final) && statSync(final).size === f.size) {
@@ -81,9 +87,10 @@ export async function downloadModel(dir, { model = MODEL, onProgress = () => {},
       if (start > f.size) { await fs.rm(part, { force: true }); done -= start; start = 0; }
       try {
         if (start < f.size) {
-          const res = await fetchImpl(model.base + f.name, { headers: start ? { Range: `bytes=${start}-` } : {}, signal, redirect: 'follow' });
+          const res = await fetchImpl(model.bases[at] + f.name, { headers: start ? { Range: `bytes=${start}-` } : {}, signal, redirect: 'follow' });
           // 206: resuming. 200: the server sent it all, so start over. 416: what's there is already complete or wrong.
           if (res.status === 416) { await fs.rm(part, { force: true }); done -= start; onProgress({ done, total }); throw fail('network', 'Range not satisfiable'); }
+          if ([401, 403, 404, 410].includes(res.status)) throw fail('gone', `HTTP ${res.status}`);
           if (!res.ok || !res.body) throw fail('network', `HTTP ${res.status}`);
           const resumed = res.status === 206 && start > 0;
           if (!resumed && start) { done -= start; start = 0; }
@@ -99,10 +106,14 @@ export async function downloadModel(dir, { model = MODEL, onProgress = () => {},
           done -= f.size; onProgress({ done, total });
           throw fail('checksum', `${f.name} didn't match its checksum`);
         }
-        await fs.rename(part, final);
+        await replaceFile(part, final);
         break;
       } catch (e) {
         if (signal?.aborted || e.name === 'AbortError') throw fail('aborted', 'Download stopped.');
+        if (e.code === 'gone') {
+          if (++at >= model.bases.length) throw fail('gone', `The voice model isn't there any more (${f.name}: ${e.message}).`);
+          attempt = -1; continue;
+        }
         if (attempt >= retries) throw e.code === 'checksum' ? e : fail('network', `Couldn't download the voice model (${e.message}).`);
         await new Promise((r) => setTimeout(r, retryDelay * (attempt + 1)));
       }

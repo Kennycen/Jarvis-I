@@ -1020,7 +1020,7 @@ fn open_onboarding(app: &AppHandle, mode: Option<&str>) {
         return;
     }
     let url = if chat { "onboarding/index.html?mode=chat" } else { "onboarding/index.html" };
-    let mut b = WebviewWindowBuilder::new(app, ONBOARDING_LABEL, WebviewUrl::App(url.into()))
+    let b = WebviewWindowBuilder::new(app, ONBOARDING_LABEL, WebviewUrl::App(url.into()))
         .title(if chat { "Get to know you" } else { "Welcome to Jarvis" })
         .inner_size(780.0, 540.0)
         .resizable(false)
@@ -1032,9 +1032,7 @@ fn open_onboarding(app: &AppHandle, mode: Option<&str>) {
         .focused(true)
         .background_color(tauri::window::Color(5, 16, 18, 255));
     #[cfg(target_os = "macos")]
-    {
-        b = b.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
-    }
+    let b = b.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
     match b.build() {
         Ok(w) => {
             ONBOARDING.store(true, Ordering::Relaxed);

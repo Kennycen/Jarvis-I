@@ -28,7 +28,7 @@ if (process.platform !== 'win32') {
   assert.equal(trusted(open), false); assert.equal(await chatgptHere([open]), false);
 }
 const places = codexPlaces({ PATH: ['', '.', 'bin', '/opt/x'].join(path.delimiter) }, '/Users/me');
-assert.ok(places.includes('/opt/x/codex') && places.every((p) => path.isAbsolute(p)), 'only whole paths');
+assert.ok(places.includes(path.join('/opt/x', 'codex')) && places.every((p) => path.isAbsolute(p)), 'only whole paths');
 assert.ok(places.some((p) => p.startsWith('/Applications/ChatGPT.app/')), 'the one inside the ChatGPT app');
 // It asks Codex and never reads its files.
 assert.doesNotMatch(fs.readFileSync(new URL('../../src/models/foundsignin.mjs', import.meta.url), 'utf8').replace(/^\s*\/\/.*$/gm, ''), /auth\.json|\.codex\b|readFile/);

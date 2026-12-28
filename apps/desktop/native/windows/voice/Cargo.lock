@@ -584,6 +584,7 @@ dependencies = [
  "parakeet-rs",
  "png",
  "serde_json",
+ "windows",
  "windows-sys",
  "x11rb",
 ]

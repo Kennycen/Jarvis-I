@@ -13,6 +13,8 @@
 // jarvis-voice --model <dir> [--chord control,option]   normal use (Jarvis starts it)
 // jarvis-voice --perms                                   prints {"type":"perms","mic":…}
 // jarvis-voice --devices                                 prints {"type":"devices",…}: every mic, the default, formats
+// jarvis-voice --voices                                  Windows: prints {"type":"voices",…}, the voices it can speak in
+// jarvis-voice --say <wav> [--voice <name>]              Windows: speaks the words on stdin into that file (say.rs)
 // jarvis-voice --model <dir> --transcribe <wav>          dev: transcribe a file and exit
 // jarvis-voice --model <dir> --test-audio <wav>          dev: a file stands in for the mic ({"cmd":"listen"} starts)
 // jarvis-voice --model <dir> --test-audio <wav> --wake   dev: the same with the wake word on, so "Hey Jarvis" starts
@@ -21,6 +23,8 @@
 mod audio;
 mod ink;
 mod keys;
+#[cfg(windows)]
+mod say;
 mod wake;
 
 use audio::{MicError, Sink, Source};
@@ -886,6 +890,23 @@ fn main() {
         let mut v = audio::devices();
         v["mic_allowed"] = json!(keys::mic_allowed());
         emit(v);
+        return;
+    }
+    #[cfg(windows)]
+    if args.iter().any(|a| a == "--voices") {
+        emit(say::voices());
+        return;
+    }
+    #[cfg(windows)]
+    if let Some(file) = arg(&args, "--say") {
+        // The words come in on stdin: they're never read as options, and don't show in the process list.
+        let mut text = String::new();
+        let read = std::io::Read::read_to_string(&mut std::io::stdin(), &mut text).map_err(|e| e.to_string());
+        let voice = arg(&args, "--voice").unwrap_or_default();
+        if let Err(e) = read.and_then(|_| say::to_file(&text, &voice, Path::new(&file))) {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
         return;
     }
     let model = arg(&args, "--model").map(PathBuf::from);

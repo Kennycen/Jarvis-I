@@ -10,7 +10,7 @@
     return [
       !state.model
         ? { id: 'ask', at: '.cmd-ask', title: 'First, give me an AI', text: 'I need an AI to think with. After this tour, press “Add a free key” here: Gemini is free to start. Or sign in with Claude or ChatGPT on the AI models page.' }
-        : { id: 'ask', at: '.cmd-ask', title: 'Ask me anything', text: `Type here and press Return${keys ? `, or hold ${keys} in any app and talk` : ''}. This window closes, so I can see what you were looking at and help with it.` },
+        : { id: 'ask', at: '.cmd-ask', title: 'Ask me anything', text: `Type here and press ${state.os === 'mac' ? 'Return' : 'Enter'}${keys ? `, or hold ${keys} in any app and talk` : ''}. This window closes, so I can see what you were looking at and help with it.` },
       { id: 'talk', at: '#cmd-talk', title: 'Two ways to talk', text: `Classic: ${mic ? 'you ask, I answer, and it works with any AI' : 'you type, I answer'}. Live call: we talk freely, like on the phone. A call needs a Gemini or OpenAI key.` },
       { id: 'who', at: '#cmd-who', title: 'Who does what', text: 'Your main AI thinks and does the tasks. In a Live call, the Live call AI talks with you and hands longer tasks to your main AI. The voice only reads out. One company can do it all, or they can share.' },
       { id: 'mode', at: '.cmd-three .cmd-row:first-child', title: 'You decide how much I do', text: 'In Guide I only show you where to click. In Background I work in your apps for you. In Drive I use your pointer. I always ask before I send, delete or pay.' },

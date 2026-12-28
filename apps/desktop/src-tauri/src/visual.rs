@@ -180,7 +180,7 @@ fn middle(app: &AppHandle) -> Option<(f64, f64)> {
         let by = if cfg!(target_os = "macos") { main } else { s };
         let (x, y) = (raw.x / by, raw.y / by);
         (x >= p.x && x < p.x + z.width && y >= p.y && y < p.y + z.height)
-            .then(|| (p.x + (z.width - SIZE.0) / 2.0, p.y + (z.height - SIZE.1) / 2.0))
+            .then_some((p.x + (z.width - SIZE.0) / 2.0, p.y + (z.height - SIZE.1) / 2.0))
     })
 }
 

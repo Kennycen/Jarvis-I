@@ -137,7 +137,7 @@
     K.program = program;
     document.body.append(page);
     start();
-    K.checked = document.fonts.ready.then(() => { resize(); const problems = K.check(); K.tell({ checked: true, problems }); return problems; });
+    K.checked = document.fonts.ready.then(() => { K.widths?.clear(); resize(); const problems = K.check(); K.tell({ checked: true, problems }); return problems; });
     let later; new ResizeObserver(() => { clearTimeout(later); later = setTimeout(() => resize(), 80); }).observe(board);
   };
   addEventListener('keydown', (e) => { if (e.key === 'Escape') K.tell({ esc: true }); });

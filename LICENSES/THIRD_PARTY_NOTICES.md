@@ -41,6 +41,7 @@ Smaller ideas and numbers from Freefall are named in the comments where they are
 | [zod](https://zod.dev), [ws](https://github.com/websockets/ws), [qrcode](https://github.com/soldair/node-qrcode) | Checking data, the phone's live connection, the QR code | MIT |
 | [linkedom](https://github.com/WebReflection/linkedom), [Readability](https://github.com/mozilla/readability), [Turndown](https://github.com/mixmark-io/turndown), [unpdf](https://github.com/unjs/unpdf) | Reading web pages and PDFs | ISC, Apache-2.0, MIT, MIT |
 | [parakeet-rs](https://github.com/altunenes/parakeet-rs) | Runs the speech model on Windows | MIT or Apache-2.0 |
+| [windows-rs](https://github.com/microsoft/windows-rs) by Microsoft | Windows' own voices, clicking and reading apps on Windows | MIT or Apache-2.0 |
 | Microsoft Visual C++ runtime (4 `.dll` files) | Needed by the Windows helpers | Microsoft's redistributable code terms |
 | [Saira](https://github.com/Omnibus-Type/Saira), [Martian Mono](https://github.com/evilmartians/mono), [Readex Pro](https://github.com/ThomasJockin/readexpro) (Arabic letters) | Fonts, in the app and on the website | SIL Open Font License 1.1, texts in `apps/desktop/ui/shared/fonts/` |
 | [Natural Earth](https://www.naturalearthdata.com) | Country outlines and names on maps | Public domain |

@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { accountNames, brainName } from '../../src/memory/secondbrain.mjs';
+import { accountNames, brainName, desktopDir } from '../../src/memory/secondbrain.mjs';
 
 const SIDEKICK = fileURLToPath(new URL('../../src/sidekick.mjs', import.meta.url));
 
@@ -57,10 +57,14 @@ async function saved(s, pred, what) {
 const NAME = brainName(accountNames({ user: os.userInfo().username }));
 const tmp = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-brainsetup-')));
 const homes = [];
+// On Windows the Desktop is where the registry says, which with OneDrive isn't in the home folder these tests make: the parts
+// that make a folder there would do it on the real Desktop, so they're left out on such a PC (desktopdir.test.mjs has the rule).
+const ownDesktop = (() => { const h = path.join(os.tmpdir(), 'some-home'); return desktopDir(h).startsWith(h) && process.platform !== 'win32'; })();
+if (!ownDesktop) console.log('the default folder: skipped, the Desktop is outside the test home');
 
 try {
   // The default: a fresh home (no Desktop folder yet) gets ~/Desktop/<First> OS, made in full, and it's saved.
-  {
+  if (ownDesktop) {
     const home = tmp(); homes.push(home);
     const dir = path.join(home, 'Desktop', NAME);
     const s = start(home);
@@ -95,7 +99,7 @@ try {
 
   // One already on the Desktop, laid out its own way: it's reused, its folders found by name, and only
   // the missing pieces added (no _context beside its Wiki).
-  {
+  if (ownDesktop) {
     const home = tmp(); homes.push(home);
     const dir = path.join(home, 'Desktop', NAME);
     fs.mkdirSync(path.join(dir, 'Wiki'), { recursive: true });

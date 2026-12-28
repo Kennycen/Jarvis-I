@@ -52,13 +52,13 @@
     if (state.geminiKey) groups.push({ label: 'Gemini voices', items: geminiItems(state, 'gemini') });
     if (state.openaiKey) groups.push({ label: 'OpenAI voices', items: openaiItems(state, 'openai') });
     if (state.fishKey) groups.push({ label: 'Fish Audio', items: [{ value: 'output:fish', label: `${state.name ?? 'Jarvis'}, Fish Audio` }] });
-    if (state.macKey) groups.push({ label: 'Mac voices (free, no key)', items: (state.macVoices ?? []).map((v) => ({ value: `output:mac:${v.id}`, label: v.name })) });
+    if (state.macKey) groups.push({ label: `${state.macName ?? 'Mac voice'}s (free, no key)`, items: (state.macVoices ?? []).map((v) => ({ value: `output:mac:${v.id}`, label: v.name })) });
     const saved = (state.studio?.ok && state.studio.voices) || [];
     groups.push({ label: 'VoiceStudio (free app, on this computer)', items: [{ value: `${studio}:default`, label: 'VoiceStudio, its own voice' }, ...saved.map((v) => ({ value: `${studio}:${v.id}`, label: `${v.name}, VoiceStudio` }))] });
     const value = state.tts === 'voicestudio' ? `${studio}:${saved.some((v) => v.id === state.studio.voice) ? state.studio.voice : 'default'}`
       : state.tts === 'fish' ? 'output:fish' : `output:${state.tts}:${state[`${state.tts}Voice`]}`;
     // Their pick can't speak right now (its key is gone): it stays in the list, and says why.
-    if (!groups.some((g) => g.items.some((i) => i.value === value))) groups.unshift({ label: 'Your pick', items: [{ value, label: `${VOICES[state.tts] ?? 'Your voice'}${canSpeak(state) ? '' : ' (needs a key)'}` }] });
+    if (!groups.some((g) => g.items.some((i) => i.value === value))) groups.unshift({ label: 'Your pick', items: [{ value, label: `${(state.tts === 'mac' && state.macName) || (VOICES[state.tts] ?? 'Your voice')}${canSpeak(state) ? '' : ' (needs a key)'}` }] });
     if (!(state.geminiKey && state.openaiKey && state.fishKey)) groups.push(more('add:voice', 'Add another voice service…'));
     return { value, groups: groups.filter((g) => g.items.length) };
   }
@@ -90,8 +90,8 @@
     const saved = vs?.voices ?? [];
     const value = state.replies !== 'voice' ? 'output:text' : ['gemini', 'openai', 'mac'].includes(state.tts) ? `output:${state.tts}:${state[`${state.tts}Voice`]}` : state.tts === 'fish' ? 'output:fish'
       : saved.some((v) => v.id === vs.voice) ? `${studio}:${vs.voice}` : studio;
-    // The Mac's own voice: the one picked, and the rest on the Speaking page (there can be a hundred).
-    if (state.macKey) groups.push({ label: 'Free, on this Mac', items: [{ value: `output:mac:${state.macVoice}`, label: `${(state.macVoices ?? []).find((v) => v.id === state.macVoice)?.name ?? state.macVoice}, Mac voice` }] });
+    // The computer's own voice (a Mac's or Windows'): the one picked, and the rest on the Speaking page (there can be a hundred).
+    if (state.macKey) groups.push({ label: `Free, on this ${state.os === 'win' ? 'PC' : 'Mac'}`, items: [{ value: `output:mac:${state.macVoice}`, label: `${(state.macVoices ?? []).find((v) => v.id === state.macVoice)?.name ?? state.macVoice}, ${state.macName ?? 'Mac voice'}` }] });
     // VoiceStudio's saved voices; and the app itself, when there are none or it speaks in its engine's own voice.
     groups.push({ label: 'On this computer', items: [...(!saved.length || value === studio ? [{ value: studio, label: 'VoiceStudio (free app)' }] : []), ...saved.map((v) => ({ value: `${studio}:${v.id}`, label: `${v.name}, VoiceStudio` }))] });
     groups.push(more('add:voice', state.geminiKey && state.openaiKey && state.fishKey ? 'More voices…' : 'Add a voice…'));
@@ -130,7 +130,7 @@
     return {
       call: `Talks with you, and does quick things like opening an app.${!state[`${who}Key`] ? " It can't start without a key." : who === 'openai' ? ' Billed to your OpenAI account.' : ''}`,
       main: `${main}${state.model && onChatgptPlan(state) ? ' Using ChatGPT plan.' : ''}`,
-      voice: live ? `How ${service} sounds in the call${state.voiceSame && state.replies === 'voice' ? ', and when I read answers aloud' : ''}.` : state.replies === 'voice' ? `Only reads my answers aloud. ${SPEAKS[state.tts] ?? ''}`.trim() : 'I answer in writing.',
+      voice: live ? `How ${service} sounds in the call${state.voiceSame && state.replies === 'voice' ? ', and when I read answers aloud' : ''}.` : state.replies === 'voice' ? `Only reads my answers aloud. ${state.tts === 'mac' && state.os === 'win' ? "Windows' own voice. Free, no key." : SPEAKS[state.tts] ?? ''}`.trim() : 'I answer in writing.',
     };
   }
 
@@ -180,7 +180,7 @@
     // Words to try: they go in the field, to be read and changed before asking. All work with nothing else set up.
     const fill = (text) => { field.value = text; typed(); field.focus(); };
     const ideas = el('div', { className: 'cmd-try', role: 'group', 'aria-label': 'Things to try' },
-      ["What's on my screen?", "What's the weather today?", 'Open Safari'].map((t) => el('button', { className: 'px say', type: 'button', textContent: t, on: { click: () => fill(t) } })),
+      ["What's on my screen?", "What's the weather today?", 'Open Safari'].map((t) => el('button', { className: 'px say', type: 'button', textContent: t, on: { click: (e) => fill(e.currentTarget.textContent) } })),
       el('button', { className: 'link', type: 'button', id: 'cmd-more', textContent: 'See what I can do', on: { click: () => openSettings('features') } }));
 
     // A setting: its name, the control, and under it what the choice in use means.
@@ -295,6 +295,7 @@
         output.hint.textContent = does.voice;
         input.draw(micPicker(s), 'Not available here');
         input.hint.textContent = !s.voice ? 'Type to me instead.' : s.voice.on || isLive ? 'How I hear you.' : 'Off, so I only read what you type.';
+        ideas.children[2].textContent = s.os === 'win' ? 'Open Notepad' : 'Open Safari';
         mic.hidden = !s.voice; if (!listening || !words) field.placeholder = placeholder();
         if (!listening) words = false;
         const micName = isLive ? (s.listening === 'call' ? 'End the call' : 'Start a Live call') : listening ? 'Stop listening' : 'Talk';

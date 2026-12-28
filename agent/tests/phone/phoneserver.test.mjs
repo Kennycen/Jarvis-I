@@ -24,7 +24,7 @@ const certDir = path.join(TMP, 'phone');
 const tls = ensureCert(certDir, { address: '127.0.0.1' });
 assert.match(tls.cert, /BEGIN CERTIFICATE/);
 assert.match(tls.key, /PRIVATE KEY/);
-assert.equal(fs.statSync(path.join(certDir, 'key.pem')).mode & 0o777, 0o600, 'the key is private');
+if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(certDir, 'key.pem')).mode & 0o777, 0o600, 'the key is private');
 assert.equal(ensureCert(certDir, { address: '127.0.0.1' }).cert, tls.cert, 'reused');
 assert.notEqual(ensureCert(certDir, { address: '192.168.1.20' }).cert, tls.cert, 'a new address gets a new certificate');
 

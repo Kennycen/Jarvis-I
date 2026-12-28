@@ -100,7 +100,7 @@ The details are in [docs/architecture.md](docs/architecture.md).
 | Your computer | File | State |
 |---|---|---|
 | Mac with Apple silicon (M1 or newer), macOS 13.5 or newer | `Jarvis-macos-arm64.dmg` | Works |
-| Windows 10 or 11, 64-bit | `Jarvis-windows-x64-setup.exe` | Early version, not tried much yet. It can't black out password fields or limit itself to one app |
+| Windows 10 or 11, 64-bit | `Jarvis-windows-x64-setup.exe` | Early version. It can't black out password fields or limit itself to one app |
 | Linux, Intel Macs | | Not yet |
 
 Jarvis isn't registered with Apple or Microsoft, which costs money every year, so your computer warns you the first time:

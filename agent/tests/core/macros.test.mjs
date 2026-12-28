@@ -95,7 +95,7 @@ assert.deepEqual(macros.all(), []);
 assert.equal(nameFor('Jarvis, please open Mail and show me the newest one, then do several other things for a long while'), 'open Mail and show me the newest one');
 const m = await macros.save(good('open mail and go'), 'Morning mail');
 assert.equal(m.name, 'Morning mail');
-assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600);
 assert.equal(createMacros(file).all()[0].request, 'open mail and go', 'read back from the file');
 await assert.rejects(macros.save(good('x'), 'morning  MAIL!'), /already/);
 await assert.rejects(macros.save(good('x'), '  !! '), /name/i);

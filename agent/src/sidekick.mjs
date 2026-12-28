@@ -5,6 +5,7 @@
 // in:  {type:'menu', id} {type:'answer', id, text} {type:'ui_ready'}
 // out: {type:'menu', items} {type:'ui', msg} {type:'overlays', ids}
 import { CONFIG_PATH, DATA_DIR, JARVIS_DIR } from './platform/datadir.mjs';
+import { replaceFile } from './platform/replacefile.mjs';
 import { Agent } from '@kenkaiiii/gg-agent';
 import { ClaudeCodeAgent, claudeCodeInstaller, closeSpare } from './models/claudecode.mjs';
 import { codexModels, probeCodex, resolveCodex } from './models/codex.mjs';
@@ -44,6 +45,7 @@ import { saveCardImage } from './screen/cardimage.mjs';
 import { CAMERA_PHOTO, cameraTool, outsideWatch } from './screen/camera.mjs';
 import { cleanWakeName, wakeName } from './voice/wakename.mjs';
 import { MAC_DEFAULT_VOICE, macVoices } from './voice/macvoice.mjs';
+import { WIN_DEFAULT_VOICE, winDefault, winVoices } from './voice/winvoice.mjs';
 import { openaiConnect } from './voice/openailive.mjs';
 import { callsText, chatText, forgetTalk, noteCall, noteChat } from './voice/sharedtalk.mjs';
 import { OPENAI_DEFAULT_VOICE, OPENAI_LIVE_MODEL, OPENAI_VOICES } from './voice/realtime.mjs';
@@ -54,6 +56,7 @@ import { KEY_NAME as SYNC_KEY, MIN_PASSPHRASE, checkFolder, folderReady, merge a
 import { EMOTES, EchoFilter, ReplyStream, ThoughtFilter } from './core/reply.mjs';
 import { downloadModel, isReady, modelDir, sizeLabel, totalBytes } from './voice/voicemodel.mjs';
 import { createInstant } from './core/instantrun.mjs';
+import { foldersLine, movedFolders, realFolder } from './platform/winfolders.mjs';
 import { createToolClock } from './core/turnclock.mjs';
 import { createAsks } from './core/asks.mjs';
 import { createPractice, whyNot } from './practice/run.mjs';
@@ -217,9 +220,9 @@ const DEFAULTS = {
   steadyPointer: false, // Drive mode: a pointer that drifts by itself doesn't count as the user's (macOS)
   replies: 'text', // 'voice': spoken as well as shown
   speechLang: 'auto', // the language talking is recognised in (macOS): 'auto' follows the Mac's language list, or a locale like 'ar-SA'
-  tts: 'gemini', // which one speaks: 'gemini', 'openai', 'mac' (the Mac's own voice), 'fish' (Fish Audio) or 'voicestudio' (the VoiceStudio app on this computer)
+  tts: 'gemini', // which one speaks: 'gemini', 'openai', 'mac' (this computer's own voice, on a Mac or on Windows), 'fish' (Fish Audio) or 'voicestudio' (the VoiceStudio app on this computer)
   openaiVoice: OPENAI_DEFAULT_VOICE, // OpenAI's voice, for replies and Live calls
-  macVoice: MAC_DEFAULT_VOICE, // the Mac's own voice: a name from `say -v ?`
+  macVoice: process.platform === 'win32' ? WIN_DEFAULT_VOICE : MAC_DEFAULT_VOICE, // the computer's own voice: a name from `say -v ?`, or one of Windows' voices
   studioSpeak: 'short', // how much VoiceStudio says out loud: 'short', 'medium' or 'full' (it renders slower than real time)
   studioVoices: {}, // look → its VoiceStudio voice (a saved profile id; none: the selected engine's default voice)
   fishModel: FISH_CHOICES[0].id, // Drama 3 (most expressive) or S2.1 Pro (natural pace, cheaper)
@@ -315,8 +318,9 @@ const TTS = {
   fish: { id: 'fish', name: 'Fish Audio', secret: 'fish-audio', site: 'fish.audio' },
   gemini: { id: 'gemini', name: 'Gemini', secret: 'gemini-tts', site: 'aistudio.google.com', shares: true },
   openai: { id: 'openai', name: 'OpenAI', secret: 'openai-voice', site: 'platform.openai.com', shares: true },
-  // The Mac's own voice: free, no key, works offline.
-  ...(process.platform === 'darwin' ? { mac: { id: 'mac', name: 'Mac voice', keyless: true } } : {}),
+  // The computer's own voice: free, no key, works offline. Windows' voices come from the voice helper.
+  ...(process.platform === 'darwin' ? { mac: { id: 'mac', name: 'Mac voice', keyless: true } }
+    : process.platform === 'win32' && process.env.JARVIS_VOICE ? { mac: { id: 'mac', name: 'Windows voice', keyless: true } } : {}),
   // On this computer: no key, never falls back to a paid service when it isn't running.
   voicestudio: { id: 'voicestudio', name: 'VoiceStudio', local: true },
 };
@@ -483,7 +487,8 @@ const notchUi = () => ui({ kind: 'notch', on: notchMode() !== 'off', style: notc
 const macVersion = (() => { if (!MAC) return ''; try { return execFileSync('sw_vers', ['-productVersion'], { encoding: 'utf8', timeout: 2000 }).trim(); } catch { return ''; } })();
 // Linux: the distro's own name ("Ubuntu 26.04 LTS"), so the model names the right package manager.
 const distro = (() => { if (!LINUX) return ''; try { return (/^PRETTY_NAME="?([^"\n]*)"?$/m.exec(readFileSync('/etc/os-release', 'utf8'))?.[1] ?? '').slice(0, 60); } catch { return ''; } })();
-const PLATFORM = platformLine(process.platform, { macVersion, arch: os.arch(), release: os.release(), session: SESSION, desktop: process.env.XDG_CURRENT_DESKTOP ?? '', distro });
+const MOVED = movedFolders(HOME); // Windows: the Desktop and Documents, when OneDrive has them
+const PLATFORM = platformLine(process.platform, { macVersion, arch: os.arch(), release: os.release(), session: SESSION, desktop: process.env.XDG_CURRENT_DESKTOP ?? '', distro }) + foldersLine(MOVED);
 // Reading and working other apps, Ask About an Area, and circling while talking (see platform.mjs).
 const HANDS_OK = hasHands(process.platform, process.env.JARVIS_HANDS);
 const SNAP_OK = canSnap(process.platform, process.env.JARVIS_HANDS);
@@ -1400,7 +1405,7 @@ function enqueue(text, { interrupt = false, stray = false, image = null, note = 
 // Instant commands ("scroll down", "next tab", "open Notes"): done at once, without the model, by the same tools.
 const instant = createInstant({
   act: (step, signal) => quickAct(step, signal),
-  open: (target, signal) => tools.find((t) => t.name === 'open').execute({ target }, { signal, quick: true }),
+  open: (target, signal) => tools.find((t) => t.name === 'open').execute({ target: realFolder(target, MOVED) }, { signal, quick: true }),
   mode: () => config.mode, say: (text) => say(text, 'happy'),
   // Looked up when they start to speak, so "reload" doesn't wait for it.
   front: async () => { const soon = frontApp; frontApp = null; return (await (soon && Date.now() - soon.at < 8000 ? soon.p : frontData()))?.app ?? ''; },
@@ -1802,7 +1807,7 @@ async function pruneUsage() {
     });
     const tmp = `${USAGE_FILE}.${process.pid}.tmp`;
     await fs.writeFile(tmp, keep.map((l) => l + '\n').join(''), { mode: 0o600 });
-    await fs.rename(tmp, USAGE_FILE);
+    await replaceFile(tmp, USAGE_FILE);
   } catch {}
 }
 let lastReply = '', lastFailed = false;
@@ -2502,11 +2507,15 @@ function setOpenaiVoice(v, { quiet = false } = {}) {
   menu(); if (onboarding) obState();
   if (!quiet && tts().id === 'openai' && VOICE_ON()) speakLine('This is how I sound.');
 }
-// The voices on this Mac, listed when the panel or the guide opens (more can be downloaded in System Settings).
+// The voices on this computer, listed when the panel or the guide opens (more can be added in the system's settings).
 let macList = [];
 async function listMacVoices() {
   if (!TTS.mac) return;
-  macList = await macVoices(speechLangId() === 'auto' ? Intl.DateTimeFormat().resolvedOptions().locale : speechLangId());
+  const lang = speechLangId() === 'auto' ? Intl.DateTimeFormat().resolvedOptions().locale : speechLangId();
+  if (process.platform !== 'win32') { macList = await macVoices(lang); return; }
+  macList = await winVoices(process.env.JARVIS_VOICE || '', lang);
+  // Which voices a PC has depends on its languages: the first one is picked from what's there.
+  if (!config.macVoice && macList.length) { config.macVoice = winDefault(macList, lang); saveConfig(); if (tts().id === 'mac') speech.setVoice(config.macVoice); }
 }
 function setMacVoice(v, { quiet = false } = {}) {
   if (!macList.some((x) => x.id === v) || v === config.macVoice) return;
@@ -2530,7 +2539,7 @@ const notesBy = () => (hasVoiceKey('gemini') ? 'Gemini' : hasVoiceKey('openai') 
 // What the panel and the guide show for these voices.
 const voiceChoices = () => ({
   openaiKey: hasVoiceKey('openai'), openaiShared: ttsKeys.openai === 'shared', openaiVoice: config.openaiVoice, openaiVoices: OPENAI_VOICES,
-  macKey: !!TTS.mac, macVoice: config.macVoice, macVoices: macList.map(({ id, label }) => ({ id, name: label })), liveProvider: liveProvider(), liveDuplex: !!config.liveDuplex, liveModel: liveModelOf(config), liveModels: liveModelsFor(liveModelOf(config)), voiceSame: voiceSame(), liveWatch: !!liveWatch,
+  macKey: !!TTS.mac, macName: TTS.mac?.name, macVoice: config.macVoice, macVoices: macList.map(({ id, label }) => ({ id, name: label })), liveProvider: liveProvider(), liveDuplex: !!config.liveDuplex, liveModel: liveModelOf(config), liveModels: liveModelsFor(liveModelOf(config)), voiceSame: voiceSame(), liveWatch: !!liveWatch,
 });
 
 async function removeVoiceKey(id = tts().id) {
@@ -3060,19 +3069,19 @@ async function getVoiceModel() {
     voiceModel.status = 'ready';
     logLine('voice_model', { phase: 'ready' });
     voiceConfig();
-    if (!onboarding && config.voice) say(`My voice is ready. ${talkHow()} to talk to me.`, 'happy');
+    if (!onboarding && config.voice) say(`I can hear you now. ${talkHow()} to talk to me.`, 'happy');
   } catch (e) {
     voiceModel.status = 'error';
     // Short: it's one line in the setup guide's row.
-    voiceModel.error = e.code === 'disk' ? `Not enough disk space (needs ${sizeLabel()}).` : e.code === 'checksum' ? 'Download was damaged. Try again.' : 'Download failed. Check your internet.';
+    voiceModel.error = e.code === 'disk' ? `Not enough disk space (needs ${sizeLabel()}).` : e.code === 'checksum' ? 'Download was damaged. Try again.' : e.code === 'gone' ? 'The download has moved. Update Jarvis to get it.' : 'Download failed. Check your internet.';
     logLine('voice_model', { phase: 'error', code: e.code, message: String(e.message ?? e).slice(0, 200) });
-    if (!onboarding) say(`I couldn't download my voice. ${voiceModel.error}`, 'concerned');
+    if (!onboarding) say(`I couldn't download what I need to hear you. ${voiceModel.error}`, 'concerned');
   }
   modelUpdate(true);
 }
 const startVoiceDownload = () => {
-  if (voiceModel.status === 'downloading') return say(`Still downloading my voice: ${Math.floor((voiceModel.done / voiceModel.total) * 100)}% done.`, 'happy');
-  say(`Downloading my voice (${sizeLabel()}, just this once). I'll tell you when it's ready.`, 'happy');
+  if (voiceModel.status === 'downloading') return say(`Still downloading what I need to hear you: ${Math.floor((voiceModel.done / voiceModel.total) * 100)}% done.`, 'happy');
+  say(`Downloading what I need to hear you (${sizeLabel()}, just this once). I'll tell you when it's ready.`, 'happy');
   getVoiceModel();
 };
 const PRIVACY = { camera: 'Privacy_Camera', microphone: 'Privacy_Microphone', speech: 'Privacy_SpeechRecognition' };

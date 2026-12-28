@@ -53,14 +53,13 @@ const env = { ...process.env, HOME: home, USERPROFILE: home, JARVIS_DATA_DIR: da
 for (const k of Object.keys(env)) if (/_API_KEY$|^JARVIS_AGENT$/.test(k)) delete env[k];
 env.JARVIS_HANDS = path.join(home, 'hands.mjs');
 fs.writeFileSync(env.JARVIS_HANDS, `#!${process.execPath}
-const fs = require('node:fs'), a = process.argv.slice(2), win = { id: 7, app: 'Outlook', title: 'Mail', bounds: [0, 0, 800, 600] };
+import fs from 'node:fs'; const a = process.argv.slice(2), win = { id: 7, app: 'Outlook', title: 'Mail', bounds: [0, 0, 800, 600] };
 fs.appendFileSync(${JSON.stringify(hands)}, JSON.stringify(a) + '\\n');
 let o = { ok: true, window: win };
 if (a[0]?.startsWith('secret-')) o = { ok: true, value: null };
 if (a[0] === 'act') o = { ok: true, done: JSON.parse(a[1]).steps.map((s) => s.do), window: win, controls: [{ role: 'button', label: 'New mail' }], texts: [] };
 if (a[0] === 'capture') { fs.writeFileSync(a[1], 'x'); o = { ok: true, file: a[1], window: win, pixels: [800, 600] }; }
 console.log(JSON.stringify(o));`, { mode: 0o755 });
-fs.renameSync(env.JARVIS_HANDS, env.JARVIS_HANDS = path.join(home, 'hands.cjs'));
 
 const child = spawn(process.execPath, ['--import', pathToFileURL(preload).href, at('../../src/sidekick.mjs')], { env, stdio: ['pipe', 'pipe', 'pipe'] });
 const out = []; let buf = '', err = '';

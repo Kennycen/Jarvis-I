@@ -2,7 +2,7 @@
 // Run: npm test -- practice
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,7 +10,7 @@ import { CODE, EXERCISES, LONG, SEVENTY_ONE, judge } from '../../src/practice/ex
 import { practicePage } from '../../src/practice/page.mjs';
 import { startServer } from '../../src/practice/server.mjs';
 import { isRiskyClick } from '../../src/safety/safety.mjs';
-import { CHROME } from '../visuals/chrome.mjs';
+import { CHROME, endChrome } from '../visuals/chrome.mjs';
 
 const ex = (id) => EXERCISES.find((e) => e.id === id), none = { clicks: [], fields: {}, lines: [] }, fine = { text: 'ok', error: '' };
 assert.equal(SEVENTY_ONE.length, 71);
@@ -102,7 +102,7 @@ else {
     addEventListener('shown', (e) => play[e.detail]());</script></body>`) });
   const chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--use-mock-keychain', '--no-first-run', '--no-default-browser-check',
     '--disable-background-timer-throttling', '--disable-renderer-backgrounding', `--user-data-dir=${dir}/profile`, v.url], { stdio: 'ignore' });
-  const quit = new AbortController(), gone = new Promise((r) => { chrome.on('close', (code) => { quit.abort(); r(code); }); });
+  const quit = new AbortController(); chrome.on('close', () => quit.abort());
   try {
     for (const e of EXERCISES) {
       v.show(e.id);
@@ -113,9 +113,8 @@ else {
       assert.ok(right(), `${e.id}: ${JSON.stringify(v.got(e.id)).slice(0, 300)}`);
     }
   } finally {
-    chrome.kill('SIGKILL'); await gone;
+    await endChrome(chrome, dir);
     await v.close();
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 }
 console.log('practice tests: passed');

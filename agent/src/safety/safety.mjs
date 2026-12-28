@@ -51,6 +51,16 @@ const norm = (p, home) => {
   const abs = s === '~' ? h : s.startsWith('~/') ? path.join(h, s.slice(2)) : isAbs(s) ? s : path.join(h, s);
   return path.normalize(abs).replace(/(.)\/$/, '$1');
 };
+// Windows: a folder in a command, with the names cmd has for the home folder and OneDrive filled in.
+const winPath = (t, home) => norm(slash(t).replace(/"/g, '').replace(/%(USERPROFILE|HOMEDRIVE%%HOMEPATH|HOMEPATH)%/gi, () => slash(home)).replace(/%OneDrive(Consumer|Commercial)?%/gi, () => `${slash(home)}/OneDrive`)
+  .replace(/%(SystemDrive|HOMEDRIVE)%/gi, 'C:').replace(/\/\*(\.\*)?$/, ''), home);
+// OneDrive holds the Desktop, Documents and Pictures on many PCs: as much of a loss as the home folder's own.
+const inOneDrive = (abs, home) => /^OneDrive[^/]*(\/(Desktop|Documents|Pictures))?$/i.test(rel(abs, home));
+/** The home folder, one beside it or above it, a whole disk, or one of the folders everything is in. */
+const wholeWinFolder = (t, home) => {
+  const a = winPath(t, home), low = a.toLowerCase(), h = slash(home).toLowerCase();
+  return low === h || /^[a-z]:\/?$/.test(low) || low === path.dirname(h) || path.dirname(low) === path.dirname(h) || /\/(desktop|documents|downloads)$/.test(low) || inOneDrive(low, h);
+};
 const rel = (abs, home) => { const h = slash(home); return abs === h ? '' : abs.startsWith(h + '/') ? abs.slice(h.length + 1) : abs; };
 // Where a path really leads once symlinks are followed (also a dangling link, or a path not made yet): a link in a
 // harmless folder can point into ~/.ssh or a startup file.
@@ -312,7 +322,7 @@ function checkSimple(text, pipeIn, home, cwd = home, opts = {}) {
   if ((name === 'powershell' || name === 'pwsh') && /(-e(nc(odedcommand)?)?\s|iex\b|invoke-expression|downloadstring|downloadfile|invoke-webrequest|\biwr\b|start-bitstransfer|set-executionpolicy|remove-item\b.*-recurse)/i.test(joined)) return verdict(BLOCK, 'that PowerShell command downloads and runs code, or deletes whole folders.');
   if (['rd', 'rmdir', 'del', 'erase'].includes(name) && /\/s\b/i.test(joined)) {
     const t = args.filter((a) => !a.startsWith('/'));
-    if (!t.length || t.some((x) => { const a = norm(x.replace(/[\\/]\*(\.\*)?$/, ''), home); return a === home || /^[a-z]:\/?$/i.test(a) || path.dirname(a) === path.dirname(home) || /\/(Desktop|Documents|Downloads)$/i.test(a); })) return verdict(BLOCK, 'that would delete a whole folder like your home, Desktop or Documents.');
+    if (!t.length || t.some((x) => wholeWinFolder(x, home))) return verdict(BLOCK, 'that would delete a whole folder like your home, Desktop or Documents.');
     return verdict(ASK, 'This deletes folders and everything inside them.');
   }
   if (pipeIn && SHELLS.has(name)) return verdict(BLOCK, `piping into \`${name}\` runs code that hasn't been checked (like a downloaded script).`);
@@ -329,7 +339,7 @@ function checkSimple(text, pipeIn, home, cwd = home, opts = {}) {
     const targets = args.filter((a) => !a.startsWith('-'));
     const broad = targets.some((t) => {
       const abs = /[*?]/.test(t) && path.dirname(t) === '.' ? home : norm(t.replace(/\/\*$/, ''), home);
-      return abs === '/' || abs === home || path.dirname(abs) === '/' || abs === path.join(home, 'Library') || abs === path.join(home, 'Desktop') || abs === path.join(home, 'Documents') || abs === path.join(home, 'Downloads') || /^\$(HOME|\{HOME\})\/?$/.test(t) || t === '..' || t === '../' || t === '~/' || t === '*';
+      return abs === '/' || abs === home || path.dirname(abs) === '/' || abs === path.join(home, 'Library') || abs === path.join(home, 'Desktop') || abs === path.join(home, 'Documents') || abs === path.join(home, 'Downloads') || inOneDrive(abs, home) || /^\$(HOME|\{HOME\})\/?$/.test(t) || t === '..' || t === '../' || t === '~/' || t === '*';
     });
     if (broad || (recursive && targets.some((t) => t.includes('*')))) return verdict(BLOCK, '`rm` on a whole folder like your home, Desktop or Documents would delete too much.');
     return verdict(ASK, recursive ? 'This deletes folders and everything inside them.' : 'This deletes files.');

@@ -1,6 +1,18 @@
 {
   "updates": [
     {
+      "version": "0.3.2",
+      "date": "2026-12-27",
+      "items": [
+        { "kind": "fixed", "title": "Talking on Windows", "text": "The download that lets me hear you works again. Get it on the Listening page." },
+        { "kind": "new", "title": "I speak on Windows", "text": "I read answers aloud in Windows' own voices. Free, no key. Pick one under Speaking." },
+        { "kind": "fixed", "title": "Settings stay on Windows", "text": "A change could get lost while another program had the file open." },
+        { "kind": "fixed", "title": "Your folders in OneDrive", "text": "I find your Desktop, Documents and Pictures when OneDrive keeps them." },
+        { "kind": "improved", "title": "Gemini gets more right", "text": "It sees the pictures I take in Classic, and code is pasted, not typed." },
+        { "kind": "improved", "title": "A clearer Speaking page", "text": "Each choice says what it means, and there is one voice to pick." }
+      ]
+    },
+    {
       "version": "0.3.1",
       "date": "2026-12-26",
       "items": [
@@ -520,14 +532,6 @@
       "date": "2026-11-08",
       "items": [
         { "kind": "fixed", "title": "Drawings follow the screen", "text": "When the page changes under a drawing, Roamies wipes it, in any app." }
-      ]
-    },
-    {
-      "version": "0.1.22",
-      "date": "2026-11-08",
-      "items": [
-        { "kind": "improved", "title": "Replies start sooner", "text": "I cut the wait before Roamies starts talking, and gave each voice more variety." },
-        { "kind": "improved", "title": "Photo cards fit", "text": "Photo cards now size themselves to the picture." }
       ]
     }
   ]
