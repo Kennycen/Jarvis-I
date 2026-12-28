@@ -221,7 +221,7 @@ The owner couldn't install the voice on Windows, missed a speaking voice, and sa
 - **"GG Coder"** is the app the agent framework comes from; the texts that named it are gone. The credits stay.
 - **Settings could get lost:** Windows refuses to replace a file another program has open. `replacefile.mjs` tries again for 3.6 s.
 - **OneDrive has the Desktop and Documents on many PCs** (`winfolders.mjs`). "Open my desktop" and the AI know it now, and deleting all of OneDrive, or `%USERPROFILE%`, is blocked.
-- **All agent tests pass on Windows;** 17 files failed before. One was a real mistake: words in a visual were measured before the font was in, which cut long Arabic words.
+- **All agent tests pass on the owner's Windows PC,** also in a clean copy; 17 files failed before. In the v0.3.2 run two failed on GitHub's Windows computer, because animations are off there and Jarvis then keeps still, as it should. The tests' Chrome allows movement now, whatever the computer's setting. One was a real mistake: words in a visual were measured before the font was in, which cut long Arabic words.
 - **Tried in the installed app:** the setup guide, the download (22 s), the Windows voice, typed questions with Claude, a picture of the screen, "open Notepad", and typing into it after a yes.
   **Not tried:** holding the talk keys and speaking, the wake word, circling, a Live call, the phone, an update to a next version, Windows 10, and a PC with two screens.
 - **0.3.2** has this and the Gemini fixes. The owner approved it on 27 December. Pushing the tag makes a draft on GitHub; people get it once the owner presses Publish ([how](publishing.md)). The Gemini fixes were made on a Mac and not tried again there in this build.

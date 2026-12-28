@@ -47,7 +47,8 @@ export function pageFor(program, { lang = 'en', reduced = false, probe = 'async 
 /** Opens a page in Chrome and resolves with what it posts to /found. serve(url) → { type, body }, or null for nothing there.
  *  The page comes from this process and sends its answer back to it, in real time: Chrome's own fast-forwarded clock
  *  (--virtual-time-budget) can run out before the frames have answered when the computer is busy. The pretend keychain is
- *  for the test runner's empty home folder: without it Chrome waits for one before it opens a page. */
+ *  for the test runner's empty home folder: without it Chrome waits for one before it opens a page. Movement is on
+ *  whatever the computer's setting (GitHub's Windows has it off); a case that wants stillness says so (reduced). */
 async function openIn(serve) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'jarvis-chrome-'));
   let chrome, server, late;
@@ -59,7 +60,7 @@ async function openIn(serve) {
         const r = serve(req.url);
         res.writeHead(r ? 200 : 404, { 'content-type': r?.type ?? 'text/plain' }); res.end(r?.body ?? '');
       }).listen(0, '127.0.0.1', () => {
-        chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--use-mock-keychain', '--no-first-run', '--no-default-browser-check', '--window-size=1800,1000', `--user-data-dir=${dir}/profile`, `http://127.0.0.1:${server.address().port}/`], { stdio: 'ignore' });
+        chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--use-mock-keychain', '--no-first-run', '--force-prefers-no-reduced-motion', '--no-default-browser-check', '--window-size=1800,1000', `--user-data-dir=${dir}/profile`, `http://127.0.0.1:${server.address().port}/`], { stdio: 'ignore' });
         chrome.on('error', reject);
       });
     });
