@@ -71,7 +71,10 @@ export function createLive({ emit, key, model = DEFAULT_LIVE_MODEL, voice, langu
     if (ms) { due = setTimeout(report, ms); due.unref?.(); } else report(); // waiting for her never keeps the program running
   };
   const answers = () => { out = true; settle(); };
-  const talks = () => { answers(); if (!owed.size) expect('stall', silence.stall); }; // more has to come, or the end of the turn
+  // More has to come, or the end of the turn. She makes her voice faster than it plays, and the end may come only when it has
+  // been heard: the wait starts after the sound there is. made: she is done making it, so nothing more has to come.
+  let playsUntil = 0, made = false;
+  const talks = () => { answers(); if (!owed.size && !made) expect('stall', silence.stall + Math.max(0, playsUntil - Date.now())); };
   let nudged = false; // asked again for an answer: then nothing isn't a choice
   // What came back in this call, for the log: kinds and counts, never words ("words×3 thought voice×31 end").
   const seen = [];
@@ -94,7 +97,7 @@ export function createLive({ emit, key, model = DEFAULT_LIVE_MODEL, voice, langu
     if (said) emit({ type: 'caption', who: 'jarvis', text: said, done: true });
     if (audioOut) emit({ type: 'audioEnd', id: `live-${turn}` });
     if (out) answeredAt = Date.now();
-    heard = said = ''; audioOut = told = toolTurn = false; turn++; userTurn = true;
+    heard = said = ''; audioOut = told = toolTurn = made = false; turn++; userTurn = true;
     out = marksTurns && out; // OpenAI marks a new turn itself, and may send the words of this one much later
   };
 
@@ -133,7 +136,7 @@ export function createLive({ emit, key, model = DEFAULT_LIVE_MODEL, voice, langu
     if (c.interrupted) {
       note('cut');
       emit({ type: 'interrupted' });
-      audioOut = out = false; said = ''; turn++; settle();
+      audioOut = out = made = false; playsUntil = 0; said = ''; turn++; settle();
       setState('listening');
     }
     if (c.inputTranscription?.text) {
@@ -144,9 +147,11 @@ export function createLive({ emit, key, model = DEFAULT_LIVE_MODEL, voice, langu
     for (const p of c.modelTurn?.parts ?? []) {
       const d = p.inlineData;
       if (!d?.data || !/^audio\//.test(d.mimeType ?? '')) { note(p.thought ? 'thought' : p.text ? 'text' : 'other'); continue; }
-      note('voice'); audioOut = true; talks();
+      const rate = Number(d.mimeType.match(/rate=(\d+)/)?.[1]) || LIVE_OUT_RATE;
+      playsUntil = Math.max(playsUntil, Date.now()) + (Buffer.byteLength(d.data, 'base64') / 2 / rate) * 1000;
+      note('voice'); audioOut = true; made = false; talks();
       setState('speaking');
-      emit({ type: 'audio', id: `live-${turn}`, rate: Number(d.mimeType.match(/rate=(\d+)/)?.[1]) || LIVE_OUT_RATE, pcm: d.data });
+      emit({ type: 'audio', id: `live-${turn}`, rate, pcm: d.data });
     }
     // Thinking starts with her first output that isn't already her voice (or a tool call), never while they still talk.
     if (live.state === 'listening' && (c.modelTurn?.parts?.length || c.outputTranscription?.text)) setState('thinking');
@@ -154,6 +159,7 @@ export function createLive({ emit, key, model = DEFAULT_LIVE_MODEL, voice, langu
       said += c.outputTranscription.text; talks();
       emit({ type: 'caption', who: 'jarvis', text: said, done: false });
     }
+    if (c.generationComplete && out && !owed.size) { note('made'); made = true; if (dueFor === 'stall') settle(); }
     if (c.turnComplete) {
       // After a tool's answer a quiet end is fine: the thing is done. One that failed isn't.
       const why = /UNSPECIFIED/.test(c.turnCompleteReason ?? '') ? '' : c.turnCompleteReason ?? '';
@@ -214,7 +220,7 @@ export function createLive({ emit, key, model = DEFAULT_LIVE_MODEL, voice, langu
   return Object.assign(live, {
     async start() {
       if (!stopped) return;
-      stopped = false; handle = null; tries = 0; userTurn = true; refreshed = false; owed.clear();
+      stopped = false; handle = null; tries = 0; userTurn = true; refreshed = made = false; playsUntil = 0; owed.clear();
       await open(false);
     },
     stop() {

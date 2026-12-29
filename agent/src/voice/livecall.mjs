@@ -1,8 +1,8 @@
 // A Live call as Jarvis runs it: the glue between the Live brain (livebrain.mjs) and the rest of the app. A tap of the
 // talk chord opens or hangs up the call (toggle), the helper's mic frames go in (pcm), her voice goes to the overlay's
-// player as speech chunks, cutting in stops it at once, captions become bubbles (yours in the listening bubble, hers
-// as a reply in the agent stream, the same one Classic uses), and the tool tags show as in Classic. A failure hangs up
-// and shows one card offering Classic. Overlay messages (through ui):
+// player as speech chunks, cutting in pauses it at once and stops it when the service heard them too, captions become
+// bubbles (yours in the listening bubble, hers as a reply in the agent stream, the same one Classic uses), and the tool
+// tags show as in Classic. A failure hangs up and shows one card offering Classic. Overlay messages (through ui):
 //   {kind:'live', state, hint}  connecting | listening | thinking | closed; hint: the listening bubble's words
 //   {kind:'live', heard}        what they're saying, so far
 //   {kind:'live', turn:true}    she's answering: the listening bubble makes way for her reply
@@ -10,6 +10,7 @@
 import { answersInClassic } from '../core/outage.mjs';
 import { createLiveClock } from '../core/turnclock.mjs';
 import { toolLog } from '../safety/safety.mjs';
+import { createEchoGate } from './echogate.mjs';
 
 const ERRORS = {
   key: (s) => `Live mode needs a working ${s} key. Add one on the AI models page in Settings, or switch to Classic.`,
@@ -28,11 +29,14 @@ const tryVoice = (reason, service, { name, weak }) => `${reason === 'dropped' ? 
 // gets no voice until after it). A guess: needs a calibration pass on a real call, with a real mic and speakers.
 export const DRAW_HOLD_MS = 5000;
 // ponytail: cutting in on her locally (story 10). Mic loudness (RMS, fraction of full scale) held this long while her
-// reply plays stops it before Gemini's `interrupted` arrives. A guess: needs a real-mic calibration pass by Eric (echo
-// cancellation leaves some of her own voice in; too low and she cuts herself off, too high and she talks over him).
-export const CUT_IN = { rms: 0.04, holdMs: 150 };
+// reply plays pauses it before Gemini's `interrupted` arrives. Only Gemini ends a reply: when it says nothing within waitMs
+// it was a noise, and she goes on where she was. Guesses: they need a real-mic calibration pass (echo cancellation leaves
+// some of her own voice in; too low and she pauses for herself, too high and she talks over him).
+export const CUT_IN = { rms: 0.04, holdMs: 150, waitMs: 1200 };
+const NOISES_MAX = 2; // paused for nothing this often in a call: it's a noisy room, and only Gemini decides from then on
 // Louder than this is taken for them talking, for the timing lines only.
 const TALKING_RMS = 0.02;
+const ECHO_TAIL_MS = 300; // the room and the speakers go on this long after the voice
 const REST_FRAMES = 30_000; // about ten minutes of them, for micQuiet
 // After a hang-up the wake word waits until her voice sent so far has had time to play, plus this long, so her goodbye
 // ("Very good, Jarvis signing off") can't open a new call.
@@ -72,8 +76,19 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
   let speechId = null; // the reply audio playing now
   let playEnd = 0, wakeAfter = 0; // when her voice received so far ends playing; no wake opens a call before wakeAfter
   let voiceFrom = 0, loudAt = 0; // when she began this stretch of talking; when the mic was last loud
-  let talkEnd = 0, cutOpen = false; // when her voice stops being heard; a cut-in Gemini hasn't agreed with yet
-  let cutId = null, loudMs = 0; // cutId: the reply he cut in on (its late audio is dropped); loudMs: how long he's been loud
+  let talkEnd = 0, loudMs = 0; // when her voice stops being heard; how long he's been loud
+  // Paused because he may be cutting in, until Gemini agrees or the timer runs out. noiseIn: the reply that was paused for
+  // nothing. Both belong to one call: every call numbers its replies from the start again.
+  let pause = null, noiseIn = null; // pause: { at, timer }
+  const unpause = () => { clearTimeout(pause?.timer); pause = null; };
+  const hush = () => { unpause(); talkEnd = 0; ui({ kind: 'speech', stop: true }); };
+  const goOn = () => {
+    const d = now() - pause.at;
+    unpause(); playEnd += d; talkEnd += d;
+    ui({ kind: 'speech', hold: false });
+  };
+  let sounded = false; // this turn of hers had sound
+  let gate = createEchoGate(() => {}); // one per call: her own voice stays out of the mic
   // draw in the call: its lines are said by her after the tool answers, so its overlay segments are held here (by
   // tool call id) and released when her voice after that answer starts. answered: the answer went out.
   const held = new Map(); // id → { segs: [ui message], answered, timer }
@@ -121,7 +136,7 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
     flushDraws();
     ready = false; pending = [];
     capture(false);
-    ui({ kind: 'speech', stop: true });
+    hush();
     endTurn();
     speechId = null;
     ui({ kind: 'live', state: 'closed' });
@@ -134,7 +149,7 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
         clock.done(); clock.turn();
         stats.turns++;
         // They talk while the end of her last reply still plays. She is done making it, so Gemini won't say `interrupted`.
-        if (!speechId && now() < talkEnd && loudAt > voiceFrom) { talkEnd = 0; ui({ kind: 'speech', stop: true }); }
+        if (!speechId && (pause || now() < talkEnd) && loudAt > voiceFrom) { if (pause) stats.cutsReal++; hush(); }
         request = newTurn();
         return;
       case 'state':
@@ -144,31 +159,31 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
         if (e.state !== 'speaking') ui({ kind: 'live', state: e.state, hint: e.state === 'listening' ? hint() : undefined });
         return;
       case 'audio':
-        silences = 0;
+        silences = 0; sounded = true;
         if (!stats.voice++) answered();
         watch?.speaking?.(true);
-        if (e.id === cutId) return;
         clock.mark('voice');
         if (e.id !== speechId) stats.replies++;
         if (now() >= talkEnd) voiceFrom = now();
         for (const [id, h] of [...held]) if (h.answered) release(id, true);
-        speechId = e.id; cutOpen = false;
+        speechId = e.id;
         playEnd = talkEnd = Math.max(playEnd, now()) + (Buffer.byteLength(e.pcm ?? '', 'base64') / 2 / (e.rate || 24000)) * 1000;
         if (turn) turn.speech ??= e.id;
         ui({ kind: 'speech', id: e.id, rate: e.rate, pcm: e.pcm, queue: true });
         return;
       case 'audioEnd':
-        watch?.speaking?.(false); cutOpen = false;
+        watch?.speaking?.(false); sounded = false; // after the turn's last caption
         flushDraws();
         ui({ kind: 'speech', id: e.id, end: true });
         if (speechId === e.id) speechId = null;
         return;
       case 'interrupted':
-        watch?.speaking?.(false); talkEnd = 0; stats.stopped++;
-        if (cutOpen) { cutOpen = false; stats.cutsReal++; }
+        watch?.speaking?.(false); stats.stopped++; sounded = false;
+        if (pause) stats.cutsReal++;
+        if (loudAt < voiceFrom) stats.stoppedQuiet++;
         turnDone('jarvis'); // her half-said reply
         flushDraws();
-        ui({ kind: 'speech', stop: true });
+        hush();
         speechId = null;
         endTurn();
         return;
@@ -183,7 +198,7 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
           ui({ kind: 'agent', e: { type: 'text', text: e.text.slice(turn.shown.length) } });
           turn.shown = e.text;
         }
-        if (e.done) endTurn();
+        if (e.done) { if (!sounded) stats.mute++; sounded = false; endTurn(); }
         return;
       case 'repeat': stats.repeats++; return;
       case 'refused': log('tool_refused', { turn: request, id: e.id, name: e.name, where: e.where }); return;
@@ -225,14 +240,15 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
   // What each call heard, for the log (no words, only counts and levels): mic seconds and level, Gemini's turns,
   // how many characters it transcribed from him, and how many chunks of her voice came back. micQuiet: how loud a quiet
   // moment is (a fifth of the time it is quieter). micWhileTalking: how loud while she talks, so her own voice or noise
-  // coming in shows. cuts: how often a loud moment stopped her here; cutsReal: how often Gemini then heard them too.
+  // coming in shows. cuts: how often a loud moment paused her here; cutsReal: how often Gemini then heard them too.
   // replies: how often she started to talk (several a turn: she repeats herself). stopped: how often Gemini said they cut
-  // in. repeats: actions Gemini asked for twice.
-  const newStats = () => ({ ms: 0, sq: 0, peak: 0, turns: 0, heard: 0, voice: 0, frames: 0, rest: [], herMs: 0, herSq: 0, cuts: 0, cutsReal: 0, replies: 0, stopped: 0, repeats: 0, silent: 0 });
+  // in; stoppedQuiet: while the mic heard nobody. mute: replies that came with words and without a voice. repeats:
+  // actions Gemini asked for twice. echoHeld: the loudest sound kept from the service while she talked (echogate.mjs).
+  const newStats = () => ({ ms: 0, sq: 0, peak: 0, turns: 0, heard: 0, voice: 0, frames: 0, rest: [], herMs: 0, herSq: 0, cuts: 0, cutsReal: 0, replies: 0, stopped: 0, stoppedQuiet: 0, mute: 0, repeats: 0, silent: 0 });
   let stats = newStats();
   const callStats = () => ({ micSecs: +(stats.ms / 1000).toFixed(1), micRms: +(stats.ms ? Math.sqrt(stats.sq / stats.ms) : 0).toFixed(4),
     micPeak: +stats.peak.toFixed(4), turns: stats.turns, heardChars: stats.heard, voiceChunks: stats.voice,
-    micQuiet: +(stats.rest.sort((a, b) => a - b)[Math.floor(stats.rest.length / 5)] ?? 0).toFixed(4), micWhileTalking: +(stats.herMs ? Math.sqrt(stats.herSq / stats.herMs) : 0).toFixed(4), cuts: stats.cuts, cutsReal: stats.cutsReal, replies: stats.replies, stopped: stats.stopped, repeats: stats.repeats, silent: stats.silent, ...(watch ? { frames: stats.frames } : {}) });
+    micQuiet: +(stats.rest.sort((a, b) => a - b)[Math.floor(stats.rest.length / 5)] ?? 0).toFixed(4), micWhileTalking: +(stats.herMs ? Math.sqrt(stats.herSq / stats.herMs) : 0).toFixed(4), cuts: stats.cuts, cutsReal: stats.cutsReal, replies: stats.replies, stopped: stats.stopped, stoppedQuiet: stats.stoppedQuiet, mute: stats.mute, echoHeld: +gate.held().toFixed(4), repeats: stats.repeats, silent: stats.silent, ...(watch ? { frames: stats.frames } : {}) });
 
   function hangUp(why = 'tap') {
     if (opening) { dropOpening(); return true; }
@@ -296,7 +312,9 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
       if (me !== call) return b.stop(); // hung up (a mode switch, sleep) while it was being made
       opening = false;
       brain = b;
+      gate = createEchoGate((d) => b.pushAudio(d));
       stats = newStats(); silences = 0;
+      noiseIn = null; loudMs = 0; loudAt = voiceFrom = 0; sounded = false;
       messages = []; words = { user: { text: '', kept: 0 }, jarvis: { text: '', kept: 0 } };
       used = model();
       log('live_start', { model: used });
@@ -309,17 +327,19 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
     fail,
     pcm(data) {
       if (!brain) return;
-      brain.pushAudio(data);
       const { rms, ms } = frameLevel(data);
+      gate.push(data, rms, ms, !!speechId || !!pause || now() < talkEnd + ECHO_TAIL_MS);
       if (rms >= TALKING_RMS) { loudAt = now(); clock.loud(); watch?.talking(); }
       stats.ms += ms; stats.sq += rms * rms * ms; stats.peak = Math.max(stats.peak, rms);
       if (speechId || now() < talkEnd) { stats.herMs += ms; stats.herSq += rms * rms * ms; } else if (stats.rest.length < REST_FRAMES) stats.rest.push(rms);
-      if (!speechId) { loudMs = 0; return; }
+      if (!speechId || pause || speechId === noiseIn || stats.cuts - stats.cutsReal >= NOISES_MAX) { loudMs = 0; return; }
       loudMs = rms >= cutIn.rms ? loudMs + ms : 0;
       if (loudMs < cutIn.holdMs) return;
-      // He's talking over her: stop her now; Gemini's `interrupted` follows and ends the turn.
-      loudMs = 0; cutId = speechId; speechId = null; talkEnd = 0; cutOpen = true; stats.cuts++;
-      ui({ kind: 'speech', stop: true });
+      // He may be talking over her: she pauses now. Gemini's `interrupted` ends the reply; without it she goes on.
+      loudMs = 0; stats.cuts++;
+      const id = speechId;
+      pause = { at: now(), timer: setTimeout(() => { noiseIn = id; goOn(); }, cutIn.waitMs) };
+      ui({ kind: 'speech', hold: true });
     },
     pushImage(data, mimeType) { brain?.pushImage(data, mimeType); },
     /** A crop for the call: straight in when it is up, held until it is listening while it connects, and it opens a call when there is none. */

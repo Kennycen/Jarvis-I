@@ -114,4 +114,17 @@ const setup = async ({ answer = null, notes = true, otherVoice = null, weak = fa
   const x = await setup({ model: NEW }); for (let i = 0; i < 3; i++) { x.s.server(heard('and the weather tomorrow')); x.s.server(over()); await wait(40); }
   assert.equal(x.notes().length, 0); assert.equal(x.asks.length, 0); assert.equal(x.call.open, true); assert.equal(x.silent().length, 3); x.call.hangUp('tap'); assert.match(x.end().trace, /^words end/);
 }
+{ // 28 December 2026: a story was cut off and begun again. Gemini makes a reply faster than it plays, and may end the turn only
+  // when it has been heard. While there is sound left to play it isn't a stall; once she is done making it, neither.
+  const long = (ms) => ({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: Buffer.alloc(48 * ms).toString('base64') } }] } } });
+  const nap = (ms) => new Promise((r) => { setTimeout(r, ms); });
+  const a = await open(); a.s.server(heard('Tell me a story')); a.s.server(long(100)); a.s.server(long(100));
+  await nap(160); assert.equal(a.silent().length, 0, '200 ms of voice, and 60 ms of patience after it');
+  await until(() => a.silent().length, 'a real stall is still noticed'); a.live.stop();
+  const b = await open(); b.s.server(heard('Tell me a story')); b.s.server(long(10)); b.s.server({ serverContent: { generationComplete: true } });
+  await nap(150); assert.equal(b.silent().length, 0, 'made to the end');
+  b.s.server({ serverContent: { turnComplete: true } }); await nap(60); assert.equal(b.silent().length, 0);
+  assert.match(b.live.trace(), /voice made end/, 'and the log shows it'); b.live.stop();
+}
+
 console.log('live silence tests: passed');

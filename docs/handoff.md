@@ -154,7 +154,7 @@ scripts/check.sh
   with sample data, the rules have tests.
 - **A quit asked for by macOS can hang (24 December, seen twice; the second time it was still running after 8 seconds).** After a quit Apple event the voice
   helper stopped, but the shell and agent were still running over 15 seconds later; a normal stop signal ended them. "Quit Jarvis" in
-  the menu takes another path (`app.exit(0)`) (seen again on 28 December, at an install: `kill -TERM` ended it) and wasn't tried. Cause not looked for yet; it may hold up a restart of the Mac.
+  the menu takes another path (`app.exit(0)`) (seen again twice on 28 December, at installs: `kill -TERM` ended it) and wasn't tried. Cause not looked for yet; it may hold up a restart of the Mac.
 
 - Linux code exists but isn't built or tested here. Windows was built and tried on the owner's PC (27 December); what wasn't tried is in the log.
 - **`send_message` was only tried against a stand-in app.** Try it first with a message to yourself. It relies on Messages
@@ -219,6 +219,22 @@ scripts/check.sh
 ## Log
 
 Only the newest work. Older entries were taken out on 26 December 2026 and are in git history: `git show eef1c49:docs/HANDOFF.md`.
+
+### 2026-12-28: Live calls that showed the words without the voice
+
+- **It was Jarvis, not Gemini.** The owner saw replies as text and heard nothing, on Gemini 3.8 Live and Gemini Live 1. In the log Gemini sent a voice for every reply; Jarvis threw some away.
+- **Why:** when the owner cut in, `livecall.mjs` remembered that reply's number and dropped its sound. The number was never forgotten, and each call counts from the start again, so the same reply was silent in
+  every later call until Jarvis was opened again. In the log: one cut-in at 02:17 UTC on 29 December, then one silent reply in each of the next two calls, and none in the calls before.
+- **Second fault:** a noise of 0.15 s while Jarvis talked threw away the rest of the reply. Now the voice pauses, and goes on after 1.2 s unless the service heard the owner speak too. Not twice in one reply, and after two such noises in a call only the service decides.
+- **To check a call:** `live_end` in the log now has `mute` (replies with words and no voice from the service) and `stoppedQuiet` (the service stopped Jarvis while the microphone heard nobody). Both should be 0.
+  Gemini 3.8 Live often stops its first reply (`stopped`); whether that is echo or the owner talking isn't known, and `stoppedQuiet` will tell.
+- **Then a reply that began again and again** (the first real call after that fix, Gemini 3.8 Live: 6 starts and 5 stops in 29 s, `stoppedQuiet` 2, `cuts` 0). Gemini stops when it hears somebody, and Jarvis's own voice came
+  back through the MacBook's microphone. Measured with echo cancellation on: a quiet room 0.004, bursts of echo up to 0.017. All 7 channels of the microphone are the same, so averaging them does no harm.
+  Now silence goes in while Jarvis is heard, unless the sound is loud enough to be the user (`echogate.mjs`, 0.03). `echoHeld` in `live_end` says how loud the echo got: near 0.03 means the level is too low for those speakers.
+  The cost: speaking softly no longer interrupts Jarvis. If it still restarts, next is `startOfSpeechSensitivity: START_SENSITIVITY_LOW` in `live.mjs`; left out because it may miss soft words when Jarvis is silent.
+- **The owner tried both fixes in a call on Gemini 3.8 Live and says it's good** (one call in the log: `mute` 0, `stoppedQuiet` 0). `echoHeld` was 0.0296, just under the 0.03 limit: echo or a soft word, not known. Look at it in the next calls.
+- **That call showed a third fault:** `live_silent` with `stall`, and the reply was cut off and asked for again. Jarvis waited 12 s after the last sound came in, but Gemini makes its voice faster than it plays and ends the turn when it was heard (Google's own
+  note on `generationComplete`). So long replies looked stalled. The wait now starts after the sound that is left to play, and stops at `generationComplete` (`made` in the trace). Installed on the owner's Mac on 28 December; seen with a stand-in, not in a real call yet. Gemini Live 1 has no call in the log since these fixes.
 
 ### 2026-12-28: Meeting alerts
 

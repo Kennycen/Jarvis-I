@@ -9,24 +9,25 @@ const src = fs.readFileSync(new URL('../../../apps/desktop/ui/overlay/voice-out.
 const chunk = Buffer.alloc(4410 * 2).toString('base64'); // 0.1 s at 44.1 kHz
 // A player with its own clock; starts: when each chunk was scheduled to play.
 function player(linux) {
-  const clock = { t: 0 }, starts = [];
+  const clock = { t: 0 }, starts = [], ctxs = [];
   let stopped = 0;
   class AudioContext {
-    constructor() { this.state = 'running'; this.destination = {}; }
+    constructor() { ctxs.push(this); this.state = 'running'; this.destination = {}; }
     get currentTime() { return clock.t; }
-    resume() {}
+    resume() { this.state = 'running'; return Promise.resolve(); }
+    suspend() { this.state = 'suspended'; return Promise.resolve(); }
     createGain() { return { gain: { value: 1, cancelScheduledValues: noop, setValueAtTime: noop, linearRampToValueAtTime: noop }, connect: noop }; }
     createAnalyser() { return { connect: noop, getFloatTimeDomainData: noop }; }
     createBuffer(_c, n, rate) { return { duration: n / rate, getChannelData: () => new Float32Array(n) }; }
     createBufferSource() { return { connect: noop, stop() { stopped++; }, start(at) { starts.push({ at, d: this.buffer.duration }); } }; }
   }
   const window = { Jarvis: {}, ...(linux ? { JARVIS_LINUX: 'x11' } : {}) };
-  vm.runInNewContext(src, { window, AudioContext, Float32Array, Math, Set, atob: (s) => Buffer.from(s, 'base64').toString('latin1') });
+  vm.runInNewContext(src, { window, AudioContext, setTimeout, Float32Array, Math, Set, atob: (s) => Buffer.from(s, 'base64').toString('latin1') });
   const out = window.Jarvis.voiceOut;
   const at = (t, id, more = {}) => { clock.t = t; out.handle({ id, rate: 44100, pcm: chunk, ...more }); return starts.at(-1).at - t; };
   // Silence between chunks, from the nth one on.
   const gaps = (from) => { let g = 0; for (let i = from + 1; i < starts.length; i++) g += Math.max(0, starts[i].at - (starts[i - 1].at + starts[i - 1].d)); return g; };
-  return { out, at, gaps, starts, stopped: () => stopped };
+  return { out, at, gaps, starts, state: () => ctxs[0]?.state, stopped: () => stopped };
 }
 const bursty = (p, id, t0) => { for (let i = 0; i < 40; i++) p.at(t0 + i * 0.1 + (i % 2 ? 0.25 : 0), id); };
 
@@ -74,4 +75,23 @@ const bursty = (p, id, t0) => { for (let i = 0; i < 40; i++) p.at(t0 + i * 0.1 +
   p.at(0.35, 'other');
   assert.equal(p.stopped(), 12, 'a reply that does not queue replaces it');
 }
+{ // Paused (he may be cutting in): nothing is lost. What arrives meanwhile waits, and it all plays on after.
+  const p = player(false), rest = () => new Promise((r) => { setTimeout(r, 80); });
+  p.at(0, 'a'); p.out.handle({ hold: true }); await rest();
+  assert.equal(p.state(), 'suspended');
+  assert.ok(p.out.playing(), 'still hers: the bubble stays');
+  p.at(0, 'a');
+  assert.equal(p.state(), 'suspended', 'a new chunk does not start it again');
+  p.out.handle({ hold: false });
+  assert.equal(p.state(), 'running'); assert.equal(p.stopped(), 0); assert.equal(p.starts.length, 2);
+  // Stopped while paused: gone, and the next reply is heard.
+  p.out.handle({ hold: true }); await rest(); p.out.handle({ stop: true });
+  assert.equal(p.state(), 'running'); assert.equal(p.stopped(), 2);
+  p.at(1, 'b'); await rest();
+  assert.equal(p.state(), 'running');
+  // Paused and let go at once: it doesn't pause after all.
+  p.out.handle({ hold: true }); p.out.handle({ hold: false }); await rest();
+  assert.equal(p.state(), 'running');
+}
+
 console.log('voiceout tests: passed');

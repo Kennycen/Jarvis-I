@@ -1,6 +1,7 @@
 // Plays spoken replies: 16-bit mono PCM chunks from the brain (Fish Audio), scheduled back to back so a
 // reply plays without gaps or clicks. A new reply's id replaces the old one at once, unless it says to queue (a Live call
-// speaks several times in one task): then it plays after it. "stop" fades out fast.
+// speaks several times in one task): then it plays after it. "stop" fades out fast. "hold" pauses it all, and what comes
+// meanwhile waits (a Live call, until it's clear whether they are cutting in): hold false goes on from there.
 // level() is the live loudness, for the body to move with the voice.
 (() => {
   const R = window.Jarvis;
@@ -31,8 +32,15 @@
       meter = ac.createAnalyser(); meter.fftSize = 512; buf = new Float32Array(meter.fftSize);
       out.connect(meter); meter.connect(ac.destination);
     }
-    if (ac.state !== 'running') ac.resume().catch(() => {});
+    if (ac.state !== 'running' && !held) ac.resume().catch(() => {});
     return ac;
+  };
+  let held = false;
+  const fade = (to, secs) => { const t = ac.currentTime; out.gain.cancelScheduledValues(t); out.gain.setValueAtTime(out.gain.value, t); out.gain.linearRampToValueAtTime(to, t + secs); };
+  const hold = (on) => {
+    if (!ac || on === held) return;
+    held = on;
+    if (on) { fade(0, 0.03); setTimeout(() => { if (held) ac.suspend().catch(() => {}); }, 40); } else { ac.resume().catch(() => {}); fade(1, 0.03); }
   };
 
   const pcm = (b64, rate) => {
@@ -74,7 +82,8 @@
 
   R.voiceOut = {
     handle(m) {
-      if (m.stop) return stop();
+      if (m.stop) return this.stop();
+      if ('hold' in m) return hold(m.hold);
       if ('feel' in m) {
         if (!feels.has(m.id)) { feels.set(m.id, []); if (feels.size > 8) feels.delete(feels.keys().next().value); }
         feels.get(m.id).push([m.at ?? 0, m.feel]);
@@ -87,7 +96,7 @@
       }
       if (m.pcm) play(m);
     },
-    playing: () => !!ac && ac.state === 'running' && live.length > 0 && ac.currentTime < endAt + 0.05,
+    playing: () => !!ac && (held || ac.state === 'running') && live.length > 0 && ac.currentTime < endAt + 0.05,
     cps: () => rate,
     // The feeling in what's being said right now (null: none, or nothing playing).
     feel() {
@@ -120,7 +129,7 @@
       meter.getFloatTimeDomainData(buf);
       return buf;
     },
-    stop,
+    stop() { hold(false); stop(); },
     // Make the audio context ahead of the first reply (host.js calls it when a request starts), so the first
     // chunk doesn't pay for creating it.
     warm() { try { ctx(); } catch { /* no audio */ } },

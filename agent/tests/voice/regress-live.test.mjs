@@ -436,7 +436,8 @@ const callSetup = ({ makeBrain, answer = null, tools = [], holdMs } = {}) => {
   call.hangUp();
 }
 
-{ // Cutting in locally: loud mic frames held for CUT_IN.holdMs while her voice plays stop it; quiet frames don't.
+{ // Cutting in locally: loud mic frames held for CUT_IN.holdMs while her voice plays pause it; quiet frames don't. Gemini
+  // ends the reply when it heard them too (livecutin.test.mjs has the rest).
   const { t, call, uis } = callSetup();
   await call.toggle();
   await until(() => call.open && t.calls.length === 1);
@@ -449,12 +450,15 @@ const callSetup = ({ makeBrain, answer = null, tools = [], holdMs } = {}) => {
   assert.equal(stops(), before, 'quiet room: she keeps talking');
   const loud = Math.round(CUT_IN.rms * 32768 * 2);
   for (let ms = 0; ms < CUT_IN.holdMs + 50; ms += 50) call.pcm(frame(loud));
-  assert.equal(stops(), before + 1, 'he talked over her: stopped once');
-  // Her late audio for the reply he cut in on is dropped.
+  assert.equal(uis.filter((m) => m.kind === 'speech' && m.hold).length, 1, 'he talked over her: paused once');
+  assert.equal(stops(), before, 'and nothing thrown away yet');
+  // Her late audio for the reply he cut in on waits in the paused player, and goes when Gemini heard him too.
   const chunks = () => uis.filter((m) => m.kind === 'speech' && m.pcm).length;
   const n = chunks();
   s.server({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: 'BBBB' } }] } } });
-  assert.equal(chunks(), n);
+  assert.equal(chunks(), n + 1);
+  s.server({ serverContent: { interrupted: true } });
+  assert.equal(stops(), before + 1, 'stopped once');
   call.hangUp();
 }
 
