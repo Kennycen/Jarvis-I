@@ -18,9 +18,9 @@
   <key>NSDownloadsFolderUsageDescription</key>
   <string>Jarvis reads files in Downloads when you ask it to.</string>
   <key>NSCalendarsFullAccessUsageDescription</key>
-  <string>Jarvis looks up and adds events when you ask it to.</string>
+  <string>Jarvis looks up and adds events when you ask it to, and tells you before a meeting if you switch that on.</string>
   <key>NSCalendarsUsageDescription</key>
-  <string>Jarvis looks up and adds events when you ask it to.</string>
+  <string>Jarvis looks up and adds events when you ask it to, and tells you before a meeting if you switch that on.</string>
   <key>NSAppleEventsUsageDescription</key>
   <string>Jarvis changes a setting, such as dark mode, or restarts the Mac when you ask it to.</string>
   <key>NSScreenCaptureUsageDescription</key>

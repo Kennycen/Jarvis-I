@@ -114,12 +114,16 @@ const fallbackLine = (items) => items.map((i) => (i.kind === 'ask' ? `${i.title}
 export function newsDesk({ gates, news, markTold, enqueue, say, signedIn, userName = 'the user', now = Date.now }) {
   let quietSince = now(), last = '';
   const stir = () => { quietSince = now(); };
-  function tick() {
+  /** Whether Jarvis may speak up by itself now: also for a meeting (planner/meetings.mjs). */
+  function quiet() {
     const g = gates();
     const sig = JSON.stringify(g);
     if (sig !== last) { last = sig; stir(); }
-    const items = news().filter((i) => !i.old);
-    if (!items.length || !canNudge({ ...g, quietMs: now() - quietSince })) return null;
+    return canNudge({ ...g, quietMs: now() - quietSince });
+  }
+  function tick() {
+    const free = quiet(), items = news().filter((i) => !i.old);
+    if (!items.length || !free) return null;
     const ids = items.map((i) => i.id);
     if (signedIn()) { enqueue(newsText(items, userName), ids); return 'turn'; }
     markTold(ids);
@@ -134,7 +138,7 @@ export function newsDesk({ gates, news, markTold, enqueue, say, signedIn, userNa
     return `\n${newsText(items, userName, { along: true })}`;
   }
   const started = (ids) => { if (ids?.length) markTold(ids); };
-  return { tick, along, started, stir };
+  return { tick, along, started, stir, quiet };
 }
 
 const realOr = (p) => { try { return fs.realpathSync.native(p); } catch { return null; } };

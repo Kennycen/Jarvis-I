@@ -120,6 +120,11 @@ assert.equal(line({ model: null }, 'read'), undefined, 'nothing reads anything y
   assert.match(line({ ...call, worker: { provider: 'local', id: 'x' }, serverOf: () => ({ label: 'Ollama', baseUrl: 'http://127.0.0.1:1' }) }, 'calls').text, /Longer tasks in a call stay on this Mac\./);
   assert.doesNotMatch(line(call, 'calls').text, /Longer tasks/);
 }
+{ // Meeting alerts: read on the Mac without an AI; a voice made online gets the sentence.
+  const m = (o) => line({ meetings: true, ...o }, 'meetings')?.text;
+  assert.equal(line({}, 'meetings'), undefined, 'off: no line'); assert.match(m({ model: null }), /^I look in your calendar on this Mac, and no AI gets it\.$/);
+  assert.match(m({ replies: 'gemini' }), /meeting's name and time, goes to Google, to be read out\.$/); assert.doesNotMatch(m({ replies: 'mac' }), /goes to/); assert.doesNotMatch(m({ replies: 'voicestudio' }), /goes to/);
+}
 console.log('whogets tests: passed');
 
 // Calls and the chat: who gets a call's words afterwards, and what a new call is told. Only while Live is picked.

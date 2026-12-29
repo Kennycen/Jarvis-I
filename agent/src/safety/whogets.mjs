@@ -42,7 +42,7 @@ const list = (/** @type {string[]} */ a) => (a.length < 2 ? a.join('') : `${a.sl
  *  @typedef {{ label: string, baseUrl: string }} Server  where a local model runs */
 
 /** @param {{ model: Pick | null, others?: Pick[], serverOf?: (modelId: string) => Server | null | undefined, labels?: Record<string, string>, computer?: string, voice?: { on: boolean, online?: boolean | null, live?: string | null, watching?: boolean } | null, onlyApp?: string | null, hidden?: string[],
- *    replies?: string | null, phone?: string | null, connections?: string[], outside?: string[] | null, shared?: boolean, worker?: Pick | null, visuals?: Pick | null, lately?: boolean, camera?: boolean | null }} o
+ *    replies?: string | null, phone?: string | null, connections?: string[], outside?: string[] | null, shared?: boolean, worker?: Pick | null, visuals?: Pick | null, lately?: boolean, camera?: boolean | null, meetings?: boolean }} o
  *  model: the one that answers. others: models that heavier jobs, agents and backups use. serverOf: where a local model runs.
  *  computer: 'Mac' or 'computer'. voice.online: speech goes to Apple (null: not known). voice.live: who a Live call is with.
  *  voice.watching: a call gets pictures of the screen by itself (livewatch.mjs). onlyApp: the name of Private mode's app. hidden: the names of the apps the user hid.
@@ -50,12 +50,13 @@ const list = (/** @type {string[]} */ a) => (a.length < 2 ? a.join('') : `${a.sl
  *  connections: the names of the services that are connected (MCP servers).
  *  worker: the model that does a call's longer tasks (handover.mjs).
  *  lately: what was in front in the last ten minutes goes along with a question (core/lately.mjs).
+ *  meetings: alerts before a meeting are on (planner/meetings.mjs).
  *  camera: whether Jarvis may use the camera; null: it can't on this computer (screen/camera.mjs).
  *  visuals: the model that makes a visual (visuals/desk.mjs).
  *  shared: calls and the chat know about each other (sharedtalk.mjs).
  *  outside: other AI apps may use Jarvis; the ones allowed so far. null: switched off.
  *  @returns {{ lines: { id: string, title: string, text: string }[], text: string }} */
-export function whoGets({ model, others = [], serverOf = () => null, labels = {}, computer = 'Mac', voice = null, replies = null, phone = null, connections = [], outside = null, onlyApp = null, hidden = [], shared = false, worker = null, visuals = null, lately = false, camera = null }) {
+export function whoGets({ model, others = [], serverOf = () => null, labels = {}, computer = 'Mac', voice = null, replies = null, phone = null, connections = [], outside = null, onlyApp = null, hidden = [], shared = false, worker = null, visuals = null, lately = false, camera = null, meetings = false }) {
   const here = `this ${computer}`;
   /** Who receives what a model is asked; [] when it runs here. @param {Pick} m @returns {string[]} */
   const receivers = (m) => {
@@ -104,6 +105,10 @@ export function whoGets({ model, others = [], serverOf = () => null, labels = {}
   }
   const said = !replies ? '' : ['mac', 'voicestudio'].includes(replies) ? `are made on ${here}` : `go to ${companyOf(replies, labels)}, to be read out`;
   if (said) lines.push({ id: 'replies', title: 'Answers read aloud', text: `They ${said}.` });
+  if (meetings) {
+    const to = replies && !['mac', 'voicestudio'].includes(replies) ? companyOf(replies, labels) : '';
+    lines.push({ id: 'meetings', title: 'Meeting alerts', text: `I look in your calendar on ${here}, and no AI gets it.${to ? ` The sentence I say, with the meeting's name and time, goes to ${to}, to be read out.` : ''}` });
+  }
   if (phone) lines.push({ id: 'phone', title: 'Recordings from your phone', text: phone === here ? `They stay on ${here}.` : `They go to ${phone}, to turn them into text.` });
   if (connections.length) lines.push({ id: 'connections', title: 'Your connections', text: `${list(connections)} ${connections.length === 1 ? 'gets' : 'get'} what I look up or change there.` });
   const apps = !outside ? '' : outside.length ? list(outside) : 'The AI apps you allow';

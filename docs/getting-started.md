@@ -30,6 +30,8 @@ Jarvis isn't registered with Apple or Microsoft, which costs money every year, s
 
 Weather, your calendar, messages, YouTube, flights and files work without any extra key. macOS asks once before Jarvis may use your calendar.
 
+On a Mac, Jarvis can also tell you before a meeting. Switch on **Meeting alerts** under Abilities, Routines, and pick how long before.
+
 ## Starter settings
 
 You can change every setting in the Jarvis window. If you'd rather start from a ready-made file, copy one into `~/Jarvis/Data/settings.json` (keys stay in the keychain): [Classic](examples/settings.classic.example.json) or [Live](examples/settings.live.example.json).

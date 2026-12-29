@@ -30,7 +30,8 @@ merged, and the old branches were deleted on 26 December 2026. A test build make
 | 7g | Actions that are right | done and merged: a test of clicking and typing (4 of 10 before, 10 of 10 after), and the fixes. Reviewed and fixed; the tries by hand were skipped. Next: prove that a whole task worked |
 | 7h | Dragging, sharing questions and done checks | done, merged and installed: three ideas from Freefall, rebuilt. The clicking test in Drive gave 12 of 13; the drag has a likely fix that wasn't tried, because the owner chose to stop testing here |
 | 7i | Freefall's pull requests #3025 to #3558 and its 0.4.0 | the fixes are committed and tested, not tried in real apps or by the owner; what is left for the owner to choose is in the log |
-| 8 | Website, installers, licence check and the first download | the website is live and 0.3.0 is published. Automatic updates (0.3.1) are merged and tried on a Mac and on GitHub's Windows PC. 0.3.1 is published (26 December). 0.3.2, the first real update for people who have it, has the Gemini and Windows fixes of 27 December: tagged, and a draft until the owner publishes it ([how](publishing.md)). Windows users need it: the voice download of 0.3.1 is broken. The open points of the licence check are listed there |
+| 7j | Jarvis speaks up first: meeting alerts | built, tested with stand-ins, installed and switched on by the owner (28 December). No real alert has been seen in the log yet ([design](superpowers/specs/2026-12-28-meeting-alerts-design.md)) |
+| 8 | Website, installers, licence check and the first download | the website is live and 0.3.0 is published. Automatic updates (0.3.1) are merged and tried on a Mac and on GitHub's Windows PC. 0.3.1 is published (26 December). 0.3.2, the first real update for people who have it, has the Gemini and Windows fixes of 27 December: published, the latest release on GitHub. Windows users need it: the voice download of 0.3.1 is broken. The open points of the licence check are listed there |
 
 The plans and designs of finished work, and the older log, are in git history. To read them: `git log --stat -- docs`, then `git show <commit>^:<file>`.
 
@@ -97,6 +98,13 @@ scripts/check.sh
 
 ## Known problems
 
+- **Meeting alerts (28 December): no real alert seen yet.** In the installed app the switch went on and macOS gave the calendar permission. Still to see: an alert on time (the log gets a `meeting` line), a moved
+  event and a deleted one. Whether another app uses the microphone
+  comes from CoreAudio (`listening.swift`, macOS 14.2 and later; older: told anyway). It listed Apple's `CoreSpeech` as always listening on the owner's Mac, so Apple's listeners are left out;
+  a real call wasn't tried, and another always-listening app would keep Jarvis quiet (the card still shows). A colleague's calendar that the user added counts as the user's own.
+- **macOS 27.3 has new permission screens** (28 December): new apps are listed under System & App Protection Override and can get access app by app, says Apple. Jarvis's setup only knows
+  the old Accessibility page. A first install on 27.3 wasn't tried: do that before the next release. In code: `kAXTrustedCheckOptionTargetBundleIdentifier` (`AXUIElement.h`).
+
 - **Gemini's fixes of 27 December were only partly seen for real.** One Live call put code in OneCompiler in one step without an error; the diagram fix came after that call. Not tried
   with a real key: Gemini looking at a screenshot in Classic (tested with the real library and a stand-in for Google), Gemini Live 1, and `bench/coding.mjs`. Pasting letters and lists on web
   pages was tried with simulated input in two editors, not with real keys.
@@ -146,14 +154,14 @@ scripts/check.sh
   with sample data, the rules have tests.
 - **A quit asked for by macOS can hang (24 December, seen twice; the second time it was still running after 8 seconds).** After a quit Apple event the voice
   helper stopped, but the shell and agent were still running over 15 seconds later; a normal stop signal ended them. "Quit Jarvis" in
-  the menu takes another path (`app.exit(0)`) and wasn't tried. Cause not looked for yet; it may hold up a restart of the Mac.
+  the menu takes another path (`app.exit(0)`) (seen again on 28 December, at an install: `kill -TERM` ended it) and wasn't tried. Cause not looked for yet; it may hold up a restart of the Mac.
 
 - Linux code exists but isn't built or tested here. Windows was built and tried on the owner's PC (27 December); what wasn't tried is in the log.
 - **`send_message` was only tried against a stand-in app.** Try it first with a message to yourself. It relies on Messages
   naming its window after the open chat and on WhatsApp showing the name at the top; if that's wrong it stops, it doesn't send.
 - `work_on_file` can't make mp3 or xlsx files, make a PDF smaller, or open mkv, avi, webm and old Office files (.xls, .ppt).
   Real .rar, .webp and camera files weren't tried. On Windows and Linux it only does text, Office, table and zip/tar files.
-- **The calendar's Swift side (`calendar.swift`) has no tests of its own** and was never run: it needs the installed app's
+- **The calendar's Swift side (`calendar.swift`): adding, moving and deleting were never run for real**, and have no tests: they need the installed app's
   permission. Try adding, moving and deleting an event, and one day of a repeating event, in a calendar that doesn't matter.
 - **No real Live call was made with the screen watching or with "Listen while I talk"**, on Gemini or OpenAI. Both are tested with a
   stand-in. Google's full-duplex voice allows about 5 free calls a day, and which voice names it takes isn't confirmed (if it
@@ -212,6 +220,14 @@ scripts/check.sh
 
 Only the newest work. Older entries were taken out on 26 December 2026 and are in git history: `git show eef1c49:docs/HANDOFF.md`.
 
+### 2026-12-28: Meeting alerts
+
+- **Why:** the owner wants Jarvis to speak up first, like in the film. Off until switched on in Abilities, Routines, which is when macOS asks about the calendar.
+- **How:** `planner/meetings.mjs` decides (pure, tested), `calendar soon` reads, `overlay/meeting-card.js` shows, `speakLine` speaks. No AI. It waits for the same quiet moment as the agents' news (`desk.quiet`).
+- **Dropped:** following up on other apps' notifications. A test app for reading them never got its permission on macOS 27.3, so whether it's possible isn't known. Don't bring it up again unless the owner does.
+- **For the next release:** add `meetings` to `apps/website/lib/features.ts` and to "What's new". It isn't there yet, because the website is live and the feature isn't.
+- **No release after 0.3.2** until the owner has bigger updates.
+
 ### 2026-12-28: Freefall's newest pull requests (#3025 to #3558) and its 0.4.0, compared with Jarvis
 
 Read by title, about 45 in full, and Jarvis's own code was run on their cases. Ideas rebuilt; no new package.
@@ -240,7 +256,7 @@ The owner couldn't install the voice on Windows, missed a speaking voice, and sa
 - **All agent tests pass on the owner's Windows PC,** also in a clean copy; 17 files failed before. In the v0.3.2 run two failed on GitHub's Windows computer, because animations are off there and Jarvis then keeps still, as it should. The tests' Chrome allows movement now, whatever the computer's setting. One was a real mistake: words in a visual were measured before the font was in, which cut long Arabic words.
 - **Tried in the installed app:** the setup guide, the download (22 s), the Windows voice, typed questions with Claude, a picture of the screen, "open Notepad", and typing into it after a yes.
   **Not tried:** holding the talk keys and speaking, the wake word, circling, a Live call, the phone, an update to a next version, Windows 10, and a PC with two screens.
-- **0.3.2** has this and the Gemini fixes. The owner approved it on 27 December. Pushing the tag makes a draft on GitHub; people get it once the owner presses Publish ([how](publishing.md)). The Gemini fixes were made on a Mac and not tried again there in this build.
+- **0.3.2** has this and the Gemini fixes. The owner approved it on 27 December. It is published and is the latest release on GitHub. The Gemini fixes were made on a Mac and not tried again there in this build.
 
 ### 2026-12-27: Gemini gets tasks right more often
 

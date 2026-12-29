@@ -40,6 +40,7 @@ import {
 } from './memory/store.mjs';
 import { foldInput, foldPrompt, memoryFacts, oneAtATime, exactShot, oneShot, parseBrain, parseSkill, shouldLearn, skillInput, skillPrompt, soundsWrong, transcript } from './core/brain.mjs';
 import { briefNote } from './memory/brief.mjs';
+import { LEADS, createMeetings, leadOf } from './planner/meetings.mjs';
 import { CHECK_MS, DEFAULT_DISTRACTIONS, check as focusCheck, parseDistractions, startBlock } from './planner/focus.mjs';
 import { saveCardImage } from './screen/cardimage.mjs';
 import { CAMERA_PHOTO, cameraTool, outsideWatch } from './screen/camera.mjs';
@@ -212,6 +213,7 @@ const DEFAULTS = {
   chatgptWelcome: null, // the message after the first ChatGPT sign-in: null (not signed in yet), 'show', then 'done'
   shareTalk: true, // calls and the chat know about each other: a call's summary goes to the chat, today's chat to a new call (sharedtalk.mjs)
   camera: true, // may look through the camera when asked (screen/camera.mjs); macOS
+  meetingAlerts: false, meetingLead: 10, // tells about a meeting this many minutes before (planner/meetings.mjs); macOS
   lately: true, // a question comes with what was in front in the last ten minutes (core/lately.mjs); macOS
   panelTour: false, // the short tour of the panel was shown: it opens by itself only the first time
   liveProvider: null, // who a Live call is with: 'gemini' or 'openai'; null: Gemini, or OpenAI when that's the only key
@@ -1893,6 +1895,36 @@ const desk = newsDesk({
   signedIn: () => signedIn.size > 0 && [...signedIn.values()].some(Boolean),
 });
 const stir = desk.stir;
+// Alerts before a meeting (planner/meetings.mjs): read here on the Mac, said in fixed words, never by an AI.
+const MEETINGS_OK = MAC && HANDS_OK;
+let meetingsAsking = false, meetingsDenied = false;
+const meetingsOn = () => MEETINGS_OK && !!config.meetingAlerts && config.onboarded && !privateApp();
+const meetings = createMeetings({
+  read: (from, to) => hands('calendar', 'soon', JSON.stringify({ from: from / 1000, to: to / 1000 })),
+  on: meetingsOn, lead: () => leadOf(config.meetingLead), quiet: () => desk.quiet(), inCall: () => liveCall.open,
+  say: (text) => { logLine('meeting', { told: true }); speakLine(text); }, card: (c) => ui({ kind: 'meeting', ...c }),
+});
+let meetingTimer = null;
+async function meetingTick() {
+  clearTimeout(meetingTimer);
+  await meetings.look().catch((e) => console.error('meetings', e));
+  if (meetingsOn() && meetingsDenied === meetings.access()) { meetingsDenied = !meetings.access(); menu(); }
+  clearTimeout(meetingTimer);
+  if (meetingsOn()) meetingTimer = setTimeout(meetingTick, meetings.wait());
+}
+// Switched on in the panel: that is when macOS asks about the calendar. Without a yes it stays off.
+async function setMeetings(on) {
+  if (meetingsAsking) return;
+  if (on && privateApp()) { panelNote("Private mode is on, so I can't look at your calendar. Switch it off first, on Home.", true); return; }
+  if (on) {
+    meetingsAsking = true; menu();
+    try { await hands('calendar', 'calendars'); meetingsDenied = false; } catch (e) { meetingsDenied = true; logLine('meetings', { access: false }); console.error('meetings', e.message); }
+    meetingsAsking = false;
+    if (meetingsDenied) { menu(); return; }
+  }
+  config.meetingAlerts = on; if (!on) meetingsDenied = false;
+  saveConfig(); menu(); await meetingTick();
+}
 // Live mode (livecall.mjs): a tap of the talk chord opens a call with Gemini or OpenAI, with this same prompt and these
 // same tools; Classic never makes one. The key is that service's voice key (or the AI models page's).
 // Classic's rule for talking before a tool. A Live call has its own (LIVE_GUIDANCE): both together made her say everything twice.
@@ -2958,7 +2990,7 @@ function dataGoes() {
     phone: phone.state().enabled ? { Gemini: 'Google' }[notesBy()] ?? notesBy() : null,
     connections: mcp.status().filter((c) => c.enabled).map((c) => c.name), shared: !!config.shareTalk, worker: worker && { provider: worker.provider, id: worker.model },
     visuals: ((p) => (p.provider && p.model ? { provider: p.provider, id: p.model } : null))(visualPick()),
-    outside: config.outsideApps ? outside.clients() : null, lately: latelyOn(), camera: CAMERA_OK ? !!config.camera : null,
+    outside: config.outsideApps ? outside.clients() : null, lately: latelyOn(), camera: CAMERA_OK ? !!config.camera : null, meetings: MEETINGS_OK && !!config.meetingAlerts,
   });
 }
 // Replies from OpenAI on a ChatGPT plan: its limits are on ChatGPT's own page, not where API credit is bought.
@@ -3018,6 +3050,7 @@ function panelState() {
     recent: activity.recent,
     usage: usageToday.requests ? { requests: usageToday.requests, tokens: usageToday.tokens } : null,
     facts: listFacts().slice().reverse().map((f) => ({ id: f.id, text: f.text })),
+    meetings: MEETINGS_OK ? { on: !!config.meetingAlerts, lead: leadOf(config.meetingLead), leads: LEADS, asking: meetingsAsking, denied: meetingsDenied } : null,
     jobs: listJobs().map(jobRow),
     connections: mcp.status(), outside: HANDS_OK ? { on: !!config.outsideApps, running: outside.running(), clients: outside.clients() } : null, macros: HANDS_OK ? macros.state() : null,
     skills: listSkills().map((k) => ({ slug: k.slug, name: k.name, description: k.description, readonly: !!k.readonly })), learnSkills: config.learnSkills !== false,
@@ -3452,6 +3485,9 @@ async function onMenu(id, via) {
   else if (id === 'sharetalk') { config.shareTalk = !config.shareTalk; if (!config.shareTalk) { forgetTalk(session); saveSession(session); } saveConfig(); menu(); }
   else if (id === 'forgetcalls') { if (session) { delete session.calls; saveSession(session); } menu(); }
   else if (id === 'learnskills') { config.learnSkills = config.learnSkills === false; saveConfig(); if (!config.learnSkills) dropLearn(); menu(); }
+  else if (id === 'meetingalerts' && MEETINGS_OK) await setMeetings(!config.meetingAlerts);
+  else if (id.startsWith('meetinglead:') && LEADS.includes(Number(id.slice(12)))) { config.meetingLead = Number(id.slice(12)); saveConfig(); menu(); meetingTick(); }
+  else if (id === 'calendaraccess' && MAC) openUrl('x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars');
   else if (id === 'morningbrief') { config.morningBrief = !config.morningBrief; saveConfig(); menu(); }
   else if (id === 'brieftodoist' && HANDS_OK) { config.briefTodoist = !config.briefTodoist; saveConfig(); menu(); }
   else if (id === 'focusstop') stopFocus(true);
@@ -3882,6 +3918,8 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   else if (m.type === 'listen_cancel') { autoTurn = null; send({ type: 'listen_cancel' }); } // Esc while the mic is on
   // A link clicked on the research card: web and mail links only.
   else if (m.type === 'open_link') { const v = checkLink(m.url); if (v.level === SAFE) openUrl(String(m.url)); else console.error('open_link blocked:', v.reason); }
+  // The meeting card's buttons. It says which one; the link is ours (planner/meetings.mjs).
+  else if (m.type === 'meeting') { const url = m.do === 'join' ? meetings.link(m.id) : null; if (m.do === 'join' && !url) return; meetings.dismiss(); if (url && checkLink(url).level === SAFE) openUrl(url); }
   else if (m.type === 'list_toggle') toggleItem(String(m.id)).catch((e) => console.error('list', e));
   else if (m.type === 'show_list') showList({ seconds: 20, toggle: true });
   // The overlay's drawing: a segment started, a wait for a click or hover ended, a card was closed, a button clicked.
@@ -4040,6 +4078,8 @@ if (mcp.status().some((s) => s.enabled)) setTimeout(() => mcp.ready().then(() =>
 // News from background agents (done, couldn't finish, waiting for a yes): one system turn for all of it, only when
 // the chat is free and it has been quiet a moment. Ended before this launch: kept for their next message instead.
 setInterval(() => desk.tick(), 1000).unref?.();
+meetingTick();
+setInterval(() => meetings.speak().catch((e) => console.error('meetings', e)), 1000).unref?.();
 
 // Pick up where we left off.
 resumed.then(() => menu());

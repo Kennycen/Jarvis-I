@@ -53,6 +53,7 @@
         ask({ id: 'remember', name: 'Remember things about you', text: 'You can see and remove everything I keep.', say: 'Remember that I like short answers', words: 'memory facts know forget' }),
         ask({ id: 'remind', name: 'Reminders', text: 'I tell you when it’s time.', say: 'Remind me to call Mum at six', words: 'reminder todo task list commitment alarm' }),
         ask({ id: 'jobs', name: 'Do something every day', text: 'A job that runs by itself at set times.', say: 'Every weekday at 8, sum up the tech news', words: 'schedule routine repeat automatic daily job' }),
+        state.meetings ? { id: 'meetings', name: 'Meeting alerts', text: state.meetings.on ? `On. I tell you ${state.meetings.lead} minutes before.` : 'Off. I can tell you before a meeting starts.', page: 'abilities', tab: 'routines', words: 'calendar appointment event alert zoom teams meet remind notify' } : null,
         { id: 'briefing', name: 'Morning briefing', text: 'What’s due today, the first time we talk.', page: 'abilities', tab: 'routines', words: 'routine day start focus todoist' },
         state.macros ? { id: 'macros', name: 'Repeat a task', text: 'Do it once with me, save it, then say “run” and its name.', page: 'abilities', tab: 'macros', words: 'macro record replay automate' } : null,
         { id: 'skills', name: 'Learn how you do things', text: 'Say “remember how to do this” after a task.', page: 'abilities', tab: 'skills', words: 'skill how-to teach' },

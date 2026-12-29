@@ -589,6 +589,7 @@
     else if (m.kind === 'voice') onVoice(m);
     else if (m.kind === 'live') onLive(m);
     else if (m.kind === 'list') Jarvis.ink?.reminders(m);
+    else if (m.kind === 'meeting') { Jarvis.sendMeeting = (x) => send({ type: 'meeting', ...x }); Jarvis.meetingCard?.set(m); }
     else if (m.kind === 'front_window') Jarvis.sidebar?.front(m);
   };
 

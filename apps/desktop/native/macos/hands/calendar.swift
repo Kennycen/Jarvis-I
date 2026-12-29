@@ -2,8 +2,10 @@
 // are added in System Settings. The agent decides what to do and asks first (agent/src/skills/builtin/calendar.mjs); this
 // reads and writes. macOS asks the user once whether Jarvis may use the calendar.
 //   calendar list '{"from":s,"to":s,"query":""}'   calendar calendars   calendar get|delete '{"id":"","start":s}'
+//   calendar soon '{"from":s,"to":s}'   what's coming up, for the alerts before a meeting (agent/src/planner/meetings.mjs)
 //   calendar add '{"title":"","start":s,"end":s,"allDay":false,...}'    calendar change '{"id":"","start":s,"set":{...}}'
 // Times are seconds since 1970.
+import CoreGraphics
 import EventKit
 import Foundation
 
@@ -28,6 +30,43 @@ private func facts(_ e: EKEvent) -> [String: Any] {
     if let p = e.location, !p.isEmpty { o["place"] = p }
     if let n = e.notes, !n.isEmpty { o["notes"] = String(n.prefix(300)) }
     return o
+}
+
+/// Only looks: never makes macOS ask.
+private func mayRead() -> Bool {
+    let s = EKEventStore.authorizationStatus(for: .event)
+    if #available(macOS 14.0, *) { return s == .fullAccess }
+    return s == .authorized
+}
+
+/// The web links in an event: its own address first, then the ones in its place and notes.
+func webLinks(in texts: [String?]) -> [String] {
+    guard let find = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return [] }
+    var seen: [String] = []
+    for t in texts.compactMap({ $0 }) {
+        let t = String(t.prefix(20_000))
+        for m in find.matches(in: t, range: NSRange(t.startIndex..., in: t)) {
+            guard let u = m.url, u.scheme?.lowercased() == "https", !seen.contains(u.absoluteString) else { continue }
+            seen.append(u.absoluteString)
+            if seen.count == 30 { return seen }
+        }
+    }
+    return seen
+}
+
+private func soonFacts(_ e: EKEvent) -> [String: Any] {
+    var o = facts(e)
+    o["notes"] = nil
+    o["links"] = webLinks(in: [e.url?.absoluteString, e.location, e.notes])
+    o["cancelled"] = e.status == .canceled
+    o["declined"] = (e.attendees ?? []).contains { $0.isCurrentUser && $0.participantStatus == .declined }
+    o["free"] = e.availability == .free
+    return o
+}
+
+func calendarChecks(_ check: (String, Bool) -> Void) {
+    check("the meeting's link is found in its notes, once", webLinks(in: ["https://zoom.us/j/1?pwd=a", "Room 2", "Join: https://zoom.us/j/1?pwd=a\nor <https://meet.google.com/abc-defg-hij>."]) == ["https://zoom.us/j/1?pwd=a", "https://meet.google.com/abc-defg-hij"])
+    check("plain http and other addresses aren't links to a meeting", webLinks(in: ["http://zoom.us/j/1", "file:///etc/hosts", "me@example.com", nil]).isEmpty)
 }
 
 /// The one event meant: of a repeating one, the time that starts then.
@@ -62,6 +101,19 @@ func calendarCommand(_ args: [String]) -> Never {
     guard let what = args.first else { fail("usage: calendar <what> [json]") }
     let q = args.count > 1 ? ((try? JSONSerialization.jsonObject(with: Data(args[1].utf8))) as? [String: Any]) ?? [:] : [:]
     if case .app = Shot.only { out(["ok": false, "held": "private", "error": "Private mode is on, so I don't look at the calendar."]) }
+    if what == "soon" {
+        guard let from = q["from"] as? Double, let to = q["to"] as? Double, to > from else { fail("bad dates") }
+        // How long nobody has touched the mouse or keyboard, and whether they're in a call.
+        var o: [String: Any] = ["ok": true, "access": mayRead(), "events": [[String: Any]](), "mic": otherAppListening() ?? NSNull() as Any,
+                                "idle": Int(CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!))]
+        if mayRead() {
+            // Calendars that others publish (sports, holidays) and birthdays aren't the user's own plans.
+            let own = store.calendars(for: .event).filter { $0.type != .subscription && $0.type != .birthday }
+            let found = own.isEmpty ? [] : store.events(matching: store.predicateForEvents(withStart: Date(timeIntervalSince1970: from), end: Date(timeIntervalSince1970: to), calendars: own))
+            o["events"] = found.sorted { $0.startDate < $1.startDate }.prefix(60).map(soonFacts)
+        }
+        out(o)
+    }
     needAccess()
     switch what {
     case "calendars":

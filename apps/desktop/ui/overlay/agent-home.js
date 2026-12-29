@@ -160,7 +160,8 @@
   const shelvesEl = mk('div', 'ah-shelves');
   Object.assign(shelvesEl.style, { display: 'flex', flexDirection: 'column', gap: '8px' });
   const live = mk('div', 'ah-live'); live.setAttribute('aria-live', 'polite');
-  // The steps of the chat's own task sit on top (steps.js).
+  // A meeting that starts soon is on top (meeting-card.js), then the steps of the chat's own task (steps.js).
+  if (R.meetingCard) col.append(R.meetingCard.el);
   if (R.steps) col.append(R.steps.el);
   col.append(home, shelvesEl);
   const mount = () => { if (!col.isConnected) document.body.append(col, live); };
@@ -519,6 +520,7 @@
   const visibleRects = () => {
     if (rects && performance.now() - rectsAt < 100) return rects;
     rects = []; rectsAt = performance.now();
+    const meeting = R.meetingCard?.rect(); if (meeting) rects.push(meeting);
     const steps = R.steps?.rect(); if (steps) rects.push(steps);
     if (!home.classList.contains('gone')) { const r = home.getBoundingClientRect(); if (r.width) rects.push([r.left, r.top, r.width, r.height]); }
     for (const s of shelves) { const r = s.el.getBoundingClientRect(); if (r.width) rects.push([r.left, r.top, r.width, r.height]); }
