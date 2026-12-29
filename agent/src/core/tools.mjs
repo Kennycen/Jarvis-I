@@ -1018,8 +1018,9 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
     // The lines were already said (and captioned) as it drew. Said here, right before the reply is written, so the
     // reply doesn't say them again: models restated each step after a walkthrough even with the rule in the prompt.
     const spoken = said.filter(Boolean);
-    const heard = !spoken.length ? '' : later ? `Say these lines out loud now, word for word and in this order, as your reply (the drawing plays as you say them): ${spoken.map((s) => `"${s}"`).join(' ')} Then add nothing, or one short sentence they haven't heard yet.`
-      : `Already said out loud as it drew: ${spoken.map((s) => `"${s}"`).join(' ')} Don't repeat or rephrase any of that in your reply: add nothing, or one short sentence they haven't heard yet (a question, or what comes after).`;
+    const LEFT_OUT = 'If they asked for an explanation or a summary and those lines left part of it out, tell that part now, as long as the Length rules say. Otherwise';
+    const heard = !spoken.length ? '' : later ? `Say these lines out loud now, word for word and in this order, as your reply (the drawing plays as you say them): ${spoken.map((s) => `"${s}"`).join(' ')} ${LEFT_OUT} add nothing, or one short sentence they haven't heard yet.`
+      : `Already said out loud as it drew: ${spoken.map((s) => `"${s}"`).join(' ')} Don't repeat or rephrase any of that in your reply. ${LEFT_OUT} add nothing, or one short sentence they haven't heard yet (a question, or what comes after).`;
     // A quiz is answered on screen: without this, models asked the user to report their score.
     if (beats.some((b) => b.marks.some((m) => m.kind === 'quiz'))) notes.push(`${userName} answers the quiz by clicking and sees right or wrong on the card; how they did reaches you with their next message, so don't ask for their answers or score.`);
     return [drawn.length ? `Drew ${list}.` : edits.length ? 'Edited the drawing.' : 'Done.', ...notes, edits.length || drawn.length ? `On screen now: ${parts.describe() || 'nothing'}.` : '', heard].filter(Boolean).join(' ');
