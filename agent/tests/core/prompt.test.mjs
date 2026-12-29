@@ -26,7 +26,7 @@ assert.match(textStyle, /A quick fact from the web \(a score, a date, the weathe
 // is, so the voice never got it. The voice moods leave out the body tags, and the two are named apart.
 assert.match(side, /Moods: \$\{VOICE_CUES\.emotions\.filter\(\(e\) => !EMOTES\.includes\(e\)\)\.join\(', '\)\}/, 'no voice mood is a body tag');
 assert.match(side, /start your reply with one body tag[^\n]*Most replies need no body tag\./, 'body tags are named as such');
-assert.match(side, /Most replies want a voice cue somewhere/, 'voice cues are named as such');
+assert.match(side, /Most replies need no voice cue/, 'voice cues are named as such, and he keeps his composure');
 // The app's manual is read on demand, not sent with every request.
 assert.match(side, /call about_jarvis and answer from what it says\. Don't invent features or settings it doesn't list\./, 'the prompt sends app questions to about_jarvis');
 assert.match(side, /name: 'about_jarvis',[^]*?execute: async \(\) => aboutJarvis\(/, 'about_jarvis is a tool');
@@ -58,7 +58,7 @@ assert.match(show, /what changes when a number changes[^.]*show_visual/i); asser
 assert.match(show, /Don't draw for a quick fact[^.]*, an opinion or advice, small talk, a yes or no, anything they asked for in one line or one sentence, or when they say not to: those are just said\./, 'what stays plain speech');
 // Regression: the voice style said explanations are "spoken, not put on screen", which argued against drawing them.
 assert.ok(!/an explanation, advice\) is spoken, not put on screen/.test(side), 'the voice style no longer keeps explanations off the screen');
-assert.match(side, /An explanation is spoken too, in a few sentences, with a drawing beside it when a picture carries it/, 'spoken replies explain out loud and draw');
+assert.match(side, /An explanation is spoken too, as long as it needs, with a drawing beside it when a picture carries it/, 'spoken replies explain out loud and draw');
 // Regression: "how tall are the five tallest mountains" came back as "- " points two runs in three, because the
 // reply style's list card won over the drawing. Both styles now send those answers to draw.
 assert.equal(side.split('Amounts, a comparison, things you found for them to choose from, a place, dates, a process and maths are drawn, not listed: for those use draw').length, 3, 'the bubble style and the voice style both hand lists that draw better to draw');

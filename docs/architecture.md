@@ -100,6 +100,8 @@ Every phone action is checked by `checkPhoneAction` in `safety.mjs`; a tap also 
 
 **From before phase 7.** The abilities were Python programs by another author, run as a connection called `mark-skills`. They were rewritten, not translated ([decision 4](decisions/0004-skills-in-node.md)). `forgetOldSkills` in `mcp.mjs` takes the old entry out of the user's list.
 
+**Length of a reply (`agent/src/core/replylength.mjs`).** The only place that says how long an answer is, by kind of request: a quick fact, a summary, an explanation, "tell me more". The bubble, the voice, Live calls and what tools return point to it, and give no limit of their own.
+
 **Persona (`agent/src/core/persona.mjs`).** The JARVIS look's manner (calm, dry, British) and how it addresses you (Sir, Ma'am or your name, picked in the guide or Settings → Appearance). The voice is Gemini's Charon (`GEMINI_LOOK_VOICES` in `gemini.mjs`) with a British-accent style prompt, not a copy of the film voice.
 
 **Scripts.** `scripts/setup.sh` does the one-time install; `scripts/build.sh` builds the app (`scripts/build.sh dev` for a quick debug build); `scripts/check.sh` runs every check and test; `scripts/check-paths.sh` fails if an old folder path creeps back; `scripts/icons.mjs` draws every icon (app, menu bar, Windows, Linux, phone): change the drawing there, never the pictures; `scripts/local-identity.sh` makes the certificate that keeps macOS permissions across rebuilds (`build.sh` runs it).

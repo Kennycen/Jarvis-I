@@ -32,6 +32,7 @@ merged, and the old branches were deleted on 26 December 2026. A test build make
 | 7i | Freefall's pull requests #3025 to #3558 and its 0.4.0 | the fixes are committed and tested, not tried in real apps or by the owner; what is left for the owner to choose is in the log |
 | 7j | Jarvis speaks up first: meeting alerts | built, tested with stand-ins, installed and switched on by the owner (28 December). No real alert has been seen in the log yet ([design](superpowers/specs/2026-12-28-meeting-alerts-design.md)) |
 | 7k | News, research, reading any file and making files | built, tested and installed on the owner's Mac (29 December); tried with real news, pages, a recording, a PDF and drawings, not yet by the owner. No real AI picture was made (it costs money) |
+| 7l | Answers as long as the question needs, and the films' manner | built, all checks pass (29 December). Compared before and after with a real AI, installed on the owner's Mac and merged; the owner hasn't said yet how it does |
 | 8 | Website, installers, licence check and the first download | the website is live and 0.3.0 is published. Automatic updates (0.3.1) are merged and tried on a Mac and on GitHub's Windows PC. 0.3.1 is published (26 December). 0.3.2, the first real update for people who have it, has the Gemini and Windows fixes of 27 December: published, the latest release on GitHub. Windows users need it: the voice download of 0.3.1 is broken. The open points of the licence check are listed there |
 
 The plans and designs of finished work, and the older log, are in git history. To read them: `git log --stat -- docs`, then `git show <commit>^:<file>`.
@@ -220,6 +221,20 @@ scripts/check.sh
 ## Log
 
 Only the newest work. Older entries were taken out on 26 December 2026 and are in git history: `git show eef1c49:docs/HANDOFF.md`.
+
+### 2026-12-29: Answers as long as the question needs, and the films' manner
+
+- **Why:** a summary was as short as a yes, and "tell me more" was as short again. The limit "one to three short sentences" stood in the bubble style, the voice style, Lite mode and the
+  Live rules, and `draw`, `news`, `research` and `show_visual` asked for the short version in what they return, which the AI reads last.
+- **Length** has one home now: `core/replylength.mjs`. The AI judges it from what was asked (nothing reads the words, so it works in every language); every other place points to those rules.
+  "Tell me more" must bring new things, and goes back to the article or page for them. A new tool must not say "short version": the test looks.
+- **Manner:** `mannerText` in `core/persona.mjs`, for Classic and Live; Lite gets the one line. From lists of his film lines: short for orders, figure first, "sir" in about half the lines, dry understatement,
+  calmer when it gets worse. Described in our own words, no film line quoted, no cloned voice. Voice cues and emoji are rarer.
+- **Longer answers cost more** with a paid voice (Fish Audio, Gemini, OpenAI); the prices on the Speaking page are for short replies and say so.
+- **Before and after, with a real AI** (Claude Sonnet 5.5, spoken style, seven requests; words): summary 189 → 249, "tell me more" 178 → 263, an explanation 54 → 155, a quick fact 10 → 16. Before, a summary was
+  one or two spoken sentences and "- " points that are only shown, never said. Two reruns after more tuning: summaries of 235 and 243 words. So a summary of a short article (about 350 words) stays longer than
+  the rule asks (half of it, about 130 words). "Tell me more" went on to research in one of two runs. Not tried: Gemini, a Live call, Lite mode.
+- **For `bench/everyday.mjs`:** it tests the typed style, not the spoken one: its stand-in for the helper can't be started for the keychain (no `chmod +x`, no `#!` line), so the Mac voice stays off. Fixed only in a throwaway copy.
 
 ### 2026-12-29: News, research, reading any file, making files
 

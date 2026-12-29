@@ -209,7 +209,7 @@
     const per100 = (perM) => `$${(perM * 0.02).toFixed(2)}`;
     const promo = c.promo && Date.now() < Date.parse(c.promo.until)
       ? ` (${per100(c.promo.perM)} until ${new Date(Date.parse(c.promo.until) - 1).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'America/Los_Angeles' })})` : '';
-    return `$${c.perM} per million characters: about ${per100(c.perM)} per 100 replies${promo}. Billed to your Fish Audio account.`;
+    return `$${c.perM} per million characters: about ${per100(c.perM)} per 100 short replies${promo}. Billed to your Fish Audio account.`;
   };
   // Gemini's two: a reply is about 12 seconds of speech, so 100 replies are about 20 minutes.
   const QUALITY = {
@@ -219,8 +219,8 @@
   // next: the price from a day on, said ahead of it.
   const geminiPrice = (c, now = Date.now()) => {
     const per100 = (x) => `$${(x * 120).toFixed(2)}`, from = c.next && Date.parse(`${c.next.from}T00:00:00`);
-    if (from && now >= from) return `About ${per100(c.next.per10s)} per 100 replies,`;
-    return `About ${per100(c.per10s)} per 100 replies${from ? ` (${per100(c.next.per10s)} from ${new Date(from).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })})` : ''},`;
+    if (from && now >= from) return `About ${per100(c.next.per10s)} per 100 short replies,`;
+    return `About ${per100(c.per10s)} per 100 short replies${from ? ` (${per100(c.next.per10s)} from ${new Date(from).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })})` : ''},`;
   };
   const where = () => (state?.os === 'mac' ? 'your Keychain' : state?.os === 'win' ? 'Windows, encrypted for your account' : state?.os === 'linux' ? 'your keyring' : 'this computer');
 

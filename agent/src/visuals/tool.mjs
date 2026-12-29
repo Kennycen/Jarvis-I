@@ -39,7 +39,7 @@ export function visualTool({ desk, here, ready, call = () => null }) {
 const GONE = { closed: 'They closed it while it was being made.', replaced: 'They asked for something else meanwhile.', stopped: 'They stopped it.' };
 /** What the talking AI is told about how it went. @param {'show' | 'change'} op @param {import('./desk.mjs').Result} r @param {boolean} up one is on the screen */
 function outcome(op, r, up) {
-  if (r.ok) return `It's on the screen now: “${r.title}”. ${r.summary}\nThey can see it, so don't describe it: add one or two sentences on what matters, or on what to try.`;
+  if (r.ok) return `It's on the screen now: “${r.title}”. ${r.summary}\nThey can see it, so don't describe the picture: say what matters about it and why, as long as the Length rules say for what they asked, or what to try.`;
   if (GONE[r.why]) return `${GONE[r.why]} Do nothing more about it.`;
   return op === 'change' && up ? "The change didn't work out, and the visual they had is still up. Say so in one line." : `The visual didn't work out. ${QUICK}`;
 }

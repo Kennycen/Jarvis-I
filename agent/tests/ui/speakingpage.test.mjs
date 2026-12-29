@@ -91,14 +91,14 @@ const voicePicks = () => $$('#pane-speaking select').length;
 { // Classic: quality instead of Flash and Flash Lite, with the price and the model.
   await show({ voiceMode: 'classic' });
   await click('[data-k="more-voice"]');
-  assert.match($('[data-k="geminimodel:gemini-3.8-flash-lite-tts"]').textContent, /Standard.*\$0\.18 per 100 replies.*Gemini 3\.8 Flash-Lite/s);
-  assert.match($('[data-k="geminimodel:gemini-3.8-flash-tts"]').textContent, /Best.*\$0\.27 per 100 replies.*Gemini 3\.8 Flash/s);
+  assert.match($('[data-k="geminimodel:gemini-3.8-flash-lite-tts"]').textContent, /Standard.*\$0\.18 per 100 short replies.*Gemini 3\.8 Flash-Lite/s);
+  assert.match($('[data-k="geminimodel:gemini-3.8-flash-tts"]').textContent, /Best.*\$0\.27 per 100 short replies.*Gemini 3\.8 Flash/s);
   for (const s of ['openai', 'fish']) assert.ok($(`[data-k="addkey:${s}"]`), `a key for ${s} can be added here`);
 }
 { // Google's price changes on a day: said before it, and the new one after.
   const at = (from) => show({ voiceMode: 'classic', geminiModels: base.geminiModels.map((m) => ({ ...m, next: { from, per10s: m.per10s * 2 } })) });
-  await at('2199-01-01'); assert.match($('[data-k="geminimodel:gemini-3.8-flash-lite-tts"]').textContent, /\$0\.18 per 100 replies \(\$0\.36 from /);
-  await at('2020-01-01'); assert.match($('[data-k="geminimodel:gemini-3.8-flash-lite-tts"]').textContent, /\$0\.36 per 100 replies, with/); assert.doesNotMatch(text(), /\$0\.18/);
+  await at('2199-01-01'); assert.match($('[data-k="geminimodel:gemini-3.8-flash-lite-tts"]').textContent, /\$0\.18 per 100 short replies \(\$0\.36 from /);
+  await at('2020-01-01'); assert.match($('[data-k="geminimodel:gemini-3.8-flash-lite-tts"]').textContent, /\$0\.36 per 100 short replies, with/); assert.doesNotMatch(text(), /\$0\.18/);
 }
 { // Live picked without a key: they talk in Classic for now, and it says so.
   await show({ liveNeedsKey: true, geminiKey: false, tts: 'mac' });
