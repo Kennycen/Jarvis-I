@@ -19,7 +19,7 @@ import { spawn } from 'node:child_process';
 
 /** @typedef {{ jpg?: string, same?: boolean, held?: string, unsupported?: boolean, ended?: boolean }} Answer  jpg: base64
  *  @typedef {'screen' | 'camera'} Source
- *  @typedef {{ look: (fresh: boolean) => void, close: () => void }} Helper
+ *  @typedef {{ look: (fresh: boolean, px?: number) => void, close: () => void }} Helper
  *  @typedef {{ fastMs: number, burstMs: number }} Pace  the shortest time between pictures, and right after acting */
 
 /** Google drops more than one picture a second; OpenAI bills each one. @type {Record<string, Pace>} */
@@ -146,5 +146,5 @@ export const watchHelper = (file) => (on, source = 'screen') => {
   child.stdin.on('error', () => {}); // it went away: 'close' follows
   child.on('error', end);
   child.on('close', end);
-  return { look: (fresh) => { child.stdin.write(fresh ? 'fresh\n' : 'look\n'); }, close: () => { child.stdin.end(); } };
+  return { look: (/** @type {boolean} */ fresh, /** @type {number | undefined} */ px) => { child.stdin.write(`${fresh ? 'fresh' : 'look'}${px ? ` ${px}` : ''}\n`); }, close: () => { child.stdin.end(); } };
 };

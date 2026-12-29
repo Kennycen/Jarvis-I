@@ -78,6 +78,11 @@ for (const [tts, who] of [['gemini', /Google/], ['openai', /OpenAI/], ['fish', /
 assert.equal(line({}, 'phone'), undefined);
 assert.match(line({ phone: 'OpenAI' }, 'phone').text, /OpenAI/);
 assert.match(line({ phone: 'this Mac' }, 'phone').text, /stay on this Mac/);
+assert.match(line({ phone: 'this Mac', phoneElse: 'Google' }, 'phone').text, /stay on this Mac.*can't make out.*Google/);
+// What comes from the phone, and the voice it plays.
+assert.equal(line({}, 'phonefiles'), undefined); assert.equal(line({}, 'phonevoice'), undefined);
+assert.match(line({ phone: 'this Mac' }, 'phonefiles').text, /^A photo (goes to|stays on) .*file is saved on this Mac/);
+assert.match(line({ phoneVoice: 'gemini' }, 'phonevoice').text, /go to Google.*over your Wi-Fi/); assert.match(line({ phoneVoice: 'mac' }, 'phonevoice').text, /made on this Mac/);
 
 // The short version for the command centre: who gets the screen, and where the voice goes.
 assert.equal(text({ voice: { on: true, online: false } }), 'Your questions and screen pictures go to Google. Your voice stays on this Mac.');

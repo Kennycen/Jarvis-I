@@ -6,6 +6,9 @@
       "binaries/jarvis-node"
     ],
     "macOS": {
+      "files": {
+        "Library/LaunchAgents/io.github.kennycen.jarvis.phone.plist": "launchd/io.github.kennycen.jarvis.phone.plist"
+      },
       "dmg": {
         "background": "dmg/background.tiff",
         "windowSize": {

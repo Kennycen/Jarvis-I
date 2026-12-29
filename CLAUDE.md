@@ -88,7 +88,7 @@ Live calls (Gemini or OpenAI) skip steps 1 and 3: `live.mjs`, `livebrain.mjs` an
 - The risky words in `riskwords.swift` and `riskwords.rs` are generated: `node scripts/risk-words.mjs`.
 - UI files are loaded by `<script>` order and share `window.Jarvis`; a file can't use what loads after it.
 - `sidekick.mjs` is bundled into one file, so paths built from `import.meta.url` must work from source and from `dist/`.
-- `e2e-live` and `e2e-classic` have short deadlines. The test runner runs them alone; don't add them to the parallel pool.
+- `e2e-live`, `e2e-classic` and `phonelook` have short deadlines. The test runner runs them alone; don't add them to the parallel pool.
 - `AGENTS.md` in `secondbrain.mjs` and `panel.js` means a file in the user's own notes folder, not this project.
 
 ## More

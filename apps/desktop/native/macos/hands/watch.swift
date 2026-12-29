@@ -1,6 +1,8 @@
-// jarvis-hands watch: looks at the main screen for a Live call (agent/src/voice/livewatch.mjs). One question a line on
-// stdin, "look" or "fresh" (even when nothing changed); one answer a line on stdout:
-//   {"jpg": base64}  the screen now, as Shot takes it: passwords and password managers black, only Private mode's app
+// jarvis-hands watch: looks at the main screen for a Live call (agent/src/voice/livewatch.mjs) or a phone (agent/src/
+// phone/eye.mjs). One question a line on stdin, "look" or "fresh" (even when nothing changed), with the picture's longest
+// side in pixels after it if it shouldn't be maxPx; one answer a line on stdout:
+//   {"jpg": base64}  the screen now, as Shot takes it: passwords and password managers black, only Private mode's app;
+//                    "at": [x, y, width, height] is where that screen is, in points, for a phone's taps
 //   {"same": true}   nothing changed since the last picture
 //   {"held": why}    no picture: a Mask.Hold, "permission" (Screen Recording is off) or "failed"
 //   {"unsupported": true}  this macOS can't, and it ends
@@ -24,19 +26,29 @@ enum Watch {
     }
 
     /// What is looked with: glance is the tiny grey picture, image the one that goes out; held says why there is none.
-    struct Eye { let held: () -> String?; let glance: () throws -> [UInt8]?; let image: () throws -> CGImage? }
+    struct Eye { let held: () -> String?; let glance: () throws -> [UInt8]?; let image: (Int) throws -> CGImage?; var place: () -> [Int]? = { nil } }
+
+    /// A question: whether the whole picture is wanted, and how large.
+    static func question(_ line: String) -> (fresh: Bool, px: Int) {
+        let words = line.split(separator: " ")
+        return (words.first == "fresh", words.count > 1 ? Int(words[1]).map { min(2560, max(320, $0)) } ?? maxPx : maxPx)
+    }
 
     static func screen() -> Never {
         guard #available(macOS 14.0, *) else { say(["unsupported": true]); exit(0) }
-        run(Eye(held: { CGPreflightScreenCaptureAccess() ? nil : "permission" }, glance: { try Shot.glance() }, image: { try Shot.image(nil, maxPx: maxPx) }))
+        run(Eye(held: { CGPreflightScreenCaptureAccess() ? nil : "permission" }, glance: { try Shot.glance() }, image: { try Shot.image(nil, maxPx: $0) }, place: {
+            let b = CGDisplayBounds(CGMainDisplayID())
+            return [Int(b.minX), Int(b.minY), Int(b.width), Int(b.height)]
+        }))
     }
 
     static func run(_ eye: Eye) -> Never {
         let asked = DispatchSemaphore(value: 0), lock = NSLock()
-        var fresh = false
+        var fresh = false, px = maxPx
         Thread.detachNewThread {
             while let line = readLine() {
-                lock.lock(); if line == "fresh" { fresh = true }; lock.unlock()
+                let q = question(line)
+                lock.lock(); if q.fresh { fresh = true }; px = q.px; lock.unlock()
                 asked.signal()
             }
             exit(0) // Jarvis closed it, or is gone: also in the middle of a picture
@@ -46,14 +58,16 @@ enum Watch {
             while true {
                 asked.wait()
                 autoreleasepool {
-                    lock.lock(); let whole = fresh; fresh = false; lock.unlock()
+                    lock.lock(); let whole = fresh, size = px; fresh = false; lock.unlock()
                     if let why = eye.held() { return say(["held": why]) }
                     do {
                         guard let now = try eye.glance() else { return say(["held": "failed"]) }
                         if !whole, !changed(last, now) { return say(["same": true]) }
-                        guard let img = try eye.image(), let jpg = Shot.jpeg(img) else { return say(["held": "failed"]) }
+                        guard let img = try eye.image(size), let jpg = Shot.jpeg(img) else { return say(["held": "failed"]) }
                         last = now
-                        say(["jpg": jpg.base64EncodedString()])
+                        var answer: [String: Any] = ["jpg": jpg.base64EncodedString()]
+                        if let at = eye.place() { answer["at"] = at }
+                        say(answer)
                     } catch { say(["held": (error as? Mask.Hold)?.rawValue ?? "failed"]) }
                 }
             }

@@ -1,112 +1,212 @@
 <!doctype html>
-<!-- The phone remote (served by the agent's phone/server.mjs on the home network). Pair once with the QR code from
-     Jarvis → Settings → Phone; then ask, talk, watch the screen and use the quick buttons. -->
+<!-- The phone page (served by the agent's phone/server.mjs on the home network). Link once with the QR code from
+     Jarvis → Phone; then chat, talk, watch the Mac's screen and work it by hand. The scripts are in js/, one job each.
+     With ?demo it runs on sample data (js/demo.js), without a Mac. -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#020810">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="JARVIS">
+  <meta name="apple-mobile-web-app-title" content="Jarvis">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="icon" href="icon-192.png">
   <link rel="stylesheet" href="phone.css">
-  <title>JARVIS</title>
+  <link rel="stylesheet" href="screen.css">
+  <title>Jarvis</title>
 </head>
 <body>
-  <div id="banner" class="banner" role="status" aria-live="polite" hidden></div>
+  <svg class="icons" aria-hidden="true" width="0" height="0">
+    <symbol id="i-chats" viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h8"/></symbol>
+    <symbol id="i-down" viewBox="0 0 20 20"><path d="M5.5 8l4.5 4.5L14.5 8"/></symbol>
+    <symbol id="i-screen" viewBox="0 0 20 20"><path d="M2.5 4h15v10h-15zM7 17h6"/></symbol>
+    <symbol id="i-more" viewBox="0 0 20 20"><path d="M4.5 10h.01M10 10h.01M15.5 10h.01" stroke-width="2.6"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol>
+    <symbol id="i-send" viewBox="0 0 20 20"><path d="M10 16V4.5M5 9.5l5-5 5 5"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 20 20"><path d="M6 6h8v8H6z" fill="currentColor"/></symbol>
+    <symbol id="i-close" viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></symbol>
+    <symbol id="i-full" viewBox="0 0 20 20"><path d="M12 3.5h4.5V8M8 16.5H3.5V12M16.5 3.5L11.5 8.5M3.5 16.5l5-5"/></symbol>
+    <symbol id="i-keys" viewBox="0 0 20 20"><path d="M2 5.5h16v9H2zM5 8.5h.01M8 8.5h.01M11 8.5h.01M14.5 8.5h.01M6.5 11.7h7"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 20 20"><path d="M7 7h9.5v9.5H7zM4 13H3.5V3.5H13V4"/></symbol>
+    <symbol id="i-again" viewBox="0 0 20 20"><path d="M16 10a6 6 0 1 1-1.8-4.3M16.3 2.8v3.5h-3.5"/></symbol>
+    <symbol id="i-search" viewBox="0 0 20 20"><path d="M13 13l4 4"/><circle cx="8.5" cy="8.5" r="5.5"/></symbol>
+    <symbol id="i-new" viewBox="0 0 20 20"><path d="M16.5 11v5.5h-13v-13H9M8 12l.6-2.6L15 3l2 2-6.4 6.4z"/></symbol>
+    <symbol id="i-play" viewBox="0 0 20 20"><path d="M3 4.5v11l7.5-5.5zM13.5 5v10M17 5v10"/></symbol>
+    <symbol id="i-quiet" viewBox="0 0 20 20"><path d="M2.5 8h3L10 4v12l-4.5-4h-3zM13.5 10h4"/></symbol>
+    <symbol id="i-loud" viewBox="0 0 20 20"><path d="M2.5 8h3L10 4v12l-4.5-4h-3zM13.5 10h4M15.5 8v4"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 20 20"><path d="M2.5 8h3L10 4v12l-4.5-4h-3zM13.5 8l4 4M17.5 8l-4 4"/></symbol>
+    <symbol id="i-bin" viewBox="0 0 20 20"><path d="M3.5 5.5h13M8 5.5v-2h4v2M5 5.5l.8 11h8.4l.8-11M8.4 8.8v4.5M11.6 8.8v4.5"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 20 20"><path d="M4 9h12v8H4zM6.5 9V6.5a3.5 3.5 0 0 1 7 0V9"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 20 20"><path d="M2.5 6h4l1.5-2h4l1.5 2h4v10h-15z"/><circle cx="10" cy="10.8" r="2.8"/></symbol>
+    <symbol id="i-photo" viewBox="0 0 20 20"><path d="M2.5 3.5h15v13h-15zM3 14l4.5-4.5 3.5 3.5 2.5-2.5 3.5 3.5M13 7h.01"/></symbol>
+    <symbol id="i-file" viewBox="0 0 20 20"><path d="M4.5 2.5h7l4 4v11h-11zM11.5 2.5v4h4"/></symbol>
+  </svg>
 
-  <!-- Pairing: the QR code opens this page with ?code=, so only the name is left to fill in. -->
+  <!-- Linking: the QR code opens this page with ?code=, so only the name is left to fill in. -->
   <main id="pair" class="pair" hidden>
-    <canvas class="orb orb-pair" id="pair-orb" width="160" height="160" aria-hidden="true"></canvas>
-    <h1 class="word">JARVIS</h1>
-    <p class="lede">Link this phone to your Mac. You do this once.</p>
-    <form id="pair-form" class="pair-form" autocomplete="off">
-      <label class="field">
-        <span>Pairing code</span>
-        <input id="pair-code" class="px-in" inputmode="text" autocapitalize="characters" spellcheck="false" maxlength="11" placeholder="ABCD 2345" required>
-      </label>
-      <label class="field">
-        <span>Name for this phone</span>
-        <input id="pair-name" class="px-in" maxlength="40" placeholder="My phone" required>
-      </label>
-      <button class="btn btn-main" type="submit" id="pair-go">Link this phone</button>
+    <div class="pair-orb" id="pair-orb"><canvas aria-hidden="true"></canvas></div>
+    <h1>Link this phone to Jarvis</h1>
+    <p>You do this once. After that, it opens straight away on this Wi-Fi.</p>
+    <form id="pair-form" autocomplete="off">
+      <label class="field"><span>Code from your Mac</span><input id="pair-code" autocapitalize="characters" spellcheck="false" maxlength="11" placeholder="ABCD 2345" required></label>
+      <label class="field"><span>Name for this phone</span><input id="pair-name" maxlength="40" placeholder="My phone" required></label>
       <p class="err" id="pair-err" role="alert"></p>
-      <p class="hint">The code is in Jarvis on your Mac: Settings → Phone. It works for 5 minutes.</p>
+      <button class="btn btn-main" type="submit" id="pair-go">Link this phone</button>
     </form>
+    <p class="hint">On your Mac, open Jarvis and pick Phone to see the code.</p>
   </main>
 
-  <!-- The remote. -->
-  <main id="app" class="app" hidden>
+  <main id="app" class="app" data-place="home" hidden>
     <header class="top">
-      <h1 class="word word-sm">JARVIS</h1>
-      <p class="link" id="link"><i class="dot" aria-hidden="true"></i><span id="link-text">Connecting…</span></p>
-      <button class="icon-btn" id="menu-btn" aria-label="Options" aria-expanded="false" aria-controls="menu">
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h.01M8 8h.01M13 8h.01" stroke-width="2.4"/></svg>
-      </button>
+      <button class="icon" id="past-btn" type="button" aria-label="Past chats" hidden><svg><use href="#i-chats"/></svg></button>
+      <button class="mode" id="mode-btn" type="button" aria-haspopup="dialog"><i class="dot" aria-hidden="true"></i><span id="mode-name">Connecting</span><svg><use href="#i-down"/></svg></button>
+      <button class="icon" id="view-btn" type="button" aria-label="Show your Mac's screen" aria-pressed="false"><svg><use href="#i-screen"/></svg></button>
+      <button class="icon" id="more-btn" type="button" aria-label="More" aria-haspopup="dialog"><svg><use href="#i-more"/></svg></button>
     </header>
 
-    <section class="screen" id="screen" hidden aria-label="Your Mac's screen">
-      <div class="screen-frame">
-        <img id="screen-img" alt="Your Mac's screen, updating about once a second">
-        <span class="tap-mark" id="tap-mark" aria-hidden="true"></span>
+    <section class="screen" id="screen" aria-label="Your Mac's screen" hidden>
+      <div class="glass" id="glass">
+        <img id="screen-img" alt="" draggable="false">
+        <p class="glass-wait" id="glass-wait">Getting the picture…</p>
+        <i class="tap-mark" id="tap-mark" aria-hidden="true"></i>
       </div>
-      <p class="screen-note" id="screen-note">Watching your screen.</p>
+      <button class="icon" id="full-btn" type="button" aria-label="Fill the phone with the screen"><svg><use href="#i-full"/></svg></button>
+      <button class="icon" id="screen-close" type="button" aria-label="Close the screen"><svg><use href="#i-close"/></svg></button>
+      <!-- Full screen only: beside the picture when the phone lies on its side, above and below it when it stands. -->
+      <div class="rail rail-a">
+        <button class="icon" id="full-close" type="button" aria-label="Back to the chat"><svg><use href="#i-close"/></svg></button>
+        <p class="rail-line" id="full-line" role="status"></p>
+        <span class="slot" data-slot="full"></span>
+      </div>
+      <div class="rail rail-b">
+        <button class="icon" id="keys-btn" type="button" aria-label="Type on your Mac" aria-pressed="false" hidden><svg><use href="#i-keys"/></svg></button>
+        <span class="slot" data-slot="full"></span>
+        <button class="icon icon-stop" id="full-stop" type="button" aria-label="Stop Jarvis" hidden><svg><use href="#i-stop"/></svg></button>
+      </div>
+      <form class="keys" id="keys" autocomplete="off" hidden>
+        <div class="keys-row" role="toolbar" aria-label="Keys">
+          <button type="button" data-key="esc">Esc</button><button type="button" data-key="tab">Tab</button>
+          <button type="button" data-key="left" aria-label="Left arrow">←</button><button type="button" data-key="up" aria-label="Up arrow">↑</button><button type="button" data-key="down" aria-label="Down arrow">↓</button><button type="button" data-key="right" aria-label="Right arrow">→</button>
+          <button type="button" data-key="delete">Delete</button><button type="button" data-key="copy">Copy</button><button type="button" data-key="paste">Paste</button><button type="button" data-key="return">Return</button>
+        </div>
+        <div class="keys-say"><input id="keys-text" maxlength="2000" enterkeyhint="send" aria-label="Type on your Mac" placeholder="Type on your Mac"><button class="btn btn-main" type="submit">Type it</button></div>
+      </form>
     </section>
 
-    <section class="log" id="log" aria-live="polite" aria-label="Conversation">
-      <p class="empty" id="empty">Ask me anything. I'll do it on your Mac.</p>
+    <section class="log" id="log" aria-label="Conversation" tabindex="-1">
+      <div class="hello" id="hello">
+        <span class="slot" data-slot="home"></span>
+        <h1 id="hello-title"></h1>
+        <p id="hello-note"></p>
+        <button class="btn btn-main" id="hello-act" type="button" hidden></button>
+        <div class="ideas" id="ideas"></div>
+      </div>
+      <div class="msgs" id="msgs" role="log" aria-live="polite"></div>
+    </section>
+    <button class="jump" id="jump" type="button" hidden>New below<svg><use href="#i-down"/></svg></button>
+
+    <section class="hands" id="hands" aria-label="Hands-free" hidden>
+      <span class="slot" data-slot="talk"></span>
+      <p id="hands-line" role="status"></p>
+      <div class="answers"><button class="btn" id="hands-end" type="button">End hands-free</button><button class="btn btn-stop" id="hands-stop" type="button" hidden><svg><use href="#i-stop"/></svg>Stop</button></div>
     </section>
 
     <footer class="dock">
-      <div class="quick" role="toolbar" aria-label="Quick buttons">
-        <button class="q" data-q="play_pause" aria-label="Play or pause"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5v9l6-4.5z"/><path d="M11.5 4v8M14 4v8"/></svg></button>
-        <button class="q" data-q="vol_down" aria-label="Volume down"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6.5h2.5L8 3.5v9l-3.5-3H2z"/><path d="M10.5 8h4"/></svg></button>
-        <button class="q" data-q="vol_up" aria-label="Volume up"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6.5h2.5L8 3.5v9l-3.5-3H2z"/><path d="M10.5 8h4M12.5 6v4"/></svg></button>
-        <button class="q" data-q="mute" aria-label="Mute or unmute"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6.5h2.5L8 3.5v9l-3.5-3H2z"/><path d="M10.5 6l4 4M14.5 6l-4 4"/></svg></button>
-        <button class="q" data-q="lock" aria-label="Lock the Mac"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7.5" width="9" height="6"/><path d="M5.5 7.5V5a2.5 2.5 0 0 1 5 0v2.5M8 10v1.5"/></svg></button>
-        <button class="q" data-q="stop_talking" aria-label="Stop Jarvis"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8"/></svg></button>
-        <button class="q q-view" id="view-btn" aria-pressed="false" aria-label="Show my screen"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="8.5"/><path d="M5.5 13.5h5"/></svg></button>
+      <div class="work" id="work" hidden>
+        <p><span id="work-line" role="status"></span><small id="work-note"></small></p>
+        <button class="btn btn-stop" id="stop" type="button"><svg><use href="#i-stop"/></svg>Stop</button>
+        <button class="btn btn-main" id="work-act" type="button" hidden></button>
       </div>
-      <form class="say" id="say-form" autocomplete="off">
-        <input id="say-text" class="px-in" placeholder="Type a request" enterkeyhint="send" maxlength="4000" aria-label="Type a request">
-        <button class="btn btn-send" type="submit" aria-label="Send"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg></button>
-      </form>
-      <div class="talk">
-        <button class="talk-btn" id="talk" aria-label="Hold to talk">
-          <canvas class="orb" id="orb" width="176" height="176" aria-hidden="true"></canvas>
-        </button>
-        <p class="status" id="status">Hold to talk</p>
+      <div class="along" id="along" hidden>
+        <img id="along-img" alt="" hidden><span id="along-name" dir="auto"></span>
+        <button class="icon" id="along-drop" type="button" aria-label="Take it away"><svg><use href="#i-close"/></svg></button>
+      </div>
+      <div class="bar">
+        <form class="say" id="say" autocomplete="off">
+          <button class="icon" id="add-btn" type="button" aria-label="Add a photo or file" aria-haspopup="dialog" hidden><svg><use href="#i-plus"/></svg></button>
+          <textarea id="say-text" rows="1" maxlength="4000" enterkeyhint="send" aria-label="Message Jarvis" placeholder="Message Jarvis" dir="auto"></textarea>
+          <button class="icon icon-send" id="send" type="submit" aria-label="Send" hidden><svg><use href="#i-send"/></svg></button>
+        </form>
+        <span class="slot" data-slot="dock"></span>
       </div>
     </footer>
+
+    <button class="orb" id="orb" type="button"><canvas aria-hidden="true"></canvas></button>
   </main>
 
-  <!-- A yes or no from the Mac ("Delete these files?"). -->
-  <div class="sheet-back" id="sheet" hidden>
-    <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-q">
-      <p class="sheet-from">Jarvis is asking</p>
-      <p class="sheet-q" id="sheet-q"></p>
-      <form id="sheet-form" class="sheet-text" hidden><input id="sheet-input" class="px-in" maxlength="2000"><button class="btn btn-main" type="submit">Send answer</button></form>
-      <div class="sheet-btns" id="sheet-btns">
-        <button class="btn" id="sheet-no"></button>
-        <button class="btn btn-main" id="sheet-yes"></button>
+  <dialog class="drawer" id="past" aria-label="Past chats">
+    <header><h2>Chats</h2><button class="icon" type="button" data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></header>
+    <button class="btn btn-main" id="new-chat" type="button"><svg><use href="#i-new"/></svg>New chat</button>
+    <label class="find"><svg><use href="#i-search"/></svg><input id="past-find" type="search" maxlength="100" autocomplete="off" autocorrect="off" placeholder="Search your chats" aria-label="Search your chats"></label>
+    <div class="past-list" id="past-list"></div>
+  </dialog>
+
+  <dialog class="sheet" id="mode-sheet" aria-labelledby="mode-h">
+    <h2 id="mode-h">What Jarvis may do</h2>
+    <div class="modes" id="modes" role="radiogroup" aria-labelledby="mode-h"></div>
+  </dialog>
+
+  <dialog class="sheet" id="more-sheet" aria-label="More">
+    <div class="tray" role="toolbar" aria-label="Your Mac">
+      <button type="button" data-q="play_pause"><svg><use href="#i-play"/></svg>Play</button>
+      <button type="button" data-q="vol_down"><svg><use href="#i-quiet"/></svg>Quieter</button>
+      <button type="button" data-q="vol_up"><svg><use href="#i-loud"/></svg>Louder</button>
+      <button type="button" data-q="mute"><svg><use href="#i-mute"/></svg>Mute</button>
+      <button type="button" data-q="lock"><svg><use href="#i-lock"/></svg>Lock</button>
+    </div>
+    <fieldset class="pick" id="voice-pick">
+      <legend>Answers are spoken</legend>
+      <div>
+        <label><input type="radio" name="voice" value="phone"><span>On this phone</span></label>
+        <label><input type="radio" name="voice" value="mac"><span>On the Mac</span></label>
+        <label><input type="radio" name="voice" value="off"><span>Not at all</span></label>
       </div>
-    </section>
-  </div>
+    </fieldset>
+    <p class="hint" id="taps-note"></p>
+    <div class="rows">
+      <button class="btn" id="power" type="button" hidden>Turn Jarvis off</button>
+      <button class="btn" id="unlink" type="button">Unlink this phone</button>
+    </div>
+    <div class="rows" id="demo-rows" hidden></div>
+  </dialog>
 
-  <div class="sheet-back" id="menu" hidden>
-    <section class="sheet" role="dialog" aria-modal="true" aria-label="Options">
-      <label class="row"><span>Read replies aloud on this phone<small>The Mac still speaks too, if its voice is on.</small></span><input type="checkbox" id="opt-speak" class="switch"></label>
-      <p class="row-note" id="taps-note"></p>
-      <button class="btn" id="unpair">Unlink this phone</button>
-      <button class="btn btn-main" id="menu-close">Done</button>
-    </section>
-  </div>
+  <dialog class="sheet" id="add-sheet" aria-label="Add a photo or file">
+    <div class="rows">
+      <label class="btn"><svg><use href="#i-camera"/></svg>Take a photo<input type="file" accept="image/*" capture="environment" data-photo></label>
+      <label class="btn"><svg><use href="#i-photo"/></svg>Choose a photo<input type="file" accept="image/*" data-photo></label>
+      <label class="btn"><svg><use href="#i-file"/></svg>Send a file<input type="file"></label>
+    </div>
+  </dialog>
 
-  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-  <script src="phone.js"></script>
+  <!-- A question from Jarvis, or a "sure?" of the page itself. -->
+  <dialog class="sheet" id="ask" aria-labelledby="ask-q">
+    <h2 id="ask-q" dir="auto"></h2>
+    <form id="ask-form" hidden><input id="ask-text" maxlength="2000" dir="auto"><button class="btn btn-main" type="submit">Send answer</button></form>
+    <div class="answers" id="ask-answers"><button class="btn" id="ask-no" type="button"></button><button class="btn btn-main" id="ask-yes" type="button"></button></div>
+  </dialog>
+
+  <p class="toast" id="toast" role="status" hidden></p>
+
+  <script src="js/base.js"></script>
+  <script src="shared/markdown.js"></script>
+  <script src="shared/jarvis.js"></script>
+  <script src="js/view.js"></script>
+  <script src="js/zoom.js"></script>
+  <script src="js/gestures.js"></script>
+  <script src="js/orb.js"></script>
+  <script src="js/link.js"></script>
+  <script src="js/demo.js"></script>
+  <script src="js/sheets.js"></script>
+  <script src="js/chat.js"></script>
+  <script src="js/screen.js"></script>
+  <script src="js/history.js"></script>
+  <script src="js/voice.js"></script>
+  <script src="js/attach.js"></script>
+  <script src="js/pause.js"></script>
+  <script src="js/talk.js"></script>
+  <script src="js/app.js"></script>
 </body>
 </html>

@@ -3,55 +3,62 @@
 // over a WebSocket, or by long polling when the phone's browser won't open one on a self-signed certificate (Safari
 // can refuse it even after the page itself was allowed). Everything but the page and /pair needs a device token.
 //
-// in (phone → here):  {type:'ask',text} {type:'audio',data,mime} {type:'answer',id,yes,text?} {type:'quick',name}
-//                     {type:'tap',x,y} {type:'view',on} {type:'ping',t}
-// out (here → phone): feed.mjs messages, {kind:'history',items,taps,name,state} first, {kind:'frame',jpeg} about
-//                     once a second while its screen view is on, {kind:'heard'} {kind:'notice'} {kind:'pong'}
+// in (phone → here):  {type:'ask',text,chat?,attach?} {type:'audio',data,mime,chat?,attach?} {type:'voice',on: phone|mac|off} {type:'answer',id,yes,text?} {type:'quick',name}
+//                     {type:'chats',q?} {type:'forget',id,q?} {type:'forget',all:true} {type:'chat',id} (null: the one of now) {type:'new'} {type:'mode',mode}
+//                     {type:'power',on:false} {type:'view',on,big?} {type:'ping',t}, and by hand (hand.mjs): {type:'tap',x,y,how?}
+//                     {type:'scroll',x,y,dx,dy} {type:'type',text} {type:'key',key}
+// out (here → phone): feed.mjs messages, {kind:'history',items,taps,name,state} first, {kind:'chats',items,q?}
+//                     {kind:'chat',id,title,at,now,items}, {kind:'frame',jpeg} while its screen view is on and the
+//                     screen changes, {kind:'speech'} to the phone that asked (voiceroute.mjs), {kind:'heard'}
+//                     {kind:'notice'} {kind:'pong'}
+// A photo or file comes first, by POST /api/attach?name=…&photo=1 (its bytes), and waits here for the question it goes with.
 import { randomBytes } from 'node:crypto';
-import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
-import path from 'node:path';
 import { WebSocketServer } from 'ws';
+import { HEADERS, bearer, json, pageFiles } from './files.mjs';
+import { findChats } from './findchats.mjs';
+import { listenNear } from './listen.mjs';
 import { redeem, verify } from './pairing.mjs';
+import { fromHere } from './here.mjs';
+import { BLOCK, checkPhoneAction } from '../safety/safety.mjs';
+import { PHONE_PORT } from './port.mjs';
 import { QUOTA_MSG } from './transcribe.mjs';
 
-export const PHONE_PORT = 8443;
 const OUT = new Set(['agent', 'say', 'you', 'live', 'ask', 'ask_done', 'card', 'notice', 'state']);
 const HISTORY = 50;
 const MAX_MSG = 8 * 1024 * 1024; // a minute of recorded speech, as base64, fits
 const MAX_AUDIO_B64 = 7 * 1024 * 1024;
+const ATTACH_MS = 10 * 60_000;
 const POLL_WAIT_MS = 25_000, POLL_GONE_MS = 60_000, PING_MS = 20_000;
+const WHOLE_MS = 1500; // a change too small to be noticed (a letter typed) shows after this at the latest
 const SLOW_SOCKET = 1.5 * 1024 * 1024; // a phone this far behind skips screen frames until it catches up
-const TYPES = {
-  '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.webmanifest': 'application/manifest+json',
-  '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json',
-};
-const HEADERS = {
-  'Content-Security-Policy': "default-src 'self'; connect-src 'self' wss: https:; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self'; font-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
-  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-cache',
-};
-const bearer = (req) => /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? '')?.[1] ?? '';
-const json = (res, code, body) => { res.writeHead(code, { ...HEADERS, 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
-function readBody(req, limit) {
+function readRaw(req, limit) {
   return new Promise((resolve, reject) => {
     let size = 0; const parts = [];
     req.on('data', (b) => { size += b.length; if (size > limit) { reject(Object.assign(new Error('too big'), { status: 413 })); req.destroy(); } else parts.push(b); });
-    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(parts).toString('utf8') || '{}')); } catch { reject(Object.assign(new Error('bad json'), { status: 400 })); } });
+    req.on('end', () => resolve(Buffer.concat(parts)));
     req.on('error', reject);
   });
 }
+async function readBody(req, limit) {
+  const b = await readRaw(req, limit);
+  try { return JSON.parse(b.toString('utf8') || '{}'); } catch { throw Object.assign(new Error('bad json'), { status: 400 }); }
+}
 
 /**
- * hooks: { ask(text, via), audio(buf, mime) -> Promise<string>, answer(id, yes, text?), quick(name), tap(x, y),
- *          capture() -> Promise<Buffer>, paired?(device), state?() -> object }
+ * hooks: { ask(text, via, { chat?, device, voice: 'phone' | 'mac' | 'off', file?: { id, name, photo, data } }), audio(buf, mime) -> Promise<string>, answer(id, yes, text?), quick(name), hand(action),
+ *          capture({ fresh, big }) -> Promise<Buffer | { jpeg?, same?, wait? }>, left?(), mode?(mode), chats?(), chat?(id | null), forget?(id | null: all of them),
+ *          fresh?(), off?(), phones?(count, looking), paired?(device), state?() -> object }
+ * sharedDir: where the overlay's drawing of the orb and of answers is (files.mjs, nothing else from there).
  * taps(): whether phone taps click (Settings → Phone). tls: { key, cert }, or null for plain HTTP (tests only).
  */
-export async function startPhone({ port = PHONE_PORT, host = '0.0.0.0', staticDir, fontsDir = null, store, tls, hooks, taps = () => false, frameMs = 1000, log = () => {} }) {
+export async function startPhone({ port = PHONE_PORT, host = undefined, staticDir, fontsDir = null, sharedDir = null, store, tls, hooks, taps = () => false, frameMs = 200, log = () => {} }) {
   const clients = new Set();
   const history = new Map(); // id → message, oldest first
   const sessions = new Map(); // long-poll sid → client
   const pairTries = new Map(); // address → [times]
+  const attached = new Map(); // device id → what waits for its question: one at a time, and not for long
 
   const remember = (m) => {
     const keep = m.kind === 'say' || m.kind === 'you' || (m.kind === 'agent' && m.final);
@@ -59,15 +66,31 @@ export async function startPhone({ port = PHONE_PORT, host = '0.0.0.0', staticDi
     history.delete(m.id); history.set(m.id, m);
     while (history.size > HISTORY) history.delete(history.keys().next().value);
   };
-  const hello = (c) => ({ kind: 'history', items: [...history.values()], taps: !!taps(), name: c.device.name, state: hooks.state?.() ?? {} });
-  function join(c) { clients.add(c); c.send(hello(c)); log('phone_join', { device: c.device.id, via: c.via }); }
+  /** The chat of now: what is saved of it, then what was said since. */
+  async function current() {
+    const c = await Promise.resolve(hooks.chat?.(null)).catch(() => null);
+    return { id: null, title: '', ...c, now: true, items: [...(c?.items ?? []), ...[...history.values()].filter((m) => !c?.items?.length || !(m.at <= c.at))] };
+  }
+  let told = '';
+  const count = () => { const n = clients.size, looking = viewing().length > 0; if (told !== (told = `${n} ${looking}`)) hooks.phones?.(n, looking); };
+  async function join(c) {
+    clients.add(c); count();
+    // First of all; what is said while it is read comes after it.
+    const early = []; const send = c.send; c.send = (m, o) => { early.push([m, o]); return true; };
+    const { items } = await current();
+    c.send = send; c.send({ kind: 'history', items, taps: !!taps(), name: c.device.name, state: hooks.state?.() ?? {} });
+    for (const [m, o] of early) if (!items.some((i) => i === m)) c.send(m, o);
+    log('phone_join', { device: c.device.id, via: c.via });
+  }
   function leave(c) { if (clients.delete(c)) { log('phone_leave', { device: c.device.id, via: c.via }); frames(); } }
 
   // ---------- screen frames ----------
-  let frameTimer = null, capturing = false;
+  let frameTimer = null, capturing = false, last = null, wholeAt = 0, looked = false;
   const viewing = () => [...clients].filter((c) => c.view);
   function frames() {
-    if (!viewing().length) { clearTimeout(frameTimer); frameTimer = null; return; }
+    count();
+    if (!viewing().length) { clearTimeout(frameTimer); frameTimer = null; last = null; if (looked) { looked = false; hooks.left?.(); } return; }
+    looked = true;
     if (frameTimer || capturing) return;
     frameTimer = setTimeout(tick, 0);
   }
@@ -75,26 +98,50 @@ export async function startPhone({ port = PHONE_PORT, host = '0.0.0.0', staticDi
     frameTimer = null;
     if (!viewing().length) return;
     capturing = true;
+    let wait = 0;
     try {
-      const shot = await hooks.capture();
+      // A phone that has none yet, or missed one, needs a whole picture even when nothing changed.
+      const needs = viewing().filter((c) => c.needs), fresh = needs.length > 0 || Date.now() - wholeAt > WHOLE_MS;
+      const shot = await hooks.capture({ fresh, big: viewing().some((c) => c.big) });
       const jpeg = Buffer.isBuffer(shot) ? shot : shot?.jpeg;
+      wait = shot?.wait ?? 0;
       for (const c of clients) c.heldFor = '';
-      if (jpeg) { const msg = { kind: 'frame', jpeg: jpeg.toString('base64') }; for (const c of viewing()) c.send(msg, { frame: true }); }
+      if (jpeg) {
+        wholeAt = Date.now();
+        const same = !!last && last.equals(jpeg), msg = { kind: 'frame', jpeg: jpeg.toString('base64') };
+        last = jpeg;
+        for (const c of viewing()) if (!same || c.needs) c.needs = c.send(msg, { frame: true }) === false;
+      }
     } catch (/** @type {any} */ e) {
       // No picture for a moment (a password field that can't be hidden, Private mode): say why once and try again.
-      if (e?.held && e.held !== 'access') { for (const c of viewing()) if (c.heldFor !== e.held) { c.heldFor = e.held; c.send({ kind: 'notice', text: String(e.message).slice(0, 240) }); } }
+      wait = 1000;
+      if (e?.held && e.held !== 'access') { for (const c of viewing()) { c.needs = true; if (c.heldFor !== e.held) { c.heldFor = e.held; c.send({ kind: 'notice', text: String(e.message).slice(0, 240) }); } } }
       else for (const c of viewing()) { c.view = false; c.send({ kind: 'notice', text: `I can't show the screen: ${String(e?.message ?? e).slice(0, 160)}`, view: false }); }
     } finally { capturing = false; }
-    if (viewing().length && !frameTimer) frameTimer = setTimeout(tick, frameMs);
+    if (viewing().length && !frameTimer) frameTimer = setTimeout(tick, Math.min(frameMs * 5, Math.max(frameMs, wait))); else frames();
   }
 
   // ---------- what a phone sends ----------
+  function letGo(id) { clearTimeout(attached.get(id)?.timer); attached.delete(id); }
+  /** What goes with a request from this phone besides its words. */
+  function along(c, m) {
+    c.asked = Date.now();
+    const f = attached.get(c.device.id), file = f && f.id === m.attach ? { id: f.id, name: f.name, photo: f.photo, data: f.data } : null;
+    if (file) letGo(c.device.id);
+    return { chat: chatId(m), device: c.device.id, voice: c.voice ?? 'phone', ...(file ? { file } : {}) };
+  }
+  /** The chats, or those with the words of q. They are read again each time the list is opened, not for every letter. */
+  async function chatList(c, q) {
+    if (!q || !c.rows) c.rows = (await hooks.chats?.()) ?? [];
+    c.send({ kind: 'chats', items: findChats(c.rows, q), ...(q ? { q } : {}) });
+  }
+  const chatId = (m) => (typeof m.chat === 'string' && m.chat ? m.chat.slice(0, 40) : null);
   async function handle(c, m) {
     if (!m || typeof m !== 'object') return;
     switch (m.type) {
       case 'ask': {
         const t = String(m.text ?? '').trim().slice(0, 4000);
-        if (t) await hooks.ask(t, 'phone');
+        if (t) await hooks.ask(t, 'phone', along(c, m));
         return;
       }
       case 'audio': {
@@ -107,17 +154,37 @@ export async function startPhone({ port = PHONE_PORT, host = '0.0.0.0', staticDi
           return c.send({ kind: 'say', id: `q${Date.now().toString(36)}`, text: said, at: Date.now() });
         }
         c.send({ kind: 'heard', busy: false, text });
-        if (text) await hooks.ask(text, 'phone');
+        if (text) await hooks.ask(text, 'phone', along(c, m));
         return;
       }
       case 'answer':
         if (typeof m.id === 'string' && m.id.length < 40) hooks.answer(m.id, m.yes === true, typeof m.text === 'string' ? m.text.slice(0, 2000) : undefined);
         return;
       case 'quick': return void (await hooks.quick(String(m.name ?? '').slice(0, 40)));
-      case 'tap':
-        if (!taps()) return c.send({ kind: 'notice', text: 'Phone taps are off. Switch on "Let phone taps click" in Jarvis → Settings → Phone.' });
-        return void (await hooks.tap(Number(m.x), Number(m.y)));
-      case 'view': c.view = m.on === true; c.heldFor = ''; return frames();
+      case 'tap': case 'scroll': case 'type': case 'key': {
+        if (!taps()) return c.send({ kind: 'notice', text: 'To work the Mac from here, switch on "Let phone taps click" on your Mac, on the Phone page.' });
+        const { type: kind, x, y, how, dx, dy, text, key } = m;
+        await hooks.hand(Object.fromEntries(Object.entries({ kind, x, y, how, dx, dy, text, key }).filter(([, v]) => v !== undefined)));
+        wholeAt = 0; // what it did shows at once
+        return;
+      }
+      case 'voice': if (['phone', 'mac', 'off'].includes(m.on)) c.voice = m.on; return;
+      case 'mode': if (typeof m.mode === 'string') await hooks.mode?.(m.mode.slice(0, 20)); return;
+      case 'chats': return chatList(c, typeof m.q === 'string' ? m.q.slice(0, 100) : '');
+      case 'forget': {
+        if (m.all !== true && typeof m.id !== 'string') return;
+        await hooks.forget?.(m.all === true ? null : m.id.slice(0, 40));
+        c.rows = null;
+        return chatList(c, typeof m.q === 'string' ? m.q.slice(0, 100) : '');
+      }
+      case 'chat': {
+        if (typeof m.id !== 'string') return void c.send({ kind: 'chat', ...(await current()) });
+        const chat = await hooks.chat?.(m.id.slice(0, 40));
+        return void c.send(chat ? { kind: 'chat', ...chat } : { kind: 'notice', text: "That chat isn't there any more." });
+      }
+      case 'new': return void (await hooks.fresh?.());
+      case 'power': if (m.on === false) await hooks.off?.(); return; // switching on is the starter's (starter.mjs)
+      case 'view': c.view = m.on === true; c.big = m.big === true; c.needs = true; c.heldFor = ''; return frames();
       case 'ping': return c.send({ kind: 'pong', t: m.t ?? null });
       default:
     }
@@ -126,18 +193,7 @@ export async function startPhone({ port = PHONE_PORT, host = '0.0.0.0', staticDi
 
   // ---------- HTTP: the page, pairing, and long polling ----------
   const authed = async (req) => verify(store, bearer(req)).catch(() => null);
-  function serveFile(req, res, url) {
-    let rel = decodeURIComponent(url.pathname);
-    if (rel === '/') rel = '/index.html';
-    const [root, sub] = rel.startsWith('/fonts/') && fontsDir ? [fontsDir, rel.slice(7)] : [staticDir, rel.slice(1)];
-    const file = path.resolve(root, sub);
-    if (!file.startsWith(path.resolve(root) + path.sep) || !TYPES[path.extname(file)]) return json(res, 404, { error: 'not found' });
-    fs.readFile(file, (err, data) => {
-      if (err) return json(res, 404, { error: 'not found' });
-      res.writeHead(200, { ...HEADERS, 'Content-Type': TYPES[path.extname(file)] });
-      res.end(req.method === 'HEAD' ? undefined : data);
-    });
-  }
+  const serveFile = pageFiles({ staticDir, fontsDir, sharedDir });
   function pairAllowed(addr) {
     const now = Date.now(), recent = (pairTries.get(addr) ?? []).filter((t) => now - t < 60_000);
     recent.push(now); pairTries.set(addr, recent);
@@ -151,6 +207,7 @@ export async function startPhone({ port = PHONE_PORT, host = '0.0.0.0', staticDi
         c.queue.push(msg);
         if (c.queue.length > 200) c.queue.splice(0, c.queue.length - 200);
         c.flush();
+        return true;
       },
       flush() { if (c.waiter && c.queue.length) { const w = c.waiter; c.waiter = null; w(c.queue.splice(0)); } },
       close() { if (c.waiter) { const w = c.waiter; c.waiter = null; w([]); } },
@@ -173,9 +230,17 @@ export async function startPhone({ port = PHONE_PORT, host = '0.0.0.0', staticDi
       const device = await authed(req);
       if (!device) return json(res, 401, { error: 'This phone isn\'t paired.' });
       if (req.method === 'GET' && url.pathname === '/api/hello') return json(res, 200, { ok: true, name: device.name, taps: !!taps() });
+      if (req.method === 'POST' && url.pathname === '/api/attach') {
+        const size = Number(req.headers['content-length'] ?? 0), v = checkPhoneAction({ kind: 'file', size });
+        if (v.level === BLOCK) return json(res, 413, { error: v.reason });
+        const data = await readRaw(req, size), id = randomBytes(8).toString('base64url');
+        letGo(device.id);
+        attached.set(device.id, { id, data, name: String(url.searchParams.get('name') ?? '').slice(0, 300), photo: url.searchParams.get('photo') === '1', timer: setTimeout(() => attached.delete(device.id), ATTACH_MS).unref() });
+        return json(res, 200, { id });
+      }
       if (req.method === 'POST' && url.pathname === '/api/session') {
         const sid = randomBytes(16).toString('base64url'), c = pollClient(device);
-        sessions.set(sid, c); join(c);
+        sessions.set(sid, c); await join(c);
         return json(res, 200, { sid });
       }
       const c = sessions.get(url.searchParams.get('sid') ?? '');
@@ -216,8 +281,9 @@ export async function startPhone({ port = PHONE_PORT, host = '0.0.0.0', staticDi
         const c = {
           device, via: 'ws', view: false, alive: true,
           send(msg, { frame = false } = {}) {
-            if (ws.readyState !== 1 || (frame && ws.bufferedAmount > SLOW_SOCKET)) return;
+            if (ws.readyState !== 1 || (frame && ws.bufferedAmount > SLOW_SOCKET)) return false;
             ws.send(JSON.stringify(msg));
+            return true;
           },
           close() { ws.terminate(); },
           ping() { try { ws.ping(); } catch {} },
@@ -236,7 +302,13 @@ export async function startPhone({ port = PHONE_PORT, host = '0.0.0.0', staticDi
   }, PING_MS);
   pinger.unref?.();
 
-  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, () => { server.off('error', reject); resolve(); }); });
+  // How far a phone gets, once a minute at most: that it reached this Mac, and whether it took the certificate.
+  const said = new Map();
+  const once = (what, data) => { const k = `${what}${JSON.stringify(data)}`; if (Date.now() - (said.get(k) ?? 0) > 60_000) { said.set(k, Date.now()); log(what, data); } };
+  const outside = (s) => !fromHere(s?.remoteAddress);
+  server.on('tlsClientError', (e, s) => { if (outside(s)) once('phone_refused', { why: String(e?.code ?? e?.message ?? e).slice(0, 80) }); });
+  server.on('secureConnection', (s) => { if (outside(s)) once('phone_trusts', {}); });
+  await listenNear(server, { port, host, onReach: (by) => once('phone_reach', { by }) });
   log('phone_listen', { port: server.address().port });
 
   return {
@@ -247,19 +319,26 @@ export async function startPhone({ port = PHONE_PORT, host = '0.0.0.0', staticDi
       remember(msg);
       for (const c of clients) c.send(msg);
     },
+    /** A message for one phone, on the page that asked last. */
+    tell(deviceId, msg) { [...clients].filter((c) => c.device.id === deviceId).sort((a, b) => (b.asked ?? 0) - (a.asked ?? 0))[0]?.send(msg); },
     /** Tells every phone the current settings (after "Let phone taps click" or the Live state changes). */
     refresh() { for (const c of clients) c.send({ kind: 'state', taps: !!taps(), state: hooks.state?.() ?? {} }); },
+    /** Another conversation is on now: every phone shows that one. */
+    async switched() { history.clear(); const chat = await current(); for (const c of clients) c.send({ kind: 'chat', ...chat }); },
     /** Disconnects a removed device straight away. */
     drop(deviceId) {
       for (const c of [...clients]) if (c.device.id === deviceId) { c.send({ kind: 'notice', text: 'This phone was removed in Jarvis.', unpaired: true }); c.close(); leave(c); }
       for (const [sid, c] of sessions) if (c.device.id === deviceId) sessions.delete(sid);
+      letGo(deviceId);
     },
     viewers: () => viewing().length,
     connected: () => clients.size,
     async close() {
-      clearInterval(pinger); clearTimeout(frameTimer);
+      clearInterval(pinger); clearTimeout(frameTimer); if (looked) hooks.left?.();
       for (const c of [...clients]) { c.close(); clients.delete(c); }
+      count();
       sessions.clear();
+      for (const id of [...attached.keys()]) letGo(id);
       wss.close();
       await new Promise((r) => { server.close(() => r()); server.closeAllConnections?.(); });
     },

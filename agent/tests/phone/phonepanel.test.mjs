@@ -21,8 +21,8 @@ const fakeStart = async (opts) => {
   started.push(opts);
   return { port: opts.port, broadcast: () => {}, refresh: () => refreshed.push(1), drop: (id) => dropped.push(id), connected: () => 0, close: async () => { closed.push(1); } };
 };
-const certs = [];
-const opts = { config, save: () => saves++, store, dir: '/tmp/x', staticDir: '/tmp/page', hooks: {}, onChange: () => changes++, start: fakeStart, cert: (dir, o) => { certs.push(o.address); return { key: 'k', cert: 'c' }; }, lan: () => addr, qr: async (u) => `<svg>${u}</svg>` };
+const certs = [], switched = [];
+const opts = { config, save: () => saves++, store, dir: '/tmp/x', staticDir: '/tmp/page', hooks: {}, onChange: () => changes++, onSwitch: (on) => switched.push(on), start: fakeStart, name: () => null, cert: (dir, o) => { certs.push(o.address); return { key: 'k', cert: 'c' }; }, lan: () => addr, qr: async (u) => `<svg>${u}</svg>` };
 const ctl = createPhoneControl(opts);
 
 // Off by default: nothing listens.
@@ -65,6 +65,8 @@ assert.deepEqual(dropped, [d.id]);
 assert.deepEqual(ctl.state().devices, []);
 assert.equal(await ctl.remove('nope'), false);
 
+assert.deepEqual(switched, [false, true], 'the starter is told, also at launch');
+
 // A new network: a new code restarts the server with a certificate for the new address.
 addr = '10.0.0.5';
 await ctl.newCode();
@@ -105,7 +107,11 @@ assert.equal(ctl.state().pairing, null);
   assert.match(side, /phoneEnabled: false/);
   assert.match(side, /phoneTapClicks: false/);
   for (const id of ['phone:on', 'phone:off', 'phone:code', 'phone:taps:', 'phone:remove:']) assert.ok(side.includes(`'${id}`), `handles ${id}`);
-  assert.match(side, /checkPhoneAction\(\{ kind: 'tap'/);
+  // By hand from the phone there is one way to the hands helper, and the safety check comes first on it, with the switch and mode of now.
+  assert.match(side, /hand: \(action\) => phoneHand\.do\(action\),/);
+  assert.match(side, /allowed: \(\) => \(\{ taps: !!config\.phoneTapClicks, mode: config\.mode \}\)/);
+  const hand = fs.readFileSync(new URL('../../src/phone/hand.mjs', import.meta.url), 'utf8');
+  assert.match(hand, /async function one\(a\) \{\n {4}const v = checkPhoneAction\(a, allowed\(\)\);\n {4}if \(v\.level === BLOCK\) return note\(v\.reason\);/);
   assert.match(side, /checkPhoneAction\(\{ kind: 'quick'/);
   const bundle = fs.readFileSync(new URL('../../scripts/bundle.sh', import.meta.url), 'utf8');
   assert.match(bundle, /dist\/phone/);

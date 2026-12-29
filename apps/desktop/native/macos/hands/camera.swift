@@ -172,7 +172,7 @@ enum Camera {
                 return ready == true && !stuck ? nil : "failed"
             },
             glance: { feed.image().flatMap { grey($0, 160)?.px } },
-            image: { feed.image().flatMap { scaled($0, Watch.maxPx)?.makeImage() } }
+            image: { px in feed.image().flatMap { scaled($0, px)?.makeImage() } }
         ))
     }
 }

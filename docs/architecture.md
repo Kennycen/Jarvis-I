@@ -51,17 +51,27 @@ checks that nothing overlaps or is cut off. What's wrong goes back to the AI onc
 
 **Abilities (`agent/src/skills/builtin/`).** Weather, calendar, messages, computer settings, computer health, YouTube, flights and work on files. One file each; `skills/builtin.mjs` turns them into tools with the same rules as every other tool. `skills/skills.mjs` is something else: the how-tos the user teaches Jarvis.
 
-**Phone (`apps/phone` + `agent/src/phone/`).** `apps/phone` is the page the phone opens (plain HTML, CSS and JS, no inline scripts). The agent serves it, only once the user switches it on (Settings → Phone or the setup guide), over HTTPS on the local network (port 8443). It uses the same agent, so the phone shares memory and tools with the desk. The parts, one file each:
+**Phone (`apps/phone` + `agent/src/phone/`).** `apps/phone` is the page the phone opens (plain HTML, CSS and JS, no inline scripts): `js/view.js` decides what shows, `js/app.js` draws it, `js/link.js` is the line to the Mac, and `js/demo.js` stands in for the Mac with sample data (`node scripts/phone-preview.mjs`). It draws the orb and the answers with the overlay's `jarvis.js` and `markdown.js`. The agent serves it, only once the user switches it on (Settings → Phone or the setup guide), over HTTPS on the local network (port 8443). It uses the same agent, so the phone shares memory and tools with the desk. The parts, one file each:
 
 | File | Does |
 |---|---|
 | `phone/control.mjs` | on/off, QR code, linked phones; what the panel and the guide show (`phone.state()`) |
 | `phone/server.mjs` | HTTPS + WebSocket server, long-poll fallback, screen frames only while a phone is watching |
+| `phone/chats.mjs` | past chats from the saved sessions: what was said, without what the app added for the AI |
+| `phone/eye.mjs` | the live screen: `jarvis-hands watch` kept open while a phone looks, or a screenshot at a time where it can't |
+| `phone/hand.mjs` | working the Mac by hand from the phone: `checkPhoneAction`, then a plan with `hand: true` for the hands helper, one at a time |
 | `phone/pairing.mjs` | 8-letter codes (5 minutes, 10 wrong tries), device tokens kept only as SHA-256 hashes |
-| `phone/cert.mjs` | the self-signed certificate (openssl), in `~/Jarvis/Data/phone/` |
-| `phone/lan.mjs` | picks the Wi-Fi address (skips VPN and virtual adapters) |
+| `phone/cert.mjs` | the self-signed certificate (openssl) for the Mac's `.local` name and address, in `~/Jarvis/Data/phone/` |
+| `phone/lan.mjs` | picks the Wi-Fi address (skips VPN and virtual adapters) and reads the Mac's `.local` name |
+| `phone/starter.mjs`, `phonestarter.mjs` | opens Jarvis for a linked phone while it is closed: a small program of its own on the same port. macOS keeps it running (`launchd/*.plist`, registered by `phone_starter` in `main.rs`) only while the phone remote is on. It writes nothing, and lets go of the port when Jarvis asks |
+| `phone/findchats.mjs` | finds past chats by any words said in them; the phone only gets the line that was found |
+| `phone/listen.mjs` | opens the port on IPv4 and IPv6 (the `.local` name leads to both) and hangs up on anyone who isn't on the home network. The log says how far a phone got: `phone_reach`, `phone_trusts` or `phone_refused`, `phone_join` |
+| `phone/files.mjs` | the page's files, served by both |
+| `phone/awake.mjs` | `caffeinate` while a phone is connected |
+| `phone/voiceroute.mjs` | sends the voice of an answer to the phone that asked instead of to the overlay |
+| `phone/files-in.mjs` | photos (to the AI, not kept) and files (to `~/Jarvis/Files/From phone`, new names only, marked as from outside) |
 | `phone/feed.mjs` | turns the agent's messages into the phone's chat feed |
-| `phone/transcribe.mjs`, `phone/devicespeech.mjs` | phone voice notes to text: Gemini, else OpenAI, else speech recognition on this Mac |
+| `phone/transcribe.mjs`, `phone/devicespeech.mjs` | phone voice notes to text: speech recognition on this Mac; when it can't, Gemini, else OpenAI. The log says who did it and how long it took (`phone_words`) |
 | `core/earlystep.mjs` | Reads a plan for `act_in_app` while the model still writes it, and says when its first step can start |
 | `core/instant.mjs`, `core/instantrun.mjs` | "scroll down" and the like, done without a model. The first reads the words, the second runs them through the normal tools |
 | `core/macros.mjs`, `core/macrorun.mjs`, `core/macrodesk.mjs` | macros: what is kept of a task, replaying it, and the offer plus the `macro` tool |

@@ -75,9 +75,10 @@ assert.match(drawText, /their score comes to you with their next message, so say
 assert.match(drawText, /your reply after draw never repeats or rephrases it \(no restating the steps\)/, 'beat lines are not said again');
 // A quiz answered on screen reaches the model with the next message, once, and never from an older conversation.
 assert.match(side, /m\.type === 'quiz_done'\) onQuizDone\(/, 'the overlay reports a finished quiz');
-assert.match(side, /const onScreen = \[takeQuizNote\(\), ink\.listNote\(\), instant\.note\(\), await earlyNote\(\), macrosRan\(\), handed\]\.filter\(Boolean\)\.join\(' '\);[^]{0,400}?const stamped = `\[\$\{stampNow\(\)\}\] \$\{text\}\$\{onScreen \? `\\n\(\$\{onScreen\}\)` : ''\}/, 'the score, and lists changed on their cards (#115), ride along with their next message');
+assert.match(side, /const onScreen = \[takeQuizNote\(\), ink\.listNote\(\), instant\.note\(\), await earlyNote\(\), macrosRan\(\), handed\]\.filter\(Boolean\)\.join\(' '\);[^]{0,800}?const stampAt = stampNow\(\);[^]{0,500}?const stamped = `\[\$\{stampAt\}\] \$\{text\}\$\{onScreen \? `\\n\(\$\{onScreen\}\)` : ''\}/, 'the score, and lists changed on their cards (#115), ride along with their next message');
 assert.match(side, /const stamped = [^\n]*\$\{onScreen \? `\\n\(\$\{onScreen\}\)` : ''\}\$\{along\}`;/, "untold agent news rides along with their message");
-assert.match(side, /newSession\(config\.provider, config\.model\); liveBlocks\.clear\(\); agent = null; pendingFold = null; lastInput = null; quizDone = null;/, 'a new conversation drops it');
+assert.match(side, /function freshSession\(why\) \{ const learned = changeSession\(newSession\(config\.provider, config\.model\), why\);/, 'a new conversation is a change of conversation');
+assert.match(side, /function changeSession\(next, why\) \{[^]{0,600}?session = next; liveBlocks\.clear\(\); agent = null; pendingFold = null; lastInput = null; quizDone = null;/, 'which drops it, also when it is a saved one');
 // Background agents: one short paragraph says when to start one (only when asked, or after offering long hands-off
 // work), that its brief is complete, and that a launch is the whole reply; their state rides in the memory section.
 const agentLine = side.split('\n').find((l) => l.startsWith('Agents: send_agent starts a background agent'));

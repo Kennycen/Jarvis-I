@@ -12,8 +12,8 @@ export function createFeed({ now = Date.now } = {}) {
     return { kind: 'agent', id: r.id, text: r.text.trim(), final: true, at: now(), ...extra };
   };
   return {
-    /** A message from the user (typed on the desktop, or sent from a phone), for every phone's chat. */
-    you: (text, via = 'desktop') => ({ kind: 'you', id: newId('u'), text: String(text).slice(0, 4000), via, at: now() }),
+    /** A message from the user (typed on the desktop, or sent from a phone), for every phone's chat. attach, file: what came along. */
+    you: (text, via = 'desktop', { attach, file } = {}) => ({ kind: 'you', id: newId('u'), text: String(text).slice(0, 4000), via, at: now(), ...(attach ? { attach } : {}), ...(file ? { file: String(file).slice(0, 120) } : {}) }),
     /** ui() message → phone messages ([] for what the phone doesn't show). */
     from(msg) {
       switch (msg?.kind) {

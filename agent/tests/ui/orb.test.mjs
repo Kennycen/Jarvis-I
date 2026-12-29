@@ -50,8 +50,9 @@ assert.ok(J.level({ t: 0, mode: null }) < 0.2, 'a slow breath at rest');
   assert.match(notch, /R\.jarvis\?\.body\(\{ put, L, th: \(\) => 0 \}/, 'the notch lens shows the same LED globe');
   assert.match(notch, /const PAL = \[null, 'rgb\(11,53,80\)', 'rgb\(79,166,204\)', 'rgb\(111,214,255\)', 'rgb\(228,248,255\)'\]/);
   assert.match(notch, /\.nc-globe \{[^}]*image-rendering: pixelated/);
-  const phone = src('../../../apps/phone/phone.js');
-  assert.match(phone, /ctx\.fillRect\(gx \* cell \+ p, gy \* cell \+ p/, 'the phone orb is a dot matrix');
-  assert.ok(!/eye|smile|120, 255, 226/.test(phone.slice(phone.indexOf('function drawOrb'), phone.indexOf('let lastFrame'))), 'the phone orb has no face and no teal');
+  const phone = src('../../../apps/phone/js/orb.js');
+  assert.match(phone, /J\.jarvis\.body\(\{/, 'the phone shows the same LED globe, not a copy of it');
+  assert.match(phone, /PALETTE = \['#020810', '#0b3550', '#4fa6cc', '#6fd6ff', '#e4f8ff'\]/);
+  assert.ok(!/eye|smile|120, 255, 226/.test(phone), 'the phone orb has no face and no teal');
 }
 console.log('orb tests: passed');

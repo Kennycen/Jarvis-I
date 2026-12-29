@@ -1796,6 +1796,7 @@ dependencies = [
  "global-hotkey",
  "gtk",
  "objc2",
+ "objc2-foundation",
  "objc2-service-management",
  "serde_json",
  "tauri",
