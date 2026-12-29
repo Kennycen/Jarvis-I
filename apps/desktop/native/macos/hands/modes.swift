@@ -15,8 +15,10 @@ func planMode(_ plan: [String: Any]) -> Mode? {
 
 /// A quick plan (an instant command like "next tab") reads nothing off the window, so it starts at once. Only keys,
 /// scrolling the window and a click where the pointer is; anything that looks for something needs the window read.
+/// By hand (byHand) nothing is looked for either: every step names its spot, or goes where the keyboard is.
 func isQuick(_ plan: [String: Any], _ steps: [[String: Any]]) -> Bool {
-    (plan["quick"] as? Bool) == true && steps.allSatisfy { s in
+    if byHand(plan) { return steps.allSatisfy { ["key", "scroll", "click_at", "type"].contains($0["do"] as? String ?? "") } }
+    return (plan["quick"] as? Bool) == true && steps.allSatisfy { s in
         switch s["do"] as? String ?? "" {
         case "key": return true
         case "scroll": return s["id"] == nil && s["text"] == nil && (s["to_end"] as? Bool) != true
@@ -24,6 +26,22 @@ func isQuick(_ plan: [String: Any], _ steps: [[String: Any]]) -> Bool {
         default: return false
         }
     }
+}
+/// The user's own hand, on their phone's view of this screen (agent/src/phone/hand.mjs): it reaches whatever is under the
+/// finger, as a real click would, and what it opens or brings forward stays in front.
+func byHand(_ plan: [String: Any]) -> Bool { (plan["hand"] as? Bool) == true }
+/// The spot such a plan is about, in screen points.
+func handSpot(_ plan: [String: Any]) -> CGPoint? {
+    guard byHand(plan), let at = plan["at"] as? [Double], at.count == 2 else { return nil }
+    return CGPoint(x: at[0], y: at[1])
+}
+/// The window a hand's spot belongs to, from the app found there: its window at the spot, else its front one (a menu
+/// sticks out of its window). No app found: whatever window is there.
+func windowUnder(_ p: CGPoint, app pid: pid_t?, _ all: [Win]) -> Win? {
+    let holds = { (w: Win) in CGRect(x: w.x, y: w.y, width: w.w, height: w.h).contains(p) }
+    guard let pid else { return all.first(where: holds) }
+    let own = all.filter { $0.pid == pid }
+    return own.first(where: holds) ?? own.first ?? all.first(where: holds)
 }
 /// The kinds of click: "click", "double click" and "right click".
 enum ClickHow: String { case single, double, right }
@@ -587,6 +605,13 @@ func modeChecks(_ check: (String, Bool) -> Void) {
     check("a right click presses the other button", clickEvents(.right).map { $0.type } == [.mouseMoved, .rightMouseDown, .rightMouseUp] && clickEvents(.single).map { $0.type } == [.mouseMoved, .leftMouseDown, .leftMouseUp])
     check("an unknown kind of click is refused", ClickHow(rawValue: "triple") == nil && ClickHow(rawValue: "right") == .right)
     check("a quick plan is only keys, plain scrolling and a click at the pointer", quick(["do": "key", "key": "ctrl+tab"]) && quick(["do": "scroll", "pages": 1.0]) && quick(["do": "click_at", "pointer": true]))
+    check("by hand every step starts at once, and only the ones a phone has", isQuick(["hand": true], [["do": "click_at", "x": 1.0], ["do": "type", "text": "x"], ["do": "scroll"], ["do": "key"]]) && !isQuick(["hand": true], [["do": "click_text"]]) && !byHand([:]) && !byHand(["hand": 1.5]))
+    check("a hand has a spot only with both numbers", handSpot(["hand": true, "at": [3.0, 4.0]]) == CGPoint(x: 3, y: 4) && handSpot(["hand": true, "at": [3.0]]) == nil && handSpot(["at": [3.0, 4.0]]) == nil)
+    let win = { (id: Int, pid: pid_t, x: Double) in Win(id: id, pid: pid, app: "", title: "", x: x, y: 0, w: 100, h: 100) }
+    let wins = [win(1, 7, 0), win(2, 7, 200), win(3, 8, 50)]
+    check("a finger reaches the window of the app under it", windowUnder(CGPoint(x: 120, y: 5), app: 8, wins)?.id == 3 && windowUnder(CGPoint(x: 250, y: 5), app: 7, wins)?.id == 2)
+    check("a menu that sticks out belongs to its app, not to the window behind", windowUnder(CGPoint(x: 140, y: 5), app: 7, wins)?.id == 1)
+    check("with no app found, the window that is there", windowUnder(CGPoint(x: 60, y: 5), app: nil, wins)?.id == 1 && windowUnder(CGPoint(x: 900, y: 5), app: nil, wins) == nil)
     check("anything that looks for something reads the window first", !quick(["do": "click_text", "text": "Send"]) && !quick(["do": "click_at", "x": 1.0, "y": 1.0]) && !quick(["do": "scroll", "text": "Inbox"]) && !quick(["do": "scroll", "to_end": true]) && !quick(["do": "type", "text": "x"]) && !isQuick([:], [["do": "key"]]))
     check("a page is most of the window, down is negative, and never more than ten", pageScroll(1, height: 1000) == -850 && pageScroll(-0.5, height: 1000) == 425 && pageScroll(99, height: 100) == -850)
     check("the approved message and the box are compared whole, but not by their quotes or hidden marks", plainText("\u{200E}It\u{2019}s \u{201C}ok\u{201D}\n now\u{2026}") == plainText("it's \"ok\" now...") && plainText("bring 500") != plainText("bring 50") && plainText("caf\u{E9}") == plainText("cafe\u{301}"))

@@ -33,6 +33,7 @@ merged, and the old branches were deleted on 26 December 2026. A test build make
 | 7j | Jarvis speaks up first: meeting alerts | built, tested with stand-ins, installed and switched on by the owner (28 December). No real alert has been seen in the log yet ([design](superpowers/specs/2026-12-28-meeting-alerts-design.md)) |
 | 7k | News, research, reading any file and making files | built, tested and installed on the owner's Mac (29 December); tried with real news, pages, a recording, a PDF and drawings, not yet by the owner. No real AI picture was made (it costs money) |
 | 7l | Answers as long as the question needs, and the films' manner | built, all checks pass (29 December). Compared before and after with a real AI, installed on the owner's Mac and merged; the owner hasn't said yet how it does |
+| 7m | The phone app | built, installed and merged (29 December); the owner uses it on an iPhone and says it works: the look, chats, live screen, working the Mac by hand, start and turn off, hands-free, the voice, photos and files ([design](superpowers/specs/2026-12-29-phone-app-design.md), [plan](superpowers/plans/2026-12-29-phone-connect.md)). Tested in Chrome and against the real agent |
 | 8 | Website, installers, licence check and the first download | the website is live and 0.3.0 is published. Automatic updates (0.3.1) are merged and tried on a Mac and on GitHub's Windows PC. 0.3.1 is published (26 December). 0.3.2, the first real update for people who have it, has the Gemini and Windows fixes of 27 December: published, the latest release on GitHub. Windows users need it: the voice download of 0.3.1 is broken. The open points of the licence check are listed there |
 
 The plans and designs of finished work, and the older log, are in git history. To read them: `git log --stat -- docs`, then `git show <commit>^:<file>`.
@@ -221,6 +222,27 @@ scripts/check.sh
 ## Log
 
 Only the newest work. Older entries were taken out on 26 December 2026 and are in git history: `git show eef1c49:docs/HANDOFF.md`.
+
+### 2026-12-29: The phone app, connected to the Mac
+
+- **Works now:** past chats, the live screen, working the Mac by hand, the mode, turning Jarvis off and starting it, hands-free, Jarvis's voice on the phone, photos and files. What is what: the phone table in [architecture](architecture.md).
+- **Safety rules changed, as the owner agreed:** `checkPhoneAction` allows double and right clicks, scrolling, typing and ten keys (behind "Let phone taps click"), and a photo or file up to 50 MB. A stronger mode picked on the phone asks first. A question is never answered by voice.
+- **The starter** is a second small program (about 60 MB of memory). macOS shows a notice when it is registered, which happens when the phone remote is switched on. Only the copy in `/Applications` registers, so a debug build never offers "Turn Jarvis off".
+- **First try on the owner's iPhone:** the page kept loading and nothing was linked. The starter does register. The page starts in WebKit. Found: the name also leads to IPv6, where nothing listened; fixed, and a second code goes by number. With the fix it linked, over IPv6 (`phone_reach`), so that was most likely it.
+- **After the owner's first use:** hands-free took long because (1) a microphone that begins with silence made the page take a little room noise for talking, so it recorded for the full minute, and (2) recordings went to Gemini first. Now `pause.js` keeps learning the room while somebody talks, and this Mac turns speech into words first. How long each takes is in the log (`phone_words`). Search only saw the first 3,000 characters of a chat; it now runs on the Mac over all of it. New: deleting a chat, or all (`checkPhoneAction` kind `forget`). The mode sheet was laid out again, and focus rings only show for a keyboard. While the orb glides it no longer catches touches meant for a button under it (this one fix is newer than the installed app).
+- **To check on a real iPhone:** the fast connection with our certificate, also from the Home Screen; the `.local` name; the microphone between two sentences in hands-free, and the voice right after it; sound with the phone on silent; the keyboard.
+- **Decided on the way:** the Mac's screen stays on while a phone looks at it, since a dark screen locks and then nothing can be worked. The certificate changed, so a phone linked before warns once more and has to be linked again.
+
+### 2026-12-29: The phone app, part 1: the look
+
+- **Owner's choices:** same Wi-Fi and the QR code, no extra app, no public address. Chat first, past chats, the live screen, the orb, and Jarvis started and stopped from the phone. A linked phone may
+  also double-click, right-click, scroll, type and press a few keys, once "Let phone taps click" is on at the Mac. (Built since, see above.)
+- **To look at it:** `node scripts/phone-preview.mjs`, or with `--wifi` for a phone. Sample data only (`js/demo.js`), it can't reach Jarvis.
+- **The page is new** (`apps/phone/js`, one job per file; `phone.js` is gone) and works with today's server: linking, asking, holding the orb, watching, tapping. What the server can't do yet stays hidden
+  until its state lists it in `can`: `chats`, `mode`, `control`, `hands`, `voice`, `power`, `files`. The messages part 2 to 4 need are the ones `demo.js` answers.
+- **The orb and the answers** are drawn by the overlay's `jarvis.js` and `markdown.js`; the server gives the page those two and nothing else from there.
+- **Tests:** `phonepage` (what shows, zoom, gestures) and `phonelook` (in Chrome; `playwright-core` is now a declared dev package, at the version that was already in the lock file).
+- **Only a real iPhone can tell:** the fast connection and the warning from the Home Screen, the `.local` name, the microphone between two sentences, the keyboard pushing the page.
 
 ### 2026-12-29: Answers as long as the question needs, and the films' manner
 

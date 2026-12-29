@@ -10,10 +10,17 @@ import { createDeviceTranscriber } from '../../src/phone/devicespeech.mjs';
 const quota = async () => { throw Object.assign(new Error('used up'), { code: 'QUOTA' }); };
 const make = (keys, o = {}) => createTranscriber({ keys: async () => keys, gemini: async () => 'by gemini', openai: async () => 'by openai', ...o });
 const device = async () => 'by mac', wav = Buffer.from('RIFF');
-assert.equal(await make({ gemini: 'g', openai: 'o' }, { device })(wav), 'by gemini');
-assert.equal(await make({ openai: 'o' }, { device })(wav), 'by openai');
+// This computer first: it is quickest, and the recording stays here. Another one only hears it when this one can't.
+assert.equal(await make({ gemini: 'g', openai: 'o' }, { device })(wav), 'by mac');
+assert.equal(await make({ gemini: 'g', openai: 'o' }, { device: async () => '' })(wav), '', 'nothing said is an answer too');
+const broken = async () => { throw new Error('not here'); };
+assert.equal(await make({ gemini: 'g', openai: 'o' }, { device: broken })(wav), 'by gemini');
+assert.equal(await make({ openai: 'o' }, { device: broken })(wav), 'by openai');
+await assert.rejects(make({}, { device: broken })(wav), /not here/);
+assert.equal(await make({ gemini: 'g', openai: 'o' })(wav), 'by gemini'); assert.equal(await make({ openai: 'o' })(wav), 'by openai');
 assert.equal(await make({}, { device })(wav), 'by mac');
-assert.equal(await make({ gemini: 'g', openai: 'o' }, { device, gemini: quota })(wav), 'by mac', 'never the paid one without being asked');
+await assert.rejects(make({ gemini: 'g', openai: 'o' }, { device: broken, gemini: quota })(wav), { code: 'QUOTA' }, 'never the paid one without being asked');
+{ const logged = []; await make({}, { device, log: (...a) => logged.push(a) })(Buffer.alloc(32_044)); assert.equal(logged[0][0], 'phone_words'); assert.equal(logged[0][1].by, 'device'); assert.equal(logged[0][1].secs, 1); assert.ok(logged[0][1].ms >= 0); }
 await assert.rejects(make({ gemini: 'g', openai: 'o' }, { gemini: quota })(wav), { code: 'QUOTA' });
 await assert.rejects(make({})(wav), { code: 'NO_KEY', message: /Gemini or OpenAI key/ });
 

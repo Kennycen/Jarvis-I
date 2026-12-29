@@ -65,6 +65,13 @@ func windows(others: Bool = false) -> [Win] {
 /// The window a real click at this spot would land in, whichever app it is of.
 func topWindow(at p: CGPoint) -> Win? { windows(others: true).first { CGRect(x: $0.x, y: $0.y, width: $0.w, height: $0.h).contains(p) } }
 
+/// The app a real click at this spot would reach, menus and the Dock too; nil when macOS doesn't say, or says Jarvis.
+func appUnder(_ p: CGPoint) -> pid_t? {
+    var hit: AXUIElement?, pid: pid_t = 0
+    guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(p.x), Float(p.y), &hit) == .success, let hit, AXUIElementGetPid(hit, &pid) == .success, !isJarvis(pid) else { return nil }
+    return pid
+}
+
 /// Private mode: whether something other than its app is at this spot, so the real pointer may not be used there.
 func offLimits(_ p: CGPoint) -> Bool {
     if Shot.only == .everything { return false }
@@ -1184,9 +1191,11 @@ func borrowBegin() -> (CGPoint?, NSRunningApplication?)? {
 /// Set when a step needed the real cursor but the user was busy, so it was skipped instead.
 var userBusy = false
 /// Gives the cursor and the front app back.
+/// By hand (byHand): the app that came forward stays there.
+var keepFront = false
 func borrowEnd(_ saved: (CGPoint?, NSRunningApplication?), _ w: Win) {
     if let c = saved.0 { CGWarpMouseCursorPosition(c); CGAssociateMouseAndMouseCursorPosition(1) }
-    if let prev = saved.1, prev.processIdentifier != w.pid, !isJarvis(prev.processIdentifier) { prev.activate(options: []) }
+    if !keepFront, let prev = saved.1, prev.processIdentifier != w.pid, !isJarvis(prev.processIdentifier) { prev.activate(options: []) }
     progress(["ev": "return"])
 }
 /// Set when a borrowed step's app didn't come forward, so nothing was pressed: why, for that step's error.
@@ -2056,14 +2065,22 @@ case "find-text":
 case "act":
     guard args.count >= 2, let data = args[1].data(using: .utf8),
           let plan = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-          let steps = plan["steps"] as? [[String: Any]] else { fail("bad plan") }
+          var steps = plan["steps"] as? [[String: Any]] else { fail("bad plan") }
     // The agent checked the mode already (modes.mjs); this is the second check, in case that one is ever wrong.
     guard let mode = planMode(plan) else { fail("Unknown mode, so nothing was done.") }
     if mode == .guide { fail("Guide mode is on, so I don't click or type. Show the user where to click instead.") }
     guard AXIsProcessTrusted() else { fail("Jarvis needs Accessibility permission to control other apps.") }
     BG = mode != .drive
     mayBorrow = mode == .background && (plan["borrow"] as? Bool) == true
-    let target = (plan["window"] as? Int).map { "window:\($0)" } ?? (plan["app"] as? String).map { "app:\($0)" } ?? "front"
+    var target = (plan["window"] as? Int).map { "window:\($0)" } ?? (plan["app"] as? String).map { "app:\($0)" } ?? "front"
+    keepFront = byHand(plan)
+    if let p = handSpot(plan) {
+        if offLimits(p) { fail(OFF_LIMITS) }
+        let pid = appUnder(p)
+        // The Dock and the menu bar's own items have no window: only the real pointer reaches them.
+        if let pid, Mask.isSystem(Shot.path(pid) ?? "") { steps = steps.map { $0.merging(["real": true]) { $1 } } }
+        else if let under = windowUnder(p, app: pid, windows(others: true)) { target = "window:\(under.id)" }
+    }
     guard var w = resolve(target) else { noWindow(target) }
     var switched = false
     if let name = handsOff(w.pid) {
@@ -2074,6 +2091,13 @@ case "act":
     if mode == .dryRun { out(["ok": true, "dry": true, "window": winInfo(w), "plan": dryPlan(app, w, steps)]) }
     leaveWhenStopped()
     bgWin = w; bgApp = app; bgPid = w.pid
+    // A click on a window behind brings it forward, and what is typed next goes there.
+    if BG, handSpot(plan) != nil, steps.first?["do"] as? String == "click_at", steps.first?["real"] == nil, frontPid() != w.pid {
+        if let win = axWindow(app, w) { AXUIElementPerformAction(win, kAXRaiseAction as CFString) }
+        NSRunningApplication(processIdentifier: w.pid)?.activate(options: [])
+        AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+        for _ in 0..<12 where frontPid() != w.pid { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+    }
     if !BG {
         UserWatch.start(steady: isSteady(plan))
         if UserWatch.blind { fail("Drive mode has to notice when the user takes the mouse, and macOS doesn't allow that right now. Nothing was done. Tell the user to switch Jarvis off and on again under System Settings, Privacy & Security, Accessibility, or to use Background mode.") }
@@ -2314,7 +2338,7 @@ case "act":
         case "type":
             // Typing outside a text field fires page shortcuts (YouTube's k pauses, Cmd-less digits switch views).
             let focus = focusedEl(app), hidden = !isEditable(focus)
-            guard mayType(editable: !hidden, focusRole: focus.map { axRole($0) }, clickedSpot: clickedSpot) else {
+            guard mayType(editable: !hidden, focusRole: focus.map { axRole($0) }, clickedSpot: clickedSpot || byHand(plan)) else {
                 let opaque = focus.map { ["AXWindow", "AXApplication"].contains(axRole($0)) } ?? true
                 let tip = opaque ? "This app doesn't show its fields: click_at the field (from a screenshot) as the step right before typing." : "Use {do:'fill', field, text} to fill a field by its label."
                 out(["ok": false, "error": "Step \(i + 1): the cursor isn't in a text field, so typing would go nowhere. \(tip)", "done": done])
@@ -2545,6 +2569,19 @@ case "act":
                 continue
             }
             let pages = s["pages"] as? Double
+            // Two fingers on the phone's view: as far as they went, under them.
+            if byHand(plan), let px = s["px"] as? [Double], px.count == 2, let x = s["x"] as? Double, let y = s["y"] as? Double {
+                p = CGPoint(x: x, y: y)
+                let far = px.map { Int32(max(-6000, min(6000, $0))) }
+                for k in Int32(0)..<4 where mayPost() {
+                    moveTo(p)
+                    if let e = CGEvent(scrollWheelEvent2Source: src, units: .pixel, wheelCount: 2, wheel1: far[1] * (k + 1) / 4 - far[1] * k / 4, wheel2: far[0] * (k + 1) / 4 - far[0] * k / 4, wheel3: 0) { e.flags = []; sendScroll(e) }
+                    Thread.sleep(forTimeInterval: 0.012)
+                }
+                if userBusy || needsDrive || wrongFront != nil { break }
+                done.append("scrolled")
+                continue
+            }
             if quick {
                 // What's under the pointer scrolls, as with a wheel; the middle of the window when it's elsewhere.
                 if let m = CGEvent(source: nil)?.location, winRect.contains(m) { p = m }

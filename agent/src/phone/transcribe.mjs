@@ -1,5 +1,6 @@
-// What the phone recorded (hold to talk), as words: Gemini when it has a key (free), else OpenAI, else this Mac's own
-// speech recognition. When Gemini's free quota is used up, the Mac's own takes over if it can.
+// What the phone recorded (hold to talk, or hands-free), as words: by this Mac's own speech recognition, as when the user
+// talks at the Mac. It takes a fraction of a second and the recording stays here. When the Mac can't, Gemini does it with
+// a key (free), else OpenAI.
 import { openaiReason, OPENAI_API } from '../voice/realtime.mjs';
 
 export const QUOTA_MSG = "Gemini's free quota is used up for the moment, sir. Try again in a minute.";
@@ -43,21 +44,21 @@ export async function transcribeOpenai(buf, mime, key, { fetchImpl = fetch, time
 
 export const NO_WAY_MSG = 'I need a Gemini or OpenAI key to hear phone notes on this computer: add one in Jarvis (Settings → Model), or type it.';
 /**
- * The words, by the first way there is. keys: () => { gemini, openai }; device: this computer's own recognition
+ * The words, by this computer or else by the first other way there is. keys: () => { gemini, openai }; device: this computer's own recognition
  * ((buf) => text), or null where there's none.
  */
 export function createTranscriber({ keys, device = null, gemini = transcribe, openai = transcribeOpenai, log = () => {} }) {
   return async (buf, mime) => {
-    const k = await keys();
-    if (k.gemini) {
-      try { return await gemini(buf, mime, k.gemini); } catch (e) {
-        if (e?.code !== 'QUOTA' || !device) throw e;
-        log('phone_note', { by: 'device', why: 'quota' });
-        return device(buf, mime);
-      }
+    const t0 = Date.now(), secs = Math.round(buf.length / 32_000); // 16 kHz, 16 bit: what the phone page sends
+    const by = async (who, words) => { const text = await words; log('phone_words', { by: who, ms: Date.now() - t0, secs, chars: text.length }); return text; };
+    let cant = null;
+    if (device) {
+      try { return await by('device', device(buf)); } catch (e) { cant = e; log('phone_words', { by: 'device', error: String(e?.message ?? e).slice(0, 120) }); }
     }
-    if (k.openai) return openai(buf, mime, k.openai);
-    if (device) return device(buf, mime);
+    const k = await keys();
+    if (k.gemini) return by('gemini', gemini(buf, mime, k.gemini));
+    if (k.openai) return by('openai', openai(buf, mime, k.openai));
+    if (cant) throw cant;
     throw Object.assign(new Error(NO_WAY_MSG), { code: 'NO_KEY' });
   };
 }

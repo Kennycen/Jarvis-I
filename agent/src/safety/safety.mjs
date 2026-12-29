@@ -703,14 +703,29 @@ export function checkCamera({ on = true, onlyApp = null, phone = false, outside 
 
 /** What a paired phone's quick buttons can do (phone/quick.mjs runs each as a fixed command, never one it was sent). */
 export const PHONE_QUICK = ['play_pause', 'vol_up', 'vol_down', 'mute', 'lock', 'mic_off', 'mic_on', 'stop_talking'];
-/** A phone's quick button ({ kind: 'quick', name }) or a tap on its screen view ({ kind: 'tap', x, y } as 0–1 of the
- *  screen). A tap clicks for real, so it needs "Let phone taps click" (taps) on and a mode that lets Jarvis act; the
- *  hands helper checks the mode again and refuses clicks in the HANDS_OFF apps. */
-export function checkPhoneAction({ kind, name, x, y } = {}, { taps = false, mode = DEFAULT_MODE } = {}) {
+/** The keys a phone has, and what each presses: none that quits, closes, or leaves the app in front. */
+export const PHONE_KEYS = { return: 'return', esc: 'escape', tab: 'tab', left: 'left', up: 'up', down: 'down', right: 'right', delete: 'delete', copy: 'cmd+c', paste: 'cmd+v' };
+const PHONE_TYPE_CHARS = 4000;
+export const PHONE_FILE_BYTES = 50 * 1024 * 1024;
+const NOT_PHONE = 'A phone can only ask, answer, use its buttons, send a photo or file, and click, scroll and type.';
+/** A phone's quick button ({ kind: 'quick', name }), or something done by hand on its view of the screen: a click
+ *  ({ kind: 'tap', x, y, how }), scrolling ({ kind: 'scroll', x, y, dx, dy }), typing ({ kind: 'type', text }) or a key
+ *  ({ kind: 'key', key }). x, y, dx and dy are parts (0 to 1) of the screen. By hand is for real, so it needs "Let phone
+ *  taps click" (taps), which is switched on at the computer, and a mode that lets Jarvis act; the hands helper checks the
+ *  mode again and refuses the HANDS_OFF apps. Something sent along ({ kind: 'file', size }) is taken as it is: a photo goes
+ *  to the AI with the question, a file into one folder under a new name (phone/files-in.mjs), and neither is opened.
+ *  { kind: 'forget', id } deletes one of Jarvis's own saved chats, or all of them (id null); the phone asked "sure?". */
+export function checkPhoneAction({ kind, name, x, y, how, dx, dy, text, key, size, id } = {}, { taps = false, mode = DEFAULT_MODE } = {}) {
   if (kind === 'quick') return PHONE_QUICK.includes(name) ? verdict(SAFE) : verdict(BLOCK, `${String(name).slice(0, 40)} isn't a phone button.`);
-  if (kind !== 'tap') return verdict(BLOCK, "A phone can only ask, answer, use its buttons and tap.");
-  if (!taps) return verdict(BLOCK, 'Phone taps are switched off (Settings → Phone → Let phone taps click).');
-  if (checkMode('phone_tap', {}, mode).level === BLOCK) return verdict(BLOCK, "Jarvis is in a mode that doesn't click. Switch to Background or Drive on your computer to tap from here.");
-  const on = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1;
-  return on(x) && on(y) ? verdict(SAFE) : verdict(BLOCK, 'A tap has to land on the screen.');
+  if (kind === 'file') return Number.isInteger(size) && size > 0 && size <= PHONE_FILE_BYTES ? verdict(SAFE) : verdict(BLOCK, size > PHONE_FILE_BYTES ? 'That file is too big. The most is 50 MB.' : 'That file is empty.');
+  if (kind === 'forget') return id === null || (typeof id === 'string' && /^\d{8}-\d{6}-[a-z0-9]{6}$/.test(id)) ? verdict(SAFE) : verdict(BLOCK, "That isn't one of your chats.");
+  if (!['tap', 'scroll', 'type', 'key'].includes(kind)) return verdict(BLOCK, NOT_PHONE);
+  if (!taps) return verdict(BLOCK, 'To work the Mac from here, switch on "Let phone taps click" on your Mac, on the Phone page.');
+  if (checkMode('phone_tap', {}, mode).level === BLOCK) return verdict(BLOCK, "Jarvis is in a mode that doesn't click. Switch to Background or Drive to work the Mac from here.");
+  const within = (v, from, to) => typeof v === 'number' && Number.isFinite(v) && v >= from && v <= to;
+  if (kind === 'type') return typeof text === 'string' && text && text.length <= PHONE_TYPE_CHARS ? verdict(SAFE) : verdict(BLOCK, 'That is too long to type in one go. Send it in parts.');
+  if (kind === 'key') return typeof key === 'string' && Object.hasOwn(PHONE_KEYS, key) ? verdict(SAFE) : verdict(BLOCK, "That isn't one of the phone's keys.");
+  if (!within(x, 0, 1) || !within(y, 0, 1)) return verdict(BLOCK, 'A tap has to land on the screen.');
+  if (kind === 'scroll') return within(dx, -1, 1) && within(dy, -1, 1) ? verdict(SAFE) : verdict(BLOCK, "That isn't a way to scroll.");
+  return how === undefined || how === 'right' || how === 'double' ? verdict(SAFE) : verdict(BLOCK, "That isn't a kind of click.");
 }

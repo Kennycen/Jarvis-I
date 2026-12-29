@@ -25,6 +25,8 @@ WEB_EXT=(--external:@mozilla/readability --external:turndown --external:turndown
   --log-level=warning
 # `jarvis mcp`, which other AI apps start (mcpbridge.mjs): small, and nothing from outside.
 "$ES" src/connections/mcpbridge.mjs --bundle --platform=node --format=esm --target=node22 --outfile=dist/mcpbridge.mjs --log-level=warning
+# The phone's starter, which runs while Jarvis is closed (phone/starter.mjs): small, and nothing from outside.
+"$ES" src/phonestarter.mjs --bundle --platform=node --format=esm --target=node22 --outfile=dist/phonestarter.mjs --log-level=warning
 # The sign-in pages GG Coder's libraries show in the browser say Jarvis (rebrand.mjs); fails if their words moved.
 node src/models/rebrand.mjs dist/sidekick.mjs dist/agentrun.mjs
 # The readers and their dependencies, laid out as npm installed them (a nested copy travels with its parent).
@@ -48,8 +50,9 @@ function copy(name, from) {
 }
 for (const name of process.argv.slice(2)) copy(name, process.cwd());
 EOF
-# The phone remote's page (phone/server.mjs serves it), with the setup guide's fonts.
+# The phone remote's page (phone/server.mjs serves it), with the setup guide's fonts and the overlay's drawing of the orb and answers.
 mkdir -p dist/phone/fonts && cp -R ../apps/phone/. dist/phone/ && cp ../apps/desktop/ui/shared/fonts/*.woff2 ../apps/desktop/ui/shared/fonts/OFL-*.txt dist/phone/fonts/
+mkdir -p dist/phone/shared && cp ../apps/desktop/ui/overlay/markdown.js ../apps/desktop/ui/overlay/jarvis.js dist/phone/shared/
 # The recorded beats (beats/make.mjs): the audio and its index, not the script.
 mkdir -p dist/beats && cp beats/index.json beats/*.pcm dist/beats/
 echo '{"type":"module"}' > dist/package.json

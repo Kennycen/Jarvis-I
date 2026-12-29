@@ -9,8 +9,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
-// Timing-sensitive (real child processes against short deadlines): these get the machine to themselves, at the end.
-const ALONE = new Set(['e2e-live.test.mjs', 'e2e-classic.test.mjs']);
+// Timing-sensitive (real child processes or a real browser against short deadlines): these get the machine to themselves, at the end.
+const ALONE = new Set(['e2e-live.test.mjs', 'e2e-classic.test.mjs', 'phonelook.test.mjs']);
 const words = process.argv.slice(2);
 const files = readdirSync(dir, { recursive: true }).map(String)
   .filter((f) => f.endsWith('.test.mjs') && (!words.length || words.some((w) => f.includes(w)))).sort();

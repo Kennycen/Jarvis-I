@@ -634,9 +634,10 @@ console.log('safety loophole tests: passed');
   console.log('safety (read-only tree) tests: passed');
 }
 
-// The phone remote: only the fixed quick buttons; a tap only with phone taps on and a mode that acts, on the screen.
+// The phone remote: only the fixed quick buttons; by hand (a click of any kind, scrolling, typing, a few keys) only with
+// phone taps on and a mode that acts, on the screen. The owner allowed more than a tap on 29 December 2026.
 {
-  const { PHONE_QUICK, checkPhoneAction } = await import('../../src/safety/safety.mjs');
+  const { PHONE_KEYS, PHONE_QUICK, checkPhoneAction } = await import('../../src/safety/safety.mjs');
   const on = { taps: true, mode: 'background' };
   const table = [
     [{ kind: 'quick', name: 'vol_up' }, {}, SAFE], [{ kind: 'quick', name: 'lock' }, {}, SAFE],
@@ -645,8 +646,21 @@ console.log('safety loophole tests: passed');
     [{ kind: 'tap', x: 0.5, y: 0.5 }, {}, BLOCK], [{ kind: 'tap', x: 0.5, y: 0.5 }, { taps: true, mode: 'guide' }, BLOCK], [{ kind: 'tap', x: 0.5, y: 0.5 }, { taps: true, mode: 'dry-run' }, BLOCK],
     [{ kind: 'tap', x: 0.5, y: 0.5 }, { taps: true, mode: 'drive' }, SAFE], [{ kind: 'tap', x: 0.5, y: 0.5 }, { mode: 'drive' }, BLOCK], [{ kind: 'quick', name: 'vol_up' }, { mode: 'guide' }, SAFE],
     [{ kind: 'tap', x: 1.2, y: 0.5 }, on, BLOCK], [{ kind: 'tap', x: -0.1, y: 0.5 }, on, BLOCK], [{ kind: 'tap', x: '0.5', y: 0.5 }, on, BLOCK], [{ kind: 'tap', x: NaN, y: 0.5 }, on, BLOCK],
-    [{ kind: 'type', text: 'hi' }, on, BLOCK], [{}, on, BLOCK],
+    [{ kind: 'tap', x: 0.5, y: 0.5, how: 'right' }, on, SAFE], [{ kind: 'tap', x: 0.5, y: 0.5, how: 'double' }, on, SAFE], [{ kind: 'tap', x: 0.5, y: 0.5, how: 'triple' }, on, BLOCK],
+    [{ kind: 'scroll', x: 0.5, y: 0.5, dx: 0, dy: -0.2 }, on, SAFE], [{ kind: 'scroll', x: 1.5, y: 0.5, dx: 0, dy: 1 }, on, BLOCK], [{ kind: 'scroll', x: 0.5, y: 0.5, dx: 0, dy: 40 }, on, BLOCK], [{ kind: 'scroll', x: 0.5, y: 0.5 }, on, BLOCK],
+    [{ kind: 'type', text: 'hi' }, on, SAFE], [{ kind: 'type', text: '' }, on, BLOCK], [{ kind: 'type', text: 'a'.repeat(4001) }, on, BLOCK], [{ kind: 'type', text: 7 }, on, BLOCK],
+    ...Object.keys(PHONE_KEYS).map((key) => [{ kind: 'key', key }, on, SAFE]),
+    [{ kind: 'key', key: 'cmd+q' }, on, BLOCK], [{ kind: 'key', key: 'cmd+space' }, on, BLOCK], [{ kind: 'key', key: 'toString' }, on, BLOCK], [{ kind: 'key' }, on, BLOCK],
+    // Each of them needs the switch at the Mac and a mode that acts.
+    ...[{ kind: 'tap', x: 0.5, y: 0.5, how: 'right' }, { kind: 'scroll', x: 0.5, y: 0.5, dx: 0, dy: 0.1 }, { kind: 'type', text: 'hi' }, { kind: 'key', key: 'return' }]
+      .flatMap((a) => [[a, { mode: 'drive' }, BLOCK], [a, { taps: true, mode: 'guide' }, BLOCK], [a, { taps: true, mode: 'dry-run' }, BLOCK], [a, { taps: true, mode: 'drive' }, SAFE]]),
+    [{ kind: 'mode', mode: 'drive' }, on, BLOCK], [{}, on, BLOCK],
   ];
+  assert.deepEqual(Object.values(PHONE_KEYS), ['return', 'escape', 'tab', 'left', 'up', 'down', 'right', 'delete', 'cmd+c', 'cmd+v'], 'nothing that quits, closes or switches apps');
+  // Something sent along: up to 50 MB, whatever the mode, and without "Let phone taps click": nothing is worked with it.
+  // Deleting chats from the phone: one of this app's own by its id, or all of them. Nothing that could be a path.
+  for (const [id, want] of [['20261227-131630-156cbd', 'SAFE'], [null, 'SAFE'], [undefined, 'BLOCK'], ['', 'BLOCK'], ['../memory', 'BLOCK'], ['20261227-131630-156cbd/..', 'BLOCK'], ['*', 'BLOCK'], [7, 'BLOCK']]) assert.equal(checkPhoneAction({ kind: 'forget', id }).level, { SAFE, BLOCK }[want], `deleting ${id}`);
+  for (const [size, want] of [[1, 'SAFE'], [50 * 1024 * 1024, 'SAFE'], [50 * 1024 * 1024 + 1, 'BLOCK'], [0, 'BLOCK'], [-1, 'BLOCK'], [1.5, 'BLOCK'], ['9', 'BLOCK'], [undefined, 'BLOCK'], [NaN, 'BLOCK']]) assert.equal(checkPhoneAction({ kind: 'file', size }).level, { SAFE, BLOCK }[want], `a file of ${size}`);
   const bad = table.filter(([a, o, want]) => checkPhoneAction(a, o).level !== want).map(([a, o, want]) => `phone: ${JSON.stringify(a)} ${JSON.stringify(o)} → ${checkPhoneAction(a, o).level}, wanted ${want}`);
   assert.deepEqual(bad, []);
   assert.deepEqual(PHONE_QUICK, ['play_pause', 'vol_up', 'vol_down', 'mute', 'lock', 'mic_off', 'mic_on', 'stop_talking']);

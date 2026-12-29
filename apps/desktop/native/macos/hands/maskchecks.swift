@@ -162,6 +162,7 @@ func maskChecks(_ check: (String, Bool) -> Void) {
 
     // Watching the screen in a Live call.
     check("watch: the first look is a change, the same screen isn't", Watch.changed(nil, [1, 2]) && !Watch.changed([1, 2], [1, 2]))
+    check("watch: a question may say how large, within reason", Watch.question("look") == (false, Watch.maxPx) && Watch.question("fresh 2000") == (true, 2000) && Watch.question("look 99999") == (false, 2560) && Watch.question("look x") == (false, Watch.maxPx))
     check("watch: noise isn't a change, one clear spot is", !Watch.changed([100, 100], [110, 90]) && Watch.changed([100, 100], [100, 130]))
     check("watch: another screen size is", Watch.changed([1, 2], [1, 2, 3]))
 

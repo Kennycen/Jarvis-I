@@ -42,11 +42,12 @@ const list = (/** @type {string[]} */ a) => (a.length < 2 ? a.join('') : `${a.sl
  *  @typedef {{ label: string, baseUrl: string }} Server  where a local model runs */
 
 /** @param {{ model: Pick | null, others?: Pick[], serverOf?: (modelId: string) => Server | null | undefined, labels?: Record<string, string>, computer?: string, voice?: { on: boolean, online?: boolean | null, live?: string | null, watching?: boolean } | null, onlyApp?: string | null, hidden?: string[],
- *    replies?: string | null, phone?: string | null, connections?: string[], outside?: string[] | null, shared?: boolean, worker?: Pick | null, visuals?: Pick | null, lately?: boolean, camera?: boolean | null, meetings?: boolean, recordings?: string | null, pictures?: string | null }} o
+ *    replies?: string | null, phone?: string | null, phoneElse?: string | null, phoneVoice?: string | null, connections?: string[], outside?: string[] | null, shared?: boolean, worker?: Pick | null, visuals?: Pick | null, lately?: boolean, camera?: boolean | null, meetings?: boolean, recordings?: string | null, pictures?: string | null }} o
  *  model: the one that answers. others: models that heavier jobs, agents and backups use. serverOf: where a local model runs.
  *  computer: 'Mac' or 'computer'. voice.online: speech goes to Apple (null: not known). voice.live: who a Live call is with.
  *  voice.watching: a call gets pictures of the screen by itself (livewatch.mjs). onlyApp: the name of Private mode's app. hidden: the names of the apps the user hid.
  *  replies: what speaks, when replies are spoken. phone: who turns phone recordings into text, when the phone is on.
+ *  phoneElse: who gets them only when this computer can't make them out. phoneVoice: what makes the voice that phones play, when the phone is on.
  *  connections: the names of the services that are connected (MCP servers).
  *  worker: the model that does a call's longer tasks (handover.mjs).
  *  lately: what was in front in the last ten minutes goes along with a question (core/lately.mjs).
@@ -57,7 +58,7 @@ const list = (/** @type {string[]} */ a) => (a.length < 2 ? a.join('') : `${a.sl
  *  shared: calls and the chat know about each other (sharedtalk.mjs).
  *  outside: other AI apps may use Jarvis; the ones allowed so far. null: switched off.
  *  @returns {{ lines: { id: string, title: string, text: string }[], text: string }} */
-export function whoGets({ model, others = [], serverOf = () => null, labels = {}, computer = 'Mac', voice = null, replies = null, phone = null, connections = [], outside = null, onlyApp = null, hidden = [], shared = false, worker = null, visuals = null, lately = false, camera = null, meetings = false, recordings = null, pictures = null }) {
+export function whoGets({ model, others = [], serverOf = () => null, labels = {}, computer = 'Mac', voice = null, replies = null, phone = null, phoneElse = null, phoneVoice = null, connections = [], outside = null, onlyApp = null, hidden = [], shared = false, worker = null, visuals = null, lately = false, camera = null, meetings = false, recordings = null, pictures = null }) {
   const here = `this ${computer}`;
   /** Who receives what a model is asked; [] when it runs here. @param {Pick} m @returns {string[]} */
   const receivers = (m) => {
@@ -111,7 +112,11 @@ export function whoGets({ model, others = [], serverOf = () => null, labels = {}
     const to = replies && !['mac', 'voicestudio'].includes(replies) ? companyOf(replies, labels) : '';
     lines.push({ id: 'meetings', title: 'Meeting alerts', text: `I look in your calendar on ${here}, and no AI gets it.${to ? ` The sentence I say, with the meeting's name and time, goes to ${to}, to be read out.` : ''}` });
   }
-  if (phone) lines.push({ id: 'phone', title: 'Recordings from your phone', text: phone === here ? `They stay on ${here}.` : `They go to ${phone}, to turn them into text.` });
+  if (phone) lines.push({ id: 'phone', title: 'Recordings from your phone', text: phone === here ? (phoneElse ? `They stay on ${here}. Only one it can't make out goes to ${phoneElse}, to turn it into text.` : `They stay on ${here}.`) : `They go to ${phone}, to turn them into text.` });
+  if (phone || phoneVoice) {
+    lines.push({ id: 'phonefiles', title: 'Photos and files from your phone', text: `A photo ${all.length ? `goes to ${list(all)} with your question` : `stays on ${here}`}, and I don't keep it. A file is saved on ${here}, and ${all.length ? `goes to ${list(all)} only when you ask about it` : 'stays there'}.` });
+  }
+  if (phoneVoice) lines.push({ id: 'phonevoice', title: 'Answers your phone reads out', text: `They ${['mac', 'voicestudio'].includes(phoneVoice) ? `are made on ${here}` : `go to ${companyOf(phoneVoice, labels)}, to be read out`}, and then to the phone over your Wi-Fi.` });
   if (connections.length) lines.push({ id: 'connections', title: 'Your connections', text: `${list(connections)} ${connections.length === 1 ? 'gets' : 'get'} what I look up or change there.` });
   const apps = !outside ? '' : outside.length ? list(outside) : 'The AI apps you allow';
   if (outside) lines.push({ id: 'outside', title: 'Other AI apps', text: `${apps} can see your screen when they ask, and ${outside.length === 1 ? 'gets' : 'get'} the results of ${outside.length === 1 ? 'its' : 'their'} tasks. They pass that on to the company behind them.` });

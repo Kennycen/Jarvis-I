@@ -1787,6 +1787,37 @@ fn login_item(app: &AppHandle, set: Option<bool>) {
     to_sidecar(app, &json!({ "type": "login_item_status", "supported": supported, "on": on, "approval": approval }));
 }
 
+/// The phone's starter (agent/src/phonestarter.mjs), which lets a linked phone open Jarvis while it is closed. macOS keeps
+/// it running once it is registered, from launchd/*.plist in the app, which names the copy in Applications: only that one
+/// registers. `set`: None just reports. Switched off in System Settings it stays off. Replies phone_starter_status.
+fn phone_starter(app: &AppHandle, set: Option<bool>) {
+    #[cfg(target_os = "macos")]
+    let (supported, on, approval) = {
+        use objc2_foundation::ns_string;
+        use objc2_service_management::{SMAppService, SMAppServiceStatus};
+        let exe = std::env::current_exe().unwrap_or_default();
+        if !exe.starts_with("/Applications/Jarvis.app/") {
+            (false, false, false)
+        } else {
+            // SAFETY: ServiceManagement calls on the service named by our own plist, which build.sh puts in the app.
+            unsafe {
+                let svc = SMAppService::agentServiceWithPlistName(ns_string!("io.github.kennycen.jarvis.phone.plist"));
+                let known = |st| st == SMAppServiceStatus::Enabled || st == SMAppServiceStatus::RequiresApproval;
+                match set {
+                    Some(true) if !known(svc.status()) => { let _ = svc.registerAndReturnError(); }
+                    Some(false) if known(svc.status()) => { let _ = svc.unregisterAndReturnError(); }
+                    _ => {}
+                }
+                let st = svc.status();
+                (true, st == SMAppServiceStatus::Enabled, st == SMAppServiceStatus::RequiresApproval)
+            }
+        }
+    };
+    #[cfg(not(target_os = "macos"))]
+    let (supported, on, approval) = { let _ = set; (false, false, false) };
+    to_sidecar(app, &json!({ "type": "phone_starter_status", "supported": supported, "on": on, "approval": approval }));
+}
+
 /// On in the app people install. Off in a debug build, which must not be replaced by a release while it's worked on.
 /// The feed and the key that checks it are in tauri.conf.json (plugins.updater); scripts/update-feed.mjs writes the feed.
 const UPDATES_ENABLED: bool = !cfg!(debug_assertions);
@@ -1849,6 +1880,7 @@ async fn tokio_sleep(d: Duration) {
 fn handle_sidecar(app: &AppHandle, msg: Value) {
     match msg.get("type").and_then(Value::as_str) {
         Some("update") => update(app, msg.get("install").and_then(Value::as_bool) == Some(true)),
+        Some("phone_starter") => phone_starter(app, msg.get("on").and_then(Value::as_bool)),
         Some("login_item") => login_item(app, msg.get("on").and_then(Value::as_bool)),
         Some("menu") => {
             if let Some(items) = msg.get("items").and_then(Value::as_array) {

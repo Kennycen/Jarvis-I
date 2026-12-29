@@ -1141,25 +1141,35 @@
         toggle('Phone remote', !p.enabled ? 'Off. Nothing listens until you switch it on.' : p.running ? `On at ${p.address}${p.connected ? `, ${p.connected} connected now` : ''}` : 'Not running', p.enabled, () => act(`phone:${p.enabled ? 'off' : 'on'}`), 'phone'),
         p.enabled ? el('p', { className: 'why wrap', textContent: state.phoneNotesBy === 'this Mac' ? 'Voice notes from your phone are turned into words on this Mac.' : state.phoneNotesBy ? `Voice notes from your phone are turned into words by ${state.phoneNotesBy}.` : 'Voice notes need a Gemini or OpenAI key. Typing works without one.' }) : null,
         p.error ? el('p', { className: 'bad-line', role: 'alert', textContent: p.error }) : null,
-        p.enabled ? toggle('Let phone taps click', ['guide', 'dry-run'].includes(state.mode) ? 'Off for now: Jarvis is in a mode that never clicks.' : 'Tapping the screen view on your phone clicks here.', p.taps, () => act(`phone:taps:${p.taps ? 'off' : 'on'}`), 'phone-taps') : null),
+        p.enabled ? toggle('Let phone taps click', ['guide', 'dry-run'].includes(state.mode) ? 'Off for now: Jarvis is in a mode that never clicks.' : 'Touching the screen view on your phone works this computer: clicking, scrolling and typing.', p.taps, () => act(`phone:taps:${p.taps ? 'off' : 'on'}`), 'phone-taps') : null,
+        p.enabled ? starterLine(p.starter) : null),
       p.enabled && p.running ? phonePair(p) : null,
       devices.length ? group('Linked phones', null, devices.length, el('ul', { className: 'list' }, devices.map((d) => el('li', { className: 'acct' }, el('div', { className: 'setting' },
         el('span', {}, d.name, el('small', { textContent: `Linked ${when(d.pairedAt)}. Last seen ${seen(d.lastSeen)}.` })),
         armed('Remove', 'Confirm', `phone:remove:${d.id}`, `phone:remove:${d.id}`, `Remove ${d.name}: it stops working at once`)))))) : null,
     ];
   }
+  /** Whether the phone can start Jarvis while it is closed: macOS lists what does that under Login Items. */
+  function starterLine(s) {
+    if (!s?.supported) return null;
+    if (s.on) return el('p', { className: 'why wrap', textContent: 'When I am closed, a linked phone can start me again, as long as this Mac is awake and you are signed in.' });
+    return el('div', { className: 'links' }, el('p', { className: 'why wrap', textContent: 'A phone can’t start me while I am closed. To allow it, switch Jarvis on in System Settings, under Login Items.' }),
+      link('Open Login Items', () => act('phone:login'), { k: 'phone:login' }));
+  }
   function phonePair(p) {
     if (!p.pairing) return group('Link a phone', null, null, el('div', { className: 'links' }, link('Show a code to scan', () => act('phone:code'), { k: 'phone:code' })));
-    const qr = el('div', { className: 'qr', role: 'img', 'aria-label': `QR code to link a phone: ${p.pairing.url}` });
-    qr.innerHTML = p.pairing.qr; // made by the sidecar (the qrcode package), never from the network
+    const by = ui.phoneNumber && p.pairing.byNumber ? p.pairing.byNumber : p.pairing;
+    const qr = el('div', { className: 'qr', role: 'img', 'aria-label': `QR code to link a phone: ${by.url}` });
+    qr.innerHTML = by.qr; // made by the sidecar (the qrcode package), never from the network
     const until = new Date(p.pairing.expiresAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     return group('Link a phone', null, null,
       el('div', { className: 'qrrow' }, qr, el('ol', { className: 'steps' },
         el('li', { textContent: "Point your phone's camera at the code and open the link." }),
         el('li', { textContent: "The first time, your phone warns the connection isn't private. That's expected: this computer made its own certificate. Tap Show Details, then Visit Website (on Android: Advanced, then Proceed)." }),
         el('li', { textContent: 'Tap Link this phone. To keep it handy, add the page to your Home Screen.' }))),
-      el('p', { className: 'hint', textContent: `No camera? Open ${p.pairing.url.split('/?')[0]} on the phone and type the code ${p.pairing.code}. It works until ${until}.` }),
-      el('div', { className: 'links' }, link('New code', () => act('phone:code'), { k: 'phone:code' })));
+      el('p', { className: 'hint', textContent: `No camera? Open ${by.url.split('/?')[0]} on the phone and type the code ${p.pairing.code}. It works until ${until}.` }),
+      el('div', { className: 'links' }, link('New code', () => act('phone:code'), { k: 'phone:code' }),
+        p.pairing.byNumber ? link(ui.phoneNumber ? 'Back to the first code' : 'Page keeps loading? Try another code', () => { ui.phoneNumber = !ui.phoneNumber; render(); }, { k: 'phone:number' }) : null));
   }
   // What I may do, and when I start.
   function generalPage() {

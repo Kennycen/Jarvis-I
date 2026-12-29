@@ -34,20 +34,29 @@ fs.mkdirSync(page); fs.mkdirSync(fonts);
 fs.writeFileSync(path.join(page, 'index.html'), '<!doctype html><title>JARVIS</title>');
 fs.writeFileSync(path.join(fonts, 'saira.woff2'), 'font');
 fs.writeFileSync(path.join(TMP, 'secret.json'), '{"no":1}');
+const shared = path.join(TMP, 'shared');
+fs.mkdirSync(shared);
+for (const f of ['markdown.js', 'jarvis.js', 'agent.js']) fs.writeFileSync(path.join(shared, f), `// ${f}`);
 
 const memStore = () => { let data = null; return { read: async () => (data ? JSON.parse(data) : null), write: async (o) => { data = JSON.stringify(o); } }; };
 const store = memStore();
-const calls = { ask: [], answer: [], tap: [], quick: [], capture: 0 };
-let held = '', tapsOn = false, audioImpl = async () => 'open youtube';
+const calls = { ask: [], answer: [], hand: [], quick: [], capture: 0, looks: [], mode: [], forget: [], fresh: 0, left: 0 };
+let held = '', tapsOn = false, nothingNew = false, nowChat = { id: null, title: '', at: 0, items: [] }, audioImpl = async () => 'open youtube';
 const hooks = {
-  ask: async (text, via) => { calls.ask.push([text, via]); },
+  ask: async (text, via, more) => { calls.ask.push(more?.chat ? [text, via, more.chat] : [text, via]); },
   audio: (buf, mime) => audioImpl(buf, mime),
   answer: (id, yes, text) => { calls.answer.push([id, yes, text]); },
   quick: (name) => { calls.quick.push(name); },
-  tap: (x, y) => { calls.tap.push([x, y]); },
-  capture: async () => { calls.capture++; if (held) throw Object.assign(new Error('No picture was taken: a password.'), { held }); return Buffer.from('jpegbytes'); },
+  hand: async (a) => { calls.hand.push(a); },
+  mode: async (m) => { calls.mode.push(m); },
+  chats: async () => [{ id: 'c1', title: 'one', at: 1, text: 'one' }],
+  chat: async (id) => (id === 'c1' ? { id: 'c1', title: 'one', at: 1, items: [{ kind: 'you', id: 'c1.0', text: 'one' }] } : id === null ? { ...nowChat, now: true } : null),
+  fresh: async () => { calls.fresh++; }, forget: async (id) => { calls.forget.push(id); },
+  left: () => { calls.left++; },
+  off: async () => { calls.off = (calls.off ?? 0) + 1; }, phones: (n, looking) => { (calls.phones ??= []).push([n, looking]); },
+  capture: async (o) => { calls.capture++; calls.looks.push(o); if (nothingNew && !o.fresh) return { same: true }; if (held) throw Object.assign(new Error('No picture was taken: a password.'), { held }); return Buffer.from('jpegbytes'); },
 };
-const phone = await startPhone({ port: 0, host: '127.0.0.1', staticDir: page, fontsDir: fonts, store, tls, hooks, taps: () => tapsOn, frameMs: 50 });
+const phone = await startPhone({ port: 0, host: '127.0.0.1', staticDir: page, fontsDir: fonts, sharedDir: shared, store, tls, hooks, taps: () => tapsOn, frameMs: 50 });
 const base = `https://127.0.0.1:${phone.port}`;
 
 function request(method, p, { body, token } = {}) {
@@ -86,6 +95,10 @@ async function pair(name = 'Test phone') {
   assert.equal((await request('GET', '/../secret.json')).status, 404);
   assert.equal((await request('GET', '/%2e%2e/secret.json')).status, 404);
   assert.equal((await request('GET', '/fonts/../../secret.json')).status, 404);
+  // The page draws the orb and its answers with the overlay's own two files, and gets nothing else from there.
+  assert.equal((await request('GET', '/shared/markdown.js')).text, '// markdown.js');
+  assert.equal((await request('GET', '/shared/jarvis.js')).text, '// jarvis.js');
+  for (const p of ['/shared/agent.js', '/shared/../secret.json', '/shared/%2e%2e/secret.json']) assert.equal((await request('GET', p)).status, 404, p);
   assert.equal((await request('GET', '/api/hello')).status, 401, 'the API needs a token');
 }
 
@@ -152,15 +165,55 @@ a.send({ type: 'answer', id: 'a1', yes: true });
 await until(() => calls.answer.length);
 assert.deepEqual(calls.answer[0], ['a1', true, undefined]);
 
-// tap_dropped_when_off: off → no click, and the phone is told; on → the click goes through.
+// By hand: off at the Mac → nothing happens, and the phone is told; on → it goes to the hook as it is, and only the known parts.
 a.send({ type: 'tap', x: 0.5, y: 0.5 });
-await until(() => a.got.some((m) => m.kind === 'notice' && /taps are off/.test(m.text)));
-assert.equal(calls.tap.length, 0);
+await until(() => a.got.some((m) => m.kind === 'notice' && /Let phone taps click/.test(m.text)));
+a.send({ type: 'type', text: 'hi' });
+await until(() => a.got.filter((m) => m.kind === 'notice').length === 2);
+assert.equal(calls.hand.length, 0);
 tapsOn = true;
-a.send({ type: 'tap', x: 0.25, y: 0.75 });
-await until(() => calls.tap.length);
-assert.deepEqual(calls.tap, [[0.25, 0.75]]);
+a.send({ type: 'tap', x: 0.25, y: 0.75, mode: 'drive' });
+a.send({ type: 'tap', x: 0.25, y: 0.75, how: 'right' });
+a.send({ type: 'scroll', x: 0.5, y: 0.5, dx: 0, dy: -0.1 });
+a.send({ type: 'type', text: 'hi' });
+a.send({ type: 'key', key: 'return' });
+await until(() => calls.hand.length === 5);
+assert.deepEqual(calls.hand, [{ kind: 'tap', x: 0.25, y: 0.75 }, { kind: 'tap', x: 0.25, y: 0.75, how: 'right' }, { kind: 'scroll', x: 0.5, y: 0.5, dx: 0, dy: -0.1 }, { kind: 'type', text: 'hi' }, { kind: 'key', key: 'return' }]);
 tapsOn = false;
+
+// The mode, and the chats: the list, one of them, the one of now, a new one. Only the phone that asked gets them.
+a.send({ type: 'mode', mode: 'drive' }); a.send({ type: 'mode' });
+await until(() => calls.mode.length); assert.deepEqual(calls.mode, ['drive']);
+a.send({ type: 'chats' }); a.send({ type: 'chat', id: 'c1' });
+await until(() => a.got.some((m) => m.kind === 'chats') && a.got.some((m) => m.kind === 'chat'));
+assert.equal(a.got.find((m) => m.kind === 'chats').items[0].id, 'c1');
+assert.equal(a.got.find((m) => m.kind === 'chat').items[0].text, 'one');
+assert.ok(!b.got.some((m) => m.kind === 'chat' || m.kind === 'chats'));
+a.got.length = 0; a.send({ type: 'chats', q: 'zebra' }); await until(() => a.got.some((m) => m.kind === 'chats'));
+assert.deepEqual(a.got.find((m) => m.kind === 'chats'), { kind: 'chats', items: [], q: 'zebra' }, 'found on the Mac');
+a.got.length = 0; a.send({ type: 'forget', id: 'c1' }); a.send({ type: 'forget', all: true }); a.send({ type: 'forget' });
+await until(() => a.got.filter((m) => m.kind === 'chats').length === 2); await new Promise((r) => setTimeout(r, 60));
+assert.deepEqual(calls.forget, ['c1', null], 'one, or all when it says so; never all by mistake');
+a.send({ type: 'chat', id: 'gone' });
+await until(() => a.got.some((m) => m.kind === 'notice' && /isn't there any more/.test(m.text)));
+a.send({ type: 'new' }); await until(() => calls.fresh === 1);
+a.send({ type: 'ask', text: 'and this?', chat: 'c1' });
+await until(() => calls.ask.length === 2); assert.deepEqual(calls.ask.pop(), ['and this?', 'phone', 'c1']);
+
+// The chat of now: what is saved, then what was said since. A new one on the Mac empties it on every phone.
+{
+  nowChat = { id: 'n', title: 'saved', at: 1000, items: [{ kind: 'you', id: 'n.0', text: 'saved' }] };
+  phone.broadcast({ kind: 'you', id: 'old', text: 'saved already', at: 900 });
+  phone.broadcast({ kind: 'you', id: 'since', text: 'said since', at: 1100 });
+  const c = socket(dev.token); await c.open; await until(() => c.got.length);
+  assert.equal(c.got[0].kind, 'history');
+  assert.ok(c.got[0].items.some((m) => m.id === 'n.0') && c.got[0].items.some((m) => m.id === 'since') && !c.got[0].items.some((m) => m.id === 'old'));
+  nowChat = { id: null, title: '', at: 0, items: [] };
+  phone.switched();
+  await until(() => c.got.some((m) => m.kind === 'chat') && b.got.some((m) => m.kind === 'chat'));
+  assert.deepEqual(c.got.find((m) => m.kind === 'chat').items, []); assert.equal(c.got.find((m) => m.kind === 'chat').now, true);
+  await c.close();
+}
 
 // Quick buttons reach the hook (sidekick.mjs checks them with safety.mjs).
 a.send({ type: 'quick', name: 'vol_up' });
@@ -208,6 +261,23 @@ assert.deepEqual(calls.quick, ['vol_up']);
   assert.equal(phone.viewers(), 0);
 }
 
+// Nothing changed: nothing is sent. A phone that starts looking meanwhile still gets a whole picture, and full screen asks for a sharper one.
+{
+  nothingNew = true;
+  const v = socket(dev.token); await v.open;
+  v.send({ type: 'view', on: true });
+  await until(() => v.got.some((m) => m.kind === 'frame'));
+  await sleep(300);
+  assert.equal(v.got.filter((m) => m.kind === 'frame').length, 1, 'the same picture is not sent again');
+  const w = socket(dev.token); await w.open; calls.looks.length = 0;
+  w.send({ type: 'view', on: true, big: true });
+  assert.ok(await until(() => w.got.some((m) => m.kind === 'frame')), 'the second phone gets one too');
+  assert.ok(calls.looks.some((o) => o.fresh && o.big));
+  const left = calls.left; await v.close(); await w.close();
+  assert.ok(await until(() => calls.left > left), 'told when nobody looks any more');
+  nothingNew = false;
+}
+
 // transcribe_quota_message: Gemini says 429 → the phone hears the fixed quota sentence; a good recording is asked.
 audioImpl = (buf, mime) => transcribe(buf, mime, 'key', { genai: async () => ({ models: { generateContent: async () => { throw Object.assign(new Error('429 RESOURCE_EXHAUSTED'), { status: 429 }); } } }) });
 a.send({ type: 'audio', data: Buffer.from('wav').toString('base64'), mime: 'audio/wav' });
@@ -240,6 +310,27 @@ await assert.rejects(transcribe(Buffer.from('x'), 'audio/wav', null), (e) => e.c
   await request('POST', `/api/bye?sid=${sid}`, { token: dev.token });
 }
 
+// A photo or file waits for its question, goes with that one only, and only for the phone that sent it.
+{
+  const more = []; const was = hooks.ask; hooks.ask = async (text, _via, o) => { more.push([text, o]); };
+  const attach = (token, body, q = 'name=a%2Fb.pdf') => new Promise((resolve, reject) => { const r = https.request({ host: '127.0.0.1', port: phone.port, path: `/api/attach?${q}`, method: 'POST', rejectUnauthorized: false, headers: { 'content-length': body.length, ...(token ? { authorization: `Bearer ${token}` } : {}) } }, (res) => { let t = ''; res.on('data', (d) => { t += d; }); res.on('end', () => resolve({ status: res.statusCode, json: JSON.parse(t) })); }); r.on('error', reject); r.end(body); });
+  assert.equal((await attach(null, Buffer.from('x'))).status, 401); assert.equal((await attach(dev.token, Buffer.alloc(0))).status, 413);
+  const { json: { id } } = await attach(dev.token, Buffer.from('hello'));
+  const second = await pair('Second'), other = socket(second.token); await other.open; await until(() => other.got.length);
+  other.send({ type: 'ask', text: 'mine?', attach: id }); await until(() => more.length); assert.equal(more[0][1].file, undefined); assert.equal(more[0][1].device, second.id);
+  b.send({ type: 'voice', on: 'mac' }); b.send({ type: 'voice', on: 'loud' }); b.send({ type: 'ask', text: 'read it', attach: id }); await until(() => more.length === 2);
+  assert.deepEqual(more[1], ['read it', { chat: null, device: dev.id, voice: 'mac', file: { id, name: 'a/b.pdf', photo: false, data: Buffer.from('hello') } }]);
+  b.send({ type: 'ask', text: 'again', attach: id }); await until(() => more.length === 3); assert.equal(more[2][1].file, undefined, 'once');
+  // A message for one phone reaches that phone only, on the page that asked last.
+  phone.tell(dev.id, { kind: 'speech', id: 's9', pcm: 'AA' }); await until(() => b.got.some((m) => m.id === 's9')); await sleep(60);
+  assert.ok(!other.got.some((m) => m.id === 's9') && !a.got.some((m) => m.id === 's9'));
+  hooks.ask = was; await other.close();
+}
+
+// Turning Jarvis off is passed on; switching on isn't this server's to do. Who is connected, and looking, is told on.
+b.send({ type: 'power', on: true }); b.send({ type: 'power' }); b.send({ type: 'power', on: false });
+await until(() => calls.off); assert.equal(calls.off, 1);
+
 // A removed phone is cut off at once.
 {
   const closed = Promise.all([a, b].map((s) => new Promise((r) => s.ws.once('close', r))));
@@ -255,8 +346,11 @@ await assert.rejects(transcribe(Buffer.from('x'), 'audio/wav', null), (e) => e.c
   for (let i = 0; i < 12; i++) last = (await request('POST', '/pair', { body: { code: 'NOPENOPE', name: 'x' } })).status;
   assert.equal(last, 429);
 }
+// Who is connected, and whether one is looking, was told on.
+assert.deepEqual(calls.phones[0], [1, false]); assert.ok(calls.phones.some(([, looking]) => looking));
 await b.close();
 await phone.close();
+assert.deepEqual(calls.phones.at(-1), [0, false]);
 
 // ---------- the feed: what the overlay is told, as the phone shows it ----------
 {

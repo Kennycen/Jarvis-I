@@ -69,24 +69,62 @@ export function newSession(provider, model) {
   return { version: 1, id: `${stamp(now)}-${randomBytes(3).toString('hex')}`, startedAt: now.getTime(), lastActiveAt: now.getTime(), provider, model, messages: [] };
 }
 
-export async function loadLatestSession() {
+/** When a saved session was last used: written near the top of its file, so the rest isn't read. A file that doesn't say
+ *  (damaged): when it began, from its name. */
+async function usedAt(name) {
+  const [, y, mo, d, h, mi, s] = /^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)/.exec(name);
+  const began = new Date(+y, +mo - 1, +d, +h, +mi, +s).getTime();
+  const fh = await fs.open(path.join(SESSIONS, name)).catch(() => null);
+  try {
+    const { bytesRead, buffer } = await fh.read(Buffer.alloc(400), 0, 400, 0);
+    return Number(/"lastActiveAt":\s*(\d+)/.exec(buffer.toString('utf8', 0, bytesRead))?.[1]) || began;
+  } catch { return began; } finally { await fh?.close().catch(() => {}); }
+}
+/** The saved sessions' file names, the one used last first: an old chat can be carried on with from the phone, so when
+ *  it began says too little. */
+async function sessionFiles() {
   let names = [];
-  try { names = (await fs.readdir(SESSIONS)).filter((n) => SESSION_FILE.test(n)).sort().reverse(); } catch { return null; }
-  for (const n of names.slice(0, 5)) {
+  try { names = (await fs.readdir(SESSIONS)).filter((n) => SESSION_FILE.test(n)); } catch { return []; }
+  const at = new Map(await Promise.all(names.map(async (n) => [n, await usedAt(n)])));
+  return names.sort((a, b) => at.get(b) - at.get(a) || (a < b ? 1 : -1));
+}
+export async function loadLatestSession() {
+  for (const n of (await sessionFiles()).slice(0, 5)) {
     const s = readJson(path.join(SESSIONS, n));
     // A Get to Know Me chat is its own conversation: the one from before it carries on.
     if (s?.version === 1 && Array.isArray(s.messages) && s.kind !== 'intro') return s;
   }
   return null;
 }
+/** Every saved session's id, the one used last first. */
+export const sessionIds = async () => (await sessionFiles()).map((n) => n.slice(0, -5));
+/** One saved session with the raw turns its summary replaced, or null. The id may come from a phone. */
+export async function loadSession(id) {
+  if (typeof id !== 'string' || !SESSION_FILE.test(`${id}.json`)) return null;
+  const session = readJson(path.join(SESSIONS, `${id}.json`));
+  if (session?.version !== 1 || session.id !== id || !Array.isArray(session.messages)) return null;
+  const raw = await fs.readFile(path.join(SESSIONS, `${id}.folded.jsonl`), 'utf8').catch(() => '');
+  const folded = raw.split('\n').flatMap((l) => { try { const m = JSON.parse(l); return m?.role ? [m] : []; } catch { return []; } });
+  return { session, folded };
+}
 
-export const saveSession = (s) => (s?.messages.length || s?.calls?.length ? writeJson(path.join(SESSIONS, `${s.id}.json`), s) : Promise.resolve());
+const deleted = new Set(); // ids: what is still at work on a deleted conversation (a summary, an answer) must not write it again
+/** Deletes one conversation for good, with the turns its summary replaced. False: that isn't one. @param {string} id */
+export async function deleteSession(id) {
+  if (typeof id !== 'string' || !SESSION_FILE.test(`${id}.json`)) return false;
+  deleted.add(id);
+  const file = path.join(SESSIONS, `${id}.json`);
+  await chains.get(file); // a write that was under way
+  await fs.rm(file, { force: true });
+  await fs.rm(path.join(SESSIONS, `${id}.folded.jsonl`), { force: true });
+  return true;
+}
 
-/** Keeps the newest sessions. Only touches files this module names, in this folder. */
+export const saveSession = (s) => (!deleted.has(s?.id) && (s?.messages.length || s?.calls?.length) ? writeJson(path.join(SESSIONS, `${s.id}.json`), s) : Promise.resolve());
+
+/** Keeps the sessions used last. Only touches files this module names, in this folder. */
 export async function pruneSessions() {
-  let names;
-  try { names = (await fs.readdir(SESSIONS)).filter((n) => SESSION_FILE.test(n)).sort(); } catch { return; }
-  const drop = names.slice(0, Math.max(0, names.length - KEEP_SESSIONS));
+  const drop = (await sessionFiles()).slice(KEEP_SESSIONS);
   if (!drop.length) return;
   console.error(`[store] pruning ${drop.length} old session(s), keeping ${KEEP_SESSIONS}`);
   for (const n of drop) {
@@ -97,7 +135,7 @@ export async function pruneSessions() {
 
 /** Keeps the raw turns a summary replaced, on this computer only, next to their session. */
 export async function archiveFolded(id, messages) {
-  if (!messages.length || !/^\d{8}-\d{6}-[a-z0-9]{6}$/.test(id)) return;
+  if (!messages.length || deleted.has(id) || !/^\d{8}-\d{6}-[a-z0-9]{6}$/.test(id)) return;
   await fs.mkdir(SESSIONS, { recursive: true, mode: 0o700 });
   const at = Date.now();
   await fs.appendFile(path.join(SESSIONS, `${id}.folded.jsonl`), messages.map((m) => JSON.stringify({ at, ...m })).join('\n') + '\n', { mode: 0o600 });

@@ -35,8 +35,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import {
-  addFact, applySynced, syncSnapshot, DIR as STORE_DIR, repeatLabel, startOfDay, applyFold, approxTokens, archiveFolded, clearFacts, clearFinished, compactTrigger, fitContext, flushWrites, forgetFact, isSummary, listItems, listFacts, nextDue, pickFacts, planFold,
-  touchFacts, forDisk, forProvider, loadLatestSession, newSession, openCommitments, pruneSessions, readJson, saveSession, takeDueReminders, updateCommitment, writeJson,
+  addFact, applySynced, syncSnapshot, DIR as STORE_DIR, repeatLabel, startOfDay, applyFold, approxTokens, archiveFolded, clearFacts, clearFinished, compactTrigger, deleteSession, fitContext, flushWrites, forgetFact, isSummary, listItems, listFacts, nextDue, pickFacts, planFold,
+  touchFacts, forDisk, forProvider, loadLatestSession, loadSession, newSession, openCommitments, pruneSessions, readJson, saveSession, takeDueReminders, updateCommitment, writeJson,
 } from './memory/store.mjs';
 import { foldInput, foldPrompt, memoryFacts, oneAtATime, exactShot, oneShot, parseBrain, parseSkill, shouldLearn, skillInput, skillPrompt, soundsWrong, transcript } from './core/brain.mjs';
 import { briefNote } from './memory/brief.mjs';
@@ -97,12 +97,18 @@ import { GEMINI_CHOICES, GEMINI_DEFAULT_VOICE, GEMINI_LOOK_VOICES, GEMINI_MODEL,
 import { DEFAULT_ADDRESS, accentFor, cleanAddress, mannerText, personaLine } from './core/persona.mjs';
 import { LENGTH } from './core/replylength.mjs';
 import { createSecrets, retryLoad, runInput } from './safety/secrets.mjs';
+import { chatOfNow, listChats, readChat } from './phone/chats.mjs';
+import { createAwake } from './phone/awake.mjs';
 import { createPhoneControl } from './phone/control.mjs';
+import { createPhoneEye } from './phone/eye.mjs';
 import { createFeed } from './phone/feed.mjs';
+import { takeIn } from './phone/files-in.mjs';
+import { createPhoneHand } from './phone/hand.mjs';
 import { fileStore } from './phone/pairing.mjs';
 import { runQuick } from './phone/quick.mjs';
 import { createTranscriber } from './phone/transcribe.mjs';
 import { createDeviceTranscriber } from './phone/devicespeech.mjs';
+import { createVoiceRoute } from './phone/voiceroute.mjs';
 import { createMadeFiles } from './screen/madefiles.mjs';
 import { createPainter } from './models/pictures.mjs';
 import { NOBODY } from './skills/builtin/filework-speech.mjs';
@@ -142,6 +148,7 @@ const guideVoices = new Set();
 // The phone remote (phone/control.mjs, set up below): what the overlay is told also goes to paired phones.
 let phone = null;
 const phoneFeed = createFeed();
+const phoneVoice = createVoiceRoute({ tell: (id, m) => phone?.tell(id, m) }); // an answer to a phone is played there
 const phoneAsks = new Map(); // ask id → its two choices, so a phone's yes or no answers with the right one
 function toPhones(msg) {
   if (!phone?.running()) return;
@@ -151,6 +158,7 @@ function toPhones(msg) {
 }
 const ui = (msg) => {
   if (msg.kind === 'speech') {
+    if (phoneVoice.take(msg)) return;
     if (msg.stop) { send({ type: 'onboard', msg }); return send({ type: 'ui', msg }); }
     if (guideVoices.has(msg.id)) { if (msg.end) guideVoices.delete(msg.id); return send({ type: 'onboard', msg }); }
   }
@@ -359,6 +367,7 @@ const speech = createSpeaker({
   log: (kind, data) => { logLine(kind, data); if (kind === 'speech_first_audio') outages.works(tts().id, 'voice'); },
   // Once in a while, not on every reply: the text is there either way.
   onProblem: (what) => {
+    phoneVoice.failed();
     // VoiceStudio: said once a minute at most (it's local, so the reason is something they can fix now).
     if (what?.provider === 'voicestudio') {
       if (Date.now() - voiceProblemAt < 60_000) return;
@@ -891,24 +900,90 @@ const mcp = createMcp({ secrets, log: (kind, data) => logLine(kind, data) });
 const SIDE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PHONE_PAGE = [path.join(SIDE_DIR, 'phone'), path.join(SIDE_DIR, '..', '..', 'apps', 'phone')].find((d) => existsSync(path.join(d, 'index.html'))) ?? path.join(SIDE_DIR, 'phone');
 const PHONE_FONTS = [path.join(PHONE_PAGE, 'fonts'), path.join(SIDE_DIR, '..', '..', 'apps', 'desktop', 'ui', 'shared', 'fonts')].find((d) => existsSync(d)) ?? null;
-let phoneBounds = null; // the screen the latest phone frame shows, in screen points
+// The orb and the answers are drawn by the overlay's own files (server.mjs, SHARED).
+const PHONE_SHARED = [path.join(PHONE_PAGE, 'shared'), path.join(SIDE_DIR, '..', '..', 'apps', 'desktop', 'ui', 'overlay')].find((d) => existsSync(d)) ?? null;
+/** One picture the way a screenshot is taken: for a drawn card, and where the kept-open helper can't (phone/eye.mjs). */
 async function phoneCapture() {
   const file = path.join(os.tmpdir(), `jarvis-phone-${process.pid}-${Date.now()}.jpg`);
-  try {
-    const res = await hands('capture', file, 'screen', '960');
-    phoneBounds = Array.isArray(res.bounds) && res.bounds.length === 4 && res.bounds.every(Number.isFinite) ? res.bounds : null;
-    return await fs.readFile(file);
-  } finally { fs.unlink(file).catch(() => {}); }
+  try { const res = await hands('capture', file, 'screen', '1280'); return { jpeg: await fs.readFile(file), bounds: res.bounds ?? null }; } finally { fs.unlink(file).catch(() => {}); }
 }
-async function phoneTap(x, y) {
-  const v = checkPhoneAction({ kind: 'tap', x, y }, { taps: !!config.phoneTapClicks, mode: config.mode });
-  if (v.level === BLOCK) return phone.broadcast({ kind: 'notice', text: v.reason });
-  if (!phoneBounds) return phone.broadcast({ kind: 'notice', text: 'Turn on the screen view first, so I know where you tapped.' });
-  const [bx, by, bw, bh] = phoneBounds;
-  logLine('phone_tap', {});
-  // confirmed: they chose the spot themselves, looking at it.
-  await hands('act', JSON.stringify({ mode: config.mode, steps: [{ do: 'click_at', x: bx + x * bw, y: by + y * bh, global: true, confirmed: true }] }))
-    .catch((e) => phone.broadcast({ kind: 'notice', text: e?.needs === 'drive' ? 'That spot only works with the real pointer. Switch Jarvis to Drive mode on your computer to tap it.' : `That tap didn't go through: ${String(e?.message ?? e).slice(0, 160)}` }));
+const phoneEye = createPhoneEye({ open: MAC && HANDS_OK ? watchHelper(process.env.JARVIS_HANDS) : null, slow: phoneCapture });
+const phoneNote = (text) => phone.broadcast({ kind: 'notice', text });
+// By hand from the phone: neither what is typed nor where goes into the log.
+const phoneHand = createPhoneHand({
+  act: (plan) => { logLine('phone_hand', { do: plan.steps[0].do }); return hands('act', JSON.stringify(plan)); },
+  bounds: () => phoneEye.bounds(), allowed: () => ({ taps: !!config.phoneTapClicks, mode: config.mode }), note: phoneNote,
+  askPointer: async () => isYes(await ask({ placeholder: 'That spot only works with your real mouse pointer. Use it while you look at the screen from your phone?', choices: ['Allow', "Don't allow"] })),
+});
+/** A message from the phone. chat: the saved conversation it carries on with, when that isn't the one of now: then it
+ *  waits until what is under way is done. */
+async function phoneAsk(text, { chat = null, device = null, voice = 'phone', file = null } = {}) {
+  const from = { device, voice };
+  let image = null;
+  if (file) {
+    if (checkPhoneAction({ kind: 'file', size: file.data.length }).level === BLOCK) return;
+    try {
+      const got = await takeIn(file, { dir: path.join(JARVIS_DIR, 'Files', 'From phone'), fit: MAC ? fitImage : async () => {} });
+      image = got.image ?? null;
+      Object.assign(from, { attach: file.id, file: file.name, photo: !!image, saved: got.path ?? null });
+      logLine('phone_file', { photo: !!image, bytes: file.data.length });
+    } catch (e) { logLine('phone_file', { error: String(e?.code ?? e?.message ?? e).slice(0, 80) }); return phoneNote("I couldn't take that in on your Mac. Is its disk full? Try again, or send another one."); }
+  }
+  if (chat && chat !== session?.id) {
+    if (busy || queued) phoneNote("I'll carry on with that chat as soon as I'm done with this.");
+    return void enqueue(text, { via: 'phone', chat, image, from });
+  }
+  phone.broadcast(phoneFeed.you(text, 'phone', from));
+  if (file || !saidStop(text, { via: 'phone' })) enqueue(text, { interrupt: true, via: 'phone', image, from });
+}
+/** Goes on in a saved conversation. False: it isn't there any more. */
+async function openChat(id, text, from = {}) {
+  if (session?.id !== id) {
+    const r = intro || onboarding ? null : await loadSession(id);
+    if (!r || r.session.kind === 'intro') { phoneNote("I can't carry on with that chat. It may have been cleared."); return false; }
+    r.session.lastActiveAt = Date.now();
+    await saveSession(r.session);
+    changeSession(r.session, 'switch').catch((e) => console.error('switch', e));
+    menu();
+    await phone.switched();
+  }
+  phone.broadcast(phoneFeed.you(text, 'phone', from));
+  return true;
+}
+// Starting Jarvis from the phone while it is closed is the starter's (phone/starter.mjs), which macOS keeps running while
+// the phone remote is on (Rust: phone_starter()). The phone can turn Jarvis off only while the starter is there to undo it.
+const starter = { supported: false, on: false, approval: false };
+function onStarterStatus(m) {
+  Object.assign(starter, { supported: !!m.supported, on: !!m.on, approval: !!m.approval });
+  logLine('phone_starter', starter);
+  phone.refresh(); if (panelOpen) panel();
+}
+function phoneOff() {
+  if (!starter.on) return phoneNote("I can't be started again from your phone, so turn me off on your Mac.");
+  logLine('phone_quit', {});
+  send({ type: 'quit' });
+}
+const awake = createAwake();
+/** A new conversation, from the phone: what is under way stops first. */
+function phoneFresh() {
+  if (intro || onboarding) return phoneNote('Jarvis is in its setup on your Mac. Finish that first.');
+  interruptQuietly('new chat');
+  running = running.then(() => { freshSession('new'); menu(); }).catch((e) => console.error('new chat', e));
+}
+/** Deletes a saved chat, or all of them (null), for good. What Jarvis remembers about the user is separate and stays. */
+async function phoneForget(id) {
+  const v = checkPhoneAction({ kind: 'forget', id });
+  if (v.level === BLOCK) return phoneNote(v.reason);
+  const now = session?.id, ids = id ? [id] : (await listChats({ now: session })).map((c) => c.id);
+  if (ids.includes(now)) {
+    if (intro || onboarding) return phoneNote('Jarvis is in its setup on your Mac. Finish that first.');
+    interruptQuietly('new chat'); dropLearn();
+    running = running.then(async () => { if (session?.id === now) { changeSession(newSession(config.provider, config.model)); menu(); } }).catch((e) => console.error('delete chat', e));
+    await running;
+  }
+  for (const i of ids) await deleteSession(i);
+  logLine('phone_forget', { chats: ids.length });
+  if (ids.includes(now)) await phone.switched();
 }
 // The mic buttons: in a Live call they open or hang up the call; otherwise the Mac listens once, or stops listening.
 function phoneMic(on) {
@@ -923,7 +998,7 @@ function phoneMic(on) {
 async function phoneQuick(name) {
   if (checkPhoneAction({ kind: 'quick', name }).level === BLOCK) return;
   logLine('phone_quick', { name });
-  if (name === 'stop_talking') { speech.stop(); interruptQuietly('phone'); return; }
+  if (name === 'stop_talking') { stops++; phoneHand.stop(); interruptQuietly('phone'); return onMenu('stop', 'phone'); } // the task, the voice and the hands
   if (name === 'mic_on' || name === 'mic_off') return phoneMic(name === 'mic_on');
   if (!(await runQuick(name))) phone.broadcast({ kind: 'notice', text: "That button didn't work on the Mac." });
 }
@@ -932,24 +1007,35 @@ let phoneCardTimer = null;
 function phoneCard() {
   if (!phone?.running() || !phone.state().connected) return;
   clearTimeout(phoneCardTimer);
-  phoneCardTimer = setTimeout(() => phoneCapture().then((b) => phone.broadcast({ kind: 'card', id: `c${Date.now().toString(36)}`, jpeg: b.toString('base64') })).catch(() => {}), 600);
+  phoneCardTimer = setTimeout(() => phoneCapture().then(({ jpeg }) => phone.broadcast({ kind: 'card', id: `c${Date.now().toString(36)}`, jpeg: jpeg.toString('base64') })).catch(() => {}), 600);
 }
+// JARVIS_PHONE_AT (tests): another address and port than the home network's.
+const [phoneHost, phonePort] = (process.env.JARVIS_PHONE_AT ?? '').split(':');
 phone = createPhoneControl({
-  config, save: saveConfig, dir: path.join(DATA_DIR, 'phone'), staticDir: PHONE_PAGE, fontsDir: PHONE_FONTS,
+  ...(phoneHost ? { host: phoneHost, lan: () => phoneHost, port: Number(phonePort) } : {}),
+  config, save: saveConfig, dir: path.join(DATA_DIR, 'phone'), staticDir: PHONE_PAGE, fontsDir: PHONE_FONTS, sharedDir: PHONE_SHARED,
   store: fileStore(path.join(DATA_DIR, 'phone', 'devices.json'), { readJson, writeJson }),
   log: (kind, data) => logLine(kind, data),
   onChange: () => { if (panelOpen) panel(); if (onboarding) obState(); },
+  onSwitch: (on) => send({ type: 'phone_starter', on }),
   hooks: {
-    ask: async (text) => { phone.broadcast(phoneFeed.you(text, 'phone')); if (!saidStop(text, { via: 'phone' })) enqueue(text, { interrupt: true, via: 'phone' }); },
+    off: async () => phoneOff(), phones: (n, looking) => awake.phones(n, looking),
+    ask: async (text, _via, more) => phoneAsk(text, more),
     audio: (buf, mime) => phoneWords(buf, mime),
     answer: (id, yes, text) => {
       const choices = phoneAsks.get(id);
       asks.answer(id, text ?? (choices ? choices[yes ? 0 : 1] : yes ? 'yes' : 'no'), { tidy: true });
     },
     quick: phoneQuick,
-    tap: phoneTap,
-    capture: phoneCapture,
-    state: () => ({ look: config.look ?? DEFAULT_LOOK, address: cleanAddress(config.address), voice: VOICE_ON() }),
+    hand: (action) => phoneHand.do(action),
+    capture: (o) => phoneEye.look(o),
+    left: () => phoneHand.left(),
+    mode: async (m) => { if (MODES.some((x) => x.id === m)) await setMode(m, { by: 'phone' }); },
+    chats: () => listChats({ now: session?.kind === 'intro' ? null : session }),
+    chat: (id) => (id === null || id === session?.id ? chatOfNow(session) : readChat(id)),
+    fresh: async () => phoneFresh(), forget: (id) => phoneForget(id),
+    // can: what this Mac's page may offer. By hand needs the Mac's helper.
+    state: () => ({ look: config.look ?? DEFAULT_LOOK, address: cleanAddress(config.address), voice: VOICE_ON(), mode: config.mode, busy, can: ['chats', 'mode', 'voice', 'files', ...(notesBy() ? ['hands'] : []), ...(MAC && HANDS_OK ? ['control'] : []), ...(starter.on ? ['power'] : [])] }),
   },
 });
 tools.push(...createMcpTools({
@@ -1413,11 +1499,11 @@ let queued = 0;
 let stops = 0; // how often everything was stopped: a message still waiting its turn then is dropped
 // Where the request being answered came from ('phone', or null for this Mac).
 let askedVia = null;
-function enqueue(text, { interrupt = false, stray = false, image = null, note = '', byVoice = false, listenAfter = false, news = null, via = null, macro = null, test = false } = {}) {
+function enqueue(text, { interrupt = false, stray = false, image = null, note = '', byVoice = false, listenAfter = false, news = null, via = null, macro = null, test = false, chat = null, from = null } = {}) {
   if (interrupt && busy) interruptQuietly('new request');
   queued++;
   const at = stops;
-  running = running.then(() => at === stops && (test ? playPractice() : macro ? playMacro(macro, { byVoice, via }) : prompt(text, image, note, byVoice, news, listenAfter, via, stray))).catch((e) => console.error('prompt', e)).finally(() => { askedVia = null; })
+  running = running.then(async () => at === stops && (!chat || await openChat(chat, text, from)) && (test ? playPractice() : macro ? playMacro(macro, { byVoice, via }) : prompt(text, image, note, byVoice, news, listenAfter, via, stray, from))).catch((e) => console.error('prompt', e)).finally(() => { askedVia = null; })
     .finally(() => { if (--queued === 0) maybeCompact(); });
   return running;
 }
@@ -1773,9 +1859,11 @@ async function runLearn(why) {
 }
 
 /** Starts a clean conversation; the one ending gets a memory pass (`why` names it in the log). */
-function freshSession(why) {
+function freshSession(why) { const learned = changeSession(newSession(config.provider, config.model), why); phone?.switched(); return learned; }
+/** Goes on in another conversation, a new or a saved one. */
+function changeSession(next, why) {
   const old = session;
-  session = newSession(config.provider, config.model); liveBlocks.clear(); agent = null; pendingFold = null; lastInput = null; quizDone = null; pruneSessions();
+  session = next; liveBlocks.clear(); agent = null; pendingFold = null; lastInput = null; quizDone = null; pruneSessions();
   return why && old?.messages.length ? memoryPass(old, why) : Promise.resolve([]);
 }
 
@@ -2011,9 +2099,9 @@ const liveCall = createLiveCall({
   model: liveModelNow, answered: () => outages.works(liveProvider(), 'live'),
   failed: (reason, message) => { if (reason === 'quota') outage(liveProvider(), 'live', new Error(message)); },
 });
-// news: the agent ids this system turn passes on.
+// news: the agent ids this system turn passes on. from: for a request from a phone, what came with it (phoneAsk).
 const snoozeListenOn = () => VOICE_OK && !!config.voice && !!config.snoozeListen && voiceReady() && !intro;
-async function prompt(text, image = null, note = '', byVoice = false, news = null, listenAfter = false, via = null, stray = false) {
+async function prompt(text, image = null, note = '', byVoice = false, news = null, listenAfter = false, via = null, stray = false, from = null) {
   askedVia = via;
   const handed = macroNote; // a macro that needs finishing: what it did already. This request's only
   macroNote = '';
@@ -2048,8 +2136,12 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
   const hatchOff = () => { if (hatching) { hatching = false; ui({ kind: 'agents', e: { type: 'hatch_off' } }); } };
   // Voice: the socket opens now, while the model thinks; sentences are spoken as soon as each is ready.
   // An agent's news during a call that takes no text is shown, not said: she may be talking.
-  const voice = VOICE_ON() && !(news && liveCall.open) ? speech.start() : (speech.stop(), null);
-  turnVoice = voice;
+  // Asked on a phone that plays the answers itself: the voice goes there, whether or not the Mac reads answers out.
+  const there = from?.voice === 'phone' ? from.device : null;
+  const voice = (there ? speech.on : VOICE_ON() && from?.voice !== 'off') && !(news && liveCall.open) ? speech.start() : (speech.stop(), null);
+  if (there && voice) phoneVoice.to(voice.id, there); else if (there) phone.tell(there, { kind: 'speech', own: true });
+  const spokenHere = there ? null : voice?.id ?? null; // what the overlay waits for
+  turnVoice = there ? null : voice;
   if (voice && intro) guideVoices.add(voice.id);
   const spoken = voice && new SpeechText((t) => voice.say(t), speech.localOpts?.());
   let stalled = false, watch = null, learnAfter = false, worked = false, aside = null;
@@ -2094,14 +2186,17 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
     // The first spoken request of the day carries the morning briefing (brief.mjs).
     const brief = intro ? null : briefNote({ on: !!config.morningBrief, lastDay: config.briefDay, byVoice, todoist: !!config.briefTodoist, canRead: HANDS_OK, name: userName });
     if (brief) { config.briefDay = brief.day; saveConfig(); logLine('brief', { todoist: !!config.briefTodoist && HANDS_OK }); }
-    const fromPhone = via === 'phone' ? `\n(Sent from ${userName}'s phone: they may be away from the screen, so say in words what you did and what's there rather than pointing at it.)` : '';
+    const fromPhone = via === 'phone' ? `\n(Sent from ${userName}'s phone: they may be away from the screen, so say in words what you did and what's there rather than pointing at it.)${from?.saved ? `\n(They sent a file with this, saved as ${from.saved}.)` : ''}` : '';
     await instant.settled(); // "scroll down and…": the scroll may still be running
     // The rest of a macro isn't a task of its own, nor is what a system line starts.
     if (turnWords && !handed) macros.begin(turnWords);
     const onScreen = [takeQuizNote(), ink.listNote(), instant.note(), await earlyNote(), macrosRan(), handed].filter(Boolean).join(' '); // a quiz's score, lists changed on their cards
     // They spoke first: untold news rides along with their message, so it's never announced separately afterwards.
     const along = desk.along(text, { intro: !!intro, news: !!news, agentish });
-    const stamped = `[${stampNow()}] ${text}${onScreen ? `\n(${onScreen})` : ''}${along}`;
+    const stampAt = stampNow();
+    // How long their own words are, so a past chat can be shown without what is added behind them (phone/chats.mjs).
+    if (session && !text.startsWith('(')) session.words = Object.fromEntries([...Object.entries({ ...session.words, [stampAt]: [...(session.words?.[stampAt] ?? []), text.length] })].slice(-400));
+    const stamped = `[${stampAt}] ${text}${onScreen ? `\n(${onScreen})` : ''}${along}`;
     const nudge = !agentish && !intro && !news && !handoff ? delegateNote(text, crewNow(), config.delegate) : '';
     const toAgent = agentish ? `${stamped}\n(They asked for an agent: call send_agent.)` : nudge ? `${stamped}\n${nudge}` : stamped;
     const asked = handoff ? `${toAgent}\n${handoffNote({ userName, assistant: lookName(), reason: handoff.reason, from: handoff.from, kind: handoff.kind, words: turnWords, untilText: handoff.untilText, because: handoff.because })}` : toAgent;
@@ -2109,7 +2204,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
     const forMe = (t) => (aside ? aside.push(t) : t);
     const sent = `${stray ? `${strayNote(userName)}\n` : ''}${brief ? `${asked}\n(${brief.note})` : asked}${fromPhone}`;
     // An area snap rides along as an image in the same message.
-    const content = image ? [{ type: 'text', text: `${sent}\n(Attached: the area of the screen I ${note ? 'marked' : 'selected'}.${note ? ` ${note}` : ''})` }, image] : sent;
+    const content = image ? [{ type: 'text', text: `${sent}\n${from?.photo ? '(Attached: a photo I sent from my phone.)' : `(Attached: the area of the screen I ${note ? 'marked' : 'selected'}.${note ? ` ${note}` : ''})`}` }, image] : sent;
     lastReply = ''; lastFailed = false; lastInput = null;
     let fresh = false; // the reply that matters is the last turn's text (after any tool calls)
     let writing = null, writeFrom = null; // the beat timer while a tool call is being written, and when that began
@@ -2180,7 +2275,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
         spoken?.flush();
         writeFrom ??= Date.now();
         // Still writing a tool call after a second with nothing said (a drawing on a slow model): a short beat.
-        writing ??= setTimeout(() => { if (busy && turnVoice === voice) voice?.beat(); }, 1000); // not after the request ended
+        writing ??= setTimeout(() => { if (busy && (there || turnVoice === voice)) voice?.beat(); }, 1000); // not after the request ended
       }
       else if (e.type === 'tool_call_start') {
         if (e.name !== 'send_agent') release();
@@ -2230,9 +2325,9 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
     // Asked by voice and answered with a question: the overlay opens the mic once the reply has been typed and said.
     // A reminder nudge, with "Listen after reminders" on: the same hands-free listen, for "snooze 10 minutes".
     if (aside?.silent) logLine('not_for_me', { turn }); // and the mic doesn't open by itself again
-    const listen = !aside?.silent && !stalled && !controller.signal.aborted && ((byVoice && autoListenOn() && !endsTalk(turnWords) && listensAfter(lastReply, config.listenEvery)) || (listenAfter && snoozeListenOn())) ? { turn, speech: voice?.id ?? null } : null;
+    const listen = !aside?.silent && !stalled && !controller.signal.aborted && ((byVoice && autoListenOn() && !endsTalk(turnWords) && listensAfter(lastReply, config.listenEvery)) || (listenAfter && snoozeListenOn())) ? { turn, speech: spokenHere } : null;
     autoTurn = listen ? turn : null;
-    ui({ kind: 'agent', e: stalled ? { type: 'error', message: stallMessage(), speech: voice?.id ?? null } : { type: 'done', speech: voice?.id ?? null, ...(listen ? { listen } : {}) } });
+    ui({ kind: 'agent', e: stalled ? { type: 'error', message: stallMessage(), speech: spokenHere } : { type: 'done', speech: spokenHere, ...(listen ? { listen } : {}) } });
     logUsage({ ...use, ms: Date.now() - use.t });
     worked = !stalled && !controller.signal.aborted;
     if (worked) outages.works(config.provider, 'answers');
@@ -2252,7 +2347,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
       limits.mark(lim.kind === 'missing' ? `${config.provider}:${config.model}` : config.provider, lim.until, lim.kind);
       logLine('limit', { provider: config.provider, model: config.model, kind: lim.kind, until: lim.until });
       if (retryCount < 2 && firstFree(chainOrder(), limits).pick) {
-        retryNext = { text, image, note, byVoice, listenAfter, news, info: { text, from: modelName(config.model), untilText: untilWords(lim.until), kind: lim.kind, count: retryCount + 1 } };
+        retryNext = { text, image, note, byVoice, listenAfter, news, via, from, info: { text, from: modelName(config.model), untilText: untilWords(lim.until), kind: lim.kind, count: retryCount + 1 } };
       }
     }
     if (retryNext) ui({ kind: 'agent', e: { type: 'done' } });
@@ -2261,7 +2356,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
       const p = stalled || controller.signal.aborted ? null : problem('reply', err, { who: PROVIDER_LABELS[config.provider] });
       const msg = stalled ? stallMessage() : !p ? 'Okay, stopping.' : out ? `${out.title} ${out.help}` : aloud(p);
       console.error('prompt failed', err);
-      ui({ kind: 'agent', e: { type: 'error', message: msg, speech: voice?.id ?? null } });
+      ui({ kind: 'agent', e: { type: 'error', message: msg, speech: spokenHere } });
     }
   } finally {
     watch?.stop(); planStep = null; waitOver();
@@ -2283,7 +2378,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
   if (retryNext) {
     const r = retryNext; retryNext = null; retryInfo = r.info;
     macroNote = handed; // the next model has to know it too
-    enqueue(r.text, { image: r.image, note: r.note, byVoice: r.byVoice, listenAfter: r.listenAfter, news: r.news });
+    enqueue(r.text, { image: r.image, note: r.note, byVoice: r.byVoice, listenAfter: r.listenAfter, news: r.news, via: r.via, from: r.from });
   }
 }
 const STALL_MS = 120_000;
@@ -2609,7 +2704,8 @@ function setLiveProvider(id) {
 // A phone's voice note, as words, and who hears it (said on the Phone page).
 const deviceWords = createDeviceTranscriber({ helper: process.platform === 'darwin' ? process.env.JARVIS_VOICE || '' : '', lang: () => speechLangId() });
 const phoneWords = createTranscriber({ device: deviceWords, log: logLine, keys: async () => { await voiceKeysLoaded; const key = async (id) => (await voiceKey(id).catch(() => [null]))[0]; return { gemini: await key('gemini'), openai: await key('openai') }; } });
-const notesBy = () => (hasVoiceKey('gemini') ? 'Gemini' : hasVoiceKey('openai') ? 'OpenAI' : deviceWords ? 'this Mac' : null);
+const notesElse = () => (hasVoiceKey('gemini') ? 'Google' : hasVoiceKey('openai') ? 'OpenAI' : null); // when this Mac can't
+const notesBy = () => (deviceWords ? 'this Mac' : hasVoiceKey('gemini') ? 'Gemini' : hasVoiceKey('openai') ? 'OpenAI' : null);
 // What the panel and the guide show for these voices.
 const voiceChoices = () => ({
   openaiKey: hasVoiceKey('openai'), openaiShared: ttsKeys.openai === 'shared', openaiVoice: config.openaiVoice, openaiVoices: OPENAI_VOICES,
@@ -3015,7 +3111,7 @@ function dataGoes() {
     computer: MAC ? 'Mac' : 'computer',
     voice: VOICE_OK ? { on: !!config.voice || live, online: MAC ? (langInfo && langInfo.id === speechLangId() ? !!langInfo.online : null) : false, live: live ? liveProvider() : null, watching: !!liveWatch } : null, onlyApp: privateApp()?.name ?? null, hidden: hiddenApps().map((a) => a.name),
     replies: VOICE_ON() ? tts().id : null, // while Live is picked too: a typed question is still read out
-    phone: phone.state().enabled ? { Gemini: 'Google' }[notesBy()] ?? notesBy() : null,
+    phone: phone.state().enabled ? { Gemini: 'Google' }[notesBy()] ?? notesBy() : null, phoneElse: deviceWords ? notesElse() : null, phoneVoice: phone.state().enabled && speech.on ? tts().id : null,
     connections: mcp.status().filter((c) => c.enabled).map((c) => c.name), shared: !!config.shareTalk, worker: worker && { provider: worker.provider, id: worker.model },
     visuals: ((p) => (p.provider && p.model ? { provider: p.provider, id: p.model } : null))(visualPick()),
     outside: config.outsideApps ? outside.clients() : null, lately: latelyOn(), camera: CAMERA_OK ? !!config.camera : null, meetings: MEETINGS_OK && !!config.meetingAlerts,
@@ -3085,7 +3181,7 @@ function panelState() {
     skills: listSkills().map((k) => ({ slug: k.slug, name: k.name, description: k.description, readonly: !!k.readonly })), learnSkills: config.learnSkills !== false,
     commitments: openCommitments().map((c) => ({ id: c.id, text: c.text, due: c.due ?? null, when: c.due ? `${fmtWhen(c.due)}${c.repeat ? ` · repeats ${repeatLabel(c.repeat)}` : ''}` : '', overdue: !!(c.due && c.due < Date.now()), repeat: c.repeat ?? null })),
     look: config.look ?? DEFAULT_LOOK, looks: LOOKS.map(([id, label]) => [id, label]), name: lookName(),
-    address: cleanAddress(config.address), firstName: userName, phone: phone.state(),
+    address: cleanAddress(config.address), firstName: userName, phone: { ...phone.state(), starter },
     size: sizeNow(), sizes: SIZES,
     liveVoice: liveVoiceOf(config, geminiVoice()), // the voice of a Live call
     voiceMode: voiceModeOf(config), liveNeedsKey: voiceModeOf(config) !== talkMode(), whoDoes: doesWhat(), replies: VOICE_ON() ? 'voice' : 'text', tts: tts().id, fishKey: hasVoiceKey('fish'), geminiKey: hasVoiceKey('gemini'),
@@ -3268,18 +3364,18 @@ function switchVoiceMode(mode) {
 
 // ---------- the mode, and stopping everything ----------
 /** Changes how much Jarvis may do by itself. Drive asks before its first use; by voice, a mode that lets it do more
- *  asks every time, so words on a page can't switch it. False when they said no. */
+ *  asks every time, so words on a page can't switch it; from the phone too. False when they said no. */
 async function setMode(mode, { by, signal } = {}) {
   if (mode === config.mode) return true;
   const { label, short } = modeOf(mode);
   const question = mode === 'drive' && !config.driveOk ? 'Let Jarvis use your real mouse and keyboard in Drive mode? Move the mouse or type to pause it. Press Esc twice to stop it.'
-    : by === 'voice' && isStronger(mode, config.mode) ? `Switch to ${label} mode? ${short}` : '';
-  if (question && !isYes(await ask({ placeholder: question, choices: ['Allow', "Don't allow"] }, signal))) { menu(); return false; }
+    : (by === 'voice' || by === 'phone') && isStronger(mode, config.mode) ? `Switch to ${label} mode? ${short}` : '';
+  if (question && !isYes(await ask({ placeholder: question, choices: ['Allow', "Don't allow"] }, signal))) { menu(); phone?.refresh(); return false; }
   if (mode === 'drive') config.driveOk = true;
   if (isStronger(config.mode, mode)) { instant.stop(); stopHands(); } // a plan still running would keep the old mode's freedom
   logLine('mode', { from: config.mode, to: mode, by });
   config.mode = mode; saveConfig(); agents.setMode(mode);
-  menu();
+  menu(); phone?.refresh();
   if (by === 'menu') say(`${label} mode. ${short}`, 'happy');
   return true;
 }
@@ -3292,7 +3388,7 @@ function setPrivate(app, id) {
   instant.stop(); stopHands(); stopCommands(); controller?.abort(); asks.cancelAll();
   if (app) cameraOff();
   setPrivateApp(app); config.privateApp = privateApp(); saveConfig();
-  liveWatch?.restart(); // a call sees only that app from here on
+  liveWatch?.restart(); phoneEye.restart(); // a call sees only that app from here on
   agents.setPrivate(privateApp());
   voiceConfig(); menu();
   logLine('private', { on: !!app });
@@ -3308,7 +3404,7 @@ function setHidden(id, hide) {
   if (hide) { instant.stop(); stopHands(); stopCommands(); controller?.abort(); asks.cancelAll(); }
   hideApps(hide ? [...hiddenApps(), app] : hiddenApps().filter((a) => a.id !== id));
   config.hiddenApps = hiddenApps(); saveConfig();
-  liveWatch?.restart();
+  liveWatch?.restart(); phoneEye.restart();
   agents.setHidden(hiddenApps(), hide);
   voiceConfig(); menu();
   logLine('hidden', { on: hide, count: hiddenApps().length });
@@ -3430,6 +3526,7 @@ async function onMenu(id, via) {
   else if (id.startsWith('address:')) setAddress(id.slice(8));
   else if (id === 'phone:on' || id === 'phone:off') await phone.setEnabled(id === 'phone:on');
   else if (id === 'phone:code') await phone.newCode();
+  else if (id === 'phone:login') openUrl('x-apple.systempreferences:com.apple.LoginItems-Settings.extension');
   else if (id.startsWith('phone:taps:')) phone.setTaps(id === 'phone:taps:on');
   else if (id.startsWith('phone:remove:')) await phone.remove(id.slice(13));
   else if (/^voicemode_(classic|live)$/.test(id)) switchVoiceMode(id.slice(10));
@@ -3892,7 +3989,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   let m;
   try { m = JSON.parse(line); } catch { return; }
   if (m.type === 'menu') onMenu(m.id, m.via).catch((e) => console.error('menu', e));
-  else if (m.type === 'panel_open') { panelOpen = true; panelAt = Date.now(); logLine('panel_open', {}); if (VOICE_OK) send({ type: 'voice_mics' }); Promise.all([refreshAuth(), listMacVoices(), listApps(), signedIn.get('local') && syncLocal(), tts().local && speech.checkLocal()]).catch(() => {}).finally(() => { panel(); refreshCatalogs(); }); refreshCodex(); }
+  else if (m.type === 'panel_open') { panelOpen = true; panelAt = Date.now(); logLine('panel_open', {}); if (config.phoneEnabled) send({ type: 'phone_starter' }); if (VOICE_OK) send({ type: 'voice_mics' }); Promise.all([refreshAuth(), listMacVoices(), listApps(), signedIn.get('local') && syncLocal(), tts().local && speech.checkLocal()]).catch(() => {}).finally(() => { panel(); refreshCatalogs(); }); refreshCodex(); }
   else if (m.type === 'diagnostics') { shellInfo?.(m); shellInfo = null; }
   else if (m.type === 'panel_closed') { panelOpen = false; logLine('panel_closed', { why: String(m.why ?? ''), ms: Date.now() - panelAt }); }
   // Asked in the command centre: the shell has closed the panel by now, so what's behind it is in view.
@@ -3981,6 +4078,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   // A second launch with a flag (jarvis --talk and friends, bound to keys on Wayland); --summon and --panel the shell does itself.
   else if (m.type === 'cli') onCli(String(m.action ?? '')).catch((e) => console.error('cli', e));
   else if (m.type === 'login_item_status') onLoginStatus(m);
+  else if (m.type === 'phone_starter_status') onStarterStatus(m);
   else if (m.type === 'notch_screen') { notchScreen = !!m.on; notchUi(); voiceConfig(); menu(); }
   // The agents' corner: Stop, Allow / Don't allow, a file tile, Open folder, and closing a shelf or a failed row.
   else if (m.type === 'visual') visuals.onPage(m); // news from the visual's window (visual.rs)
@@ -3997,7 +4095,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   agents.stopAll();
   outside.stop().catch(() => {});
   mcp.dispose();
-  phone.close();
+  phone.close(); awake.stop();
   closeSpare();
   Promise.race([flushWrites(), new Promise((r) => setTimeout(r, 3000))]).finally(() => process.exit(0));
 });
