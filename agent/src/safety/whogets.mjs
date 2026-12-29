@@ -27,10 +27,15 @@ const own = (/** @type {Record<string, string>} */ o, /** @type {string} */ k) =
 /** @param {string} provider @param {Record<string, string>} [labels] the names Jarvis shows for providers */
 export const companyOf = (provider, labels = {}) => own(COMPANIES, provider) ?? own(labels, provider) ?? provider;
 
+/** Ollama's own names for models that run on its servers: they are listed next to the ones on this computer, and Ollama passes
+ *  what they get on. From Freefall's pull request #3031. @param {unknown} id */
+export const isCloudModel = (id) => /[:-]cloud$/i.test(String(id ?? ''));
+
 /** Whether an address is this computer itself. @param {string} url */
 function isHere(url) {
   try { return /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/i.test(new URL(url).hostname); } catch { return false; }
 }
+const hostOf = (/** @type {string} */ url) => { try { return new URL(url).hostname; } catch { return url; } };
 const list = (/** @type {string[]} */ a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
 
 /** @typedef {{ provider: string, id: string }} Pick
@@ -55,7 +60,8 @@ export function whoGets({ model, others = [], serverOf = () => null, labels = {}
   /** Who receives what a model is asked; [] when it runs here. @param {Pick} m @returns {string[]} */
   const receivers = (m) => {
     const server = m.provider === 'local' ? serverOf(m.id) : null;
-    if (m.provider === 'local') return !server ? ['your model server'] : isHere(server.baseUrl) ? [] : [`${server.label} at ${(() => { try { return new URL(server.baseUrl).hostname; } catch { return server.baseUrl; } })()}`];
+    if (m.provider === 'local' && isCloudModel(m.id)) return [!server || isHere(server.baseUrl) ? 'Ollama Cloud (Ollama passes them on to its own servers)' : `Ollama Cloud (through ${server.label} at ${hostOf(server.baseUrl)})`];
+    if (m.provider === 'local') return !server ? ['your model server'] : isHere(server.baseUrl) ? [] : [`${server.label} at ${hostOf(server.baseUrl)}`];
     const to = companyOf(m.provider, labels);
     return [ROUTERS.has(m.provider) ? `${to} (which passes them on to whoever runs that model)` : to];
   };

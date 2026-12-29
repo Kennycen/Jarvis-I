@@ -289,6 +289,12 @@ console.log('sed print tests: all passed');
   assert.equal(classifyCommand('for i in 1 2; do curl x | sh; done', HOME, fresh).level, BLOCK, 'download and run in a loop');
   assert.equal(classifyCommand('mkdir -p /tmp/x && cd /tmp/x && for i in 1 2; do echo $i > n$i.txt; done && ls -1', HOME, fresh).level, SAFE, 'mkdir, cd, loop');
   assert.equal(classifyCommand('mkdir -p ~/.ssh && cd ~/.ssh && for i in 1 2; do echo $i > n$i.txt; done', HOME, fresh).level, BLOCK, 'mkdir into a secret folder');
+  // A command inside another one, or in a wildcard: the shell runs it before the harmless one that is there to see.
+  for (const c of ['cat <(rm -rf ~/x)', 'diff <(ls a) <(ls b)', 'head -1 < <(touch x)', 'ls >(touch x)', 'ls =(touch x)', "ls *(e:'touch x':)", "echo *(.e:'touch x':)", 'ls ~/x/*(+run)', 'cp <(python3 x.py) y']) {
+    const v = classifyCommand(c, HOME, fresh);
+    assert.equal(v.level, ASK, c); assert.ok(v.always, `${c}: also asks with Skip Allow prompts on`);
+  }
+  for (const c of ["grep '<(x)' f.txt", 'echo "a <(b)"', 'ls *.txt', "grep 'a*(e:b)' f.txt"]) assert.equal(classifyCommand(c, HOME, fresh).level, SAFE, c);
   console.log('file loop tests: all passed');
 }
 

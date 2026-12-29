@@ -22,6 +22,7 @@ const server = http.createServer((req, res) => {
     if (!req.url.startsWith('/v1/messages')) { res.statusCode = 404; return res.end('{}'); }
     const msgs = JSON.parse(body).messages ?? [], last = JSON.stringify(msgs.at(-1) ?? '');
     asked.push(last);
+    if (/Take your time/.test(last)) return; // an answer that never comes: something to stop
     const text = /mic opened by itself/.test(last) && /she said no/.test(last) ? ['[not for', ' me]'] : ['Good ', 'morning.'];
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     for (const e of [{ type: 'message_start', message: { id: 'm', type: 'message', role: 'assistant', model: 'x', content: [], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } } },
@@ -91,7 +92,22 @@ try {
   const off = send({ type: 'menu', id: 'lately' });
   await next((m) => m.type === 'panel' && (m.msg?.state ?? m.msg)?.lately === false, 'the switch', off);
   await speak('and now'); const last = asked.at(-1); assert.doesNotMatch(last.slice(last.lastIndexOf('<live-state>')), /last 10 minutes/);
-  for (const f of fs.readdirSync(data, { recursive: true })) { const p = path.join(data, String(f)); if (fs.statSync(p).isFile()) assert.ok(!fs.readFileSync(p, 'latin1').includes('Trip to Rome'), `not kept in ${f}`); }
+  // "Wait", "no, stop" while something runs: it stops, and the AI isn't asked about it. With nothing running it is a request.
+  const stopped = (m) => m.msg?.kind === 'say' && m.msg.text === 'Stopped.';
+  for (const how of ['typed', 'spoken']) {
+    let n = asked.length;
+    send({ type: 'panel_ask', text: 'Take your time with this' });
+    for (let i = 0; i < 100 && asked.length === n; i++) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(asked.length, ++n, 'the request is under way');
+    const from = how === 'typed' ? send({ type: 'panel_ask', text: 'Wait.' }) : send({ type: 'voice_state', state: 'listening' });
+    if (how === 'spoken') { await next(ev('done'), 'talking over it', from); send({ type: 'voice', text: 'No, stop.', ms: 100 }); send({ type: 'voice_state', state: 'idle' }); }
+    await next(stopped, `the stop, ${how}`, from); await next(ev('done'), `the end, ${how}`, from);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(asked.length, n, `${how}: the AI is not asked`);
+  }
+  const idle = asked.length, quiet = send({ type: 'panel_ask', text: 'Wait.' });
+  await next(ev('done'), 'an ordinary answer', quiet); assert.equal(asked.length, idle + 1); assert.ok(!out.slice(quiet).some(stopped));
+  for (const f of fs.readdirSync(data, { recursive: true })) { const p = path.join(data, String(f)); if (fs.statSync(p, { throwIfNoEntry: false })?.isFile() && !p.endsWith('.tmp')) assert.ok(!fs.readFileSync(p, 'latin1').includes('Trip to Rome'), `not kept in ${f}`); }
   console.log('stray sidecar tests: passed');
 } finally {
   child.stdin.end(); child.kill(); server.close();

@@ -56,6 +56,7 @@ import { KEY_NAME as SYNC_KEY, MIN_PASSPHRASE, checkFolder, folderReady, merge a
 import { EMOTES, EchoFilter, ReplyStream, ThoughtFilter } from './core/reply.mjs';
 import { downloadModel, isReady, modelDir, sizeLabel, totalBytes } from './voice/voicemodel.mjs';
 import { createInstant } from './core/instantrun.mjs';
+import { meansStop } from './voice/stopwords.mjs';
 import { foldersLine, movedFolders, realFolder } from './platform/winfolders.mjs';
 import { createToolClock } from './core/turnclock.mjs';
 import { createAsks } from './core/asks.mjs';
@@ -924,7 +925,7 @@ phone = createPhoneControl({
   log: (kind, data) => logLine(kind, data),
   onChange: () => { if (panelOpen) panel(); if (onboarding) obState(); },
   hooks: {
-    ask: async (text) => { phone.broadcast(phoneFeed.you(text, 'phone')); enqueue(text, { interrupt: true, via: 'phone' }); },
+    ask: async (text) => { phone.broadcast(phoneFeed.you(text, 'phone')); if (!saidStop(text, { via: 'phone' })) enqueue(text, { interrupt: true, via: 'phone' }); },
     audio: (buf, mime) => phoneWords(buf, mime),
     answer: (id, yes, text) => {
       const choices = phoneAsks.get(id);
@@ -1415,8 +1416,21 @@ let frontApp = null; // { at, p }: the app in front, asked for at their first wo
 // When the words of a spoken request arrived, and how long after the keys were let go (the voice helper says).
 let words = null;
 const sinceWords = () => (words && Date.now() - words.at < 120_000 ? { heard: words.ms, sinceWords: Date.now() - words.at } : {});
+let cutOff = false; // something was running when the mic opened: talking over it has stopped it by the time the words come
+/** "Stop", "wait": said or typed while something runs it stops that and what waits behind it, without asking the AI (the idea is
+ *  Freefall's: its issue #3560 and pull request #2791). Agents at work go on, as with the Stop button. */
+function saidStop(text, { byVoice = false, via = 'typed' } = {}) {
+  if (onboarding || intro || !(busy || queued > 0 || (byVoice && cutOff)) || !meansStop(text)) return false;
+  cutOff = false; stops++;
+  instant.take('').catch(() => {});
+  logLine('said_stop', { by: byVoice ? 'voice' : via });
+  onMenu('stop').catch((e) => console.error('stop', e));
+  say('Stopped.', 'happy');
+  return true;
+}
 /** A request in their own words: an instant command is done here, anything else goes to the model. */
 function request(text, opts = {}) {
+  if (!opts.image && !opts.note && saidStop(text, opts)) return Promise.resolve();
   const plain = !opts.image && !opts.note && !onboarding && !intro && !liveCall.open && (opts.interrupt || !busy) && HANDS_OK;
   offering?.abort();
   if (!opts.byVoice) frontApp = null; // looked up while they talked: not for something typed later
@@ -1883,7 +1897,7 @@ const stir = desk.stir;
 // same tools; Classic never makes one. The key is that service's voice key (or the AI models page's).
 // Classic's rule for talking before a tool. A Live call has its own (LIVE_GUIDANCE): both together made her say everything twice.
 const SPEAK_FIRST = /^Before anything slow \(.*\n/m;
-const liveSystem = () => { const l = livePrompt('', { live: true }); return `${system().replace(SPEAK_FIRST, '')}\n\n${l.turn}\n${l.memory}`; };
+const liveSystem = () => { const l = livePrompt('', { live: true }); return `${system().replace(SPEAK_FIRST, '')}\n\nNow, as this connects: ${stampNow()}, ${userName}'s own time. It moves on while you talk.\n${l.turn}\n${l.memory}`; };
 const liveProvider = () => liveProviderOf(config, { gemini: hasVoiceKey('gemini'), openai: hasVoiceKey('openai') });
 // Live picked but no key for it: we talk in Classic until there is one (voicemode.mjs). Before the keys are read, the pick.
 let keysRead = false;
@@ -3090,7 +3104,7 @@ let mics = { list: [], auto: '' };
 const micPick = () => send({ type: 'voice_mic', id: config.mic ?? '' });
 function onVoice(m) {
   if (m.type === 'voice_state') { voiceBusy = m.state === 'listening' || m.state === 'processing'; voiceListening = m.state === 'listening'; stir(); panel(); }
-  if (m.type === 'voice_state' && m.state === 'listening') { usual.refresh(); interruptQuietly('listening'); speech.stop(); warmUp(); if (VOICE_ON()) speech.prewarm(); frontApp = null; instant.begin(); } // talking over it stops it
+  if (m.type === 'voice_state' && m.state === 'listening') { usual.refresh(); cutOff = busy || queued > 0; interruptQuietly('listening'); speech.stop(); warmUp(); if (VOICE_ON()) speech.prewarm(); frontApp = null; instant.begin(); } // talking over it stops it
   else if (m.type === 'voice_state' && m.state === 'processing') frontSoon = { at: Date.now(), p: whereNow() };
   // The words so far, keys still held: which app is in front is looked up now, and "scroll down" needn't wait.
   else if (m.type === 'voice_partial' && typeof m.text === 'string') { if (!onboarding && !liveCall.open && HANDS_OK) { frontApp ??= { at: Date.now(), p: frontData() }; instant.partial(m.text); } }

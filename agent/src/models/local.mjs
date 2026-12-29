@@ -5,6 +5,7 @@ import {
   DEFAULT_LOCAL_ENDPOINTS, LOCAL_API_KEY_PLACEHOLDER, clearRuntimeModels, localAuthStorageKey, ollamaServedContext, parseLocalModelId, probeEndpoint,
   registerRuntimeModels, toModelInfo,
 } from '@kenkaiiii/gg-core';
+import { isCloudModel } from '../safety/whogets.mjs';
 
 export const OLLAMA = DEFAULT_LOCAL_ENDPOINTS.find((e) => e.id === 'ollama');
 export const OLLAMA_KEY = localAuthStorageKey(OLLAMA.id);
@@ -103,7 +104,7 @@ export async function syncLocal(auth, servers, { windows, probe } = {}) {
  */
 export async function warmLocal(id, load = ollamaServedContext) {
   const { endpointId, rawId } = parseLocalModelId(id ?? '') ?? {};
-  if (endpointId !== OLLAMA.id || /[:-]cloud$/.test(rawId)) return;
+  if (endpointId !== OLLAMA.id || isCloudModel(rawId)) return;
   await load(OLLAMA, rawId, { load: true }).catch(() => {});
 }
 

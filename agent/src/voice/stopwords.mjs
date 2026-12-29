@@ -18,14 +18,17 @@
 const plain = (s) => s.replace(/’/g, "'").toLowerCase().normalize('NFD').replace(/\p{Mn}/gu, '').replace(/(?!['-])\p{P}/gu, ' ').replace(/\s+/g, ' ').replace(/^[ '-]+|[ '-]+$/g, '');
 
 const WORDS = new Set([
-  'stop', 'stop it', 'stop now', 'stop that', 'cancel', 'cancel that', 'cancel it', 'abort', 'halt', 'never mind', 'nevermind', 'freeze',
+  'stop', 'stop it', 'stop now', 'stop right now', 'stop that', 'cancel', 'cancel that', 'cancel it', 'abort', 'halt', 'never mind', 'nevermind', 'freeze',
   'arrête', 'arrêtez', 'arrête-toi', 'arrête toi', 'arrête ça', 'stoppe', 'annule', 'annuler',
   'para', 'pare', 'detente', 'alto', 'cancela', 'basta', 'parar', 'stopp', 'abbrechen', 'aufhören', 'hör auf',
   'توقف', 'وقف', 'قف', 'أوقف', 'اوقف', 'كفى', 'إلغاء', 'الغاء', 'ألغ', 'الغ', 'रुको', 'बंद करो', 'रुक जाओ',
   '停', '停止', '停下', '别动', '取消', '止めて', 'やめて', 'ストップ', '止まれ', '멈춰', '그만', '정지', 'стоп', 'остановись', 'хватит', 'отмена',
 ].map(plain));
 const POLITE = "(?:hey|ok|okay|please|jarvis|s'il te plait|por favor|bitte|من فضلك)";
-const LEAD = new RegExp(`^(?:${POLITE}\\s+)+`), TRAIL = new RegExp(`(?:\\s+${POLITE})+$`);
+// "No, stop!", "wait, stop": what people say first when it does the wrong thing. Not before "pare", "parar" or "cancela":
+// "no pare" means don't stop. No Arabic word for the same reason.
+const BEFORE = '(?:(?:no|nope)(?!\\s+(?:pare|parar|cancela)(?:\\s|$))|wait|hold on|oh|just|non|attends|attendez|nein|warte|espera|нет|подожди)';
+const LEAD = new RegExp(`^(?:(?:${POLITE}|${BEFORE})\\s+)+`), TRAIL = new RegExp(`(?:\\s+${POLITE})+$`);
 // What speech-to-text writes for noise: [BLANK_AUDIO], (coughs), *laughs*, ♪.
 const NOISE = /\[[^\]]*\]|\([^)]*\)|\*[^*]*\*|[♪♫]+/g;
 
@@ -35,4 +38,17 @@ export function isStop(text) {
   if (WORDS.has(s)) return true;
   const w = s.split(' '); // "stop, stop"
   return w.length > 1 && w.length < 4 && new Set(w).size === 1 && WORDS.has(w[0]);
+}
+
+// "Wait", "hold on" and "that's enough" said while a task runs (also from Freefall: server/session.py in its pull request #2791).
+const HALT = "(?:wait|hold on|hang on)(?: (?:a|one) (?:second|sec|moment|minute))?|pause|(?:that's |that is )?enough"
+  + "|stop(?: (?:it|that|this|everything|the task|what(?:ever)? (?:you're|you are) doing|doing (?:that|this|it)|typing|clicking|scrolling|writing|moving|there|right there|immediately))?";
+const HALTS = new RegExp(`(?:^| )(?:${HALT}|no no)(?= |$)`), ONLY_HALTS = new RegExp(`^(?:(?:${HALT}|no|oh|ok|okay|hey|please|just|now|jarvis)(?: |$))+$`);
+
+/** Whether this means "stop" when something is running: a stop word, or "wait" and the like. With nothing running these are
+ *  ordinary requests. @param {unknown} text all of what they said */
+export function meansStop(text) {
+  if (String(text ?? '').length > 100) return false;
+  const s = plain(String(text ?? '').replace(NOISE, ' '));
+  return isStop(text) || (HALTS.test(s) && ONLY_HALTS.test(s));
 }

@@ -20,6 +20,12 @@ const fine = ['Forward', 'Go forward', 'Posts', 'Blog post', 'New post', 'Replie
   'Deleted Items', 'Paid', 'Sending tips', 'Orders', 'Order history', 'Submissions', 'Вход', '登录', 'Beliebt', 'Kaufhaus', 'Formatting'];
 for (const l of fine) assert.ok(!isRiskyClick(l), `"${l}" is a normal click`);
 
+// Languages the list didn't know (Freefall's pull requests #3552, #2787, #3028, #3040 and #2877), and losing unsaved work (#2821).
+for (const l of ['Usuń', 'Wyślij', 'Zapłać', 'Kup teraz', 'Sil', 'Gönder', 'Satın al', 'Smazat', 'Odeslat', 'Odstrániť', 'Șterge', 'Trimite', 'Xóa', 'Gửi', 'Thanh toán', 'Törlés', 'Küldés', 'Skicka', 'Ta bort', 'Slet', 'Slett', 'Køb',
+  'Poista', 'Lähetä', 'Διαγραφή', 'Αποστολή', 'Видалити', 'Надіслати', 'מחק', 'שלח', 'שלם', 'মুছুন', 'পাঠান', 'ลบ', 'ส่ง', 'ชำระเงิน', 'پرداخت', '抹掉所有内容', '移到废纸篓', '清倒废纸篓', '回复', '转发', '取消订单', '汇款',
+  'Contratar', 'Confirmar transferencia', "Don't Save", 'Don’t Save', 'Do not save', 'Close without saving', 'Shut Down', 'Restart Now']) assert.ok(isRiskyClick(l), `"${l}" needs a yes`);
+for (const l of ['Zapisz', 'Anuluj', 'Kaydet', 'Avbryt', 'Zrušit', 'GUI settings', 'Ode to Joy', 'Transferencias', 'Contratos', '废纸篓', '3 条回复内容', 'Save', "Don't show again", 'Restart', 'Forward']) assert.ok(!isRiskyClick(l), `"${l}" is a normal click`);
+
 // Handing over personal data, and emptying a Trash. Buttons every job application or photo app has stay ordinary.
 for (const l of ['Share my contacts', 'Upload your contacts', 'Share live location', 'Allow access to your contacts', 'Give access to photos', 'Share your phone number', 'Compartir ubicación', 'Kontakte hochladen',
   'Empty', 'Empty (3)', 'Vider', 'Leeren', 'Reenviar', 'Mover a la papelera', 'In den Papierkorb verschieben']) assert.ok(isRiskyClick(l), `"${l}" needs a yes`);

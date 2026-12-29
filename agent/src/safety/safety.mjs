@@ -448,6 +448,11 @@ const canSkip = (text) => {
   return MAKES.has(prog) || !!(Object.hasOwn(MAKES_WITH, prog) && MAKES_WITH[prog].test(sub));
 };
 
+// A command the shell runs before the one that is there to see: cat <(…), >(…), zsh's =(…), and a wildcard with code in
+// it, ls *(e:'…':) or *(+name). Quoted text is only text. The idea to look inside them is from Freefall's pull request #3196.
+const unquoted = (/** @type {string} */ s) => s.replace(/\\.|'[^']*'|"(?:\\.|[^"\\])*"/g, '""');
+const hidesCommand = (/** @type {string} */ s) => { const t = unquoted(s); return /[<>]\(|(^|[\s;|&(])=\(/.test(t) || /[*?\]\w.\/)]\([^()]*[e+]/.test(t); };
+
 /** `cwd`: the folder the command starts in (default home); `own`: the runner's own folder (see checkWrite). */
 export function classifyCommand(cmd, home, { exists, cwd: start = null, own = null, readOnly = [] } = {}) {
   home = slash(home);
@@ -458,7 +463,7 @@ export function classifyCommand(cmd, home, { exists, cwd: start = null, own = nu
   if (/\b(curl|wget|fetch)\b[^|;&]*\|\s*(sudo\s+)?(ba|z|da|k|fi)?sh\b/.test(s) || /\bbase64\s+(-d|--decode|-D)\b[^|]*\|\s*(ba|z)?sh\b/.test(s)) return verdict(BLOCK, 'Downloading a script and running it straight away skips every check.');
   const parts = splitCommand(s);
   if (!parts) return { ...verdict(ASK, "I couldn't read that command clearly."), always: true };
-  let level = SAFE, reason = '', always = cantUndo(s0) || /\$\(|`|<<|\\[a-z]/i.test(s);
+  let level = SAFE, reason = '', hides = hidesCommand(s), always = hides || cantUndo(s0) || /\$\(|`|<<|\\[a-z]/i.test(s);
   // The folder each part runs in, so relative paths after a cd are checked where they really point. null: unknown.
   let cwd = start ? norm(start, home) : home;
   for (const p of parts) {
@@ -486,6 +491,7 @@ export function classifyCommand(cmd, home, { exists, cwd: start = null, own = nu
     if (v.level === ASK && level === SAFE) { level = ASK; reason = v.reason; }
   }
   // Command substitution and background jobs change things in ways the parts don't show.
+  if (level === SAFE && hides) { level = ASK; reason = 'There is another command inside this one.'; }
   if (level === SAFE && (/\$\(|`/.test(s) || /(^|\s)&\s*$/.test(s))) level = ASK;
   return level === ASK && always ? { ...verdict(level, reason), always: true } : verdict(level, reason);
 }

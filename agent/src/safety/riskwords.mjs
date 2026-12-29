@@ -5,6 +5,7 @@
 // Action words only. Names of places ("Payments", "Passwords", "Sent") and signing in stay out: typing a password asks
 // by itself, whatever the button says. A word too many costs one question; a word too few can cost a file.
 //
+// The words for more languages, and for losing unsaved work, follow Freefall's pull requests #3552, #2787, #3028, #3040, #2877 and #2821.
 // Many of the words and the way disguised spellings are read come from Freefall's src/freefall/decide/local.py
 // (https://github.com/walidboulanouar/freefall), under this licence:
 //
@@ -25,8 +26,8 @@ function each(s) {
   if (!m) return [s.replace(/\s+/g, ' ').trim()];
   return m[1].split(',').flatMap((x) => each(s.slice(0, m.index) + x + s.slice(m.index + m[0].length)));
 }
-/** @param {string} text */
-const list = (text) => [...new Set(text.split('|').map((w) => w.trim()).filter(Boolean).flatMap(each))];
+/** The words as `readings` gives a label: NFKC writes some Thai vowels as two signs. @param {string} text */
+const list = (text) => [...new Set(text.normalize('NFKC').split('|').map((w) => w.trim()).filter(Boolean).flatMap(each))];
 
 /** Buttons that hand over personal data. The idea is Freefall's. They name what goes: a plain "Share" only opens a menu, and
  *  "Upload documents" is in every job application. */
@@ -54,15 +55,24 @@ export const WORDS = [...SHARES, ...list(`
   {kharid,khareed} {lo,lijiye,len,lein,do,dijiye,dein}|{bhugtan,bhugtaan}|order {,place }{karo,kardo,karein,karen,kijiye,karna,kar do,kar dena,kar dijiye,kar dein,kar den}|
   jama {karo,kardo,karein,karen,kijiye,kar do,kar dijiye,kar dein,kar den}|
   reenviar|mover a la papelera|{déplacer vers,mettre à} la corbeille|in den papierkorb {verschieben,legen}|mover para {a lixeira,o lixo}|sposta nel cestino|
+  contratar|{confirmar,realizar,hacer} {,la ,una }transferencia|
+  usuń|skasuj|wyślij|zapłać|kup|kup teraz|zamów|opublikuj|przelej|wyloguj|smazat|odstranit|odeslat|zaplatit|koupit|zmazať|odstrániť|odoslať|zaplatiť|kúpiť|
+  sil|gönder|satın al|ödeme yap|şimdi öde|yayınla|çıkış yap|șterge|trimite|plătește|cumpără|törlés|küldés|fizetés|megveszem|megrendelés|
+  ta bort|radera|skicka|betala|köp|publicera|slet|slett|fjern|køb|kjøp|betal|poista|lähetä|maksa|osta|
+  διαγραφή|κατάργηση|αποστολή|πληρωμή|αγορά|видалити|надіслати|відправити|сплатити|оплатити|купити|опублікувати|
+  xóa|gửi {đi,tin nhắn,email}|thanh toán|mua ngay|đặt hàng|מחק|מחיקה|הסר|שלח|שליחה|שלם|קנה|פרסם|
+  {don't,don’t,do not} save|{close,exit,quit,leave} without saving|shut down|shut down now|restart now|
   vaciar {,la }papelera|vider la corbeille|papierkorb {leeren,entleeren}|esvaziar {,a }lixeira|svuota {,il }cestino`)];
 
 /** Risky only when they are the whole label: "Post" posts, "Blog post" is a thing; "Empty" in the Trash window empties it. */
-export const WHOLE = list('post|reply|tweet|order|répondre|antworten|responder|empty|empty now|empty all|empty folder|vaciar|vider|leeren|entleeren|esvaziar|svuota');
+export const WHOLE = list('post|reply|tweet|order|répondre|antworten|responder|empty|empty now|empty all|empty folder|vaciar|vider|leeren|entleeren|esvaziar|svuota|öde|gửi|mua|回复|回覆|转发|轉發|格式化');
 
 /** Languages that don't put spaces round words: risky anywhere in the label. */
 export const INSIDE = list(`
   أرسل|ارسل|إرسال|ارسال|احذف|حذف|امسح|إزالة|ازالة|اشتر|شراء|ادفع|دفع|انشر|نشر|تحويل الأموال|تحويل الاموال|تحويل المبلغ|إلغاء الاشتراك|الغاء الاشتراك|تسجيل الخروج|
+  پرداخت|خرید|মুছুন|মুছে ফেলুন|পাঠান|কিনুন|পরিশোধ করুন|ลบ|ส่ง|ซื้อ|ชำระเงิน|โอนเงิน|เผยแพร่|
   भेज|हटा|मिटा|डिलीट|खरीद|भुगतान|सबमिट|जमा करें|सदस्यता रद्द|अनसब्सक्राइब|ऑर्डर करें|लॉग आउट|साइन आउट|
+  抹掉|移到废纸篓|移至废纸篓|清倒废纸篓|取消订单|取消訂單|电汇|汇款|匯款|发表|發表|
   删除|刪除|移除|清空|支付|付款|购买|購買|下单|发送|發送|发布|發佈|提交|转账|轉帳|退订|取消订阅|取消訂閱|退出登录|登出|注销|
   削除|消去|支払|購入|注文する|注文を確定|注文確定|送信|送金|投稿|提出|配信停止|購読解除|登録解除|ログアウト|退会|ゴミ箱を空に|
   삭제|제거|결제|구매|구입|주문하|주문 확정|전송|보내기|게시|송금|제출|구독 취소|구독취소|수신 거부|탈퇴|로그아웃|휴지통 비우기`);

@@ -606,6 +606,7 @@ func modeChecks(_ check: (String, Bool) -> Void) {
     check("a bin is known by its whole name", isBin("Trash (3)") && isBin("Papelera") && isBin("Papierkorb") && !isBin("Trash day") && !isBin("Done"))
     check("handing over personal data and emptying a bin", ["Share my contacts", "Empty (3)", "Mover a la papelera"].allSatisfy(risky) && !["Share", "Upload documents", "Empty cart"].contains(where: risky))
     check("ordinary buttons aren't", !["Settings", "Payment history", "Blog post", "Sending tips", "Sign in", "Forward", "Deleted Items", "Kopenhagen"].contains(where: risky))
+    check("more languages, and losing unsaved work", ["Usuń", "Gönder", "ชำระเงิน", "מחק", "Don\u{2019}t Save", "Shut Down"].allSatisfy(risky) && !["Zapisz", "Kaydet", "Save", "Restart"].contains(where: risky))
     check("disguised words are read as people see them", ["Ｓｅｎｄ", "Se\u{200B}nd", "Ѕеnd", "send_button", "SUBMİT"].allSatisfy(risky) && riskyWord("Delete post") == "delete")
     let box = Focus(role: "AXTextArea", label: "Message #general", editable: true), plain = Focus(role: "AXTextArea", label: "", editable: true)
     check("Return in a message box sends", riskyKey("return", box, app: nil, defaultButton: nil)?.kind == "send" && riskyKey("Enter", plain, app: "com.apple.MobileSMS", defaultButton: nil)?.kind == "send")

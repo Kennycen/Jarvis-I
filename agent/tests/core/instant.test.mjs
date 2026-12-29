@@ -30,6 +30,14 @@ for (const text of [
   'forward', 'what is a scroll', 'back up my files', "undo last night's changes", 'search "undo"', 'open mailto:a@b.c', 'open file:///etc/passwd', 'open javascript:alert(1)', 'scroll\ndown', 'open budget.csv and sum it', 'abre la puerta y luego ciérrala', null, 7, 'x'.repeat(5000),
 ]) assert.equal(m(text), null, `to the model: ${String(text).slice(0, 40)}`);
 
+// Said politely, or with "up" (Freefall's pull request #2765). "Thank you!" keeps its mark; a dictated full stop goes.
+for (const [text, want] of [
+  ['open up Chrome', open('Chrome')], ['Can you open up Google Chrome', open('Google Chrome')], ['please open up the Downloads folder.', open('~/Downloads')], ['Open up Amazon.com.', open('https://Amazon.com')],
+  ['open Upwork', open('Upwork')], ['open Up Next', open('Up Next')], ['Can you scroll down?', scroll(3)], ['Could you scroll down a bit ?', scroll(1)], ['Could you please undo?', key('cmd+z')], ['Hey Jarvis, can you zoom in, please?', key('cmd+=', true)],
+  ['type Thank you!', type('Thank you!')], ['type wait...', type('wait...')], ['type git add .', type('git add .')], ['type cd ..', type('cd ..')], ['Type hello world.', type('hello world')], ['type "Thank you".', type('Thank you')], ['type "today\'s date"', type("today's date")],
+]) assert.deepEqual(m(text), want, text);
+for (const text of ['open it up', 'Open it up.', 'open up', "type today's date", 'type today’s date', 'type current time', 'Can you open bookmarks and sort them?', 'scroll down?']) assert.equal(m(text), null, `to the model: ${text}`);
+
 // "Again" repeats a scroll of the last 15 seconds, "a little more" half of it, never less than one line.
 {
   const last = { at: 100_000, scroll: scroll(4) }, at = (s) => ({ last, now: 100_000 + s * 1000 });

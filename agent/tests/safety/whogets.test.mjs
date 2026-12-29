@@ -19,6 +19,14 @@ assert.match(line({ model: { provider: 'local', id: 'x' }, serverOf: () => ({ la
 for (const u of ['http://localhost:1234/v1', 'http://[::1]:1/v1']) assert.match(line({ model: { provider: 'local', id: 'x' }, serverOf: () => ({ label: 'A', baseUrl: u }) }, 'screen').text, /stay on this Mac/, u);
 for (const u of ['http://192.168.1.20:11434', 'https://localhost.example.com', 'http://127.0.0.1.example.com']) assert.match(line({ model: { provider: 'local', id: 'x' }, serverOf: () => ({ label: 'Home', baseUrl: u }) }, 'screen').text, new RegExp(`Home.*${new URL(u).hostname}`), u);
 assert.ok(!/stay on/.test(line({ model: { provider: 'local', id: 'x' } }, 'screen').text), 'a local server nobody knows the address of is not called private');
+// Ollama's cloud models are listed next to the ones on this computer, but run on Ollama's servers (Freefall's pull request #3031).
+for (const id of ['local:ollama/qwen3-vl:235b-cloud', 'local:ollama/gemma4:cloud']) {
+  const o = { model: { provider: 'local', id }, serverOf: () => ({ label: 'Ollama', baseUrl: 'http://127.0.0.1:11434/v1' }) };
+  assert.match(line(o, 'screen').text, /Ollama Cloud/, id);
+  for (const what of ['screen', 'read', 'apps']) assert.doesNotMatch(line(o, what).text, /stay on this Mac/, `${id}: ${what}`);
+}
+assert.match(line({ model: { provider: 'local', id: 'x:cloud' }, serverOf: () => ({ label: 'Home', baseUrl: 'http://192.168.1.20:11434' }) }, 'screen').text, /Ollama Cloud.*192\.168\.1\.20/, 'both are named');
+assert.match(line({ model: { provider: 'local', id: 'cloudy:8b' }, serverOf: () => ({ label: 'Ollama', baseUrl: 'http://127.0.0.1:1' }) }, 'screen').text, /stay on this Mac/);
 assert.match(line({ model: null }, 'screen').text, /nowhere/i);
 // Other models that heavier jobs, agents or backups use.
 assert.match(line({ others: [{ provider: 'openai', id: 'gpt-6' }, { provider: 'gemini', id: 'y' }] }, 'screen').text, /Google.*OpenAI/);

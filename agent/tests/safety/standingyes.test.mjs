@@ -91,4 +91,8 @@ assert.equal(standingKind({ kind: 'Sеnd', label: 'x' }), 'send', 'read the way 
 // What was saved is checked when it's read.
 assert.deepEqual(cleanStanding([{ kind: 'send', id: 'a', name: 'A', x: 1 }, { kind: 'send', id: 'a', name: 'A' }, { kind: 'pay', id: 'a', name: 'A' }, null, { kind: 'delete', id: '', name: 'B' }]), [{ kind: 'send', id: 'a', name: 'A' }]);
 assert.deepEqual(cleanStanding('x'), []);
+// Languages in which "for good" isn't known: always asked, also where deleted things are kept.
+for (const [kind, label] of [['usuń', 'Trwale usuń'], ['ลบ', 'ลบถาวร'], ['wyślij', 'Wyślij']]) {
+  assert.deepEqual(standingYes({ risk: { kind, label, where: { app: 'Mail', bundle: 'com.apple.mail' } } }, { skip: true, standing: [] }), { yes: '', offer: null }, label);
+}
 console.log('standing yes tests: passed');

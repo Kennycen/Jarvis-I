@@ -29,6 +29,7 @@ merged, and the old branches were deleted on 26 December 2026. A test build make
 | 7f | The camera | built and installed (25 December); the owner tried it and says it works (the log shows one look with the real camera). Still to try: a barcode, small print, and looking through it in a call |
 | 7g | Actions that are right | done and merged: a test of clicking and typing (4 of 10 before, 10 of 10 after), and the fixes. Reviewed and fixed; the tries by hand were skipped. Next: prove that a whole task worked |
 | 7h | Dragging, sharing questions and done checks | done, merged and installed: three ideas from Freefall, rebuilt. The clicking test in Drive gave 12 of 13; the drag has a likely fix that wasn't tried, because the owner chose to stop testing here |
+| 7i | Freefall's pull requests #3025 to #3558 and its 0.4.0 | the fixes are committed and tested, not tried in real apps or by the owner; what is left for the owner to choose is in the log |
 | 8 | Website, installers, licence check and the first download | the website is live and 0.3.0 is published. Automatic updates (0.3.1) are merged and tried on a Mac and on GitHub's Windows PC. 0.3.1 is published (26 December). 0.3.2, the first real update for people who have it, has the Gemini and Windows fixes of 27 December: tagged, and a draft until the owner publishes it ([how](publishing.md)). Windows users need it: the voice download of 0.3.1 is broken. The open points of the licence check are listed there |
 
 The plans and designs of finished work, and the older log, are in git history. To read them: `git log --stat -- docs`, then `git show <commit>^:<file>`.
@@ -210,6 +211,21 @@ scripts/check.sh
 ## Log
 
 Only the newest work. Older entries were taken out on 26 December 2026 and are in git history: `git show eef1c49:docs/HANDOFF.md`.
+
+### 2026-12-28: Freefall's newest pull requests (#3025 to #3558) and its 0.4.0, compared with Jarvis
+
+Read by title, about 45 in full, and Jarvis's own code was run on their cases. Ideas rebuilt; no new package.
+
+- **Two holes of our own, found while testing #3196:** a command hidden inside a harmless one ran without a question: `cat <(rm …)`, and in zsh `ls *(e:'rm …':)`. Both ask now, also with Skip Allow prompts on (`hidesCommand` in `safety.mjs`).
+- **#3031:** with an Ollama cloud model, "Who gets what" said pictures stay on this Mac. It names Ollama Cloud now.
+- **#3552, #2787, #3028, #3040, #2877:** delete, send and pay buttons ask in about 15 more languages, each time: no "Always allow here" there, because `standingyes.mjs` can't read "for good" in them. **#2821, in part:** so do Don't Save, Close without saving, Shut Down and Restart Now.
+- **#2771, #2791, issue #3560:** "no, stop", "wait" or "that's enough", typed or spoken, stops the running task and what waits behind it. Before, only "stop" alone in a call did; elsewhere the AI was asked what to do with it. Agents go on, as with the Stop button.
+- **#2765:** "open up Chrome" and "can you scroll down?" are done at once, and "type Thank you!" keeps its mark.
+- **#2807:** a call is told the day and time.
+- **Already fine here:** #3532 (the app in front is checked before every key), #2819 and issue #3450 (Retry-After as a date), #3126 (.zip and .mov names), issue #3557 (cmd+`), issue #3508 (wait for a text).
+- **Left for the owner to choose:** "google cheap flights" opening the results page (issue #3507; today the AI answers); Return in a German, French or Spanish address bar without a question (#2686, loosens a rule);
+  a question when words on a page read like orders to the AI (#2494); checking that a setting, reminder or video really is as asked before "Done" (0.4.0); asking before typing a saved API key anywhere but a password field (0.4.0).
+- **Not tried:** real apps in those languages, and a real call. The Windows helper has the new words but wasn't built here. `stray-sidecar` failed once before any change: it read a temp file as it was renamed. The test skips those now.
 
 ### 2026-12-27: Windows, on a real PC
 

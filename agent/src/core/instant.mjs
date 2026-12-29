@@ -34,6 +34,12 @@ const ARTICLE = /^(a|an|the|my|some|this|that|new|un|una|el|la|los|las|mi)(?!\p{
 const POLITE = /^(?:(?:hey\s+)?jarvis[,.\s]+|please\s+|can you\s+|could you\s+|por favor,?\s+)+/i;
 // "type out the email", "type it again", "type checking is failing": something to work out, not words to type.
 const NOT_WORDS = /^(?:out|up|it|its|him|his|her|hers|them|their|your|our|us|me|what|whatever|whatever's|which|something|anything|everything|nothing|both|all|each|every|these|those|again|faster|slower|check|checking|errors?|numbers?|lo|eso|esto|su|tu|algo|todo)(?!\p{L})/iu;
+// "Can you scroll down?" ends in the question mark of the polite form. "type" and "open" keep theirs: it may belong to the
+// words, and "can you open bookmarks?" often means something on the screen. (This and OPEN_UP: Freefall's pull request #2765.)
+const CAN_YOU = /\b(?:can|could) you\s/i, KEEPS_MARK = /^(?:type|open)\b|^press\b.*[\s+]\?$/i;
+// "open up Chrome" is "open Chrome". A capital Up may begin a name ("open Up Next"), so it stays.
+const OPEN_UP = /^([Oo]pen)\s+(?:(it)\s+up(?=[\s.!?]*$)|up(?=\s))/;
+const ASKS_WHEN = /^(?:(?:today|tomorrow|yesterday)['’]?s|current) (?:date|day|time)$/i; // the date itself, not these words
 const PLEASE = /[\s,]+(?:please|por favor|jarvis)[.!]*$/i;
 const NUM = /** @type {Record<string, number>} */ ({ a: 1, one: 1, two: 2, three: 3, four: 4, five: 5 });
 
@@ -126,7 +132,8 @@ function openWhat(rest) {
  */
 export function matchInstant(text, { last = null, now = Date.now(), mac = true, app = '' } = {}) {
   if (typeof text !== 'string' || text.length > MAX_TYPE + 32 || /\n/.test(text.trim())) return null;
-  const request = text.trim().replace(POLITE, '').replace(PLEASE, '');
+  const asked = text.trim(), polite = POLITE.exec(asked)?.[0] ?? '', said = asked.slice(polite.length);
+  const request = (CAN_YOU.test(polite) && !KEEPS_MARK.test(said) ? said.replace(/\s*\?$/, '') : said).replace(PLEASE, '').replace(OPEN_UP, (_, open, it) => (it ? `${open} it` : open));
   const verbOf = /^(\S+)\s+([\s\S]*)$/.exec(request), verb = verbOf?.[1].toLowerCase(), rest = (verbOf?.[2] ?? '').trim();
   if ((verb === 'open' || verb === 'abre' || verb === 'abrir') && rest && link(quoted(rest) ?? rest.replace(/\.$/, ''))) return openWhat(rest);
   const s = request.replace(/’/g, "'").replace(/[\s.!]+$/, '').trim();
@@ -139,9 +146,10 @@ export function matchInstant(text, { last = null, now = Date.now(), mac = true, 
     if (hit) return BROWSER_ONLY.has(hit) && !isBrowser(app) ? null : { kind: 'key', key: shortcutKey(hit, mac) };
   }
   if (verb === 'type' && rest) {
-    const q = quoted(rest), body = q ?? rest.replace(/[\s.!]+$/, '');
+    const q = quoted(rest) ?? quoted(rest.replace(/\.$/, '')), words = rest.replace(/[\s.!]+$/, ''), marks = rest.slice(words.length);
+    const body = q ?? words + (marks === '.' ? '' : marks); // "Thank you!" keeps its mark; one full stop is dictation's
     // Without quotes it's literal text only when it doesn't read like a task ("a reply to Anna") or a thing ("2 diabetes").
-    if (!body || body.length > MAX_TYPE || /\p{C}/u.test(body) || (q === null && (ARTICLE.test(body) || TASKY.test(body) || NOT_WORDS.test(body) || /^\S*\d\S*\s/.test(body)))) return null;
+    if (!body || body.length > MAX_TYPE || /\p{C}/u.test(body) || (q === null && (ARTICLE.test(words) || TASKY.test(words) || NOT_WORDS.test(words) || ASKS_WHEN.test(words) || /^\S*\d\S*\s/.test(words)))) return null;
     return { kind: 'type', text: body };
   }
   if ((verb === 'open' || verb === 'abre' || verb === 'abrir') && rest) return openWhat(rest.replace(/’/g, "'").replace(/[\s.!]+$/, ''));
