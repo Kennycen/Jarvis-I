@@ -21,6 +21,7 @@ assert.ok(!/Ask About an Area|Wake word|Voice Control|Cursor, a little arrow/.te
 assert.match(linux, /AppIndicator extension/);
 assert.match(linux, /In-app updates are off in this build/);
 assert.match(linux, /Wake word \(say "Hey Jarvis"/, 'the wake word on Windows and Linux too (#97)');
+assert.match(mac, /sum up the news[^]*make a PDF or a picture[^]*Download/); for (const s of [win, linux]) { assert.match(s, /sum up the news/); assert.doesNotMatch(s, /make a PDF/); }
 // The settings pages as the panel names them (Speaking, Listening, Shortcuts, General since the split; Routines is an Abilities tab).
 assert.match(mac, /Speaking \(How we talk:.*Listening \(Voice Control.*Shortcuts \(.*General \(Sound Effects/);
 assert.match(linux, /Shortcuts \(the commands to bind/, 'no global keys there: the commands to bind');

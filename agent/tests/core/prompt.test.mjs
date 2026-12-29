@@ -104,6 +104,7 @@ assert.match(side, /desk\.started\(news\);\r?\n(?:  if \(at !== stops\) return;[
 assert.match(side, /const agentish = !intro && !news && wantsAgent\(text\);/, 'a news turn never hatches an agent');
 console.log('prompt tests: passed');
 // The chat's web tools are GG Coder's: it names both, and never the old fetch_url.
+assert.match(side, /[Tt]he news is news\b/, 'the news has a tool of its own'); assert.match(side, /research\b/);
 assert.match(side, /search the web \(web_search\) and read pages \(web_fetch, with offset to read on\)/, 'the prompt names both web tools');
 assert.ok(!/fetch_url/.test(side), 'no fetch_url left in the prompt');
 // Scheduled jobs: the memory rule points jobs to schedule_job, whose description tells them from reminders.

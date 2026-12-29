@@ -56,6 +56,15 @@ const RTF_TO_PDF = `function run(argv) { ObjC.import('AppKit'); $.NSApplication.
   v.setFrameSize($.NSMakeSize(w, Math.ceil(v.layoutManager.usedRectForTextContainer(v.textContainer).size.height) + 1));
   var op = $.NSPrintOperation.printOperationWithViewPrintInfo(v, info); op.showsPrintPanel = false; op.showsProgressPanel = false;
   return JSON.stringify({ ok: op.runOperation }); }`;
+// A drawing (SVG) as a png, its longest side argv[2] points; white behind it unless argv[3] says otherwise.
+const SVG_TO_PNG = `function run(argv) { ObjC.import('AppKit'); var im = $.NSImage.alloc.initWithContentsOfFile(argv[0]);
+  if (im.isNil() || !(im.size.width > 0) || !(im.size.height > 0)) return '{"error":"broken"}';
+  var f = Number(argv[2]) / Math.max(im.size.width, im.size.height), w = Math.max(1, Math.round(im.size.width * f)), h = Math.max(1, Math.round(im.size.height * f));
+  var r = $.NSBitmapImageRep.alloc.initWithBitmapDataPlanesPixelsWidePixelsHighBitsPerSampleSamplesPerPixelHasAlphaIsPlanarColorSpaceNameBytesPerRowBitsPerPixel(null, w, h, 8, 4, true, false, $.NSDeviceRGBColorSpace, 0, 0);
+  $.NSGraphicsContext.saveGraphicsState; $.NSGraphicsContext.setCurrentContext($.NSGraphicsContext.graphicsContextWithBitmapImageRep(r));
+  if (argv[3] !== 'clear') { $.NSColor.whiteColor.setFill; $.NSRectFill($.NSMakeRect(0, 0, w, h)); }
+  im.drawInRect($.NSMakeRect(0, 0, w, h)); $.NSGraphicsContext.restoreGraphicsState;
+  return JSON.stringify({ ok: r.representationUsingTypeProperties(4, $({})).writeToFileAtomically(argv[1], true) }); }`;
 const PICTURE = `function run(argv) { ObjC.import('ImageIO'); var s = $.CGImageSourceCreateWithURL($.NSURL.fileURLWithPath(argv[0]), $()), n = 0;
   try { n = Number($.CGImageSourceGetCount(s)); } catch (e) {} if (!n) return '{"error":"broken"}';
   var p = ObjC.deepUnwrap(ObjC.castRefToObject($.CGImageSourceCopyPropertiesAtIndex(s, 0, $()))) || {}, turned = Number(p.Orientation) >= 5;
@@ -111,6 +120,11 @@ export async function convertText(env, file, from, to, out) {
 }
 /** @param {Env} env @param {string} rtf @param {string} out */
 export async function rtfToPdf(env, rtf, out) { await script(env, RTF_TO_PDF, [rtf, out]); if (!(await filled(out))) throw new Error("macOS couldn't make the PDF. Open the document in its app and choose File › Export as PDF."); }
+/** A drawing as a png. @param {Env} env @param {string} svg @param {string} out @param {number} side its longest, in points @param {boolean} [clear] nothing behind it */
+export async function svgToPng(env, svg, out, side, clear = false) {
+  try { await script(env, SVG_TO_PNG, [svg, out, side, clear ? 'clear' : 'white']); } catch (e) { if (env.signal?.aborted) throw e; }
+  if (!(await filled(out))) throw new Error("The SVG couldn't be drawn: it isn't well formed. Check that every tag is closed and every & is written &amp;, then try again.");
+}
 
 /** What sips writes, by file ending. */
 export const PICTURE_KINDS = /** @type {Record<string, string>} */ ({ jpg: 'jpeg', png: 'png', heic: 'heic', tiff: 'tiff', gif: 'gif', bmp: 'bmp', pdf: 'pdf', jp2: 'jp2', avif: 'avif' });
@@ -136,6 +150,11 @@ export async function convertSound(env, file, out, to, work, cut) {
 /** @param {Env} env @param {string} file @param {string} out @param {string} to */
 async function afconvert(env, file, out, to) {
   const [kind, data] = SOUND_KINDS[to], r = await tool(env, '/usr/bin/afconvert', ['-f', kind, '-d', data, file, out], { timeout: LONG });
+  if (r.err || !(await filled(out))) throw unreadable('It may also be a kind macOS can\'t play.');
+}
+/** The sound of a file as speech recognition wants it: one channel, 16 kHz. @param {Env} env @param {string} file @param {string} out */
+export async function speechWav(env, file, out) {
+  const r = await tool(env, '/usr/bin/afconvert', ['-f', 'WAVE', '-d', 'LEI16@16000', '-c', '1', file, out], { timeout: LONG });
   if (r.err || !(await filled(out))) throw unreadable('It may also be a kind macOS can\'t play.');
 }
 /** @param {Env} env @param {string} file @param {string} out @param {string} preset @param {{ start: number, secs: number } | null} [cut] */

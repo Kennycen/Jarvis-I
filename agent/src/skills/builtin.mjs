@@ -13,6 +13,9 @@ import { SKILLS } from './builtin/index.mjs';
  *    open: (target: string, app?: string) => Promise<string>,
  *    act: (target: string, steps: Record<string, any>[], o?: { approved?: string }) => Promise<string>, look: (target: string) => Promise<string>,
  *    confirm: (question: string) => Promise<boolean>, checkRead: (path: string) => string, mayWrite: (path: string) => Promise<string>,
+ *    page?: (url: string, max?: number) => Promise<string>, search?: (query: string, o?: { recent?: string, max?: number }) => Promise<string>,
+ *    words?: (sound: Buffer, o?: { mime?: string, lang?: string }) => Promise<string>,
+ *    made?: import('../screen/madefiles.mjs').MadeFiles, paint?: import('../models/pictures.mjs').Painter,
  *    show?: (card: Record<string, any>) => Promise<boolean>,
  *    hands: (...args: string[]) => Promise<any>, home: string, platform: NodeJS.Platform, userName: string, now: () => number, signal?: AbortSignal,
  *  }} SkillEnv
@@ -20,6 +23,9 @@ import { SKILLS } from './builtin/index.mjs';
  *  fetch: refuses addresses on this computer or network. run: one program with its arguments, never a shell or the user's words
  *  as code. open, act, look: the open, act_in_app and read_window tools with all their checks; target is 'front' or an app's name.
  *  approved: the kind of risk ('send') they already said yes to through confirm, for this one call. confirm: always asks.
+ *  page: a web page as text; it throws when that can't be read. search: what the web search engines find, as text.
+ *  words: what is said in a recording; not given where nothing can listen.
+ *  made: where files it makes are kept; not given where none may be made. paint: an AI service that makes pictures, for money.
  *  show: puts a card of the skill's own on the screen; whether it's there. Not given where nobody is looking.
  *  checkRead: the real path, or it throws. mayWrite: the same for a file to be made; it throws when file edits are switched off,
  *  and asks before one is overwritten. hands: the Swift helper.
@@ -27,7 +33,7 @@ import { SKILLS } from './builtin/index.mjs';
  *    name: string, description: string, parameters: import('zod').ZodObject<any>, risk: Risk | ((args: any) => Risk),
  *    reachesApps?: boolean, dryRun?: (args: any) => string, question?: (args: any) => string, timeoutMs?: number,
  *    activity?: (args: any) => [string, string],
- *    execute: (args: any, env: SkillEnv) => Promise<string>,
+ *    execute: (args: any, env: SkillEnv) => Promise<string | { content: any[] }>,
  *  }} Skill  reachesApps: whether it touches or names other apps, which Private mode refuses; left out: when it does more than look.
  *  dryRun: what it would have done, in the past ("sent the message"). activity: [while it runs, once done] for the panel. */
 
@@ -56,7 +62,7 @@ export const reachingSkills = () => SKILLS.filter((s) => s.reachesApps ?? s.risk
 
 /** The skills as tools. makeEnv gives the environment for one call.
  *  @param {(ctx: any) => SkillEnv} makeEnv @param {{ skills?: Skill[] }} [o]
- *  @returns {{ name: string, description: string, parameters: import('zod').ZodObject<any>, execute: (args: any, ctx?: any) => Promise<string>, executionMode: 'sequential', timeoutMs: number }[]} */
+ *  @returns {{ name: string, description: string, parameters: import('zod').ZodObject<any>, execute: (args: any, ctx?: any) => Promise<string | { content: any[] }>, executionMode: 'sequential', timeoutMs: number }[]} */
 export function createSkillTools(makeEnv, { skills = SKILLS } = {}) {
   return skills.map((s) => ({
     name: s.name, description: s.description, parameters: s.parameters, executionMode: /** @type {const} */ ('sequential'), timeoutMs: (s.timeoutMs ?? 60_000) + 130_000,
@@ -76,7 +82,8 @@ export function createSkillTools(makeEnv, { skills = SKILLS } = {}) {
       const late = new Promise((_, no) => { timer = setTimeout(() => { no(new Error('That took too long, so I stopped it. Try again in a moment.')); over.abort(); }, s.timeoutMs ?? 60_000); });
       try {
         const out = await Promise.race([s.execute(args, env), late]);
-        return String(out ?? '').trim() || 'Done.';
+        // Pictures for the model go through as they are.
+        return typeof out === 'object' && Array.isArray(out?.content) ? out : String(out ?? '').trim() || 'Done.';
       } finally { clearTimeout(timer); }
     },
   }));

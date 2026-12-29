@@ -32,7 +32,7 @@ import { deleteSkill, fetchSkills, installSkill, listSkills, readSkill, readSkil
 /** Tools slow enough to want a spoken beat first ("One sec."). In a Live call they also don't block it: she says the
  *  beat and stays free (livebrain.mjs). */
 export const SLOW_TOOLS = new Set(['web_search', 'web_fetch', 'see_photo', 'look_through_camera', 'take_screenshot', 'read_window', 'act_in_app', 'run_command', 'search_files', 'list_windows',
-  'send_message', 'calendar', 'work_on_file', 'computer_health', 'weather', 'youtube', 'show_visual']);
+  'send_message', 'calendar', 'work_on_file', 'computer_health', 'weather', 'youtube', 'news', 'research', 'make_file', 'show_visual']);
 
 const HOME = os.homedir();
 const WINDOW_WAIT_MS = 3000; // how long open waits for an app's window
@@ -326,11 +326,13 @@ export function oneYesNoAtATime(ask) {
   };
 }
 
-export function createTools({ builtins = null, allowActions, leaving = () => false, notesFor = () => '', ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, rememberAllow = true, cards = () => true, jobs = null, skills = null, mode = () => DEFAULT_MODE, onDid = () => {}, outside = false, doubts = createDoubts() }) {
+export function createTools({ builtins = null, allowActions, leaving = () => false, notesFor = () => '', ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, rememberAllow = true, cards = () => true, jobs = null, skills = null, words = null, made = null, paint = null, mode = () => DEFAULT_MODE, onDid = () => {}, outside = false, doubts = createDoubts() }) {
   // doubts: whether the last step in an app may not have worked (donecheck.mjs).
   // builtins: the built-in abilities, when not the usual ones (tests).
   // outside: these tools are for another AI app's task (connections/outside.mjs): open takes apps and web pages only.
   // cards: whether an ability may put a card of its own on the screen (the weather); a background agent may not, nor a request from the phone, whose user isn't at this screen.
+  // words: what is said in a recording ((sound, { mime, lang }) => text), where something can listen.
+  // made: where files Jarvis makes are kept (screen/madefiles.mjs); paint: AI pictures (models/pictures.mjs). Only the user's own chat has them.
   // mode: how much Jarvis may do by itself (modes.mjs), read again for every step it takes.
   // Relative paths (and run_command) start in workdir: ~/Jarvis for the chat, its own folder for an agent.
   // fileDir: where the file tools' relative paths and run_command start instead, when set (the chat's second brain,
@@ -1033,6 +1035,8 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
     quizDone: (part, picks) => quizNote(quizzes.get(String(part)), picks),
     // A drawn list changed on its card (tick, add, edit): the items after it (null if nothing changed). The part's
     // description follows, so "On screen now" lists what's really there.
+    // The name of the file a card is of (make_file), or null.
+    file: (part) => parts.get(String(part))?.file || null,
     list: (part) => lists.get(String(part)),
     listCard: (part, change) => {
       const items = lists.change(String(part), change), p = parts.get(String(part));
@@ -1206,7 +1210,7 @@ beats: [{say, marks, wait?}]. say: one short line, under 20 words, spoken and ca
 Places (at, to, tie), best first: {text: the exact words shown on screen} (exact bounds, scrolls to it; target 'screen' searches every app; also words inside paragraphs, text in images or canvases, and a single character, which matches case); add every: true to mark every place that text appears (each letter s, each mention of a word), one mark per place, and within: {x, y, w, h} (screenshot pixels, x, y the centre) to keep to one part of the screen (every s in one sentence); {id} from read_window, for controls without words; {x, y, w, h} pixels in your latest screenshot, for icons, shapes and areas without words: x, y is the thing's centre, and w, h its whole width and height; the box is then fitted to what's really drawn there, so a close guess is enough.
 Which mark: one control they should click: target (with wait 'click' in a walkthrough); one thing to notice: ring (follows its shape; r sets the corner radius); a small spot or icon: point; a region or panel: frame; key words: underline (outdated ones: strike); right or wrong: check, cross; order of steps: num; a name beside something: label (text) or label on any mark; how two things relate: connect (at → to; flow: true runs moving dots along it, for something that travels or keeps happening); an odd-shaped group: trace (points); scroll here: scroll (dir); one thing above all else: spotlight (sparingly); something to hover: hover with wait 'hover'; big words: write (text, size).
 Walkthroughs ("how do I…"): one beat per step, each a target on that step's control with label and wait 'click'; the next step is found after they click, on the screen as it is then.
-Explanations that a picture makes clearer go on cards beside the window (tie connects a card to what it explains; every card can take a title, and card_size: small for an aside, large for something to read closely (a dense table, a detailed graph or diagram), full to fill the screen for something to study; normal by default. They can still resize it or make it full screen themselves): card (heading, text, items, sources), note (text, tone), list (title, items): a checklist; the user can tick items off, add items and edit them on the card, and what they changed reaches you with their next message (to-dos they want kept and reminded of go in remember_commitment instead), mindmap (title: the topic; branches [{text, items: up to 6 short points, tone}], 2 to 8) for a topic and its parts at a glance (the user clicks a branch to open its points), clip (title, text), sources ([{name, url}]), legend (keys [{tone, text}]).
+Explanations that a picture makes clearer go on cards beside the window (tie connects a card to what it explains; every card can take a title, and card_size: small for an aside, large for something to read closely (a dense table, a detailed graph or diagram), full to fill the screen for something to study; normal by default.): card (heading, text, items, sources; or sections [{title, text, from: the source, url}], up to 8, for news and research), note (text, tone), list (title, items): a checklist; the user can tick items off, add items and edit them on the card, and what they changed reaches you with their next message (to-dos they want kept and reminded of go in remember_commitment instead), mindmap (title: the topic; branches [{text, items: up to 6 short points, tone}], 2 to 8) for a topic and its parts at a glance (the user clicks a branch to open its points), clip (title, text), sources ([{name, url}]), legend (keys [{tone, text}]).
 photo (query: a thing with a Wikipedia page, or url; text = caption). To name its parts add labels [{text, x, y}], x and y as fractions of the picture from its top left (0 to 1): only after see_photo has shown you that same picture, never from memory.
 Numbers: bars (bars [{label, value, tone}], unit) compares amounts; graph (plots [{points, tone, label}], dots [{x, y, label}], unit, x_names) is for curves and change over time: give the unit, label each line when there are two or more, and for days or months put their names in x_names (Mon, Tue…) with x 0, 1, 2…; leave x_range and y_range out unless a part of the curve matters. One idea per card, its title saying what it shows with the place or period; timeline (events [{when, text}]) for dates. table (columns [headings], rows [[one cell per column]], up to ${LIMITS.columns} by ${LIMITS.rows}) compares things side by side: the first column names each row, cells stay short, and a cell of exactly "yes" or "no" is drawn as a tick or a cross.
 flow (nodes [{id, text, shape: box|round|diamond, tone}], links [{from, to, label, flow}] by node id, dir: down|right) for a few causes or a decision at a glance (how something works, step by step: show_visual): round for a start or an end, diamond for a question, flow: true runs moving dots along a link (what travels: data, blood, current), animate: true on the flow runs them along every link. Up to ${LIMITS.nodes} nodes, a few words each; it lays itself out.
@@ -1233,9 +1237,13 @@ A drawing stays until the user clears it or the window changes; your next drawin
       },
     },
     {
-      name: 'read_file', description: 'Read a text file. Paths may start with ~. Files with passwords or keys (.ssh, .env, auth.json, keychains) are off limits.',
+      name: 'read_file', description: 'Read a text file. For PDF, Office files, pictures, sound and video use work_on_file. Paths may start with ~. Files with passwords or keys (.ssh, .env, auth.json, keychains) are off limits.',
       parameters: z.object({ path: z.string() }),
-      execute: async ({ path: p }) => clip(await fs.readFile(allowed(checkRead(at(p), HOME)), 'utf8'), 60_000),
+      execute: async ({ path: p }) => {
+        const b = await fs.readFile(allowed(checkRead(at(p), HOME)));
+        if (b.toString('latin1', 0, 5) === '%PDF-' || (b.subarray(0, 8000).includes(0) && !(b[0] === 0xff && b[1] === 0xfe) && !(b[0] === 0xfe && b[1] === 0xff))) throw new Error("This isn't a text file. Use work_on_file: read for documents and recordings, look for pictures, PDF pages and video.");
+        return clip(b.toString('utf8'), 60_000);
+      },
     },
     {
       name: 'list_files', description: 'List the files and folders in a directory.',
@@ -1522,6 +1530,7 @@ A drawing stays until the user clears it or the window changes; your next drawin
 
   // The built-in abilities (skills/builtin): each call gets what it needs from here, behind the same checks as the model's.
   const tool = (name) => tools.find((t) => t.name === name) ?? { execute: async () => { throw new Error("I can't work in apps on this computer."); } };
+  const quickSearch = createWebSearchTool(undefined, async () => null);
   tools.push(...createSkillTools((ctx) => ({
     fetch: async (url, init = {}) => {
       const v = await checkFetch(url);
@@ -1537,8 +1546,21 @@ A drawing stays until the user clears it or the window changes; your next drawin
       return tool('act_in_app').execute({ target, steps }, own);
     },
     // Not for a background agent, which has no screen of its own. A card that doesn't come up never holds up the answer.
+    ...(words ? { words } : {}), ...(made ? { made } : {}), ...(paint ? { paint } : {}),
     ...(cards() ? { show: (mark) => showCard(mark, ctx) } : {}),
     look: (target) => tool('read_window').execute({ target }, ctx),
+    // A web page as text, through web_fetch and its safety; what it couldn't read is an error here, never taken for the page.
+    page: async (url, max = 10_000) => {
+      const t = String(await tool('web_fetch').execute({ url, max_length: max }, { ...ctx, toolCallId: `${ctx?.toolCallId ?? 'page'}-page` }));
+      if (/^(?:Error|Blocked)\b/i.test(t.trimStart())) throw new Error(t.slice(0, 200));
+      return t;
+    },
+    // The engines that need no key: quick, and the same for every AI. The side search is the way back when they find nothing.
+    search: async (query, { recent, max = 6 } = {}) => {
+      const args = { query, max_results: max, ...(recent ? { time_range: recent } : {}) }, c = { ...ctx, toolCallId: `${ctx?.toolCallId ?? 'search'}-search` };
+      const t = String(await quickSearch.execute(args, c));
+      return /^\d+\. \[/m.test(t) ? t : String(await tool('web_search').execute(args, c));
+    },
     confirm: (question) => confirm(question, ctx, true), checkRead: (p) => allowed(checkRead(at(p), HOME)),
     mayWrite: (p) => mayWrite(p, ctx), hands: (...args) => hands(...args, ...(ctx?.signal ? [ctx.signal] : [])), home: HOME, platform: process.platform, userName, now: () => Date.now(), signal: ctx?.signal,
   }), builtins ? { skills: builtins } : {}));

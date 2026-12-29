@@ -31,6 +31,7 @@ merged, and the old branches were deleted on 26 December 2026. A test build make
 | 7h | Dragging, sharing questions and done checks | done, merged and installed: three ideas from Freefall, rebuilt. The clicking test in Drive gave 12 of 13; the drag has a likely fix that wasn't tried, because the owner chose to stop testing here |
 | 7i | Freefall's pull requests #3025 to #3558 and its 0.4.0 | the fixes are committed and tested, not tried in real apps or by the owner; what is left for the owner to choose is in the log |
 | 7j | Jarvis speaks up first: meeting alerts | built, tested with stand-ins, installed and switched on by the owner (28 December). No real alert has been seen in the log yet ([design](superpowers/specs/2026-12-28-meeting-alerts-design.md)) |
+| 7k | News, research, reading any file and making files | built, tested and installed on the owner's Mac (29 December); tried with real news, pages, a recording, a PDF and drawings, not yet by the owner. No real AI picture was made (it costs money) |
 | 8 | Website, installers, licence check and the first download | the website is live and 0.3.0 is published. Automatic updates (0.3.1) are merged and tried on a Mac and on GitHub's Windows PC. 0.3.1 is published (26 December). 0.3.2, the first real update for people who have it, has the Gemini and Windows fixes of 27 December: published, the latest release on GitHub. Windows users need it: the voice download of 0.3.1 is broken. The open points of the licence check are listed there |
 
 The plans and designs of finished work, and the older log, are in git history. To read them: `git log --stat -- docs`, then `git show <commit>^:<file>`.
@@ -219,6 +220,19 @@ scripts/check.sh
 ## Log
 
 Only the newest work. Older entries were taken out on 26 December 2026 and are in git history: `git show eef1c49:docs/HANDOFF.md`.
+
+### 2026-12-29: News, research, reading any file, making files
+
+- **Why:** asked for the news in a call, Jarvis said it couldn't. `web_search` gave only links to the front pages of news sites. `news` now reads the headlines (Google News), finds each story
+  on Bing News, reads the articles and sums them up on a card with a link to each source; with a topic it looks for that. `research` runs several searches at once and reads up to 7 pages. No key needed, any AI, also in Lite mode (news).
+- **The card's `sections`** (title, text, source with a link) are for news and research. If they want the browser, Jarvis opens it there too.
+- **Reading files:** `work_on_file` got `look` (a picture, a PDF page, 2 to 6 moments of a video) and `transcribe` (what is said in a recording or video, up to 2 hours; on the Mac nothing leaves it, elsewhere a Gemini or OpenAI key does it).
+  A real 8 minute recording took 5 s. macOS writes sound with format tag 0xFFFE, which the pieces must not copy.
+- **Making files:** `make_file` makes a PDF from text, a PNG from a drawing (SVG, checked: nothing in it can run or load anything), or an AI picture with the user's own OpenAI or Gemini API key, asked with the price each time.
+  Files go into `~/Jarvis/Files` (`checkMade`: only new PDFs and pictures, right in that folder). That works with "Allow file edits" off too: a copy goes to Downloads only when Download on the card is clicked. The card sends its id, never a path.
+  Making PDFs and drawings is for the Mac only for now, and says so. No videos: the owner left them out.
+- **Website:** its feature list follows the app's (a test checks it), so it names these too. Pushing before the next release would advertise what 0.3.2 doesn't have.
+- **Not done:** a real AI picture; a whole request with a model in the installed app.
 
 ### 2026-12-28: Live calls that showed the words without the voice
 

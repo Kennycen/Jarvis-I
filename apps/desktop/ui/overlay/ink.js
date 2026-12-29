@@ -728,19 +728,28 @@
     return hits;
   }
   const loadIcons = (list) => (list ?? []).map((s) => { const o = { ...s }; if (s.icon) { o.img = new Image(); o.img.onload = () => touch(); o.img.src = s.icon; } return o; });
+  /** A picture ready to be drawn, or null when it isn't one or takes over 4 s. */
+  const loadPicture = (src) => new Promise((res) => {
+    const i = new Image(), t = setTimeout(() => res(null), 4000);
+    i.onload = () => { clearTimeout(t); res(i.naturalWidth && i.naturalHeight ? i : null); };
+    i.onerror = () => { clearTimeout(t); res(null); };
+    i.src = src;
+  });
   const CARDS_DRAW = {
     async card(m) {
-      const HEAD = `700 22px ${TITLE}`, srcs = loadIcons(m.sources);
+      const HEAD = `700 22px ${TITLE}`, SECT = `700 14px ${TITLE}`, srcs = loadIcons(m.sources);
       // Everything shown: laid out 340 wide, then 440 and 560 while it's taller than the screen allows; past that it scrolls.
       const lay = (w) => {
         const heads = m.heading ? wrapRows(m.heading, w - 40, HEAD) : [], head = heads.length ? heads.length * 26 + 14 : 0;
         const rows = m.text ? wrapRows(m.text, w - 40, BODY) : [], items = (m.items ?? []).map((it) => wrapRows(it, w - 64, BODY));
-        const h = 26 + 18 + head + rows.length * 19 + (rows.length && items.length ? 10 : 0) + items.reduce((s2, r) => s2 + r.length * 19 + 6, 0) + (srcs.length ? 30 : 0) + 14;
-        return { w, heads, head, rows, items, h };
+        // Sections: a headline, what is said about it, and where that is from (a link).
+        const secs = (m.sections ?? []).map((s) => { const t = wrapRows(s.title, w - 40, SECT), b = s.text ? wrapRows(s.text, w - 40, BODY) : []; return { ...s, t, b, h: 18 + t.length * 20 + b.length * 19 + (s.from || s.url ? 24 : 4) }; });
+        const h = 26 + 18 + head + rows.length * 19 + (rows.length && items.length ? 10 : 0) + items.reduce((s2, r) => s2 + r.length * 19 + 6, 0) + secs.reduce((a, s) => a + s.h, 0) + (srcs.length ? 30 : 0) + 14;
+        return { w, heads, head, rows, items, secs, h };
       };
-      let L = lay(340);
+      let L = lay(m.sections?.length ? 440 : 340);
       for (const wide of [440, 560]) if (L.h > maxCardH()) L = lay(wide);
-      const { w, heads, head, rows, items, h } = L, gap = rows.length && items.length ? 10 : 0;
+      const { w, heads, head, rows, items, secs, h } = L, gap = rows.length && items.length ? 10 : 0;
       const ticks = items.map((_, i) => handLine([0, 0], [8, 0], { jitter: 0.3 }));
       let hits = [];
       const c = await card(m, w, h, function (b, l, t, x, y, age) {
@@ -748,7 +757,19 @@
         heads.forEach((r, i) => typed(b, r, x + 20, yy + 18 + i * 26, HEAD, TEXT, (age - i * 0.3) / 0.6)); yy += head;
         wrapped(b, rows, x + 20, yy + 6, 19, BODY, TEXT, (age - 0.2) / (0.4 + rows.join(' ').length * 0.012)); yy += rows.length * 19 + gap;
         items.forEach((r, i) => { const a = age - 0.4 - i * 0.25; if (a <= 0) return; pen(b, l, this, ticks[i].map(([px, py]) => [px + x + 24, py + yy + 1]), clamp(a / 0.2, 0, 1), this.color, { key: 'k' + i, w: 2.6 }); wrapped(b, r, x + 40, yy + 6, 19, BODY, TEXT, a / 0.5); yy += r.length * 19 + 6; });
-        if (srcs.length) hits = sourcesRow(b, srcs, x + 20, y + h - 26 - 18, w - 40, age - 0.6);
+        const links = [];
+        secs.forEach((s, i) => {
+          const a = age - 0.2 - i * 0.12, top = yy; yy += s.h;
+          if (a <= 0) return;
+          b.fillStyle = rgba(ACC, 0.16); b.fillRect(x + 20, top + 2, w - 40, 1);
+          s.t.forEach((r, k) => typed(b, r, x + 20, top + 24 + k * 20, SECT, HOT, (a - k * 0.1) / 0.3));
+          wrapped(b, s.b, x + 20, top + 27 + s.t.length * 20, 19, BODY, TEXT, a / 0.6);
+          if (!s.from && !s.url) return;
+          const fy = top + 28 + s.t.length * 20 + s.b.length * 19, name = ellipsize(s.from || String(s.url).replace(/^https?:\/\/(www\.)?|\/.*$/g, ''), w - 60, SMALL), nw = textW(name, SMALL);
+          typed(b, name, x + 20, fy, SMALL, s.url ? ACC : DIM, a / 0.4);
+          if (s.url) { b.fillStyle = rgba(ACC, 0.45); b.fillRect(x + 20, fy + 3, nw, 1); links.push({ rect: [x + 16, fy - 14, nw + 8, 22], kind: 'link', url: s.url }); }
+        });
+        hits = [...links, ...(srcs.length ? sourcesRow(b, srcs, x + 20, y + h - 26 - 18, w - 40, age - 0.6) : [])];
       }, { title: m.title || 'answer' });
       c.more = () => hits.map((q) => ({ ...q, part: m.part }));
     },
@@ -928,12 +949,7 @@
     async photo(m) {
       const cap = m.text || m.title || m.query || '';
       // The picture first (at most 4 s), so the card takes its shape and nothing is cropped.
-      const img = m.src && !m.missing ? await new Promise((res) => {
-        const i = new Image(), t = setTimeout(() => res(null), 4000);
-        i.onload = () => { clearTimeout(t); res(i.naturalWidth && i.naturalHeight ? i : null); };
-        i.onerror = () => { clearTimeout(t); res(null); };
-        i.src = m.src;
-      }) : null;
+      const img = m.src && !m.missing ? await loadPicture(m.src) : null;
       // About the area of a 240 × 192 frame in the picture's own proportions, no wider than 360 or taller than 300.
       const a = img ? img.naturalWidth / img.naturalHeight : 4 / 3;
       let iw = Math.sqrt(240 * 192 * a), ih = iw / a;
@@ -1126,6 +1142,41 @@
     quiz: (m) => drawQuiz(m),
     ticket: (m) => drawTicket(m),
     medal: (m) => drawMedal(m),
+    // A file Jarvis made: what it looks like, its name, and what to do with it. The sidecar knows which file it is; from here
+    // go only the card's id and the button (file_card).
+    async file(m) {
+      const PAD = 20, w = 360, img = m.src ? await loadPicture(m.src) : null, room = w - 2 * PAD;
+      const f = img ? Math.min(room / img.naturalWidth, Math.min(280, maxCardH() - 190) / img.naturalHeight) : 0;
+      const pw = img ? Math.round(img.naturalWidth * f) : 0, ph = img ? Math.round(img.naturalHeight * f) : 0, top = img ? 16 + ph + 14 : 8;
+      const NAME = `700 16px ${TITLE}`, rows = wrapRows(m.title || m.name, room, NAME, 2), nameY = top + 16, aboutY = nameY + (rows.length - 1) * 20 + 20, btnY = aboutY + 14;
+      const btns = [['download', 'Download'], ['open', 'Open'], ['show', 'Show in folder']].map(([id, text]) => ({ id, text, w: Math.round(textW(text, CHIP()) + 26) }));
+      const h = 26 + btnY + 28 + 18, pressed = { id: '', at: 0 };
+      let hits = [];
+      const c = await card(m, w, h, function (b, l, t, x, y, age) {
+        hits = [];
+        if (img) {
+          const k = reduced() ? 1 : ease(clamp(age / 0.8, 0, 1)), ix = x + Math.round((w - pw) / 2), iy = y + 16;
+          b.save(); b.imageSmoothingEnabled = true; b.imageSmoothingQuality = 'high';
+          if (ph * k > 0.5) b.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight * k, ix, iy, pw, ph * k);
+          b.strokeStyle = rgba(ACC, 0.45); b.lineWidth = 1; b.strokeRect(ix - 0.5, iy - 0.5, pw + 1, ph + 1);
+          if (k < 1) { b.fillStyle = HOT; b.fillRect(ix, iy + ph * k - 1, pw, 1.5); }
+          b.restore();
+        }
+        rows.forEach((r, i) => typed(b, r, x + PAD, y + nameY + i * 20, NAME, TEXT, (age - 0.2 - i * 0.15) / 0.4));
+        typed(b, m.about, x + PAD, y + aboutY, SMALL, DIM, (age - 0.5) / 0.4);
+        let bx = x + PAD;
+        btns.forEach((q, i) => {
+          const r = [bx, y + btnY, q.w, 28];
+          chip(b, r[0], r[1], r[2], r[3], q.text, age - 0.6 - i * 0.1, { hover: this.hoverId === q.id, down: pressed.id === q.id && now() - pressed.at < 0.15 });
+          hits.push({ rect: r, kind: 'pick', id: q.id }); bx += q.w + 8;
+        });
+      }, { title: 'file' });
+      c.more = () => hits.map((q) => ({ ...q, part: m.part }));
+      c.keep = true; // a click beside a button doesn't send it away: they may want it later
+      c.pick = (id) => { Object.assign(pressed, { id, at: now() }); sfx('pip'); touch(0.5); R.ink.send?.({ type: 'file_card', part: m.part, do: id }); };
+      c.saveFile = () => c.pick('download'); // the icon on top saves the file itself, not a picture of this card
+      sfx('page');
+    },
     // The forecast: its insides are weather-card.js.
     async weather(m) {
       const { w, h } = R.weatherCard.layout(m);
@@ -2270,7 +2321,7 @@
     else if (h.kind === 'pick') { h.m.pick?.(h.id); touch(1); }
     else if (h.kind === 'clearall') clearEverything();
     else if (h.kind === 'full') toggleFull(h.m);
-    else if (h.kind === 'save') saveCard(h.m, h.title);
+    else if (h.kind === 'save') { if (h.m.saveFile) h.m.saveFile(); else saveCard(h.m, h.title); }
     else if (h.kind === 'resize') { sizing = { m: h.m }; sfx('grab'); touch(); }
     // A full-screen card stays up when its body is clicked (there's nothing under it to be after).
     else if (h.kind === 'card' && h.m.full) return;

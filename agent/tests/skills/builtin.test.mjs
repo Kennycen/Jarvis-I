@@ -9,7 +9,7 @@ import { checkPrivate } from '../../src/safety/privateapp.mjs';
 import { describe } from '../../src/core/activity.mjs';
 
 // Every real one follows the contract.
-assert.deepEqual([...skillNames()].sort(), ['calendar', 'computer_health', 'computer_settings', 'find_flights', 'send_message', 'weather', 'work_on_file', 'youtube']);
+assert.deepEqual([...skillNames()].sort(), ['calendar', 'computer_health', 'computer_settings', 'find_flights', 'make_file', 'news', 'research', 'send_message', 'weather', 'work_on_file', 'youtube']);
 for (const s of SKILLS) {
   assert.match(s.name, /^[a-z_]+$/); assert.ok(s.description.length > 5 && s.description.length < 1500, s.name);
   assert.equal(typeof s.parameters.safeParse, 'function', s.name); assert.equal(typeof s.execute, 'function', s.name);
@@ -47,6 +47,6 @@ for (const n of names) assert.equal(checkMode(n, {}, 'background').level, 'safe'
 // Private mode: what reaches another app, or names the ones that are running, is refused. Files and the weather are not apps.
 const only = { id: 'com.apple.Safari', name: 'Safari' };
 for (const n of ['calendar', 'send_message', 'computer_settings', 'computer_health', 'youtube', 'find_flights']) assert.equal(checkPrivate(n, {}, only).level, 'block', n);
-for (const n of ['weather', 'work_on_file']) assert.equal(checkPrivate(n, { action: 'convert' }, only).level, 'safe', n);
+for (const n of ['weather', 'work_on_file', 'news', 'research', 'make_file']) assert.equal(checkPrivate(n, { action: 'convert' }, only).level, 'safe', n);
 assert.equal(describe('no_such_tool'), null);
 console.log('builtin skills ok');

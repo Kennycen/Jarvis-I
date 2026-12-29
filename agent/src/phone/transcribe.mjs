@@ -36,7 +36,7 @@ export async function transcribeOpenai(buf, mime, key, { fetchImpl = fetch, time
   const said = await r.json().catch(() => null);
   if (r.ok) return String(said?.text ?? '').trim();
   const why = openaiReason({ ...said?.error, code: `${said?.error?.code ?? ''} ${r.status}` });
-  if (why === 'quota') throw Object.assign(new Error('Your OpenAI account is out of credit or over its limit, so I can\'t hear phone notes. Type it instead.'), { code: 'QUOTA' });
+  if (why === 'quota') throw Object.assign(new Error('Your OpenAI account is out of credit or over its limit, so I can\'t turn recordings into text. Type it instead.'), { code: 'QUOTA' });
   if (why === 'key') throw Object.assign(new Error('Your OpenAI key didn\'t work. Check it in Jarvis on the Mac (Settings → Model).'), { code: 'KEY' });
   throw new Error(`OpenAI could not transcribe (${r.status})`);
 }

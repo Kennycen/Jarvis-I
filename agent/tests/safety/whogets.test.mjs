@@ -102,6 +102,10 @@ assert.match(line({ outside: [] }, 'outside').text, /^The AI apps you allow can 
 assert.match(line({ outside: ['Codex', 'Cursor'] }, 'outside').text, /^Codex and Cursor can see your screen/); assert.match(text({ outside: ['Codex'] }), /Codex can see your screen/);
 
 // The built-in abilities: each service is named, and what they read for the user goes where the questions go.
+// The sound of a file they ask about: on this Mac, or where the key they gave belongs.
+assert.match(line({ pictures: 'OpenAI' }, 'pictures').text, /description.*OpenAI.*asks? .*each time/i); assert.equal(line({}, 'pictures'), undefined);
+assert.match(line({ recordings: 'this Mac' }, 'read').text, /recording.*stays on this Mac/); assert.match(line({ recordings: 'OpenAI' }, 'read').text, /recording.*goes to OpenAI/); assert.doesNotMatch(line({}, 'read').text, /recording/);
+for (const who of [/Google News/, /Bing/]) assert.match(line({}, 'web').text, who);
 for (const who of [/Open-Meteo/, /YouTube/, /Google Flights/]) assert.match(line({}, 'abilities').text, who);
 assert.match(line({}, 'abilities').text, /message.*Messages or WhatsApp/); assert.doesNotMatch(line({ computer: 'computer' }, 'abilities').text, /message/, 'only a Mac can send them');
 assert.match(line({}, 'read').text, /calendar.*files.*programs.*Google, with your question/i);

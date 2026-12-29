@@ -9,15 +9,15 @@ import path from 'node:path';
 /**
  * null when there's no helper to ask (Windows, Linux, tests).
  * @param {{ helper: string, lang?: () => string, timeout?: number }} o
- * @returns {null | ((buf: Buffer) => Promise<string>)}
+ * @returns {null | ((buf: Buffer, said?: string) => Promise<string>)}  said: the language spoken, when it's known
  */
 export function createDeviceTranscriber({ helper, lang = () => 'auto', timeout = 70_000 }) {
   if (!helper) return null;
-  return async (buf) => {
+  return async (buf, said) => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'jarvis-note-')), file = path.join(dir, 'note.wav');
     try {
       await fs.writeFile(file, buf, { mode: 0o600 });
-      const out = await new Promise((/** @type {(s: string) => void} */ res) => { execFile(helper, ['--transcribe', file, '--lang', lang()], { timeout }, (_e, stdout) => res(String(stdout))); });
+      const out = await new Promise((/** @type {(s: string) => void} */ res) => { execFile(helper, ['--transcribe', file, '--lang', said || lang()], { timeout }, (_e, stdout) => res(String(stdout))); });
       let r = null;
       try { r = JSON.parse(out.trim().split('\n').pop() || 'null'); } catch {}
       if (typeof r?.text === 'string') return r.text.trim();

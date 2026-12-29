@@ -39,6 +39,8 @@ for (const s of [mac, win, { ...mac, model: null, voice: null, geminiKey: false,
 
 // Something is missing: the row says what, and its button goes there instead of to words that would fail.
 assert.ok(by(mac, 'files').say && !by(mac, 'files').missing);
+assert.match(by(mac, 'web').say, /news/); assert.ok(by({ ...mac, actions: false }, 'make').say, 'making a PDF works with file edits switched off');
+assert.ok(!by(mac, 'transcribe').missing); assert.match(by({ ...win, geminiKey: false, openaiKey: false }, 'transcribe').missing, /key/); assert.ok(by(win, 'transcribe').say, 'a Gemini key does it there');
 const off = by({ ...mac, actions: false }, 'files');
 assert.match(off.missing, /Allow file edits/); assert.equal(off.page, 'general');
 assert.match(by({ ...mac, mode: 'guide' }, 'act').missing, /Guide/); assert.equal(by({ ...mac, mode: 'guide' }, 'act').page, 'home');

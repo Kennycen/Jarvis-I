@@ -18,12 +18,16 @@ export const FEATURES: FeatureGroup[] = [
   ] },
   { id: 'everyday', label: 'Every day', items: [
     { id: 'weather', name: 'Weather', text: 'Now and the days ahead, anywhere.', say: 'What’s the weather this weekend?' },
-    { id: 'web', name: 'Web search', text: 'It searches and tells you what it found.', say: 'What’s new in tech today?' },
+    { id: 'web', name: 'News and web search', text: 'It reads the pages and sums them up on a card.', say: 'What’s in the news today?' },
     { id: 'video', name: 'Videos and music', text: 'It finds the video on YouTube and plays it.', say: 'Play some relaxing piano music' },
     { id: 'flights', name: 'Flights', text: 'It opens the search with your dates filled in.', say: 'Find flights from New York to Lisbon in May' },
     { id: 'calendar', name: 'Your calendar', text: 'It reads it, and adds or moves events.', say: 'What’s on my calendar tomorrow?', mac: true },
     { id: 'message', name: 'Messages', text: 'It shows you the message and asks before it goes.', say: 'Message Sam that I’m running late', mac: true },
+  ] },
+  { id: 'files', label: 'Files and computer', items: [
     { id: 'files', name: 'Files', text: 'It reads PDF, Word and Excel files. On a Mac it converts them too.', say: 'Turn the PDF on my desktop into a Word file' },
+    { id: 'make', name: 'PDFs and pictures', text: 'It makes them and shows them on a card to download.', say: 'Make a PDF about today’s news', mac: true },
+    { id: 'transcribe', name: 'Recordings', text: 'It writes down what is said in a sound file or video.', say: 'Sum up the newest recording in my Downloads' },
     { id: 'settings', name: 'Mac settings', text: 'Volume, dark mode, Wi-Fi and more.', say: 'Turn on dark mode', mac: true },
     { id: 'health', name: 'Computer check-up', text: 'Battery, space, memory and what slows it down.', say: 'How is my computer doing?' },
   ] },

@@ -42,7 +42,7 @@ const list = (/** @type {string[]} */ a) => (a.length < 2 ? a.join('') : `${a.sl
  *  @typedef {{ label: string, baseUrl: string }} Server  where a local model runs */
 
 /** @param {{ model: Pick | null, others?: Pick[], serverOf?: (modelId: string) => Server | null | undefined, labels?: Record<string, string>, computer?: string, voice?: { on: boolean, online?: boolean | null, live?: string | null, watching?: boolean } | null, onlyApp?: string | null, hidden?: string[],
- *    replies?: string | null, phone?: string | null, connections?: string[], outside?: string[] | null, shared?: boolean, worker?: Pick | null, visuals?: Pick | null, lately?: boolean, camera?: boolean | null, meetings?: boolean }} o
+ *    replies?: string | null, phone?: string | null, connections?: string[], outside?: string[] | null, shared?: boolean, worker?: Pick | null, visuals?: Pick | null, lately?: boolean, camera?: boolean | null, meetings?: boolean, recordings?: string | null, pictures?: string | null }} o
  *  model: the one that answers. others: models that heavier jobs, agents and backups use. serverOf: where a local model runs.
  *  computer: 'Mac' or 'computer'. voice.online: speech goes to Apple (null: not known). voice.live: who a Live call is with.
  *  voice.watching: a call gets pictures of the screen by itself (livewatch.mjs). onlyApp: the name of Private mode's app. hidden: the names of the apps the user hid.
@@ -53,10 +53,11 @@ const list = (/** @type {string[]} */ a) => (a.length < 2 ? a.join('') : `${a.sl
  *  meetings: alerts before a meeting are on (planner/meetings.mjs).
  *  camera: whether Jarvis may use the camera; null: it can't on this computer (screen/camera.mjs).
  *  visuals: the model that makes a visual (visuals/desk.mjs).
+ *  recordings: who turns a recording the user asks about into text ('this Mac' or a service). pictures: who makes AI pictures, when a key can.
  *  shared: calls and the chat know about each other (sharedtalk.mjs).
  *  outside: other AI apps may use Jarvis; the ones allowed so far. null: switched off.
  *  @returns {{ lines: { id: string, title: string, text: string }[], text: string }} */
-export function whoGets({ model, others = [], serverOf = () => null, labels = {}, computer = 'Mac', voice = null, replies = null, phone = null, connections = [], outside = null, onlyApp = null, hidden = [], shared = false, worker = null, visuals = null, lately = false, camera = null, meetings = false }) {
+export function whoGets({ model, others = [], serverOf = () => null, labels = {}, computer = 'Mac', voice = null, replies = null, phone = null, connections = [], outside = null, onlyApp = null, hidden = [], shared = false, worker = null, visuals = null, lately = false, camera = null, meetings = false, recordings = null, pictures = null }) {
   const here = `this ${computer}`;
   /** Who receives what a model is asked; [] when it runs here. @param {Pick} m @returns {string[]} */
   const receivers = (m) => {
@@ -83,7 +84,7 @@ export function whoGets({ model, others = [], serverOf = () => null, labels = {}
     lines.push({ id: 'camera', title: 'Your camera', text: !camera ? 'It is off for me.' : onlyApp ? 'I leave it off while Private mode is on.' : `I look only when you ask: one picture${live ? `, or, in a call, a new one about once a second for ${live} until you say stop` : ''}. ${where}${copy}` });
   }
 
-  if (model || live) lines.push({ id: 'read', title: 'What I read for you', text: all.length ? `Calendar entries, files, pages and the names of running programs, when you ask about them, go to ${list(all)}, with your question.` : `Calendar entries, files, pages and the names of running programs stay on ${here}.` });
+  if (model || live) lines.push({ id: 'read', title: 'What I read for you', text: `${all.length ? `Calendar entries, files, pages and the names of running programs, when you ask about them, go to ${list(all)}, with your question.` : `Calendar entries, files, pages and the names of running programs stay on ${here}.`}${!recordings ? '' : recordings.startsWith('this ') ? ` The sound of a recording you ask about stays on ${here}; only its words go along.` : ` The sound of a recording you ask about goes to ${recordings}, to turn it into text.`}` });
 
   if (model || live) lines.push({ id: 'apps', title: 'Your apps', text: `${onlyApp ? `The title and address of what you have open in ${onlyApp}` : `The names of the apps you have, the one you're in with its title and address, and your usual browser and email app`} ${all.length ? `go to ${list(all)} with every question` : `stay on ${here}`}.${lately ? ` So does what was in front in the last 10 minutes. I keep that list in memory only, never in a file.${first.includes('Anthropic') ? ' With a Claude sign-in, Claude Code keeps a copy of our chats on this computer, with what I sent along.' : ''}` : ''}` });
 
@@ -91,6 +92,7 @@ export function whoGets({ model, others = [], serverOf = () => null, labels = {}
     const to = receivers(visuals);
     lines.push({ id: 'visuals', title: 'Visuals I make for you', text: to.length ? `What to show and any facts it needs go to ${list(to)}: never your screen, your files or our chat themselves.` : `They're made on ${here}.` });
   }
+  if (pictures) lines.push({ id: 'pictures', title: 'Pictures made by AI', text: `Only the description of the picture goes to ${pictures}, and I ask you each time. PDFs and drawings are made on ${here}.` });
   let spoken = '';
   if (voice) {
     spoken = live ? `goes to ${live} during a call` : !voice.on ? 'is off' : voice.online ? 'goes to Apple, to turn it into text' : voice.online === null ? 'may go to Apple, to turn it into text' : `stays on ${here}`;
@@ -114,7 +116,7 @@ export function whoGets({ model, others = [], serverOf = () => null, labels = {}
   const apps = !outside ? '' : outside.length ? list(outside) : 'The AI apps you allow';
   if (outside) lines.push({ id: 'outside', title: 'Other AI apps', text: `${apps} can see your screen when they ask, and ${outside.length === 1 ? 'gets' : 'get'} the results of ${outside.length === 1 ? 'its' : 'their'} tasks. They pass that on to the company behind them.` });
   lines.push({ id: 'abilities', title: computer === 'Mac' ? 'Weather, videos, flights and messages' : 'Weather, videos and flights', text: `The place you name goes to Open-Meteo, the video to YouTube, and the trip to Google Flights, when you ask for them.${computer === 'Mac' ? ' A message goes out through Messages or WhatsApp, after you say yes to it.' : ''}` });
-  lines.push({ id: 'web', title: 'What I look up on the web', text: 'Goes to the search engine and to the sites I open for you.' });
+  lines.push({ id: 'web', title: 'What I look up on the web', text: 'Goes to the search engine and to the sites I open for you. News comes from Google News and Bing: they get the topic you ask about.' });
 
   const text = [
     !model && !live ? 'Nothing leaves this computer until you connect an AI.' : all.length ? `Your questions and screen pictures go to ${list(all)}.` : `Your questions and screen pictures stay on ${here}.`,

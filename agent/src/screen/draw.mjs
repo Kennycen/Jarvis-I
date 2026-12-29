@@ -9,12 +9,12 @@ import { COUNTRIES } from './countries.mjs';
 import { placeParts } from './drawloose.mjs';
 
 export const LIMITS = { beats: 12, marks: 40, points: 200, parts3d: 40, atoms: 120, photoBytes: 800_000, iconBytes: 64_000,
-  nodes: 16, links: 24, columns: 6, rows: 12, bars: 12, labels: 8, pins: 12, shade: 40, routes: 8, steps: 10, tex: 300, vertices: 16, questions: 6, cardsShown: 4 };
+  nodes: 16, links: 24, columns: 6, rows: 12, bars: 12, labels: 8, pins: 12, shade: 40, routes: 8, steps: 10, tex: 300, vertices: 16, questions: 6, cardsShown: 4, sections: 8 };
 export const TONES = ['accent', 'teal', 'amber', 'coral', 'lilac', 'sky', 'lime', 'red', 'white'];
 // Marks on the real screen (they need a place on it), actions in apps, and cards drawn on calm space.
 export const SCREEN = ['point', 'target', 'hover', 'ring', 'frame', 'underline', 'strike', 'check', 'cross', 'connect', 'trace', 'num', 'label', 'write', 'scroll', 'spotlight', 'highlight', 'line', 'curve', 'arrow', 'circle', 'rect'];
 export const ACTIONS = ['emote', 'sfx', 'type', 'copy', 'open', 'handoff', 'button'];
-export const CARDS = ['card', 'note', 'list', 'mindmap', 'clip', 'sources', 'photo', 'graph', 'legend', 'timeline', 'molecule', 'model', 'flow', 'table', 'bars', 'map', 'math', 'geometry', 'quiz', 'ticket', 'medal', 'weather'];
+export const CARDS = ['card', 'note', 'list', 'mindmap', 'clip', 'sources', 'photo', 'graph', 'legend', 'timeline', 'molecule', 'model', 'flow', 'table', 'bars', 'map', 'math', 'geometry', 'quiz', 'ticket', 'medal', 'weather', 'file'];
 export const KINDS = [...SCREEN, ...ACTIONS, ...CARDS];
 // Drawn from a list of points (screenshot pixels) instead of one place.
 const PATHS = new Set(['trace', 'line', 'curve', 'arrow']);
@@ -44,6 +44,7 @@ const Mark = z.object({
   items: z.array(z.string().min(1).max(120)).max(12).optional(),
   branches: z.array(z.object({ text: z.string().min(1).max(60), items: z.array(z.string().min(1).max(60)).max(6).optional(), tone: z.enum(TONES).optional() })).max(8).optional(),
   sources: z.array(z.object({ name: z.string().min(1).max(40), url: z.string().max(2000) })).max(8).optional(),
+  sections: z.array(z.object({ title: z.string().min(1).max(120), text: z.string().max(500).optional(), from: z.string().max(60).optional(), url: z.string().max(2000).optional() })).max(LIMITS.sections).optional(),
   x_range: pair.optional(), y_range: pair.optional(), x_names: z.array(z.string().max(12)).min(2).max(24).optional(),
   plots: z.array(z.object({ points: z.array(pair).min(2).max(LIMITS.points), tone: z.enum(TONES).optional(), label: z.string().max(30).optional() })).max(4).optional(),
   dots: z.array(z.object({ x: num, y: num, label: z.string().max(30).optional() })).max(12).optional(),
@@ -137,7 +138,10 @@ export function checkDraw(args) {
       if (m.kind === 'copy') need(m.text, 'text');
       if (m.kind === 'open') need(m.url, 'url');
       if (m.kind === 'button') { need(m.text && m.text.length <= 40, 'text (under 40 characters)'); need(m.action, 'action ({do: ask|open|copy, value})'); }
-      if (m.kind === 'card') need(m.text || m.heading, 'text or heading');
+      if (m.kind === 'card') {
+        need(m.text || m.heading || m.sections?.length, 'text, heading or sections');
+        m.sections?.forEach((s, k) => { if (s.url && !/^https?:\/\//i.test(s.url)) out.push(`${where} section ${k + 1}: url must be a web page (https://…).`); });
+      }
       if (m.kind === 'note') need(m.text, 'text');
       if (m.kind === 'list') need(m.items?.length, 'items');
       if (m.kind === 'clip') need(m.title && m.text, 'title and text');
@@ -186,6 +190,8 @@ const CHECKS = {
   },
   // Drawn by the weather ability from the forecast itself. Its data isn't in the schema, so one the model writes has none.
   weather: (m) => (m.now && m.hours && m.days ? [] : ['a forecast is only drawn by the weather tool: call that instead.']),
+  // A file make_file made: what the card says about it isn't in the schema either.
+  file: (m) => (m.name && m.about ? [] : ['the card of a file is only drawn by make_file: call that instead (kind: earlier shows one made before).']),
   flow: (m) => checkFlow(m),
   table(m) {
     const cols = m.columns?.length ?? 0, out = [];
@@ -428,7 +434,7 @@ export function createParts() {
       for (const b of beats) for (const m of b.marks) {
         if (SILENT.has(m.kind)) continue;
         m.part = `p${++n}`;
-        all.set(m.part, { kind: m.kind, desc: partDesc(m), screen: SCREEN.includes(m.kind) || m.kind === 'type' || (m.kind === 'button' && !!m.at) });
+        all.set(m.part, { kind: m.kind, desc: partDesc(m), screen: SCREEN.includes(m.kind) || m.kind === 'type' || (m.kind === 'button' && !!m.at), ...(m.kind === 'file' ? { file: String(m.name ?? '') } : {}) });
         ids.push(m.part);
       }
       return ids;

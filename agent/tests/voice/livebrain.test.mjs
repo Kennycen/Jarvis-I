@@ -59,7 +59,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'livebrain-'));
   assert.equal(decls.find((d) => d.name === 'read_file').behavior, 'BLOCKING', 'said out loud: on gemini-3.8-live not saying it means NON_BLOCKING');
   JSON.stringify(decls); // plain data, sendable as is
   assert.ok(SLOW_TOOLS.has('take_screenshot'));
-  for (const n of ['send_message', 'calendar', 'work_on_file', 'computer_health', 'weather', 'youtube']) assert.equal(decls.find((d) => d.name === n).behavior, 'NON_BLOCKING', `${n} can take a while: the call goes on`);
+  for (const n of ['send_message', 'calendar', 'work_on_file', 'computer_health', 'weather', 'youtube', 'news', 'research', 'make_file']) assert.equal(decls.find((d) => d.name === n).behavior, 'NON_BLOCKING', `${n} can take a while: the call goes on`);
 }
 
 { // The call opens with Jarvis's own context plus the spoken-reply guidance, and with every tool declared.

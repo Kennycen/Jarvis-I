@@ -41,7 +41,9 @@ assert.ok(!jobKinds('what is an agent?').includes('agents'));
 assert.equal(kindOfTool('run_command'), 'code');
 assert.equal(kindOfTool('act_in_app'), 'computer');
 assert.equal(kindOfTool('show_visual'), 'draw');
-assert.equal(kindOfTool('web_search'), 'web');
+assert.equal(kindOfTool('web_search'), 'web'); assert.equal(kindOfTool('news'), 'web'); assert.equal(kindOfTool('research'), 'web');
+for (const t of ["what's the news", 'summarize the news for me', 'any headlines this morning?', 'do some research on heat pumps', 'research the best standing desk']) assert.deepEqual(kinds(t), ['web'], t);
+assert.deepEqual(kinds('I have good news'), [], 'their own news is no search');
 assert.equal(kindOfTool('remember_commitment'), null);
 
 // 'provider:model' specs (model ids may hold colons)

@@ -34,6 +34,8 @@ export const JOB_PATTERNS = {
   web: [
     /\b(search the (web|internet)|search online|look (it|this|that) up|google (it|this|that|for)|browse the web|find out online)\b/i,
     /\b(latest|current|today'?s|recent|newest)\b[^.?!]{0,30}\b(news|price|prices|version|release|score|scores|update|updates)\b/i,
+    /\b(?:the|any|today'?s|top|world|tech|sports?|business|local|breaking)\s+news\b|\b(?:top|main|today'?s|any|latest) headlines\b|\bin the news\b/i,
+    /^(?:please |can you |could you )?research\b|\bdo (?:some|a bit of|more) research\b/i,
     /\b(research|compare)\b[^.?!]{0,60}\b(online|web|prices?|reviews?|options|sources|articles?|products?)\b/i,
   ],
 };
@@ -57,7 +59,7 @@ export function jobKinds(text, { agentCheck = wantsAgent } = {}) {
 const TOOL_KIND = {
   act_in_app: 'computer', read_window: 'computer', list_windows: 'computer', take_screenshot: 'computer',
   write_file: 'code', run_command: 'code',
-  send_agent: 'agents', draw: 'draw', show_visual: 'draw', web_search: 'web', web_fetch: 'web',
+  send_agent: 'agents', draw: 'draw', show_visual: 'draw', web_search: 'web', web_fetch: 'web', news: 'web', research: 'web', make_file: 'draw',
 };
 export const kindOfTool = (name) => TOOL_KIND[name] ?? null;
 

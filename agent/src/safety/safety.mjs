@@ -156,6 +156,16 @@ export function checkWrite(p, home, { exists = false, own = null, readOnly = [] 
   return { ...verdict(SAFE), path: abs };
 }
 
+/** A file Jarvis makes itself (make_file), also when file edits are switched off: only a new document or picture, right in its own
+ *  folder. The user gets a copy by clicking Download. @param {string} p @param {string} dir @param {{ exists?: boolean }} [o] */
+export function checkMade(p, dir, { exists = false } = {}) {
+  const abs = slash(path.resolve(dir, String(p))), own = slash(path.resolve(dir));
+  const fine = path.isAbsolute(String(p)) && path.posix.dirname(abs) === own && /^[^.].*\.(pdf|png|jpg)$/i.test(path.posix.basename(abs));
+  if (!fine) return { ...verdict(BLOCK, 'I only put new PDFs and pictures in my own Files folder.'), path: abs };
+  if (exists) return { ...verdict(BLOCK, `There is already a file called ${path.posix.basename(abs)}, and I never write over one here.`), path: abs };
+  return { ...verdict(SAFE), path: abs };
+}
+
 // ---------- shell commands ----------
 
 // Split into simple commands on ; && || | & and newlines, outside quotes. Returns null if quoting is unbalanced.

@@ -1,6 +1,6 @@
 // The safety rules: what runs on its own, what needs a yes, what never runs. Run: npm test
 import assert from 'node:assert/strict';
-import { ASK, BLOCK, SAFE, checkDrawAction, checkLink, checkOpen, checkRead, checkUrl, checkWrite, classifyCommand, isPrivateAddress, isYes, splitCommand } from '../../src/safety/safety.mjs';
+import { ASK, BLOCK, SAFE, checkDrawAction, checkLink, checkMade, checkOpen, checkRead, checkUrl, checkWrite, classifyCommand, isPrivateAddress, isYes, splitCommand } from '../../src/safety/safety.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import nodePath from 'node:path';
@@ -70,6 +70,13 @@ cases('write', (p) => checkWrite(p, HOME), [
   ['~/.gitconfig', BLOCK], ['~/projects/app/.env', BLOCK], ['~/../../etc/passwd', BLOCK], ['~/Library/Preferences/com.apple.x.plist', BLOCK],
 ]);
 assert.equal(checkWrite('~/notes.txt', HOME, { exists: true }).level, ASK, 'overwriting an existing file asks first');
+// The files Jarvis makes (make_file): with file edits switched off too, so only a new document or picture right in its own folder.
+{
+  const own = '/Users/x/Jarvis/Files', made = (p, o) => checkMade(p, own, o).level;
+  for (const n of ['News.pdf', 'Poster (2).png', 'fox.jpg']) assert.equal(made(`${own}/${n}`), SAFE, n);
+  assert.equal(made(`${own}/News.pdf`, { exists: true }), BLOCK, 'never over another file');
+  for (const p of [`${own}/run.command`, `${own}/a.html`, `${own}/a.svg`, `${own}/.zshrc`, `${own}/.pdf`, `${own}/sub/a.pdf`, `${own}/../Data/a.pdf`, `${own}/../../.ssh/a.pdf`, '/Users/x/Downloads/a.pdf', '/Users/x/Jarvis/Files2/a.pdf', 'a.pdf', '']) assert.equal(made(p), BLOCK, p);
+}
 
 cases('open', (t) => checkOpen(t, HOME), [
   ['https://skool.com', SAFE], ['http://example.com', SAFE], ['mailto:me@x.com', SAFE], ['Safari', SAFE], ['Final Cut Pro', SAFE],
