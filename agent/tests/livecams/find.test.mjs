@@ -2,7 +2,8 @@
 // used from a search or a channel's feed. Run: npm test -- livecams/find
 import assert from 'node:assert/strict';
 import { CAMS, KINDS } from '../../src/livecams/list.mjs';
-import { dark, feedCams, idsIn, linkId, looksLive, matching, mixed, nameOf } from '../../src/livecams/find.mjs';
+import { OPERATORS } from '../../src/livecams/channels.mjs';
+import { dark, feedCams, idsIn, linkId, looksLive, matching, mixed, nameOf, nearby, theirs } from '../../src/livecams/find.mjs';
 
 // The list: every camera has what the window shows, once.
 assert.ok(CAMS.length >= 30, `${CAMS.length} cameras`); assert.equal(new Set(CAMS.map((c) => c.id)).size, CAMS.length, 'none twice');
@@ -36,6 +37,15 @@ assert.deepEqual(names(matching(all, { kind: 'beach' })), [B.id, D.id]);
 assert.equal(linkId('https://www.youtube.com/watch?v=dfVK7ld38Ys'), 'dfVK7ld38Ys'); assert.equal(linkId('https://evil.example/watch?v=dfVK7ld38Ys'), null);
 const found = idsIn('1. [Kyoto](https://www.youtube.com/watch?v=dfVK7ld38Ys)\n2. [x](https://www.youtube.com/live/nviU2HYj-Jc?si=1) [y](https://youtu.be/dfVK7ld38Ys) https://evil.example/watch?v=xxxxxxxxxxx\n[c](https://www.youtube.com/channel/UCMpn1qLudF-zb4M4bqxLIbw/live)');
 assert.deepEqual(found, { videos: ['dfVK7ld38Ys', 'nviU2HYj-Jc'], channels: ['UCMpn1qLudF-zb4M4bqxLIbw'] });
+assert.deepEqual(idsIn('[a](https://www.youtube.com/playlist?list=PLZW-4VlpeOpqKsakdS6I1Si6C2Bw9aPa7) https://evil.example/?list=PLZW-4VlpeOpqKsakdS6I1Si6C2Bw9aPa7').channels, ['PLZW-4VlpeOpqKsakdS6I1Si6C2Bw9aPa7']);
+{ // The nearest instead, and whose stream is of the place.
+  const near = (w) => { const n = nearby(CAMS, w); return [n.city.length, new Set(n.country.map((c) => c.country))]; };
+  assert.deepEqual(near({ place: 'Amsterdam', country: 'Netherlands' }), [0, new Set(['Netherlands'])]); assert.deepEqual(near({ place: 'Atlantis' }), [0, new Set()]);
+  const t = nearby(CAMS, { place: 'Times Square', country: 'United States' }); assert.ok(t.city.length >= 3 && t.city.every((c) => c.place === 'New York' && c.name !== 'Times Square')); assert.ok(!t.country.some((c) => c.place === 'New York'));
+  assert.ok(nearby(CAMS, { place: 'Paris', country: 'United States' }).city.length === 0, 'the one in Texas');
+  assert.ok(theirs('Live: Times Square in 4K', { channel: '', name: '' }, { place: 'Times Square, New York' })); assert.ok(!theirs('Live: Herald Square', { channel: '', name: '' }, { place: 'Times Square' })); assert.ok(theirs('Webcam Albi', { channel: '', name: '', country: 'France' }, { country: 'France' }));
+}
+for (const op of OPERATORS) assert.match(op.channel, /^UC[\w-]{22}$/); assert.equal(new Set(OPERATORS.map((o) => o.channel)).size, OPERATORS.length);
 const kyoto = { place: 'Kyoto', country: 'Japan' };
 for (const t of ['Kyoto Live Cam 24/7', '🔴 LIVE: Kyoto station, Japan', '京都 ライブカメラ']) assert.ok(looksLive(t, kyoto), t);
 for (const t of ['Kyoto walking tour 4K', 'Osaka live cam 24/7', 'Kyoto live music radio 24/7', 'BREAKING NEWS live Kyoto', 'Kyoto live cam (archive)', 'Kyoto timelapse cam', '']) assert.ok(!looksLive(t, kyoto), t);

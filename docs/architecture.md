@@ -46,7 +46,8 @@ checks that nothing overlaps or is cut off. What's wrong goes back to the AI onc
 `visual.rs` owns the window and closes one that stops answering. `node agent/bench/visuals.mjs` tries ten questions and saves pictures.
 
 **Live cameras (`agent/src/livecams`, `apps/desktop/ui/cams`).** "Show me live footage around the world" calls `world_cameras`. `desk.mjs` picks cameras from the
-built-in list (`list.mjs`) and the ones that worked before; for a place with none it reads the channels' feeds and searches YouTube. The window gets more cameras
+built-in list (`list.mjs`) and the ones that worked before; for a place with none it asks the operators of cameras what they have live
+(`channels.mjs`), searches YouTube, and at last shows the nearest one instead and says so. The window gets more cameras
 than it shows, tries them, and tells the agent which play. Each plays in YouTube's own player, in a small page the agent serves on this computer (`player.mjs`).
 `cams.rs` owns the window and lets it go nowhere but there. Nothing is drawn over the players, and none is smaller than 200 by 200: YouTube's rules.
 

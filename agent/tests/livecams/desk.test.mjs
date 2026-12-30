@@ -12,11 +12,11 @@ const id = (s) => s.padEnd(11, '0'), cam = (s, place, country, more = {}) => ({ 
 const LIST = [cam('tok', 'Tokyo', 'Japan'), cam('ven', 'Venice', 'Italy'), cam('nyc', 'New York', 'United States'), cam('nam', 'Etosha', 'Namibia', { kind: 'animals' }), cam('syd', 'Sydney', 'Australia'), cam('par', 'Paris', 'France')];
 
 /** A desk with a window in which the cameras in `dead` don't play. */
-function start({ dead = {}, results = '', titles = {}, feeds = {}, cams = LIST, file = path.join(dir, `${files++}.json`), auto = true, now = () => 1e12 } = {}) {
+function start({ dead = {}, results = '', titles = {}, feeds = {}, cams = LIST, operators = [], file = path.join(dir, `${files++}.json`), auto = true, now = () => 1e12 } = {}) {
   const sent = [], asked = [], links = [];
   let run = null;
   const desk = createCamsDesk({
-    cams, file, now, random: () => 0.3, waitMs: 400, player: async () => 'http://127.0.0.1:1/x/', open: (u) => links.push(u),
+    cams, file, now, random: () => 0.3, waitMs: 400, operators, player: async () => 'http://127.0.0.1:1/x/', open: (u) => links.push(u),
     search: async (q) => { asked.push(q); if (results instanceof Error) throw results; return results; },
     title: async (v) => titles[v] ?? null, feed: async (c) => feeds[c] ?? '',
     send: (m) => {
@@ -59,7 +59,7 @@ function start({ dead = {}, results = '', titles = {}, feeds = {}, cams = LIST, 
   assert.ok(r.ok); assert.deepEqual(r.up, [{ id: id('kyo'), name: 'Kyoto Live Cam 24/7', place: 'Kyoto', country: 'Japan', kind: '', found: true }]);
   assert.match(t.asked[0], /Kyoto.*Japan.*live/i); assert.deepEqual(t.tried(), [id('kyo')]);
   await saved(); const next = start({ file: t.file }); const r2 = await next.desk.run({ place: 'Kyoto' }); assert.ok(r2.ok); assert.equal(next.asked.length, 0, 'known now');
-  const gone = start({ file: t.file, dead: { [id('kyo')]: 'recording' } }); assert.equal((await gone.desk.run({ place: 'Kyoto' })).ok, false);
+  const gone = start({ file: t.file, dead: { [id('kyo')]: 'recording' } }); assert.equal((await gone.desk.run({ place: 'Kyoto' })).instead, 'country');
   await saved(); const after = start({ file: t.file }); await after.desk.run({ place: 'Kyoto' }); assert.ok(!after.tried().includes(id('kyo')), 'forgotten when it is only a recording');
 }
 { // The camera got a new address: its channel's feed has it.
@@ -67,12 +67,36 @@ function start({ dead = {}, results = '', titles = {}, feeds = {}, cams = LIST, 
   const t = start({ cams, dead: { [id('old')]: 'recording' }, feeds: { [ch]: `<entry><yt:videoId>${id('new')}</yt:videoId><title>LIVE Oslo cam</title></entry>` }, titles: { [id('new')]: 'LIVE Oslo cam' } });
   const r = await t.desk.run({ place: 'Oslo' }); assert.ok(r.ok); assert.equal(r.up[0].id, id('new'));
 }
-{ // Nothing: the window goes, and it says what there is near it.
+{ // Nothing of that place: another one of the country, and it says so. Nothing there either: the window goes.
   const t = start({ results: 'No search results' }), r = await t.desk.run({ place: 'Atlantis', country: 'Italy' });
-  assert.deepEqual(r, { ok: false, why: 'none', near: ['ven cam (Venice)'] }); assert.equal(t.sent.at(-1).do, 'close');
+  assert.ok(r.ok); assert.equal(r.up[0].id, id('ven')); assert.equal(r.instead, 'country');
+  const far = start(), none = await far.desk.run({ place: 'Atlantis', country: 'Greece' }); assert.equal(none.why, 'none'); assert.ok(none.near.includes('Italy') && none.near.includes('Japan'), 'where there are cameras'); assert.equal(far.sent.at(-1).do, 'close');
   assert.equal((await start({ results: new Error('no engine') }).desk.run({ place: 'Atlantis' })).why, 'none');
   const net = start({ dead: Object.fromEntries(LIST.map((c) => [c.id, 'net'])) }); assert.equal((await net.desk.run({})).why, 'net');
   assert.ok(!fs.existsSync(net.file), 'no internet says nothing about the cameras');
+}
+{ // What the operators of cameras have live now comes before a search. Only titles that name the place, unless all of the operator's are there.
+  const far = `UC${'f'.repeat(22)}`, city = `UC${'c'.repeat(22)}`, abroad = `UC${'a'.repeat(22)}`, entry = (s, title) => `<entry><yt:videoId>${id(s)}</yt:videoId><title>${title}</title></entry>`;
+  const operators = [{ channel: far, name: 'World' }, { channel: city, name: 'City', place: 'Rotterdam', country: 'Netherlands' }, { channel: abroad, name: 'Abroad', country: 'Spain' }];
+  const feeds = { [far]: entry('dub', 'Live cam Dublin, Ireland') + entry('gal', 'Live cam Galway'), [city]: entry('hof', 'Live Stream - Hofplein'), [abroad]: entry('no', 'Dublin live cam') };
+  const titles = { [id('dub')]: 'Live cam Dublin, Ireland', [id('hof')]: 'Live Stream - Hofplein', [id('gal')]: 'Live cam Galway', [id('no')]: 'Dublin live cam' };
+  let t = start({ operators, feeds, titles }), r = await t.desk.run({ place: 'Dublin', country: 'Ireland' }); assert.ok(r.ok); assert.deepEqual(t.tried(), [id('dub')]); assert.equal(t.asked.length, 0); assert.equal(r.instead, undefined);
+  t = start({ operators, feeds, titles }); r = await t.desk.run({ place: 'Rotterdam', country: 'Holland' }); assert.ok(r.ok); assert.equal(r.up[0].name, 'Hofplein'); assert.equal(r.up[0].place, 'Rotterdam');
+}
+{ // Another one of a sight that has only one: the others of its city, without a search, then around again. Never the one that is up.
+  const cams = [cam('tsq', 'New York', 'United States', { name: 'Times Square' }), cam('her', 'New York', 'United States', { name: 'Herald Square' }), cam('bro', 'New York', 'United States', { name: 'Brooklyn Bridge' }), cam('chi', 'Chicago', 'United States')];
+  const t = start({ cams }), first = await t.desk.run({ place: 'Times Square', country: 'United States' }); assert.equal(first.up[0].id, id('tsq')); assert.equal(first.instead, undefined);
+  const got = []; for (let i = 0; i < 4; i++) { const r = await t.desk.another(); assert.ok(r.ok); got.push(r.up[0].id); if (i < 2) assert.equal(r.instead, 'city'); }
+  assert.deepEqual(got.slice(0, 2).sort(), [id('bro'), id('her')]); assert.equal(got[2], id('tsq')); assert.notEqual(got[3], got[2]); assert.equal(t.asked.length, 0);
+  const park = await start({ cams }).desk.run({ place: 'Central Park, New York', country: 'United States' }); assert.equal(park.instead, 'city'); assert.equal(park.up[0].place, 'New York');
+}
+{ // A place without one: the search isn't made again the same day. One that failed says nothing about the place.
+  const t = start({ results: 'No search results' }); await t.desk.run({ place: 'Milan', country: 'Italy' }); await t.desk.run({ place: 'milan', country: 'Italy' }); assert.equal(t.asked.length, 1);
+  await saved(); const next = start({ file: t.file }); assert.equal((await next.desk.run({ place: 'Milan', country: 'Italy' })).instead, 'country'); assert.equal(next.asked.length, 0);
+  const later = start({ file: t.file, now: () => 1e12 + 2 * 864e5 }); await later.desk.run({ place: 'Milan', country: 'Italy' }); assert.equal(later.asked.length, 1);
+  const ended = start({ results: `[a](https://youtu.be/${id('was')})`, titles: { [id('was')]: 'Milan live cam' }, dead: { [id('was')]: 'recording' } }); // it found one, but that has ended
+  assert.equal((await ended.desk.run({ place: 'Milan', country: 'Italy' })).instead, 'country'); await ended.desk.run({ place: 'Milan', country: 'Italy' }); assert.equal(ended.asked.length, 1);
+  const off = start({ results: new Error('no engine') }); await off.desk.run({ place: 'Milan', country: 'Italy' }); await off.desk.run({ place: 'Milan', country: 'Italy' }); assert.equal(off.asked.length, 2);
 }
 { // Links they gave: only YouTube's.
   const t = start({ titles: { [id('mine')]: 'My street' } }), r = await t.desk.run({ links: [`https://youtu.be/${id('mine')}`, 'https://evil.example/x'] });

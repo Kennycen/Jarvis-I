@@ -3,7 +3,7 @@
 // Everything here is plain text work; desk.mjs does the asking.
 import { parseVideo } from '../skills/builtin/youtube.mjs';
 
-/** @typedef {import('./list.mjs').Cam} Cam
+/** @typedef {import('./list.mjs').Cam} Cam @typedef {import('./channels.mjs').Operator} Operator
  *  @typedef {{ place?: string, country?: string, kind?: string }} Wanted */
 
 const plain = (/** @type {unknown} */ s) => String(s ?? '').normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase();
@@ -32,6 +32,25 @@ export function matching(cams, { place, country, kind }) {
   }).sort((x, y) => y.score - x.score).map((x) => x.c);
 }
 
+/** What there is instead of a place without a camera (or without another one): others in its city, and others in its country. @param {Cam[]} cams @param {Wanted} w @returns {{ city: Cam[], country: Cam[] }} */
+export function nearby(cams, { place, country, kind }) {
+  const same = new Set(matching(cams, { place, country, kind })), here = matching(cams, { place, country }), town = (/** @type {Cam} */ c) => words(c.place.split(',')[0]), said = words(place);
+  const towns = new Set(place && land(place) !== land(here[0]?.country) ? here.map((c) => town(c).join(' ')).filter(Boolean) : []), lands = new Set([...here.map((c) => c.country), country, place].map(land).filter(Boolean));
+  const left = cams.filter((c) => !same.has(c) && (!country || land(c.country) === land(country)));
+  const city = left.filter((c) => { const t = town(c); return t.length > 0 && (towns.has(t.join(' ')) || hasAll(t, said)); });
+  return { city, country: left.filter((c) => !city.includes(c) && lands.has(land(c.country))) };
+}
+
+/** Whether someone who runs cameras may have one in that country. @param {Operator} op @param {Wanted} w */
+export const mayHave = (op, { country }) => !op.country || !country || land(op.country) === land(country);
+
+/** Whether a stream of someone who runs cameras is of that place, by its title. All the words must be there, unless all their cameras are in that place. @param {string} title @param {Operator} op @param {Wanted} w */
+export function theirs(title, op, { place, country }) {
+  if (!mayHave(op, { country })) return false;
+  if (op.country && land(op.country) === land(place || country)) return true;
+  return hasAll(telling(String(place || country).split(',')[0]), words(`${title} ${op.place ?? ''}`));
+}
+
 /** Whether there is little to see now: a beach or a landscape at night. A city has its lights, and animals come to drink. @param {Cam} c @param {number} at */
 export function dark({ kind, tz, night }, at) {
   if (night || !tz || (kind !== 'beach' && kind !== 'nature')) return false;
@@ -57,13 +76,14 @@ export function mixed(cams, rnd, at) {
 /** The video a link is of, or null when it isn't one on YouTube. @param {unknown} link */
 export const linkId = (link) => parseVideo(String(link ?? ''))?.id ?? null;
 
-/** The YouTube videos and channels named in what a search found. @param {string} text */
+/** The YouTube videos named in what a search found, and the channels and playlists. @param {string} text */
 export function idsIn(text) {
   /** @type {string[]} */
   const links = String(text).match(/https?:\/\/[^\s)\]>"']+/g) ?? [];
   const videos = links.map(linkId).filter((v) => v !== null);
   const channels = links.map((l) => /^https?:\/\/(?:www\.|m\.)?youtube\.com\/channel\/(UC[\w-]{22})(?:[/?#]|$)/.exec(l)?.[1] ?? '').filter(Boolean);
-  return { videos: [...new Set(videos)], channels: [...new Set(channels)] };
+  const lists = links.map((l) => /^https?:\/\/(?:www\.|m\.)?youtube\.com\/[^#]*[?&]list=(PL[\w-]{10,60})/.exec(l)?.[1] ?? '').filter(Boolean);
+  return { videos: [...new Set(videos)], channels: [...new Set([...channels, ...lists])] };
 }
 
 const LIVE = /\blive\b|\bcams?\b|\bcamera\b|webcam|livestream|en vivo|ao vivo|en direct|dal vivo|na żywo|canlı|прям|онлайн|ライブ|生配信|實況|即時|直播|실시간|라이브|مباشر/i;
@@ -79,7 +99,7 @@ export function looksLive(title, { place, country }) {
 /** A short name out of a title. @param {string} title */
 export function nameOf(title) {
   const parts = String(title).replace(/[\p{Cc}\p{Cf}]+/gu, ' ').replace(/\p{Extended_Pictographic}|\p{Regional_Indicator}|\uFE0F/gu, ' ').split(/[|｜【】[\]•·–—]+|\s-\s/).map((p) => p.replace(/\s+/g, ' ').trim().replace(/^[:,\-\s]+|[:,\-\s]+$/g, ''));
-  const name = parts.find((p) => /[\p{L}\p{N}]/u.test(p) && !/^(?:live|ライブ|24\/7 live|live now)$/i.test(p)) ?? 'Live camera';
+  const name = parts.find((p) => /[\p{L}\p{N}]/u.test(p) && !/^(?:live|ライブ|24\/7 live|live now|live ?stream|live ?cam|live webcam|webcam)$/i.test(p)) ?? 'Live camera';
   return name.length <= 60 ? name : `${name.slice(0, 59).trimEnd()}…`;
 }
 
