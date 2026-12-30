@@ -9,8 +9,8 @@ a log entry at the top of the log, and correct anything that is no longer true. 
 [Freefall](https://github.com/walidboulanouar/freefall) into this app. Later it must install like any normal program on
 Mac, Windows and Linux, for people who aren't technical.
 
-**Branch:** `main`, in the public repo (`Kennycen/Jarvis-I`). It is the only branch: everything else was
-merged, and the old branches were deleted on 26 December 2026. A test build makes its own `build/...` branch ([how](publishing.md#try-the-windows-version)).
+**Branch:** `main`, in the public repo (`Kennycen/Jarvis-I`). The live cameras (7n) wait on
+`feat/live-cameras`; everything else was merged, and the old branches were deleted on 26 December 2026. A test build makes its own `build/...` branch ([how](publishing.md#try-the-windows-version)).
 
 | Phase | What | State |
 |---|---|---|
@@ -34,6 +34,7 @@ merged, and the old branches were deleted on 26 December 2026. A test build make
 | 7k | News, research, reading any file and making files | built, tested and installed on the owner's Mac (29 December); tried with real news, pages, a recording, a PDF and drawings, not yet by the owner. No real AI picture was made (it costs money) |
 | 7l | Answers as long as the question needs, and the films' manner | built, all checks pass (29 December). Compared before and after with a real AI, installed on the owner's Mac and merged; the owner hasn't said yet how it does |
 | 7m | The phone app | built, installed and merged (29 December); the owner uses it on an iPhone and says it works: the look, chats, live screen, working the Mac by hand, start and turn off, hands-free, the voice, photos and files ([design](superpowers/specs/2026-12-29-phone-app-design.md), [plan](superpowers/plans/2026-12-29-phone-connect.md)). Tested in Chrome and against the real agent |
+| 7n | Live cameras of the world | built and installed on the owner's Mac (29 December), on branch `feat/live-cameras`, not merged: tried in the real window with real cameras, not yet by the owner or with a real AI asking. The Windows window is untested |
 | 8 | Website, installers, licence check and the first download | the website is live and 0.3.0 is published. Automatic updates (0.3.1) are merged and tried on a Mac and on GitHub's Windows PC. 0.3.1 is published (26 December). 0.3.2, the first real update for people who have it, has the Gemini and Windows fixes of 27 December: published, the latest release on GitHub. Windows users need it: the voice download of 0.3.1 is broken. The open points of the licence check are listed there |
 
 The plans and designs of finished work, and the older log, are in git history. To read them: `git log --stat -- docs`, then `git show <commit>^:<file>`.
@@ -222,6 +223,16 @@ scripts/check.sh
 ## Log
 
 Only the newest work. Older entries were taken out on 26 December 2026 and are in git history: `git show eef1c49:docs/HANDOFF.md`.
+
+### 2026-12-29: Live cameras of the world
+
+- **The owner asked for it** after seeing FatihMakes do it, "for fun": "show me live footage around the world" puts up four cameras from different countries, a place gives one of that place. A built-in list plus a search. Their code has no such thing, so all of it is ours.
+- **How:** the tool `world_cameras` → `livecams/desk.mjs` picks → the window (`cams.rs`, `ui/cams`) tries them and puts the next in the place of a dead one. See [architecture](architecture.md). No key, no account.
+- **YouTube's player only runs in a page with a web address** (error 153 from the app's own pages), so the agent serves a tiny one on 127.0.0.1 with a random code in its address.
+- **Two faults of YouTube's player, both measured and handled:** one start in four hangs, and a fresh player frees most of them (`cams.js`, 3.5 s); and now and then a "live" stream starts 12 hours ago (`player.mjs` reads when the picture was taken and jumps to now). Without the second check the window says LIVE over yesterday's picture.
+- **The list** (`list.mjs`, 54 cameras, 31 countries): each was played, and looked at by eye. Only cameras their owners put on YouTube for everyone. Left out: one that shows night at 8 in the morning, one with an "offline" sign, California's traffic cameras (their terms weren't checked). `node agent/bench/livecams.mjs` finds the ones that are gone.
+- **The search is the weak part.** On a Claude sign-in it goes through Claude's search, kept to YouTube. For other AIs it uses the free engines, and those refused this computer after many tries in a row, so that way was only tried with ready-made results.
+- **Not done:** cameras that aren't on YouTube, the phone (it says to use the computer), and Windows (the window should work in WebView2, nobody has looked).
 
 ### 2026-12-29: The phone app, connected to the Mac
 

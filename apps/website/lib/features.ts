@@ -20,6 +20,7 @@ export const FEATURES: FeatureGroup[] = [
     { id: 'weather', name: 'Weather', text: 'Now and the days ahead, anywhere.', say: 'What’s the weather this weekend?' },
     { id: 'web', name: 'News and web search', text: 'It reads the pages and sums them up on a card.', say: 'What’s in the news today?' },
     { id: 'video', name: 'Videos and music', text: 'It finds the video on YouTube and plays it.', say: 'Play some relaxing piano music' },
+    { id: 'livecams', name: 'Live cameras of the world', text: 'Four from different countries, or one of the place you name.', say: 'Show me live footage around the world' },
     { id: 'flights', name: 'Flights', text: 'It opens the search with your dates filled in.', say: 'Find flights from New York to Lisbon in May' },
     { id: 'calendar', name: 'Your calendar', text: 'It reads it, and adds or moves events.', say: 'What’s on my calendar tomorrow?', mac: true },
     { id: 'message', name: 'Messages', text: 'It shows you the message and asks before it goes.', say: 'Message Sam that I’m running late', mac: true },

@@ -266,7 +266,7 @@ for (const { skipAllow, answer, runs, asks } of [
 }
 
 { // A visual takes long, but in a call it answers at once, so it's a quick one here; typed or spoken in Classic it isn't.
-  const [d] = liveDeclarations([{ name: 'show_visual', description: 'x', parameters: z.object({}) }]).flatMap((g) => g.functionDeclarations); assert.equal(d.behavior, 'BLOCKING');
+  for (const name of ['show_visual', 'world_cameras']) { const [d] = liveDeclarations([{ name, description: 'x', parameters: z.object({}) }]).flatMap((g) => g.functionDeclarations); assert.equal(d.behavior, 'BLOCKING', name); }
 }
 { // A slow call (NON_BLOCKING) never holds back a quick one's answer: Gemini waits on the quick one, so she'd go silent
   // for as long as act_in_app sits on an Allow prompt. And a call they cut off, whose tool ignores the abort, holds

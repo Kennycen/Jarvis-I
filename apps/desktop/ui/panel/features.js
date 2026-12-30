@@ -32,6 +32,7 @@
         ask({ id: 'weather', name: 'Weather', text: 'Now and the days ahead, anywhere.', say: "What's the weather this weekend?", words: 'rain forecast temperature' }),
         ask({ id: 'web', name: 'Look things up', text: 'The news, or a longer question: I read the pages and sum them up on a card.', say: "What's in the news today?", words: 'search web news headlines internet research' }),
         ask({ id: 'video', name: 'Find a video', text: 'I find it on YouTube and play it.', say: 'Play some relaxing piano music', words: 'youtube music watch song' }),
+        ask({ id: 'livecams', name: 'Watch the world live', text: 'I put up live cameras from other countries, or one of the place you name.', say: 'Show me live footage around the world', words: 'camera webcam cams travel city beach animals space footage stream' }),
         ask({ id: 'flights', name: 'Look up flights', text: 'I open the search with your dates filled in.', say: 'Find flights from New York to Lisbon in May', words: 'travel plane ticket trip' }),
         mac ? ask({ id: 'calendar', name: 'Your calendar', text: 'I read it, and add or move events.', say: "What's on my calendar tomorrow?", words: 'event meeting appointment schedule' }) : null,
         mac ? ask({ id: 'message', name: 'Send a message', text: 'I always show it and ask you before it goes.', say: "Message Sam that I'm running late", words: 'text chat whatsapp imessage email write' }) : null,

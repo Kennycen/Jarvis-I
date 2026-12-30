@@ -63,7 +63,7 @@ export function cameraTool({ may, confirm, shoot, show, call }) {
 }
 
 // Tools whose answer can carry words somebody else wrote.
-const OUTSIDE = new Set(['web_search', 'web_fetch', 'read_window', 'take_screenshot', 'act_in_app', 'read_file', 'search_files', 'run_command', 'use_connection', 'connection_tools', 'use_skill', 'agent_report', 'calendar', 'work_on_file', 'youtube', 'news', 'research']);
+const OUTSIDE = new Set(['web_search', 'web_fetch', 'read_window', 'take_screenshot', 'act_in_app', 'read_file', 'search_files', 'run_command', 'use_connection', 'connection_tools', 'use_skill', 'agent_report', 'calendar', 'work_on_file', 'youtube', 'world_cameras', 'news', 'research']);
 /** Whether something from outside was read in this request: then a page could be what asked for the camera. Wraps the tools.
  *  @param {{ name: string, execute?: any }[]} tools @param {() => number} request @returns {() => boolean} */
 export function outsideWatch(tools, request) {
