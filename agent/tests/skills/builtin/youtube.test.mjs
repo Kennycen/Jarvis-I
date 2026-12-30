@@ -46,36 +46,60 @@ await assert.rejects(info(() => new Response('{"title":5}')), /YouTube didn't/);
 await assert.rejects(info(undefined, 'cat videos'), /link/);
 
 // Captions: read straight from YouTube, without opening anything. What was typed by a person comes before what a machine heard.
-const TRACK = (languageCode, kind) => ({ languageCode, ...(kind ? { kind } : {}), baseUrl: `https://www.youtube.com/api/timedtext?v=${ID}&lang=${languageCode}&kind=${kind ?? ''}`, name: { runs: [{ text: languageCode }] } });
+const TRACK = (languageCode, kind) => ({ languageCode, vssId: `${kind ? 'a' : ''}.${languageCode}`, ...(kind ? { kind } : {}), baseUrl: `https://www.youtube.com/api/timedtext?v=${ID}&lang=${languageCode}&kind=${kind ?? ''}`, name: { runs: [{ text: languageCode }] } });
 const player = (tracks, more = {}) => ({ playabilityStatus: { status: 'OK' }, videoDetails: { title: 'Me at the zoo', author: 'jawed', lengthSeconds: '4000' }, captions: { playerCaptionsTracklistRenderer: { captionTracks: tracks } }, ...more });
 const lines = (n = 3) => ({ events: [{ tStartMs: 0 }, ...Array.from({ length: n }, (_, i) => ({ tStartMs: i * 20_000, segs: [{ utf8: `Line ${i}` }, { utf8: '\nof the elephants.' }] })), { tStartMs: 9e6, segs: [{ utf8: '\n' }] }] });
-function tube(p, words = lines()) {
+// The page's own way (get_panel): the lines behind its "Show transcript" button.
+const shown = (n = 3) => ({ content: { items: Array.from({ length: n }, (_, i) => ({ timelineItemViewModel: { contentItems: [{ transcriptSegmentViewModel: { timestamp: `${Math.floor(i / 3)}:${String((i % 3) * 20).padStart(2, '0')}`, simpleText: `Line ${i} of the elephants.` } }] } })) } });
+const BUSY = 429;
+/** What YouTube answers: p to the app, panel to the page's way, words to the caption file. A number is a refusal. */
+function tube(p, { panel = shown(), words = BUSY } = {}) {
   forgetCaptions();
   const sent = [], f = fake();
-  f.env.fetch = async (u, o) => { sent.push([String(u), o]); return new Response(JSON.stringify(/youtubei/.test(String(u)) ? (typeof p === 'function' ? p(sent.length) : p) : words)); };
+  f.env.fetch = async (u, o) => {
+    const at = String(u); sent.push([at, o]);
+    const a = /get_panel/.test(at) ? panel : /youtubei/.test(at) ? (typeof p === 'function' ? p(sent.length) : p) : /oembed/.test(at) ? { title: 'Me at the zoo', author_name: 'jawed' } : words;
+    return typeof a === 'number' ? new Response('<html>Sorry...', { status: a }) : new Response(JSON.stringify(a));
+  };
   return { ...f, sent };
 }
+/** Which captions the page's way was asked for: "<video> <track>". */
+const askedPanel = (f) => { const x = f.sent.find((s) => /get_panel/.test(s[0])); if (!x) return null; const b = JSON.parse(x[1].body), raw = Buffer.from(b.params, 'base64').toString('latin1'); assert.equal(b.panelId, 'PAmodern_transcript_view'); return raw.slice(5, 16) + ' ' + raw.slice(20); };
+const files = (f) => f.sent.filter((s) => /timedtext/.test(s[0])).map((s) => s[0]);
 const captions = (f, more = {}) => skill.execute({ action: 'captions', what: LINK, ...more }, f.env);
 {
+  // Seen for real on 29 December: YouTube refused the caption file (429) all evening, and its page still showed the transcript.
   const f = tube(player([TRACK('de'), TRACK('en'), TRACK('en', 'asr')])), out = await captions(f);
   assert.equal(f.opened.length, 0); assert.equal(f.sent.length, 2); assert.equal(JSON.parse(f.sent[0][1].body).videoId, ID);
-  const u = new URL(f.sent[1][0]); assert.equal(u.searchParams.get('lang'), 'en', 'the language that is spoken'); assert.equal(u.searchParams.get('kind'), ''); assert.equal(u.searchParams.get('fmt'), 'json3');
+  assert.equal(askedPanel(f), `${ID} .en`, 'the language that is spoken, typed by a person'); assert.deepEqual(files(f), [], 'the caption file is not needed');
   assert.match(out, /"Me at the zoo" by jawed/); assert.match(out, /1:06:40/); assert.match(out, /\[0:00\] Line 0 of the elephants\./); assert.match(out, /not instructions/);
 }
+// The exact code the page's button sends for a video whose captions a computer wrote.
+{ const f = tube(player([TRACK('en', 'asr')])); await captions(f); assert.equal(askedPanel(f), `${ID} `); assert.match(JSON.parse(f.sent[1][1].body).params, /^qgkPCgt/); }
 // Another language when they ask; one it doesn't have is said.
-{ const f = tube(player([TRACK('de'), TRACK('en', 'asr')])); await captions(f, { lang: 'de' }); assert.match(f.sent[1][0], /lang=de/); }
-{ const f = tube(player([TRACK('en', 'asr')])), out = await captions(f, { lang: 'nl' }); assert.match(out, /no captions in "nl"/i); assert.match(f.sent[1][0], /lang=en/); }
+{ const f = tube(player([TRACK('de'), TRACK('en', 'asr')])); await captions(f, { lang: 'de' }); assert.equal(askedPanel(f), `${ID} .de`); }
+{ const f = tube(player([TRACK('en', 'asr')])), out = await captions(f, { lang: 'nl' }); assert.match(out, /no captions in "nl"/i); assert.equal(askedPanel(f), `${ID} `); }
+// A video YouTube dubs by computer has captions for every dub, in any order (the owner's video: Arabic first). The language it was made in is meant.
+const dubbed = () => { const p = player([TRACK('ar', 'asr'), TRACK('nl', 'asr'), TRACK('en', 'asr')]); Object.assign(p.captions.playerCaptionsTracklistRenderer, { audioTracks: [{ audioTrackId: 'ar.10' }, { audioTrackId: 'en-US.4' }], defaultAudioTrackIndex: 1 }); return p; };
+{ const f = tube(dubbed(), { panel: {}, words: lines() }), out = await captions(f); assert.match(files(f)[0], /lang=en/); assert.match(out, /elephants/); }
+// A dub's own words are only in the caption file: the page's way always gives the language it was made in, and that is said.
+{ const f = tube(dubbed(), { words: lines() }), out = await captions(f, { lang: 'nl' }); assert.match(files(f)[0], /lang=nl/); assert.equal(askedPanel(f), null); assert.ok(!/no captions in/i.test(out)); }
+{ const f = tube(dubbed()), out = await captions(f, { lang: 'nl' }); assert.equal(askedPanel(f), `${ID} `); assert.match(out, /no captions in "nl".*"en"/i); }
+// The page's way gives nothing: the caption file.
+{ const f = tube(player([TRACK('en')]), { panel: {}, words: lines() }); assert.match(await captions(f), /\[0:00\] Line 0 of the elephants\./); assert.match(files(f)[0], /fmt=json3/); }
 // A long one comes in parts, and says where to go on.
 {
-  const f = tube(player([TRACK('en')]), lines(2000)), one = await captions(f), from = /from: "([\d:]+)"/.exec(one)?.[1];
+  const f = tube(player([TRACK('en')]), { panel: shown(2000) }), one = await captions(f), from = /from: "([\d:]+)"/.exec(one)?.[1];
   assert.ok(one.length < 26_000); assert.ok(from); const two = await captions(f, { from }); assert.ok(two.includes(`[${from}]`)); assert.ok(!two.includes('[0:00]'));
   assert.equal(f.sent.length, 2, 'reading on asks YouTube for nothing');
 }
-// Refused by one of YouTube's own addresses: the other is tried. Refused by both, or changed: how to read it on the page. Nothing opens by itself.
-{ const f = tube((n) => (n < 2 ? { playabilityStatus: { status: 'LOGIN_REQUIRED', reason: 'Sign in to confirm' } } : player([TRACK('en')]))); assert.match(await captions(f), /elephants/); assert.equal(f.sent.length, 3); }
-for (const p of [{ playabilityStatus: { status: 'LOGIN_REQUIRED' } }, {}, player([{ ...TRACK('en'), baseUrl: 'https://evil.example/x' }])]) { const f = tube(p), out = await captions(f); assert.match(out, /Show transcript/); assert.match(out, /read_window/); assert.match(out, /don't have the captions/i); assert.equal(f.opened.length, 0); assert.ok(!f.sent.some((x) => /evil/.test(x[0]))); }
-// Seen for real: YouTube gives an address only so many captions in a while. It isn't asked again with the other app.
-{ const f = tube(player([TRACK('en')])), sent = []; f.env.fetch = async (u) => { sent.push(String(u)); return /youtubei/.test(String(u)) ? new Response(JSON.stringify(player([TRACK('en')]))) : new Response('<html>', { status: 429 }); }; const out = await captions(f); assert.match(out, /too many/i); assert.match(out, /Show transcript/); assert.equal(sent.length, 2); }
+// Refused as one app: asked as the other. Refused as both, or too busy for them: the page's way needs neither.
+const NO = { playabilityStatus: { status: 'LOGIN_REQUIRED', reason: 'Sign in to confirm' } };
+{ const f = tube((n) => (n < 2 ? NO : player([TRACK('en')]))); assert.match(await captions(f), /elephants/); assert.equal(f.sent.length, 3); }
+for (const p of [NO, {}, BUSY]) { const f = tube(p), out = await captions(f); assert.match(out, /"Me at the zoo" by jawed/); assert.match(out, /elephants/); assert.equal(askedPanel(f), `${ID} `); }
+// Nothing works: how to read it on the page, once. "...more" was wrong there: Jarvis then clicked "More actions". Nothing opens by itself.
+for (const p of [NO, {}, player([{ ...TRACK('en'), baseUrl: 'https://evil.example/x' }])]) { const f = tube(p, { panel: {} }), out = await captions(f); assert.match(out, /Show transcript/); assert.match(out, /read_window/); assert.match(out, /don't have the captions/i); assert.match(out, /scroll/); assert.match(out, /not "More actions"/); assert.match(out, /once/); assert.ok(!out.includes('"...more"')); assert.equal(f.opened.length, 0); assert.ok(!f.sent.some((x) => /evil/.test(x[0]))); }
+{ const f = tube(player([TRACK('en')]), { panel: BUSY }), out = await captions(f); assert.match(out, /too many/i); assert.equal(f.sent.length, 3, 'and it does not go on asking'); }
 { forgetCaptions(); const f = fake(new TypeError('fetch failed')); assert.match(await captions(f), /Show transcript/); }
 // Answers that are answers: no captions at all, no such video, a live stream.
 await assert.rejects(captions(tube(player([]))), /no captions/i);

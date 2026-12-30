@@ -35,7 +35,7 @@ on 29 December 2026; the branches before 26 December were deleted. A test build 
 | 7l | Answers as long as the question needs, and the films' manner | built, all checks pass (29 December). Compared before and after with a real AI, installed on the owner's Mac and merged; the owner hasn't said yet how it does |
 | 7m | The phone app | built, installed and merged (29 December); the owner uses it on an iPhone and says it works: the look, chats, live screen, working the Mac by hand, start and turn off, hands-free, the voice, photos and files ([design](superpowers/specs/2026-12-29-phone-app-design.md), [plan](superpowers/plans/2026-12-29-phone-connect.md)). Tested in Chrome and against the real agent |
 | 7n | Live cameras of the world | done (29 December), merged and installed on the owner's Mac. The owner tried it: Amsterdam and a second camera at Times Square came up empty at first; with that fixed, it works for them. The Windows window is untested |
-| 7o | Better access to the web | built on the branch `feat/web-reach` (29 December), tests pass, tried on the real internet, installed on the owner's Mac, and it starts; not merged, and not tried by the owner yet |
+| 7o | Better access to the web | built on the branch `feat/web-reach` (29 December), tests pass, tried on the real internet, installed on the owner's Mac, and it starts. The owner tried it: research worked, a video's captions failed. The fix is made and tested, not installed; not merged |
 | 8 | Website, installers, licence check and the first download | the website is live and 0.3.0 is published. Automatic updates (0.3.1) are merged and tried on a Mac and on GitHub's Windows PC. 0.3.1 is published (26 December). 0.3.2, the first real update for people who have it, has the Gemini and Windows fixes of 27 December: published, the latest release on GitHub. Windows users need it: the voice download of 0.3.1 is broken. The open points of the licence check are listed there |
 
 The plans and designs of finished work, and the older log, are in git history. To read them: `git log --stat -- docs`, then `git show <commit>^:<file>`.
@@ -234,10 +234,16 @@ Only the newest work. Older entries were taken out on 26 December 2026 and are i
 - **When no engine answers,** a Gemini or OpenAI key searches, for about a cent. **Google doesn't allow it on a free Gemini key**; then it is news and Wikipedia only, and Jarvis is told to say so. That is the weak spot for people on the free tier.
 - **Fixed on the way:** on a Claude sign-in the search inside `research` and the live cameras got "[object Object]" instead of results.
 - **Pages** ([web/secondtry.mjs](../agent/src/web/secondtry.mjs)): Amazon and the New York Times open now. Jina allows 20 pages a minute without an account.
-- **YouTube:** `captions` gives what is said with times, without opening the video, by asking as YouTube's phone apps do. YouTube's terms don't allow that; the owner was told and chose it. After many tries in a row YouTube
-  refuses for a while (429); Jarvis then says how to read them on the page. If it stops for good, try newer version numbers in `APPS` first.
-- **Not tried for real:** the search with a paid Gemini key or an OpenAI key, and Claude's search after this change. The captions: the same requests worked for three videos in a
-  loose script, but by the time the finished code ran, YouTube was refusing this connection, so it has only seen the refusal. Try one video first.
+- **YouTube:** `captions` gives what is said with times, without opening the video. YouTube's terms don't allow a program to ask for that; the owner was told and chose it.
+- **The owner's first try at a video failed, three faults in a row** (29 December, 21:14, Drive mode):
+  1. YouTube refused the caption file (429), most likely after the many tests that evening. A real browser on this connection got the same 429, but the page's "Show transcript" worked: it asks another address (`get_panel`).
+     Jarvis now asks there first and for the file second. Read that way while the file was still refused: the owner's video, a TED talk in Dutch, and a course of 4 hours.
+  2. The way round by hand said to click "...more"; Jarvis clicked "More actions". The words are better now, and it is told to try once and then say so.
+  3. Jarvis pressed Escape to close that menu. In Drive its keys go to the whole Mac, where the shell holds Escape as the user's Stop, so it stopped its own answer. Its Escape now goes to that app alone (`appAlone` in `modes.swift`).
+- **Also fixed:** a video that YouTube dubs by computer has captions in every dub, and the first in the list was taken (Arabic for the owner's video). Now the language it was made in.
+- **If captions stop for good:** newer version numbers in `APPS` and `PAGE` in `youtube.mjs` first.
+- **Not tried for real:** the search with a paid Gemini key or an OpenAI key, and the Escape fix in the installed app (a terminal may not press keys, so only its rule is tested). Windows still has the Escape fault: `press_key` there goes to the whole computer.
+- **Seen working in the owner's own use:** Claude's search after this change, 11 to 16 s, each time Bing had too little.
 
 ### 2026-12-29: Live cameras of the world
 
