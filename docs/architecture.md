@@ -57,6 +57,8 @@ than it shows, tries them, and tells the agent which play. Each plays in YouTube
 
 **Abilities (`agent/src/skills/builtin/`).** Weather, calendar, messages, computer settings, computer health, YouTube, flights and work on files. One file each; `skills/builtin.mjs` turns them into tools with the same rules as every other tool. `skills/skills.mjs` is something else: the how-tos the user teaches Jarvis.
 
+**The web (`agent/src/web/`).** Three ways round what refuses a program. `search.mjs` is behind `web_search` and `research`: the free engines, one started after the other without waiting for a dead one, then the user's own Gemini or OpenAI key (`aisearch.mjs`), then news and Wikipedia. With a Claude sign-in `web_search` asks Claude first. `secondtry.mjs` wraps `web_fetch`: a page that refuses or comes back empty is read through Jina Reader, unless its address looks private. What is said in a YouTube video is in `skills/builtin/youtube.mjs`.
+
 **Phone (`apps/phone` + `agent/src/phone/`).** `apps/phone` is the page the phone opens (plain HTML, CSS and JS, no inline scripts): `js/view.js` decides what shows, `js/app.js` draws it, `js/link.js` is the line to the Mac, and `js/demo.js` stands in for the Mac with sample data (`node scripts/phone-preview.mjs`). It draws the orb and the answers with the overlay's `jarvis.js` and `markdown.js`. The agent serves it, only once the user switches it on (Settings → Phone or the setup guide), over HTTPS on the local network (port 8443). It uses the same agent, so the phone shares memory and tools with the desk. The parts, one file each:
 
 | File | Does |

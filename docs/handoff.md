@@ -35,6 +35,7 @@ on 29 December 2026; the branches before 26 December were deleted. A test build 
 | 7l | Answers as long as the question needs, and the films' manner | built, all checks pass (29 December). Compared before and after with a real AI, installed on the owner's Mac and merged; the owner hasn't said yet how it does |
 | 7m | The phone app | built, installed and merged (29 December); the owner uses it on an iPhone and says it works: the look, chats, live screen, working the Mac by hand, start and turn off, hands-free, the voice, photos and files ([design](superpowers/specs/2026-12-29-phone-app-design.md), [plan](superpowers/plans/2026-12-29-phone-connect.md)). Tested in Chrome and against the real agent |
 | 7n | Live cameras of the world | done (29 December), merged and installed on the owner's Mac. The owner tried it: Amsterdam and a second camera at Times Square came up empty at first; with that fixed, it works for them. The Windows window is untested |
+| 7o | Better access to the web | built on the branch `feat/web-reach` (29 December), tests pass, tried on the real internet, installed on the owner's Mac, and it starts; not merged, and not tried by the owner yet |
 | 8 | Website, installers, licence check and the first download | the website is live and 0.3.0 is published. Automatic updates (0.3.1) are merged and tried on a Mac and on GitHub's Windows PC. 0.3.1 is published (26 December). 0.3.2, the first real update for people who have it, has the Gemini and Windows fixes of 27 December: published, the latest release on GitHub. Windows users need it: the voice download of 0.3.1 is broken. The open points of the licence check are listed there |
 
 The plans and designs of finished work, and the older log, are in git history. To read them: `git log --stat -- docs`, then `git show <commit>^:<file>`.
@@ -223,6 +224,20 @@ scripts/check.sh
 ## Log
 
 Only the newest work. Older entries were taken out on 26 December 2026 and are in git history: `git show eef1c49:docs/HANDOFF.md`.
+
+### 2026-12-29: Better access to the web
+
+- **The owner asked** whether [Agent-Reach](https://github.com/Panniantong/agent-reach) (MIT, Python) could give Jarvis better eyes on the internet. Three of its ideas were built, none of its code. **No Exa** (the search
+  service it uses): the owner doesn't want users on it. Its logins for Reddit, X and the like were left out: Jarvis reads those pages in the user's own browser.
+- **Search** ([web/search.mjs](../agent/src/web/search.mjs)). Measured on the owner's network: DuckDuckGo didn't answer at all (16 s lost each time), Brave refused, and Bing gave pages about one word ("Heat" for "heat pump cost"). Now 0.2 to 4 s and
+  no such pages. Mojeek, Startpage, Qwant, Google, Ecosia and Yahoo were tried too: a captcha, a page that needs a browser, or an error.
+- **When no engine answers,** a Gemini or OpenAI key searches, for about a cent. **Google doesn't allow it on a free Gemini key**; then it is news and Wikipedia only, and Jarvis is told to say so. That is the weak spot for people on the free tier.
+- **Fixed on the way:** on a Claude sign-in the search inside `research` and the live cameras got "[object Object]" instead of results.
+- **Pages** ([web/secondtry.mjs](../agent/src/web/secondtry.mjs)): Amazon and the New York Times open now. Jina allows 20 pages a minute without an account.
+- **YouTube:** `captions` gives what is said with times, without opening the video, by asking as YouTube's phone apps do. YouTube's terms don't allow that; the owner was told and chose it. After many tries in a row YouTube
+  refuses for a while (429); Jarvis then says how to read them on the page. If it stops for good, try newer version numbers in `APPS` first.
+- **Not tried for real:** the search with a paid Gemini key or an OpenAI key, and Claude's search after this change. The captions: the same requests worked for three videos in a
+  loose script, but by the time the finished code ran, YouTube was refusing this connection, so it has only seen the refusal. Try one video first.
 
 ### 2026-12-29: Live cameras of the world
 

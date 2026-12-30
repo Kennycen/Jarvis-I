@@ -25,6 +25,9 @@ import { isSameApp, siteFor } from '../platform/sites.mjs';
 import { isBrowser } from './instant.mjs';
 import { withRan } from './ranalready.mjs';
 import { addCommitment, forgetFact, getCommitment, parseDue, parseRepeat, repeatLabel, updateCommitment } from '../memory/store.mjs';
+import { createOwnSearch } from '../web/aisearch.mjs';
+import { atMost, createSearch } from '../web/search.mjs';
+import { withSecondTry } from '../web/secondtry.mjs';
 import { snoozeTarget, snoozeUntil } from '../planner/snooze.mjs';
 import { addJob, getJob, jobsText, removeJob, updateJob } from '../planner/jobs.mjs';
 import { deleteSkill, fetchSkills, installSkill, listSkills, readSkill, readSkillFile, saveSkill, screenSkill, skillFiles } from '../skills/skills.mjs';
@@ -300,12 +303,16 @@ export const copyText = (text, askShell) => (LINUX ? askShell({ type: 'clipboard
 // askShell: Linux asks the app itself for screenshots and copying ({type:'screenshot'|'clipboard', …} → its answer).
 /** GG Coder's side search for the sign-in in use, so a search's result pages never fill the main model's context: Claude
  *  Code's WebSearch on a Claude sign-in ({ cc, cwd }), Anthropic's server search on an Anthropic key ({ apiKey, baseUrl }),
- *  else null, and web_search uses its keyless engines (DuckDuckGo, Brave, Bing, Google). */
+ *  else null, and web_search uses the free engines, then what else there is (web/search.mjs). */
 export function sideSearchFor(route) {
   if (route?.cc?.executable) return (req) => runSideWebSearchViaClaudeCode(req, { executable: route.cc.executable, env: route.cc.env ?? {}, cwd: route.cwd ?? HOME });
   if (route?.apiKey) return (req) => runSideWebSearch(req, { apiKey: route.apiKey, ...(route.baseUrl ? { baseUrl: route.baseUrl } : {}) });
   return null;
 }
+const NO_USAGE = { inputTokens: 0, outputTokens: 0 };
+/** A tool whose answer is always text. GG Coder's search gives { content } after a side search, and what reads its results
+ *  here (research, the live cameras) would see "[object Object]". */
+const asText = (tool) => ({ ...tool, execute: async (args, ctx) => { const r = await tool.execute(args, ctx); return typeof r === 'string' ? r : String(r?.content ?? ''); } });
 // Every request and redirect hop of web_fetch goes through safety.mjs, by name and by the addresses it resolves to.
 export const guardFetch = async (url) => { const v = await checkFetch(url); return v.level === BLOCK ? `Blocked for safety: ${v.reason}` : null; };
 
@@ -326,9 +333,11 @@ export function oneYesNoAtATime(ask) {
   };
 }
 
-export function createTools({ builtins = null, allowActions, leaving = () => false, notesFor = () => '', ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, rememberAllow = true, cards = () => true, jobs = null, skills = null, words = null, made = null, paint = null, mode = () => DEFAULT_MODE, onDid = () => {}, outside = false, doubts = createDoubts() }) {
+export function createTools({ builtins = null, allowActions, leaving = () => false, notesFor = () => '', ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, rememberAllow = true, cards = () => true, jobs = null, skills = null, words = null, made = null, paint = null, mode = () => DEFAULT_MODE, onDid = () => {}, outside = false, doubts = createDoubts(), log = () => {} }) {
   // doubts: whether the last step in an app may not have worked (donecheck.mjs).
   // builtins: the built-in abilities, when not the usual ones (tests).
+  // sideSearch: the sign-in web_search may use: Claude's searches first, a Gemini or OpenAI key's ({ provider, key }) when the free engines fail.
+  // log: which way a search or a page was found, never what was looked for.
   // outside: these tools are for another AI app's task (connections/outside.mjs): open takes apps and web pages only.
   // cards: whether an ability may put a card of its own on the screen (the weather); a background agent may not, nor a request from the phone, whose user isn't at this screen.
   // words: what is said in a recording ((sound, { mime, lang }) => text), where something can listen.
@@ -1076,6 +1085,9 @@ export function createTools({ builtins = null, allowActions, leaving = () => fal
     show: (beats, id, opts) => draw({ beats }, { toolCallId: id }, opts),
   };
 
+  const searchRoute = () => Promise.resolve().then(sideSearch).catch(() => null);
+  const ownSearch = createOwnSearch();
+  const freeSearch = createSearch({ log, own: async (req) => ownSearch(await searchRoute(), req) });
   const tools = [
     {
       name: 'take_screenshot',
@@ -1299,12 +1311,15 @@ A drawing stays until the user clears it or the window changes; your next drawin
         return out;
       },
     },
-    // GG Coder's own web tools: search with a side search or keyless engines, pages as Markdown with offset to read on.
-    createWebSearchTool(undefined, async (req) => {
-      const side = sideSearchFor(await Promise.resolve().then(sideSearch).catch(() => null));
-      return side ? side(req) : null;
-    }),
-    createWebFetchTool(undefined, { guardUrl: guardFetch }),
+    // GG Coder's own web tools: search with Claude's side search, else ours (web/search.mjs); pages as Markdown with offset to
+    // read on, and a second try for one that won't load (web/secondtry.mjs).
+    asText(createWebSearchTool(undefined, async (req) => {
+      const side = sideSearchFor(await searchRoute());
+      if (side) { try { return await side(req); } catch { req.signal.throwIfAborted(); } }
+      const text = await freeSearch.full({ query: req.query, max_results: req.maxResults, ...(req.includeDomains.length ? { include_domains: req.includeDomains } : {}), ...(req.excludeDomains.length ? { exclude_domains: req.excludeDomains } : {}), ...(req.timeRange ? { time_range: req.timeRange } : {}) }, { signal: req.signal });
+      return { text, usage: NO_USAGE, model: 'search' };
+    })),
+    withSecondTry(createWebFetchTool(undefined, { guardUrl: guardFetch }), { guard: guardFetch, log }),
     {
       name: 'open', description: 'Open a website, a file or folder, or an app by name (e.g. "Safari", "https://skool.com", "~/Documents"). Links open in the browser the user is in, else their default one. It waits for the web page and says whether it has loaded, so never start the next plan with a fixed wait. Set app only when they name a browser or app ("in Safari"); never set it because you think they use one.',
       parameters: z.object({ target: z.string(), app: z.string().optional() }),
@@ -1531,7 +1546,7 @@ A drawing stays until the user clears it or the window changes; your next drawin
 
   // The built-in abilities (skills/builtin): each call gets what it needs from here, behind the same checks as the model's.
   const tool = (name) => tools.find((t) => t.name === name) ?? { execute: async () => { throw new Error("I can't work in apps on this computer."); } };
-  const quickSearch = createWebSearchTool(undefined, async () => null);
+  const slowSearch = atMost(3, (args, c) => tool('web_search').execute(args, c)); // Claude's search starts a program each time
   tools.push(...createSkillTools((ctx) => ({
     fetch: async (url, init = {}) => {
       const v = await checkFetch(url);
@@ -1559,8 +1574,8 @@ A drawing stays until the user clears it or the window changes; your next drawin
     // The engines that need no key: quick, and the same for every AI. The side search is the way back when they find nothing.
     search: async (query, { recent, max = 6 } = {}) => {
       const args = { query, max_results: max, ...(recent ? { time_range: recent } : {}) }, c = { ...ctx, toolCallId: `${ctx?.toolCallId ?? 'search'}-search` };
-      const t = String(await quickSearch.execute(args, c));
-      return /^\d+\. \[/m.test(t) ? t : String(await tool('web_search').execute(args, c));
+      const t = await freeSearch.quick(args, { signal: ctx?.signal ?? new AbortController().signal });
+      return t || String(await slowSearch(args, c));
     },
     confirm: (question) => confirm(question, ctx, true), checkRead: (p) => allowed(checkRead(at(p), HOME)),
     mayWrite: (p) => mayWrite(p, ctx), hands: (...args) => hands(...args, ...(ctx?.signal ? [ctx.signal] : [])), home: HOME, platform: process.platform, userName, now: () => Date.now(), signal: ctx?.signal,

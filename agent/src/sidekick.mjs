@@ -856,8 +856,10 @@ const { tools, hands, quickAct, startEarly, earlyNote, stopHands, stopCommands, 
   // What is said in a file: recognised on this Mac; elsewhere by the key there is, as for a phone's notes.
   words: (sound, { mime = 'audio/wav', lang = '' } = {}) => (deviceWords ? deviceWords(sound, lang) : phoneWords(sound, mime).catch((e) => { throw e?.code === 'NO_KEY' ? new Error(NOBODY) : e; })),
   made: madeFiles, paint: painter,
-  // web_search's side search runs on the chat's own Anthropic sign-in; other providers use the keyless engines.
+  log: (kind, data) => logLine(kind, data),
+  // web_search's side search runs on the chat's own Anthropic sign-in. A Gemini or OpenAI key searches when the free engines fail.
   sideSearch: async () => {
+    if (['gemini', 'openai'].includes(config.provider)) return { provider: config.provider, key: await brainKey(config.provider) };
     if (config.provider !== 'anthropic') return null;
     const cc = await claudeCodeRoute();
     if (cc) return { cc, cwd: WORKDIR };

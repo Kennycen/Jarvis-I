@@ -70,7 +70,10 @@ assert.match(line(watched, 'screen').text, /During a call, OpenAI gets a new pic
 assert.match(text(watched), /During a call, OpenAI sees your screen the whole time\./);
 assert.doesNotMatch(text({ voice: { on: true, online: false, live: 'openai' } }), /whole time/); assert.doesNotMatch(line({ voice: { on: true, online: false, watching: true } }, 'screen').text, /During a call/);
 assert.match(line({ ...watched, onlyApp: 'Safari' }, 'screen').text, /of Safari about once a second/, "Private mode's app only"); assert.match(text({ ...watched, onlyApp: 'Safari' }), /sees Safari the whole time/);
-assert.match(line({}, 'web').text, /search engine/);
+assert.match(line({}, 'web').text, /search engine/); assert.match(line({}, 'web').text, /Wikipedia/);
+// Who can search is named: the AI in use, when it's one that can (web/aisearch.mjs), and the service that reads pages (web/secondtry.mjs).
+assert.match(line({ model: { provider: 'openai', id: 'x' } }, 'web').text, /Bing\) or to OpenAI/); assert.doesNotMatch(line({ model: { provider: 'xai', id: 'x' } }, 'web').text, /or to xAI/);
+assert.match(line({}, 'reader').text, /Jina/);
 assert.match(line({ voice: { on: true, online: false }, computer: 'computer' }, 'voice').text, /this computer/);
 // Spoken replies and the phone, only when they are used.
 assert.equal(line({}, 'replies'), undefined);

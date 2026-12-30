@@ -118,6 +118,7 @@ const textOf = (r) => (typeof r === 'string' ? r : (r?.content ?? []).filter((c)
   assert.equal(sideSearchFor({}), null);
   assert.equal(typeof sideSearchFor({ apiKey: 'k' }), 'function');
   assert.equal(typeof sideSearchFor({ cc: { executable: '/x/claude' } }), 'function');
+  assert.equal(sideSearchFor({ provider: 'gemini', key: 'k' }), null, 'a Gemini key searches only after the free engines');
 }
 
 // ---------- CP-5 / CP-6 / CP-7: the screen and app control through the fake hands helper ----------
