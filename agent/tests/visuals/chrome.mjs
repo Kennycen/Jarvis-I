@@ -88,16 +88,18 @@ export async function runInChrome(cases) {
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
 /** The window's own page (ui/visual/index.html) with a stand-in for the shell: what it says is in window.said, as
- *  [command, arguments]. probe: the text of an async function run in it → what it found; null without a Chrome. */
-export async function openPage(probe) {
+ *  [command, arguments]. probe: the text of an async function run in it → what it found; null without a Chrome.
+ *  at: another window's page. extra: pages of the test's own, by address. */
+export async function openPage(probe, { at = '/visual/index.html', extra = {} } = {}) {
   if (!CHROME) return null;
   const shell = '<script>window.said = []; window.__TAURI__ = { core: { invoke: async (c, a) => { said.push([c, a]); } } };</script>';
   const ask = `<script>addEventListener('load', async () => { let r; try { r = { ok: await (${probe})() }; } catch (e) { r = { error: String(e && e.stack || e) }; } fetch('/found', { method: 'POST', body: JSON.stringify(r) }); });</script>`;
   const r = await openIn((url) => {
-    if (url === '/') return { type: 'text/html', body: '<meta http-equiv="refresh" content="0;url=/visual/index.html">' };
+    if (url === '/') return { type: 'text/html', body: `<meta http-equiv="refresh" content="0;url=${at}">` };
+    if (extra[url]) return { type: 'text/html', body: extra[url] };
     try {
       const file = new URL(`../../../apps/desktop/ui${url}`, import.meta.url), body = readFileSync(file), type = TYPES[path.extname(url)];
-      return { type, body: url === '/visual/index.html' ? String(body).replace('<head>', () => `<head>${shell}`).replace('</body>', () => `${ask}</body>`) : body };
+      return { type, body: url === at ? String(body).replace('<head>', () => `<head>${shell}`).replace('</body>', () => `${ask}</body>`) : body };
     } catch { return null; }
   });
   if (r.error) throw new Error(r.error);

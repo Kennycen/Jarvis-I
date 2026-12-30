@@ -17,6 +17,7 @@ export function describe(name, args = {}) {
     case 'act_in_app': { const a = appOf(args.target); return a ? [`Working in ${a}`, `Worked in ${a}`] : ['Working in an app', 'Worked in an app']; }
     case 'draw': return (args.beats ?? []).length ? ['Drawing on your screen', 'Drew on your screen'] : ['Changing the drawing', 'Changed the drawing'];
     case 'show_visual': return { change: ['Changing the visual', 'Changed the visual'], close: ['Closing the visual', 'Closed the visual'] }[args.op] ?? ['Making a visual', 'Made a visual'];
+    case 'world_cameras': return args.op === 'close' ? ['Closing the live cameras', 'Closed the live cameras'] : ['Finding live cameras', 'Found live cameras'];
     case 'see_photo': return args.url ? [`Looking at a picture on ${host(args.url)}`, `Looked at a picture on ${host(args.url)}`] : ['Looking at a picture', 'Looked at a picture'];
     case 'look_through_camera': return args.live === 'stop' ? ['Switching the camera off', 'Switched the camera off'] : ['Looking through your camera', 'Looked through your camera'];
     case 'read_file': return [`Reading ${short(base(args.path))}`, `Read ${short(base(args.path))}`];

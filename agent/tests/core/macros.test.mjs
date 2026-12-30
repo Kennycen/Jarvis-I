@@ -56,6 +56,7 @@ assert.equal(task('do it', [click, { tool: 'macro', args: { op: 'list' } }]).why
 assert.equal(task('do it', [click, { tool: 'calendar', args: { do: 'list' } }]).why, undefined, 'an ability that only looked');
 assert.equal(why('do it', [click, { tool: 'calendar', args: { do: 'add' } }]), 'other');
 assert.equal(task('do it', [click, { tool: 'show_visual', args: { what: 'x' } }]).why, undefined, 'a visual only shows');
+assert.equal(task('do it', [click, { tool: 'world_cameras', args: { place: 'x' } }]).why, undefined, 'so do the live cameras');
 assert.equal(why('do it', [click, { do: 'broke' }]), 'halfway');
 assert.equal(task('do it', [click], { ok: false }).why, 'failed');
 assert.equal(why('do it', Array.from({ length: MAX_STEPS + 1 }, () => click)), 'long');

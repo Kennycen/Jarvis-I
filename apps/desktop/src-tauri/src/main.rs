@@ -5,6 +5,7 @@
 
 #[cfg(target_os = "macos")]
 mod above;
+mod cams;
 mod esc2;
 #[cfg(target_os = "macos")]
 mod fullscreen;
@@ -1898,6 +1899,7 @@ fn handle_sidecar(app: &AppHandle, msg: Value) {
             }
         }
         Some("visual") => visual::handle(app, &msg),
+        Some("cams") => cams::handle(app, &msg),
         Some("panel_show") => show_panel(app, None, false),
         Some("panel_low") => panel_low(app),
         Some("panel_aside") => panel_aside(app),
@@ -2076,10 +2078,11 @@ fn main() {
         .manage(PermGuide(Mutex::new(None)))
         .invoke_handler({
             let all: Box<dyn Fn(tauri::ipc::Invoke<Wry>) -> bool + Send + Sync> =
-                Box::new(tauri::generate_handler![buddy, ink_wait, set_hot, set_hit_rects, sidecar_send, set_typing, perm_status, perm_request, perm_guide, screen_check, open_settings, onboarding_finish, guide_close, panel_hide, panel_ask, pick_folder, esc_watch, relaunch, focus_guide, guide_aside, drag_window, zoom_panel, visual::visual_say]);
-            // A visual's window holds a program an AI wrote: it gets its own two commands and no others.
+                Box::new(tauri::generate_handler![buddy, ink_wait, set_hot, set_hit_rects, sidecar_send, set_typing, perm_status, perm_request, perm_guide, screen_check, open_settings, onboarding_finish, guide_close, panel_hide, panel_ask, pick_folder, esc_watch, relaunch, focus_guide, guide_aside, drag_window, zoom_panel, visual::visual_say, cams::cams_say]);
+            // A visual's window holds a program an AI wrote, the cameras' window holds YouTube: each gets its own two commands and no others.
             move |invoke| {
-                if visual::may(invoke.message.webview_ref().label(), invoke.message.command()) {
+                let (label, command) = (invoke.message.webview_ref().label(), invoke.message.command());
+                if visual::may(label, command) && cams::may(label, command) {
                     return all(invoke);
                 }
                 invoke.resolver.reject("not allowed");
@@ -2100,6 +2103,7 @@ fn main() {
             }
 
             visual::init(|app, news| to_sidecar(app, &news));
+            cams::init(|app, news| to_sidecar(app, &news));
 
             let starting = MenuItem::with_id(app, "status", "Starting Jarvis…", false, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit Jarvis", true, None::<&str>)?;

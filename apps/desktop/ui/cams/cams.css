@@ -1,0 +1,40 @@
+/* The live cameras' window: a header to move it by, and up to four cameras with their name below the picture. Never over
+   it: YouTube doesn't allow anything on top of its player. The colours are the app's (visual/kit/kit.css). */
+@font-face { font-family: "Saira"; src: url("../shared/fonts/saira.woff2") format("woff2"); font-weight: 100 900; font-stretch: 50% 125%; }
+@font-face { font-family: "Martian Mono"; src: url("../shared/fonts/martian-mono.woff2") format("woff2"); font-weight: 100 800; }
+@font-face { font-family: "Jarvis Arabic"; src: url("../shared/fonts/readex-pro-arabic.woff2") format("woff2"); font-weight: 160 700; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F, U+2010-2011, U+204F; }
+html { background: transparent; }
+body { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 5px; user-select: none; -webkit-user-select: none; cursor: default; }
+body::before, body::after { content: ""; position: fixed; width: 26px; height: 26px; border: solid var(--accent); pointer-events: none; z-index: 2; }
+body::before { left: 0; top: 0; border-width: 2px 0 0 2px; border-top-left-radius: 5px; }
+body::after { right: 0; bottom: 0; border-width: 0 2px 2px 0; border-bottom-right-radius: 5px; }
+header { flex: none; height: 38px; display: flex; align-items: center; gap: 4px; padding-block: 0; padding-inline: 16px 6px; background: var(--bg); border-bottom: 1px solid #0f3550; }
+h1 { flex: 1; min-width: 0; margin: 0; font: 600 15px/1.3 var(--sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#finding { margin: 0; padding-inline-end: 8px; color: var(--ink-2); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+button { flex: none; width: 30px; height: 28px; padding: 0; display: grid; place-items: center; border: 1px solid transparent; border-radius: 3px; background: none; color: var(--ink-3); font: inherit; cursor: pointer; }
+button:hover { color: var(--ink); border-color: var(--line); }
+button:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -1px; color: var(--ink); }
+button[aria-pressed="true"] { color: var(--amber); }
+svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+
+#wall { flex: 1; min-height: 0; height: auto; display: grid; gap: 1px; background: #0f3550; grid-template-columns: repeat(var(--across, 1), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
+.cam { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
+.cam:last-child:nth-child(3) { grid-column: 1 / -1; }
+.view { flex: 1; min-height: 0; position: relative; background: #000; }
+.view iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.wait .view iframe { visibility: hidden; }
+.say { position: absolute; inset: 0; margin: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 0 16px; text-align: center; color: var(--ink-2); font-size: 14px; }
+.cam:not(.wait) .say { display: none; }
+.wait:not(.none) .say::after { content: ""; width: 120px; height: 2px; background: linear-gradient(90deg, transparent, var(--accent), transparent) 0 0 / 40% 100% no-repeat; animation: look 1.4s ease-in-out infinite alternate; }
+.bar { flex: none; height: 46px; display: flex; align-items: center; gap: 8px; padding-inline: 12px 4px; border-top: 1px solid #0f3550; }
+.live { flex: none; display: flex; align-items: center; gap: 5px; color: var(--coral); font: 600 11px/1 var(--mono); }
+.live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--coral); }
+.wait .live { visibility: hidden; }
+.name { flex: 1; min-width: 0; margin: 0; font: 600 14px/1.25 var(--sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name small { display: block; color: var(--ink-3); font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+.time { flex: none; color: var(--ink-2); font: 500 12px/1 var(--mono); }
+/* One made big: the others wait behind it. */
+#wall.one { grid-template-columns: minmax(0, 1fr); }
+#wall.one .cam:not(.big) { display: none; }
+@keyframes look { to { background-position: 100% 0; } }
+@media (prefers-reduced-motion: reduce) { .say::after { animation: none !important; background-size: 100% 100% !important; } }

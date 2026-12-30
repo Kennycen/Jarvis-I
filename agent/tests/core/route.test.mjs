@@ -40,7 +40,7 @@ assert.ok(!jobKinds('what is an agent?').includes('agents'));
 // Tools that mean a job is under way
 assert.equal(kindOfTool('run_command'), 'code');
 assert.equal(kindOfTool('act_in_app'), 'computer');
-assert.equal(kindOfTool('show_visual'), 'draw');
+assert.equal(kindOfTool('show_visual'), 'draw'); assert.equal(kindOfTool('world_cameras'), 'web');
 assert.equal(kindOfTool('web_search'), 'web'); assert.equal(kindOfTool('news'), 'web'); assert.equal(kindOfTool('research'), 'web');
 for (const t of ["what's the news", 'summarize the news for me', 'any headlines this morning?', 'do some research on heat pumps', 'research the best standing desk']) assert.deepEqual(kinds(t), ['web'], t);
 assert.deepEqual(kinds('I have good news'), [], 'their own news is no search');

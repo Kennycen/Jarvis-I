@@ -131,6 +131,7 @@ assert.equal(side.split('so are the steps of a how-to in an app on their screen 
 assert.ok(!/get playfully upset when they're procrastinating/.test(side), 'personality no longer repeats the body tags');
 console.log('prompt (install_skill) tests: passed');
 assert.match(side, /You can also grow what you can do[^\n]*\(add_connection\)[^\n]*\(install_skill\)[^\n]*\(schedule_job\)[^\n]*never say you can't connect something or add a skill/, 'the capability list names connections, skills and jobs');
+assert.match(side, /Live footage or live cameras[^.]*are world_cameras/, 'live cameras have a tool of their own');
 console.log('prompt (capabilities) tests: passed');
 // Speed: one paragraph, early, that the rest leans on (and the old scattered copies are gone).
 assert.match(side, /\nSpeed: [^\n]*fewest, quickest steps[^\n]*same turn \(they run in parallel\)[^\n]*direct route[^\n]*click_text with that text right away[^\n]*stop when the request is done/);

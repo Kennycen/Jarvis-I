@@ -112,6 +112,7 @@ assert.match(line({ pictures: 'OpenAI' }, 'pictures').text, /description.*OpenAI
 assert.match(line({ recordings: 'this Mac' }, 'read').text, /recording.*stays on this Mac/); assert.match(line({ recordings: 'OpenAI' }, 'read').text, /recording.*goes to OpenAI/); assert.doesNotMatch(line({}, 'read').text, /recording/);
 for (const who of [/Google News/, /Bing/]) assert.match(line({}, 'web').text, who);
 for (const who of [/Open-Meteo/, /YouTube/, /Google Flights/]) assert.match(line({}, 'abilities').text, who);
+assert.match(line({}, 'livecams').text, /YouTube[\s\S]*search engine/);
 assert.match(line({}, 'abilities').text, /message.*Messages or WhatsApp/); assert.doesNotMatch(line({ computer: 'computer' }, 'abilities').text, /message/, 'only a Mac can send them');
 assert.match(line({}, 'read').text, /calendar.*files.*programs.*Google, with your question/i);
 assert.match(line({ model: { provider: 'local', id: 'x' }, serverOf: () => ({ label: 'Ollama', baseUrl: 'http://127.0.0.1:1' }) }, 'read').text, /stay on this Mac/);

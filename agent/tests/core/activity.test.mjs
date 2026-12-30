@@ -8,6 +8,7 @@ assert.deepEqual(describe('web_fetch', { url: 'https://www.example.com/a?token=1
 assert.deepEqual(describe('search_files', { pattern: 'password' }), ['Searching your files', 'Searched your files']);
 assert.deepEqual(describe('take_screenshot', { target: 'screen' }), ['Looking at your screen', 'Looked at your screen']);
 assert.deepEqual(describe('take_screenshot', { target: 'Safari' }), ['Looking at Safari', 'Looked at Safari']);
+assert.deepEqual(describe('world_cameras', { place: 'Venice' }), ['Finding live cameras', 'Found live cameras']); assert.deepEqual(describe('world_cameras', { op: 'close' }), ['Closing the live cameras', 'Closed the live cameras']);
 assert.deepEqual(describe('show_visual', { what: 'my salary' }), ['Making a visual', 'Made a visual']); assert.deepEqual(describe('show_visual', { op: 'close' }), ['Closing the visual', 'Closed the visual']);
 assert.deepEqual(describe('open', { target: 'https://github.com/x' }), ['Opening github.com', 'Opened github.com']);
 assert.deepEqual(describe('list_files', { dir: 'C:\\Users\\ken\\Desktop\\' }), ['Looking in Desktop', 'Looked in Desktop']);

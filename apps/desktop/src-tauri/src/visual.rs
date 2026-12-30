@@ -144,7 +144,7 @@ fn open(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         // A store of its own that is never saved, so the dead end below is this window's alone.
         .incognito(true)
         .on_navigation(|u| stays(u.as_str()));
-    b = match middle(app) {
+    b = match crate::above::middle(app, SIZE) {
         Some((x, y)) => b.position(x, y),
         None => b.center(),
     };
@@ -167,21 +167,6 @@ fn open(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let app2 = app.clone();
     std::thread::spawn(move || watch(&app2, mine));
     Ok(w)
-}
-
-/// The top left corner that puts the window in the middle of the screen the pointer is on.
-fn middle(app: &AppHandle) -> Option<(f64, f64)> {
-    let raw = app.cursor_position().ok()?;
-    let main = app.primary_monitor().ok().flatten().map_or(1.0, |m| m.scale_factor());
-    app.available_monitors().ok()?.iter().find_map(|m| {
-        let s = m.scale_factor();
-        let (p, z) = (m.position().to_logical::<f64>(s), m.size().to_logical::<f64>(s));
-        // macOS gives the pointer in points times the main screen's scale, the others in this screen's pixels.
-        let by = if cfg!(target_os = "macos") { main } else { s };
-        let (x, y) = (raw.x / by, raw.y / by);
-        (x >= p.x && x < p.x + z.width && y >= p.y && y < p.y + z.height)
-            .then_some((p.x + (z.width - SIZE.0) / 2.0, p.y + (z.height - SIZE.1) / 2.0))
-    })
 }
 
 /// Destroyed, not asked: a page that hangs can't answer. Whether there was one.

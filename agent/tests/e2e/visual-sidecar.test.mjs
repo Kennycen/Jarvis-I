@@ -25,8 +25,8 @@ const server = http.createServer((req, res) => {
     (visual ? asked.visual : asked.chat).push(m);
     if (visual) await hold;
     const say = visual ? EXAMPLES[0].answer : chat.shift() ?? 'All right.', tool = typeof say !== 'string';
-    const block = tool ? { type: 'tool_use', id: `t${asked.chat.length}`, name: 'show_visual', input: {} } : { type: 'text', text: '' };
-    const delta = tool ? { type: 'input_json_delta', partial_json: JSON.stringify(say) } : { type: 'text_delta', text: say };
+    const block = tool ? { type: 'tool_use', id: `t${asked.chat.length}`, name: say.use ?? 'show_visual', input: {} } : { type: 'text', text: '' };
+    const delta = tool ? { type: 'input_json_delta', partial_json: JSON.stringify({ ...say, use: undefined }) } : { type: 'text_delta', text: say };
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     for (const e of [{ type: 'message_start', message: { id: 'm', type: 'message', role: 'assistant', model: 'x', content: [], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } } },
       { type: 'content_block_start', index: 0, content_block: block }, { type: 'content_block_delta', index: 0, delta }, { type: 'content_block_stop', index: 0 },
@@ -117,6 +117,20 @@ try {
     chat = [{ what: 'gears' }, 'Here they are.'];
     from = app.send({ type: 'panel_ask', text: 'Show me how gears work' }); await app.next(said('Here they are.'), 'the gears', from);
     from = app.send({ type: 'visual', what: 'stuck' }); await app.next(said('That visual froze, so I closed it.'), 'the news', from);
+  }
+  {
+    // Live cameras around the world, from the built-in list: the window tries them, and says which play. Then Esc twice.
+    const app = start('cams', {}); apps.push(app); await connect(app);
+    const camsDo = (what) => (m) => m.type === 'cams' && m.do === what;
+    chat = [{ use: 'world_cameras' }, 'Four corners of the world, live.'];
+    let from = app.send({ type: 'panel_ask', text: 'Show me live footage around the world' });
+    const show = await app.next(camsDo('show'), 'the cameras', from); assert.equal(show.want, 4); assert.ok(show.cams.length > 4);
+    const page = await fetch(show.player); assert.equal(page.status, 200); assert.match(await page.text(), /youtube/);
+    app.send({ type: 'cams', what: 'cam', id: show.id, cam: show.cams[0].id, ok: false, why: 'offline' });
+    app.send({ type: 'cams', what: 'settled', id: show.id, up: show.cams.slice(1, 5).map((c) => c.id) });
+    await app.next(said('Four corners of the world, live.'), 'the sentence', from);
+    assert.match(results(), /On the screen now, live/); assert.ok(results().includes(show.cams[1].name)); assert.ok(!results().includes(show.cams[0].name), 'not the dead one');
+    from = app.send({ type: 'stop_all' }); await app.next(camsDo('close'), 'it closing', from);
   }
   {
     // In a Live call the tool answers at once, so the call goes on, and it's told when the picture is up.

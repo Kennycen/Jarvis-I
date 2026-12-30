@@ -64,6 +64,7 @@ assert.equal(by({ ...mac, steadyPointer: false }, 'steady').page, 'general'); as
 
 // Finding: by its name, its words or what people call it; every word has to match; nothing found is an empty list.
 assert.ok(rows(mac).some((r) => r.id === 'visual' && r.name === 'Explain it with a visual' && r.say === 'Show me how bubble sort works'), 'the visuals row');
+assert.ok(rows(mac).some((r) => r.id === 'livecams' && r.say === 'Show me live footage around the world'), 'the live cameras row');
 const find = (q, s = mac) => plain(F.find(F.features(s), q)).map((x) => x.id);
 assert.ok(find('pdf').includes('files')); assert.ok(find('email').includes('message') || find('email').includes('connections'));
 assert.ok(find('dark mode').includes('settings')); assert.ok(find('shortcut').includes('shortcuts')); assert.ok(find('quit').includes('quit'));
