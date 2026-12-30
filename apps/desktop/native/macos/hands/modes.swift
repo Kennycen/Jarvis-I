@@ -409,6 +409,10 @@ struct UserMoves {
     }
 }
 
+/// Esc alone goes to the app itself, also in Drive. Pressed for the whole Mac it is the user's Stop (the shell holds that key while
+/// Jarvis is on screen): Jarvis ended its own answer with it, and the app never got the key.
+func appAlone(_ mods: Set<String>, _ key: String) -> Bool { mods.isEmpty && key == "escape" }
+
 /// How often a step had to wait for the user, so what comes after knows the screen may have changed.
 var pauses = 0
 /// While typing into a field: whether it still has the keyboard.
@@ -584,6 +588,9 @@ func modeChecks(_ check: (String, Bool) -> Void) {
     check("an unknown mode is refused", planMode(["mode": "root"]) == nil && planMode(["mode": 3]) == nil)
     let yes: [String: Any] = ["said": [["kind": "delete", "label": "Delete draft"]]]
     let quick: (([String: Any]) -> Bool) = { isQuick(["quick": true], [$0]) }
+    // Drive: Esc pressed for the whole Mac is the user's own Stop, so Jarvis ended its own answer (29 December).
+    check("Jarvis's own Esc goes to the app alone", appAlone([], "escape"))
+    check("other keys, and Esc with others, go the usual way", !appAlone([], "return") && !appAlone(["cmd"], "escape") && !appAlone(["shift"], "tab"))
     // A press that got no clear answer isn't done again when it can have worked: windows opened twice.
     check("a press that worked is done", pressTook(.success) { false })
     check("an app too busy to answer was still pressed", pressTook(.cannotComplete) { false })

@@ -122,7 +122,10 @@ export function whoGets({ model, others = [], serverOf = () => null, labels = {}
   if (outside) lines.push({ id: 'outside', title: 'Other AI apps', text: `${apps} can see your screen when they ask, and ${outside.length === 1 ? 'gets' : 'get'} the results of ${outside.length === 1 ? 'its' : 'their'} tasks. They pass that on to the company behind them.` });
   lines.push({ id: 'abilities', title: computer === 'Mac' ? 'Weather, videos, flights and messages' : 'Weather, videos and flights', text: `The place you name goes to Open-Meteo, the video to YouTube, and the trip to Google Flights, when you ask for them.${computer === 'Mac' ? ' A message goes out through Messages or WhatsApp, after you say yes to it.' : ''}` });
   lines.push({ id: 'livecams', title: 'Live cameras of the world', text: 'They play from YouTube, which sees that somebody here is watching, as on its website. A place I have no camera of goes to the search engine. Nothing of your own camera or screen is part of it.' });
-  lines.push({ id: 'web', title: 'What I look up on the web', text: 'Goes to the search engine and to the sites I open for you. News comes from Google News and Bing: they get the topic you ask about.' });
+  // web/aisearch.mjs and sideSearchFor in tools.mjs: these three can search the web themselves.
+  const searchers = [...new Set((model ? [model, ...others] : []).filter((m) => ['anthropic', 'gemini', 'openai'].includes(m.provider)).map((m) => companyOf(m.provider, labels)))];
+  lines.push({ id: 'web', title: 'What I look up on the web', text: `Goes to the search engines (DuckDuckGo, Brave and Bing)${searchers.length ? ` or to ${searchers.join(' or ')}` : ''}, and to the sites I open for you. If none of them answers, it goes to Bing News and Wikipedia. News comes from Google News and Bing: they get the topic you ask about.` });
+  lines.push({ id: 'reader', title: "Web pages that won't load", text: 'Their address goes to Jina, a service that reads the page for me. Never an address that looks private, like a share link.' });
 
   const text = [
     !model && !live ? 'Nothing leaves this computer until you connect an AI.' : all.length ? `Your questions and screen pictures go to ${list(all)}.` : `Your questions and screen pictures stay on ${here}.`,

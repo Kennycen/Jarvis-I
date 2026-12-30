@@ -1403,9 +1403,13 @@ func pressKey(_ combo: String) -> Bool {
     let d = CGEvent(keyboardEventSource: src, virtualKey: k, keyDown: true)!, u = CGEvent(keyboardEventSource: src, virtualKey: k, keyDown: false)!
     d.flags = flags; u.flags = flags
     guard mayPost() else { return true } // the step ends with why instead (userBusy, wrongFront)
-    heldKey = k
-    send(d); send(u)
-    heldKey = nil
+    if appAlone(mods, key), let pid = bgWin?.pid ?? frontPid() {
+        d.postToPid(pid); u.postToPid(pid)
+    } else {
+        heldKey = k
+        send(d); send(u)
+        heldKey = nil
+    }
     Thread.sleep(forTimeInterval: 0.05)
     return true
 }

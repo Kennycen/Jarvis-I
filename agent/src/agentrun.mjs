@@ -101,11 +101,13 @@ async function run({ agent: a, model: md, content }) {
     // Its whole job is one request (nothing here starts a new one), so a yes covers one risky click, never the rest of the run.
     rememberAllow: false, cards: () => false, outside: a.outside === true, doubts,
     ask: (opts, signal) => request({ t: 'ask', question: String(opts?.placeholder ?? '').slice(0, 300), ...(opts?.always ? { always: true } : {}), ...(opts?.risk ? { risk: opts.risk } : {}), ...(opts?.pointer ? { pointer: true } : {}) }, signal).then((yes) => (yes ? 'yes' : null)),
-    // web_search's side search runs on the same Anthropic sign-in as this agent; other providers use the keyless engines.
+    // web_search's side search runs on the same Anthropic sign-in as this agent. A Gemini or OpenAI key searches when the free
+    // engines fail; a ChatGPT sign-in (it has an account id) can't.
     sideSearch: async () => {
-      if (md.provider !== 'anthropic') return null;
-      if (route === 'claude-code') return { cc: md.cc, cwd: a.dir };
+      if (route === 'claude-code') return md.provider === 'anthropic' ? { cc: md.cc, cwd: a.dir } : null;
+      if (route !== 'api' || !['anthropic', 'gemini', 'openai'].includes(md.provider)) return null;
       const c = await request({ t: 'creds' });
+      if (md.provider !== 'anthropic') return c?.apiKey && !c.accountId ? { provider: md.provider, key: c.apiKey } : null;
       return c?.apiKey ? { apiKey: c.apiKey, baseUrl: md.baseUrl } : null;
     },
   });
