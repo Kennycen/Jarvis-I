@@ -9,8 +9,8 @@ a log entry at the top of the log, and correct anything that is no longer true. 
 [Freefall](https://github.com/walidboulanouar/freefall) into this app. Later it must install like any normal program on
 Mac, Windows and Linux, for people who aren't technical.
 
-**Branch:** `main`, in the public repo (`Kennycen/Jarvis-I`). Everything is merged, the live cameras (7n) last,
-on 29 December 2026; the branches before 26 December were deleted. A test build makes its own `build/...` branch ([how](publishing.md#try-the-windows-version)).
+**Branch:** `main`, in the public repo (`Kennycen/Jarvis-I`). Everything is merged, the phone's live video (7p) last,
+on 30 December 2026; the branches before 26 December were deleted. A test build makes its own `build/...` branch ([how](publishing.md#try-the-windows-version)).
 
 | Phase | What | State |
 |---|---|---|
@@ -36,6 +36,7 @@ on 29 December 2026; the branches before 26 December were deleted. A test build 
 | 7m | The phone app | built, installed and merged (29 December); the owner uses it on an iPhone and says it works: the look, chats, live screen, working the Mac by hand, start and turn off, hands-free, the voice, photos and files ([design](superpowers/specs/2026-12-29-phone-app-design.md), [plan](superpowers/plans/2026-12-29-phone-connect.md)). Tested in Chrome and against the real agent |
 | 7n | Live cameras of the world | done (29 December), merged and installed on the owner's Mac. The owner tried it: Amsterdam and a second camera at Times Square came up empty at first; with that fixed, it works for them. The Windows window is untested |
 | 7o | Better access to the web | done, merged (29 December); the owner tried research and a video's captions: both work. Only the Escape fix hasn't been seen in real use |
+| 7p | The phone's live screen as video, with Jarvis's cards | done, installed and merged (30 December). The owner tried it on their phone: the cards show and tapping them works; 42 ms delay usually, 426 ms or more for the slowest 5% |
 | 8 | Website, installers, licence check and the first download | the website is live and 0.3.0 is published. Automatic updates (0.3.1) are merged and tried on a Mac and on GitHub's Windows PC. 0.3.1 is published (26 December). 0.3.2, the first real update for people who have it, has the Gemini and Windows fixes of 27 December: published, the latest release on GitHub. Windows users need it: the voice download of 0.3.1 is broken. The open points of the licence check are listed there |
 
 The plans and designs of finished work, and the older log, are in git history. To read them: `git log --stat -- docs`, then `git show <commit>^:<file>`.
@@ -62,6 +63,8 @@ The plans and designs of finished work, and the older log, are in git history. T
   With "Skip Allow prompts" on, still asked: sending, paying, passwords, card numbers, quitting an app and deleting for good. No longer asked
   (24 December 2026): using the mouse, closing a window or tab, and deletes that can be undone in Outlook, Mail, Gmail, Notes and Finder. Sending can be
   allowed for good per app or website with "Always allow here".
+- On the phone's live screen, password fields that nobody is typing in are searched for beside the video (30 December 2026): one that has just appeared or moved can show for about half a second. The field in use,
+  password managers and hidden apps are still checked for every picture, and pictures for an AI wait for the whole search, as before.
 - Handing over personal data (contacts, location, calendar, photos) and emptying a Trash always ask, also with "Skip Allow prompts" on (25 December 2026).
   A plain "Share" and "Upload documents" don't.
 - No second AI that checks the work (25 December 2026). Jarvis says when it couldn't confirm its last step instead.
@@ -224,6 +227,18 @@ scripts/check.sh
 ## Log
 
 Only the newest work. Older entries were taken out on 26 December 2026 and are in git history: `git show eef1c49:docs/HANDOFF.md`.
+
+### 2026-12-30: The phone's live screen is video now, and shows Jarvis's cards
+
+- **The owner saw** the phone 2 to 3 seconds behind the Mac, and no Jarvis cards on it.
+- **Why it was slow:** it was no video. Each picture was asked for, taken twice (a tiny one to see if anything changed) and searched for password fields before and after (up to 0.35 s each time), sent as text, and
+  followed by a pause of 0.2 s. Small changes waited up to 1.5 s, and up to 1.5 MB could queue up on the Wi-Fi.
+- **Why the cards were missing:** `shot.swift` leaves Jarvis out of every picture, so the AI doesn't look at itself. The phone got the same pictures.
+- **Now** macOS hands over each change (`Shot.Live`), the video chip makes H.264 of it, and the phone's chip plays it. Without the encoder's low-latency mode a browser kept 10 pictures back; with it none (measured in Chrome).
+- **Tapping a card** works the card: before, the click would have gone to the app behind it. On Jarvis's own windows (settings, visuals, cameras) a tap is refused, so a phone can't change safety settings.
+- **Only on a Mac.** The Windows helper still sends separate pictures without cards.
+- **Measured on the owner's phone** (the `phone_video` line in the log): 141 s, 2785 pictures (about 20 a second), about 1 Mbit/s, 42 ms from the Mac's screen to the phone's and the word back; the slowest 5% took 426 ms or more, cause not looked for.
+  No picture was held back; `held` in that line would say why. Watch for it while the keyboard is in one of Jarvis's own windows: those are now checked for password fields too.
 
 ### 2026-12-29: Better access to the web
 

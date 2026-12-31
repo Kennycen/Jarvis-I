@@ -3,14 +3,14 @@
 'use strict';
 (() => {
   const J = window.Jarvis, { $, zoom } = J;
-  const glass = $('glass'), img = $('screen-img'), mark = $('tap-mark');
+  const glass = $('glass'), img = $('screen-img'), cv = $('screen-film'), mark = $('tap-mark');
   let z = zoom.fit(), url = null, taps = false, can = new Set(), full = false;
-  const box = () => ({ w: glass.clientWidth, h: glass.clientHeight }), pic = () => ({ w: img.naturalWidth || 16, h: img.naturalHeight || 10 });
-  const draw = () => { img.style.transform = full && z.s > 1 ? `translate(${z.x}px, ${z.y}px) scale(${z.s})` : ''; };
+  const box = () => ({ w: glass.clientWidth, h: glass.clientHeight }), pic = () => (cv.hidden ? { w: img.naturalWidth || 16, h: img.naturalHeight || 10 } : { w: cv.width, h: cv.height });
+  const draw = () => { (cv.hidden ? img : cv).style.transform = full && z.s > 1 ? `translate(${z.x}px, ${z.y}px) scale(${z.s})` : ''; };
 
   function click(kind, p) {
     const at = zoom.at(z, p, box(), pic());
-    if (!at || !img.src) return;
+    if (!at || (cv.hidden && !img.src)) return;
     if (!taps) return J.toast('To click from here, switch on "Let phone taps click" on your Mac, on the Phone page.', 5200);
     if (kind !== 'tap' && !can.has('control')) return;
     J.link.send({ type: 'tap', ...at, ...(kind === 'tap' ? {} : { how: kind === 'hold' ? 'right' : 'double' }) });
@@ -51,15 +51,31 @@
   keys.addEventListener('click', (e) => { const k = e.target.closest('[data-key]')?.dataset.key; if (k) { J.link.send({ type: 'key', key: k }); J.buzz(); } });
   keys.addEventListener('submit', (e) => { e.preventDefault(); const i = $('keys-text'); if (i.value) { J.link.send({ type: 'type', text: i.value }); i.value = ''; } });
 
+  // Live video where this phone and the line can do it (film.js), else separate pictures (frame).
+  let fails = 0;
+  const noImg = () => { img.removeAttribute('src'); img.alt = ''; if (url) URL.revokeObjectURL(url); url = null; };
+  const noFilm = () => { film.stop(); cv.hidden = true; };
+  const film = J.film({
+    canvas: cv, seen: (n) => J.link.send({ type: 'seen', n }),
+    shown() { if (cv.hidden) { cv.hidden = false; noImg(); draw(); } },
+    broken() { fails++; J.app.lookAgain(); }, // from the start; after a few times, pictures
+  });
+
   J.screen = {
+    /** Whether to ask the Mac for video. */
+    video: () => J.link.fast() && J.film.can() && fails < 3,
+    /** What the video is like, or that the Mac can't make it (separate pictures follow). */
+    config(m) { if (m.off) noFilm(); else film.config(m); },
+    film: (data) => film.frame(data),
     frame(jpeg) {
+      if (!cv.hidden) noFilm();
       const bin = atob(jpeg), buf = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
       const next = URL.createObjectURL(new Blob([buf], { type: 'image/jpeg' })), old = url;
       url = next; img.onload = () => { if (old) URL.revokeObjectURL(old); };
       img.alt = "Your Mac's screen, live"; img.src = next;
     },
-    blank() { img.removeAttribute('src'); img.alt = ''; if (url) URL.revokeObjectURL(url); url = null; },
+    blank() { noImg(); noFilm(); },
     /** Whether it fills the phone now. */
     full(on) { if (on === full) return; full = on; z = zoom.fit(); if (!on) showKeys(false); draw(); },
     /** What the Mac allows from here. */

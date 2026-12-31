@@ -7,6 +7,7 @@
 //   {"held": why}    no picture: a Mask.Hold, "permission" (Screen Recording is off) or "failed"
 //   {"unsupported": true}  this macOS can't, and it ends
 // `camera-watch` answers the same way for the camera (camera.swift): run() takes what to look with.
+// `watch cards` is a phone's: Jarvis' own cards and windows are in it.
 // Whether something changed is seen from a tiny grey picture that stays in memory here. It ends when stdin closes.
 import AppKit
 
@@ -34,9 +35,9 @@ enum Watch {
         return (words.first == "fresh", words.count > 1 ? Int(words[1]).map { min(2560, max(320, $0)) } ?? maxPx : maxPx)
     }
 
-    static func screen() -> Never {
+    static func screen(cards: Bool = false) -> Never {
         guard #available(macOS 14.0, *) else { say(["unsupported": true]); exit(0) }
-        run(Eye(held: { CGPreflightScreenCaptureAccess() ? nil : "permission" }, glance: { try Shot.glance() }, image: { try Shot.image(nil, maxPx: $0) }, place: {
+        run(Eye(held: { CGPreflightScreenCaptureAccess() ? nil : "permission" }, glance: { try Shot.glance(cards: cards) }, image: { try Shot.image(nil, maxPx: $0, cards: cards) }, place: {
             let b = CGDisplayBounds(CGMainDisplayID())
             return [Int(b.minX), Int(b.minY), Int(b.width), Int(b.height)]
         }))
@@ -72,7 +73,11 @@ enum Watch {
                 }
             }
         }
-        // macOS only tells a program which app is in front while its main thread runs like this.
+        stay()
+    }
+
+    /// The main thread of a helper that stays open: macOS only tells a program which app is in front while it runs like this.
+    static func stay() -> Never {
         _ = NSWorkspace.shared.frontmostApplication
         Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { _ in }
         while true { RunLoop.main.run(mode: .default, before: .distantFuture) }

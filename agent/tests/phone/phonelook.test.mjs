@@ -20,6 +20,10 @@ let data = null;
 const store = { read: async () => (data ? JSON.parse(data) : null), write: async (o) => { data = JSON.stringify(o); } };
 const got = { ask: [], hand: [], quick: [], mode: [], more: [], audio: [], forget: [], capture: 0, big: 0 };
 const OLD = { id: 'old', title: 'About leeks', at: Date.now() - 3 * 86_400_000, items: [{ kind: 'you', id: 'old.0', text: 'About leeks' }, { kind: 'agent', id: 'old.1', text: 'Butter, slowly.', final: true }] };
+// Twelve pictures of 320 x 200 from a Mac's video chip, made as hands/stream.swift makes them: [length][bytes], the description first.
+const CLIP = (() => { const b = Buffer.from('AAAAKAFkAB7/4QAVJ2QAHqwTFBEFBv5ZqBAQEDwgEIRgAQAEKO48sP34+AAAAABdAAAAWSW4AEAAhX+1QGufVeAltCX+80ibaUkgvgNnHh53pO7N/BOnV7MM56fBma52jdxWqktInnPeZEAAAuHjXKknHVlX+ZgBZQAAQRjhr/9sTal6GRQfnQq1jjVAAAAALAAAACgh4AIAElZ1j//elsw904ImryKD+Gmku9Y7X3Tp6xJk6vaI0Jz9Aa0gAAAAQgAAAD4h4AQAJaJKQ7wr/++t2hxS7/h/EiPxKMdsORKhzRW77QoMO+bE8aYS6rOKQ0Z0hlxqI0767aplYF2uGvpwUAAAAEgAAABEIeAGADWySlOTCv/8hJxO1zXJopRN20ddsQDh+9PxmqU4LF/aeDszBEMXhXA5Ne5QL68dHMOsqHGOYoHfqkqkulmVyIAAAAA7AAAANyHgCABFkJKY5cK//IScTti6KD9O6O/BiK0uRmvFBjbCPU/uQppBslboj5K17j0jkRRLFd0mtXQAAABJAAAARSHgCgBVlJKc5sK//IScTspB2CfDG16xN40o4WPznu243eNI6wQiOrDS9ku0PiuNO7A4AD++Oi4gyyTxjmxB+kQUTXnOiAAAAEAAAAA8IeAMAGWYkog58K/8hJxOykHYLuiifTy5IfJnJvFRYnQtQhl6FUkkXERKuOS7bpmi6d14aMC8ORewjLeEAAAASQAAAEUh4A4AdZySiTiMK//8hJxOykHXkQ/m8xFazw4O6OGEG3rG14lNjELM6C0MFFXRcFjZI1k4FXKR1xB1dL9nkLlDDckbpUAAAAA8AAAAOCHgEACFiCSijicK//yEnE7KQdeRD+n0Uawkxnxtht9cEMuTJo4+ctdWwy067OTnQrtvwmI+Jo1pAAAASgAAAEYh4BIAlYkkos4rCv/8hJxOykHXkQ8z8wIMRWz8OHurhxAN7FIHiSQ5obwukucmknxXM2vhnkACQrwLo1x3D5Jpac0rxyuYAAAAQQAAAD0h4BQApYokow4vCv/8hJxOykHXkQ8z8wvRxrCXGfNuf7Xg2vbJFEePMPYcZU6k6GwGTk+I/t7DTZHJJloiAAAASQAAAEUh4BYAtYsko04zCv/8hJxOykHXkQ8z7WbS+smi0bu3u7h5BN44NDwQEhdv0tU+2FlnVmdNO7SBaAmXRrrpduOXlCDzEoA=', 'base64'), out = []; for (let i = 0; i < b.length;) { const n = b.readUInt32BE(i); out.push(b.subarray(i + 4, i + 4 + n)); i += 4 + n; } return out; })();
+const film = { on: null, got: [], keys: 0, stopped: 0 };
+const filmFrame = (i, n = i) => { const h = Buffer.alloc(13); h[0] = i === 1 ? 2 : 1; h.writeUInt32BE(n, 1); h.writeDoubleBE(Date.now(), 5); return Buffer.concat([h, CLIP[i]]); };
 let mode = 'background';
 const PIXEL = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q==', 'base64');
 const server = await startPhone({
@@ -70,6 +74,39 @@ async function fits(p, where) {
 }
 
 const tests = {
+  /** The screen as video: played, told to the Mac picture by picture, tapped in the right spot, and pictures again when the Mac has no more. */
+  async film() {
+    let mine = null; // its own linked phones: the other tests run at the same time, and one code counts at a time
+    const own = { read: async () => (mine ? JSON.parse(mine) : null), write: async (o) => { mine = JSON.stringify(o); } };
+    const videos = await startPhone({
+      port: 0, host: '127.0.0.1', tls: null, store: own, taps: () => true, frameMs: 100, staticDir: path.join(root, 'apps/phone'), fontsDir: path.join(root, 'apps/desktop/ui/shared/fonts'), sharedDir: path.join(root, 'apps/desktop/ui/overlay'),
+      hooks: { ask: async () => {}, audio: async () => '', answer: () => {}, quick: () => {}, hand: async (a) => { film.hand = a; }, capture: async () => PIXEL, state: () => ({ can: ['control'] }),
+        film: (on) => { film.on = on; return { key: () => { film.keys++; }, got: (n) => { film.got.push(n); }, stop: () => { film.stopped++; } }; } },
+    });
+    const { code } = await createPairing(own), { token } = await redeem(own, code, 'Phone');
+    const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true }), p = await ctx.newPage();
+    p.on('pageerror', (e) => wrong.push(e.message));
+    await p.addInitScript((t) => localStorage.setItem('jarvis.token', t), token);
+    await p.goto(`http://127.0.0.1:${videos.port}/`); await p.waitForSelector('#view-btn:not([disabled])');
+    const until2 = async (f, what) => { for (let i = 0; i < 200 && !f(); i++) await p.waitForTimeout(20); assert.ok(f(), what); };
+    await p.click('#view-btn'); await until2(() => film.on, 'asked for video');
+    const desc = CLIP[0].toString('base64'), config = { codec: `avc1.${CLIP[0].subarray(1, 4).toString('hex')}`, desc, w: 320, h: 200, at: [0, 0, 1440, 900] };
+    film.on.config(config);
+    for (let i = 1; i < CLIP.length; i++) { film.on.frame(filmFrame(i), { n: i, key: i === 1, at: Date.now() }); await until2(() => film.got.at(-1) === i, `picture ${i} is shown before the next one comes: none is kept back`); }
+    await p.waitForSelector('#screen-film:not([hidden])');
+    const lit = () => p.evaluate(() => { const c = document.getElementById('screen-film'), n = c.width; return [n, c.height, c.getContext('2d').getImageData(100, 120, 1, 1).data[0], c.getContext('2d').getImageData(300, 10, 1, 1).data[0]]; });
+    const [w, h, inside, outside] = await lit(); assert.deepEqual([w, h], [320, 200]); assert.ok(inside > 180 && outside < 60, `the picture itself: ${inside}, ${outside}`);
+    if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, 'film.png') });
+    await p.click('#full-btn'); await place(p, 'full'); assert.equal(film.keys, 0, 'the same video, only larger');
+    const g = await p.locator('#glass').boundingBox(); await p.touchscreen.tap(g.x + g.width / 2, g.y + g.height / 2); await until2(() => film.hand, 'a tap'); assert.ok(Math.abs(film.hand.x - 0.5) < 0.02 && Math.abs(film.hand.y - 0.5) < 0.02);
+    // Bytes that make no sense: it asks from the start, and shows pictures after a few times.
+    for (let i = 0; i < 3; i++) { const from = film.stopped; film.on.config(config); const bad = filmFrame(1); bad.fill(0xff, 13); film.on.frame(bad, { n: 1, key: true, at: Date.now() }); await until2(() => film.stopped > from, `again ${i}`); }
+    await p.waitForSelector('#screen-img[src]'); assert.equal(await p.locator('#screen-film').isVisible(), false);
+    // The Mac has no video any more: pictures from then on, without asking.
+    await p.reload(); film.on = null; await p.waitForSelector('#view-btn:not([disabled])'); await p.click('#view-btn'); await until2(() => film.on, 'video again');
+    film.on.gone(); await p.waitForSelector('#screen-img[src]');
+    await ctx.close(); await videos.close();
+  },
   async chat() {
     const p = await open(390, 844);
     await ready(p); await place(p, 'home'); await fits(p, 'a new chat');

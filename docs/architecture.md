@@ -66,7 +66,10 @@ than it shows, tries them, and tells the agent which play. Each plays in YouTube
 | `phone/control.mjs` | on/off, QR code, linked phones; what the panel and the guide show (`phone.state()`) |
 | `phone/server.mjs` | HTTPS + WebSocket server, long-poll fallback, screen frames only while a phone is watching |
 | `phone/chats.mjs` | past chats from the saved sessions: what was said, without what the app added for the AI |
-| `phone/eye.mjs` | the live screen: `jarvis-hands watch` kept open while a phone looks, or a screenshot at a time where it can't |
+| `phone/film.mjs` | the live screen as video: `jarvis-hands stream` (`hands/stream.swift`, H.264 from the Mac's video chip) kept open while a phone looks. The page plays it in `js/film.js` |
+| `phone/viewers.mjs` | which phones get the video, and its pace: a phone tells which picture it has shown, and at most three are on their way. The log says how it went (`phone_video`: `ms` is the usual delay from the Mac's screen to the phone's and back, `slow` the worst 5%) |
+| `phone/eye.mjs` | the live screen in separate pictures, for a phone or a Mac that can't do video: `jarvis-hands watch cards`, or a screenshot at a time |
+| `phone/touches.mjs` | a tap on one of Jarvis's own cards: the overlay's page (`overlay/touch.js`) says whether one is there and does it |
 | `phone/hand.mjs` | working the Mac by hand from the phone: `checkPhoneAction`, then a plan with `hand: true` for the hands helper, one at a time |
 | `phone/pairing.mjs` | 8-letter codes (5 minutes, 10 wrong tries), device tokens kept only as SHA-256 hashes |
 | `phone/cert.mjs` | the self-signed certificate (openssl) for the Mac's `.local` name and address, in `~/Jarvis/Data/phone/` |

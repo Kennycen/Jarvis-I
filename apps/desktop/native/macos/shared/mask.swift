@@ -218,6 +218,42 @@ enum Mask {
         return ctx.makeImage()
     }
 
+    /// The same for a frame of video (two planes: light, then colour at half the size). A copy where something is
+    /// blacked out: the frame itself belongs to macOS.
+    static func paint(_ px: CVPixelBuffer, area: CGRect, _ fields: [CGRect]) -> CVPixelBuffer? {
+        let hits = fields.map { $0.insetBy(dx: -4, dy: -4) }.filter { $0.intersects(area) }
+        if hits.isEmpty { return px }
+        let w = CVPixelBufferGetWidth(px), h = CVPixelBufferGetHeight(px), kind = CVPixelBufferGetPixelFormatType(px)
+        var made: CVPixelBuffer?
+        guard area.width > 0, area.height > 0, kind == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+              CVPixelBufferCreate(nil, w, h, kind, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &made) == kCVReturnSuccess, let out = made,
+              CVPixelBufferLockBaseAddress(px, .readOnly) == kCVReturnSuccess else { return nil }
+        defer { CVPixelBufferUnlockBaseAddress(px, .readOnly) }
+        guard CVPixelBufferLockBaseAddress(out, []) == kCVReturnSuccess else { return nil }
+        defer { CVPixelBufferUnlockBaseAddress(out, []) }
+        CVBufferPropagateAttachments(px, out)
+        let sx = CGFloat(w) / area.width, sy = CGFloat(h) / area.height
+        for plane in 0..<2 {
+            guard let from = CVPixelBufferGetBaseAddressOfPlane(px, plane), let to = CVPixelBufferGetBaseAddressOfPlane(out, plane) else { return nil }
+            let a = CVPixelBufferGetBytesPerRowOfPlane(px, plane), b = CVPixelBufferGetBytesPerRowOfPlane(out, plane), rows = CVPixelBufferGetHeightOfPlane(px, plane)
+            for y in 0..<rows { memcpy(to + y * b, from + y * a, min(a, b)) }
+            let part = plane == 0 ? 1 : 2 // both planes hold as many bytes across
+            for r in hits {
+                // Out to whole pairs of pixels, so the colour goes with the light.
+                let x0 = max(0, Int((r.minX - area.minX) * sx) / 2 * 2), x1 = min(w, (Int(((r.maxX - area.minX) * sx).rounded(.up)) + 1) / 2 * 2)
+                let y0 = max(0, Int((r.minY - area.minY) * sy) / 2 * 2) / part, y1 = min(rows, (Int(((r.maxY - area.minY) * sy).rounded(.up)) + 1) / 2 * 2 / part)
+                guard x1 > x0, y1 > y0 else { continue }
+                for y in y0..<y1 { memset(to + y * b + x0, plane == 0 ? 16 : 128, x1 - x0) }
+            }
+        }
+        return out
+    }
+    /// Places seen before and after a picture. As many of them: each may have been moved in between, so also what lies
+    /// between its two places.
+    static func swept(_ a: [CGRect], _ b: [CGRect]) -> [CGRect] {
+        a == b ? a : a.count == b.count ? zip(a, b).map { $0.union($1) } : a + b
+    }
+
     // ---------------------------------------------------------------- the real thing
 
     /// No app may keep a picture waiting: every element asked gets this limit.

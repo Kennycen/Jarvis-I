@@ -125,7 +125,7 @@
   const hello = () => ({ kind: 'history', items: [], name: 'iPhone', taps: true, state: { address: 'sir', mode, speaks, can: CAN } });
 
   J.link = {
-    linked: () => linked,
+    linked: () => linked, fast: () => false,
     start(o) { ({ on, state, unlinked } = o); state('connecting'); setTimeout(() => { state('on'); on(hello()); }, 500 * FAST); },
     retry() { state('connecting'); setTimeout(() => state('on'), 900 * FAST); },
     async pair(code) { await wait(500); if (code.replace(/\W/g, '').length < 8) return "That code is too short. It has eight letters and numbers."; linked = true; return ''; },

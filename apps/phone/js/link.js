@@ -64,10 +64,11 @@
     if (sessionStorage.getItem(POLL_ONLY) || !('WebSocket' in window)) return poll();
     let opened = false;
     const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?t=${encodeURIComponent(token)}`);
-    const t = { ready: false, closed: false, send: (m) => ws.readyState === 1 && ws.send(JSON.stringify(m)), close: () => { t.closed = true; ws.close(); } };
+    ws.binaryType = 'arraybuffer';
+    const t = { ready: false, closed: false, fast: true, send: (m) => ws.readyState === 1 && ws.send(JSON.stringify(m)), close: () => { t.closed = true; ws.close(); } };
     const giveUp = setTimeout(() => { if (!opened) ws.close(); }, 6000);
     ws.onopen = () => { opened = true; clearTimeout(giveUp); wsFails = 0; connected(t); };
-    ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } on(m); };
+    ws.onmessage = (e) => { if (typeof e.data !== 'string') return on({ kind: 'film', data: e.data }); let m; try { m = JSON.parse(e.data); } catch { return; } on(m); };
     ws.onclose = () => {
       clearTimeout(giveUp);
       if (t.closed) return;
@@ -100,6 +101,8 @@
 
   J.link = {
     linked: () => !!token,
+    /** Whether the line is a WebSocket: video needs one. */
+    fast: () => !!conn?.fast,
     /** on(msg): what the Mac sends. state(kind): on, connecting, lost, off, starting or stopping. unlinked(note): back to the first page. */
     start(o) { ({ on, state, unlinked } = o); open(); },
     send, retry: () => { tries = 0; shown = ''; open(); },

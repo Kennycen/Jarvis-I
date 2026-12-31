@@ -1,9 +1,11 @@
 // Every picture of the screen is taken here, and nowhere else: that way none goes out with a password field in it
 // (mask.swift) or a password manager or an app the user hid in it (vaults.swift), with another app in it while Private mode is on, or with Jarvis in it (macOS 14+, ScreenCaptureKit).
+// Only a linked phone sees Jarvis' own windows (`cards`, and Live, its video): it shows the user their own screen, and no AI gets it.
 // Windows in `keep` still show (the pen strokes being asked about). Older macOS: the screencapture tool, Jarvis and all.
 // A picture that may not be taken throws a Mask.Hold, which says why in plain words.
 import AppKit
 import CoreGraphics
+import CoreMedia
 import ImageIO
 import ScreenCaptureKit
 import UniformTypeIdentifiers
@@ -59,8 +61,8 @@ enum Shot {
 
     /// rect: the area in global points (top-left origin); nil = the whole main display. maxPx: the longest side in
     /// pixels. Returns the saved picture's pixel size, or nil when it couldn't be taken (no permission).
-    static func capture(_ rect: CGRect?, to file: String, png: Bool, maxPx: Int? = nil, keep: [CGWindowID] = []) throws -> [Int]? {
-        guard let img = try image(rect, maxPx: maxPx, keep: keep) ?? plain(rect, maxPx: maxPx) else { return nil }
+    static func capture(_ rect: CGRect?, to file: String, png: Bool, maxPx: Int? = nil, keep: [CGWindowID] = [], cards: Bool = false) throws -> [Int]? {
+        guard let img = try image(rect, maxPx: maxPx, keep: keep, cards: cards) ?? plain(rect, maxPx: maxPx) else { return nil }
         return save(img, to: file, png: png) ? [img.width, img.height] : nil
     }
 
@@ -72,17 +74,18 @@ enum Shot {
 
     /// The same picture in memory (nil when it can't). stays: it is only looked at here (finding words on screen) and
     /// never leaves this Mac, so password fields are blacked out where they can be found, and nothing is held for them.
-    static func image(_ rect: CGRect?, maxPx: Int? = nil, keep: [CGWindowID] = [], stays: Bool = false) throws -> CGImage? {
+    /// cards: with Jarvis' own windows in it, for a phone. Never in Private mode: that shows one app.
+    static func image(_ rect: CGRect?, maxPx: Int? = nil, keep: [CGWindowID] = [], stays: Bool = false, cards: Bool = false) throws -> CGImage? {
         let one = try onlyApp()
         guard #available(macOS 14.0, *) else { return nil }
-        return try masked(one.map { .app($0) } ?? .screen(oursToo: false), near: rect, stays: stays) { grab(rect, maxPx, keep, only: one) }
+        return try masked(one.map { .app($0) } ?? .screen(oursToo: cards), near: rect, stays: stays) { grab(rect, maxPx, keep, only: one, cards: cards) }
     }
 
     /// The main display as a tiny grey picture, to see whether anything changed (watch.swift). Nothing is blacked out in
     /// it, so it never leaves this program. nil when it can't be taken.
     @available(macOS 14.0, *)
-    static func glance() throws -> [UInt8]? {
-        guard let (img, _) = grab(nil, 160, [], only: try onlyApp()) else { return nil }
+    static func glance(cards: Bool = false) throws -> [UInt8]? {
+        guard let (img, _) = grab(nil, 160, [], only: try onlyApp(), cards: cards) else { return nil }
         var px = [UInt8](repeating: 0, count: img.width * img.height)
         let ok = px.withUnsafeMutableBytes { b -> Bool in
             guard let ctx = CGContext(data: b.baseAddress, width: img.width, height: img.height, bitsPerComponent: 8, bytesPerRow: img.width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
@@ -118,7 +121,7 @@ enum Shot {
     }
 
     @available(macOS 14.0, *)
-    private static func grab(_ rect: CGRect?, _ maxPx: Int?, _ keep: [CGWindowID], only: pid_t?) -> (CGImage, CGRect)? {
+    private static func grab(_ rect: CGRect?, _ maxPx: Int?, _ keep: [CGWindowID], only: pid_t?, cards: Bool = false) -> (CGImage, CGRect)? {
         let done = DispatchSemaphore(value: 0)
         let box = Box()
         SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: true) { content, _ in
@@ -130,9 +133,9 @@ enum Shot {
             let whole = CGRect(origin: .zero, size: display.frame.size)
             let area = rect.map { $0.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY).intersection(whole) } ?? whole
             guard area.width >= 1, area.height >= 1 else { _ = done.signal(); return }
-            // Private mode names what may show; otherwise everything but Jarvis does.
+            // Private mode names what may show; otherwise everything but Jarvis does (and Jarvis too, with cards).
             let filter = only.map { pid in SCContentFilter(display: display, including: content.windows.filter { $0.owningApplication?.processID == pid || keep.contains($0.windowID) }) }
-                ?? SCContentFilter(display: display, excludingApplications: content.applications.filter { isOurs($0.processID) },
+                ?? SCContentFilter(display: display, excludingApplications: cards ? [] : content.applications.filter { isOurs($0.processID) },
                                    exceptingWindows: content.windows.filter { keep.contains($0.windowID) })
             let scale = Double(CGDisplayCopyDisplayMode(display.displayID)?.pixelWidth ?? display.width) / Double(max(1, display.width))
             var w = area.width * scale, h = area.height * scale
@@ -150,6 +153,111 @@ enum Shot {
         }
         guard done.wait(timeout: .now() + 4) == .success, let img = box.image else { return nil }
         return (img, box.area)
+    }
+
+    // ---------------------------------------------------------------- the screen as it moves, for a phone
+
+    /// The main display as macOS draws it, for a phone's live screen (hands/stream.swift). What macOS hands over stays in
+    /// here; only `take` gives a picture out, with everything black that has to be:
+    /// - password managers, hidden apps and the field with the keyboard: looked for after every picture, and what the look
+    ///   before it found counts too. When the field can't be checked there is no picture, as for a still one.
+    /// - other password fields: searched for over and over beside the pictures, as a search takes longer than a picture. One
+    ///   that has just come up or moved can show for about half a second. The owner chose that for the phone (30 December
+    ///   2026); pictures for an AI wait for the search.
+    @available(macOS 14.0, *)
+    final class Live: NSObject, SCStreamOutput, SCStreamDelegate {
+        /// The display, in global points.
+        let area = CGDisplayBounds(CGMainDisplayID())
+        private let display = CGMainDisplayID(), one: pid_t?, lock = NSLock(), dirty = DispatchSemaphore(value: 0), onChange: () -> Void
+        private var stream: SCStream?, raw: CVPixelBuffer?, rawAt = 0.0, over = false
+        private var fields: [CGRect]?, before: (vaults: [CGRect], field: [CGRect])?
+
+        /// onChange: there is something new to take, or it ended.
+        init(onChange: @escaping () -> Void) throws { one = try Shot.onlyApp(); self.onChange = onChange; super.init() }
+        private var scope: Mask.Scope { one.map { .app($0) } ?? .screen(oursToo: true) }
+        /// It ended, or the display it shows is another one now, or another size: a new one is needed.
+        var ended: Bool { lock.lock(); defer { lock.unlock() }; return over || CGMainDisplayID() != display || CGDisplayBounds(display) != area }
+
+        /// Starts it, with the longest side at most maxPx. Its size in pixels; nil when it can't.
+        func start(maxPx: Int) -> (w: Int, h: Int)? {
+            let done = DispatchSemaphore(value: 0)
+            var size: (w: Int, h: Int)?
+            SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: true) { [self] content, _ in
+                guard let content, let shown = content.displays.first(where: { $0.displayID == display }) else { _ = done.signal(); return }
+                // By app, so windows that open later are in it as well.
+                let filter = one.map { pid in SCContentFilter(display: shown, including: content.applications.filter { $0.processID == pid }, exceptingWindows: []) }
+                    ?? SCContentFilter(display: shown, excludingApplications: [], exceptingWindows: [])
+                let px = Shot.liveSize(area.size, scale: Double(CGDisplayCopyDisplayMode(display)?.pixelWidth ?? shown.width) / Double(max(1, shown.width)), maxPx: maxPx)
+                let cfg = SCStreamConfiguration()
+                (cfg.width, cfg.height) = px
+                cfg.scalesToFit = true
+                cfg.preservesAspectRatio = false // filled to the edges, so a spot in the picture is that spot on the screen
+                cfg.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange // what the video chip takes
+                cfg.colorMatrix = CGDisplayStream.yCbCrMatrix_ITU_R_709_2
+                cfg.minimumFrameInterval = CMTime(value: 1, timescale: 30)
+                cfg.queueDepth = 5
+                cfg.showsCursor = true
+                let s = SCStream(filter: filter, configuration: cfg, delegate: self)
+                guard (try? s.addStreamOutput(self, type: .screen, sampleHandlerQueue: DispatchQueue(label: "jarvis.live"))) != nil else { _ = done.signal(); return }
+                stream = s
+                s.startCapture { error in if error == nil { size = px }; _ = done.signal() }
+            }
+            guard done.wait(timeout: .now() + 6) == .success, let size else { return nil }
+            Thread.detachNewThread { [self] in search() }
+            return size
+        }
+
+        func stream(_ stream: SCStream, didOutputSampleBuffer s: CMSampleBuffer, of type: SCStreamOutputType) {
+            guard type == .screen, let px = CMSampleBufferGetImageBuffer(s),
+                  let info = (CMSampleBufferGetSampleAttachmentsArray(s, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]])?.first,
+                  let status = info[.status] as? Int, status == SCFrameStatus.complete.rawValue else { return } // nothing changed
+            let ago = (info[.displayTime] as? UInt64).map { CMTimeGetSeconds(CMTimeSubtract(CMClockGetTime(CMClockGetHostTimeClock()), CMClockMakeHostTimeFromSystemUnits($0))) } ?? 0
+            lock.lock(); raw = px; rawAt = Date().timeIntervalSince1970 - max(0, ago); lock.unlock()
+            dirty.signal(); onChange()
+        }
+        func stream(_ stream: SCStream, didStopWithError error: Error) { lock.lock(); over = true; lock.unlock(); onChange() }
+
+        /// The other password fields, for as long as the screen changes. Two searches in a row count: one can run out of time.
+        private func search() {
+            var last: [CGRect] = []
+            while true {
+                dirty.wait()
+                while dirty.wait(timeout: .now()) == .success {}
+                let found = autoreleasepool { Mask.others(scope, area: nil) }
+                let both = found + last.filter { !found.contains($0) }
+                lock.lock(); let was = fields; fields = both; lock.unlock()
+                if was != both { onChange() } // a still screen gives no new picture by itself
+                if found != last { dirty.signal() } // once more, or a field that has gone would stay black
+                last = found
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+        }
+
+        /// The newest picture, and when it was on screen (seconds since 1970). nil: none yet, or `again` in a moment.
+        func take() throws -> (px: CVPixelBuffer, at: Double)? {
+            lock.lock(); let px = raw, at = rawAt, early = fields; lock.unlock()
+            guard let px, let early else { return nil }
+            if one != nil { _ = try Shot.onlyApp() } // its window may have gone
+            let last = before
+            before = nil // stays so when the look below fails: the next good one then only counts as the look before
+            let list = Vaults.onScreen()
+            if let one, let why = Vaults.hold(one, list) { throw why }
+            let now = (vaults: one == nil ? Vaults.rects(list) : [], field: try Mask.focused(scope))
+            before = now
+            guard let last else { again = true; return nil }
+            again = false
+            lock.lock(); let late = fields ?? []; lock.unlock()
+            guard let out = Mask.paint(px, area: area, Mask.swept(last.vaults, now.vaults) + last.field + now.field + early + late) else { throw Mask.Hold.unplaced }
+            return (out, at)
+        }
+        /// Whether `take` gave nothing only because it needs a second look first.
+        private(set) var again = false
+    }
+    /// The size of a video of a screen this large: even numbers (the video chip's rule), never larger than the screen itself.
+    static func liveSize(_ points: CGSize, scale: Double, maxPx: Int) -> (Int, Int) {
+        let w = points.width * scale, h = points.height * scale, k = min(1, Double(maxPx) / max(w, h, 1))
+        let even = { (v: Double) in max(2, Int((v * k / 2).rounded()) * 2) }
+        return (even(w), even(h))
     }
 
     /// One window straight from macOS, without its shadow. nil when it can't: then the tool tries.
