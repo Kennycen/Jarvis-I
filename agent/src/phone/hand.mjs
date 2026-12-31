@@ -8,6 +8,7 @@ import { BLOCK, PHONE_KEYS, checkPhoneAction } from '../safety/safety.mjs';
 /** @typedef {{ kind: string, x?: number, y?: number, how?: string, dx?: number, dy?: number, text?: string, key?: string }} Action */
 
 const WRONG = [
+  [/Jarvis's own windows/i, "That is one of Jarvis's own windows, so I left it alone. Use it on the Mac."],
   [/Private mode/i, "Private mode is on, and that isn't in its app, so I left it alone."],
   [/Blocked for safety/i, 'I never click or type in that app: it holds passwords or could run commands. You can only do that at the Mac.'],
   [/isn't in a text field|cursor/i, 'Tap the text field on the screen first, then type.'],
@@ -25,8 +26,10 @@ function told(kind, err) {
 /** act: sends a plan to the hands helper. bounds: the screen the phone sees, in screen points ([x, y, w, h]), or null.
  *  allowed: "Let phone taps click", and the mode now. note: says something on the phones. askPointer: whether the real
  *  pointer may be used in Background, for as long as they look.
- *  @param {{ act: (plan: any) => Promise<any>, bounds: () => number[] | null, allowed: () => { taps: boolean, mode: import('../safety/modes.mjs').Mode }, note: (text: string) => void, askPointer: () => Promise<boolean> }} o */
-export function createPhoneHand({ act, bounds, allowed, note, askPointer }) {
+ *  @param {{ act: (plan: any) => Promise<any>, bounds: () => number[] | null, allowed: () => { taps: boolean, mode: import('../safety/modes.mjs').Mode }, note: (text: string) => void, askPointer: () => Promise<boolean>,
+ *    touch?: (a: { x: number, y: number, how?: string, dx?: number, dy?: number }) => Promise<boolean> }} o
+ *  touch: whether one of Jarvis's own cards was at that spot (in screen points), and took it (overlay/touch.js) */
+export function createPhoneHand({ act, bounds, allowed, note, askPointer, touch = async () => false }) {
   let running = Promise.resolve(), pointer = false, stops = 0;
   /** @type {(Action & { at: number }) | null} */
   let waiting = null; // scrolling that hasn't begun: more of it is added to this
@@ -45,6 +48,11 @@ export function createPhoneHand({ act, bounds, allowed, note, askPointer }) {
     const v = checkPhoneAction(a, allowed());
     if (v.level === BLOCK) return note(v.reason);
     if ((a.kind === 'tap' || a.kind === 'scroll') && !bounds()) return note('Open the screen first, so I know where you tapped.');
+    if (a.kind === 'tap' || a.kind === 'scroll') {
+      const [bx, by, bw, bh] = /** @type {number[]} */ (bounds()), at = stops;
+      if (await touch({ x: bx + /** @type {number} */ (a.x) * bw, y: by + /** @type {number} */ (a.y) * bh, ...(a.how ? { how: a.how } : {}), ...(a.kind === 'scroll' ? { dx: (a.dx ?? 0) * bw, dy: (a.dy ?? 0) * bh } : {}) })) return;
+      if (at !== stops) return;
+    }
     const send = () => act({ ...planOf(a), ...(pointer ? { borrow: true } : {}) });
     try {
       await send().catch(async (err) => {

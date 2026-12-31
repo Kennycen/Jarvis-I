@@ -537,6 +537,8 @@
   window.__jarvisHost = (m) => {
     Jarvis.wake?.(); // the frame loop naps while the sidekick is hidden
     if (m.kind === 'speech') { Jarvis.voiceOut?.handle(m); return; } // plays on, even while it changes screens
+    // A finger on the phone's view of this screen: whether that was on something of Jarvis's (touch.js).
+    if (m.kind === 'touch') { let on = null; try { on = Jarvis.touch(m); } catch (e) { console.error(e); on = true; } if (on !== null) send({ type: 'touched', id: m.id, on }); return; }
     if (held) { held.q.push(m); return; }
     if (m.kind === 'notch') { if (Jarvis.notch) { Jarvis.notch.enabled = !!m.on; if (m.style) Jarvis.notch.style = m.style; if (!m.on) Jarvis.notch.close(); } return; }
     if (m.kind === 'sound') { if (Jarvis.sfx) Jarvis.sfx.enabled = m.on; return; }

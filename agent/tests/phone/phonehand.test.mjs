@@ -30,6 +30,16 @@ const needsDrive = () => Object.assign(new Error('needs the pointer'), { needs: 
     { mode: 'background', hand: true, steps: [{ do: 'key', key: 'cmd+c', confirmed: true }] },
   ]);
 }
+// ---------- one of Jarvis's own cards is there: it takes the finger, and the app behind it gets nothing ----------
+{
+  const plans = [], touched = /** @type {any[]} */ ([]);
+  const hand = createPhoneHand({ act: async (p) => { plans.push(p); }, bounds: () => [100, 50, 1000, 500], allowed: () => ({ taps: true, mode: 'background' }), note: () => {}, askPointer: async () => true,
+    touch: async (a) => { touched.push(a); return a.x < 500; } });
+  await hand.do({ kind: 'tap', x: 0.1, y: 0.5 }); assert.equal(plans.length, 0); assert.deepEqual(touched, [{ x: 200, y: 300 }]);
+  await hand.do({ kind: 'scroll', x: 0.1, y: 0.5, dx: 0, dy: -0.1 }); assert.equal(plans.length, 0); assert.deepEqual(touched[1], { x: 200, y: 300, dx: 0, dy: -50 });
+  await hand.do({ kind: 'tap', x: 0.9, y: 0.5 }); assert.equal(plans.length, 1, 'beside it: the app');
+  await hand.do({ kind: 'key', key: 'return' }); assert.equal(touched.length, 3, 'a key has no spot');
+}
 // ---------- refused before the helper hears of it ----------
 {
   const off = make({ taps: false }), guide = make({ mode: 'guide' }), blind = make({ bounds: null });

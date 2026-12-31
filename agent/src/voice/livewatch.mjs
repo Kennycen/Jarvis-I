@@ -18,7 +18,7 @@
 import { spawn } from 'node:child_process';
 
 /** @typedef {{ jpg?: string, same?: boolean, held?: string, unsupported?: boolean, ended?: boolean }} Answer  jpg: base64
- *  @typedef {'screen' | 'camera'} Source
+ *  @typedef {'screen' | 'camera' | 'phone'} Source  phone: the screen for a linked phone, with Jarvis's own cards on it; no AI gets that
  *  @typedef {{ look: (fresh: boolean, px?: number) => void, close: () => void }} Helper
  *  @typedef {{ fastMs: number, burstMs: number }} Pace  the shortest time between pictures, and right after acting */
 
@@ -133,7 +133,7 @@ export function createLiveWatch({ open, pace = () => PACE.gemini, onSees = () =>
 /** open() for the real helper at this path (a .mjs one, a test's, runs on this Node). It reads Private mode's app from
  *  the environment when it starts, so a switch needs a new one. @param {string} file @returns {(on: (a: Answer) => void, source?: Source) => Helper} */
 export const watchHelper = (file) => (on, source = 'screen') => {
-  const what = source === 'camera' ? 'camera-watch' : 'watch', [cmd, args] = file.endsWith('.mjs') ? [process.execPath, [file, what]] : [file, [what]];
+  const what = source === 'camera' ? ['camera-watch'] : source === 'phone' ? ['watch', 'cards'] : ['watch'], [cmd, args] = file.endsWith('.mjs') ? [process.execPath, [file, ...what]] : [file, what];
   const child = spawn(cmd, args, { stdio: ['pipe', 'pipe', 'ignore'] });
   let rest = '', over = false;
   const end = () => { if (!over) { over = true; on({ ended: true }); } };

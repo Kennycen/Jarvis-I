@@ -62,9 +62,10 @@
   /** Asks the Mac for its screen: '' (not now), small, or big, which is sharper. */
   function look(how) {
     if (how === watching) return;
-    watching = how; J.link.send({ type: 'view', on: !!how, big: how === 'big' });
+    watching = how; askView(!!how);
     if (!how) J.screen.blank();
   }
+  function askView(on) { J.link.send({ type: 'view', on, big: watching === 'big', ...(J.screen.video() ? { video: true } : {}) }); }
 
   // ---------- what the Mac says ----------
   function about(m) {
@@ -113,6 +114,8 @@
       case 'ask_done': return J.sheets.asked(m.id);
       case 'card': if (!aside) J.chat.picture(m.jpeg); return;
       case 'frame': if (watching) J.screen.frame(m.jpeg); return;
+      case 'video': if (watching) J.screen.config(m); return;
+      case 'film': if (watching) J.screen.film(m.data); return;
       case 'heard':
         if (m.busy) set({ busy: true, step: 'Working out what you said' });
         else { set({ busy: false, step: '' }); if (S.hands) set({ handsLine: m.text || '' }); else if (m.text === '') J.toast("I didn't catch that. Try again, or type it."); }
@@ -211,6 +214,8 @@
     place: (glide = true) => { if (!app.hidden) J.orb.travel(orbBtn, orb, app.dataset.place, glide); },
     loud: (v) => { orb.level = v; },
     canTalk: () => S.link === 'on',
+    /** The screen again from the start: the video broke. */
+    lookAgain: () => { if (S.link === 'on' && watching) { askView(false); askView(true); } },
     /** Hands-free listens only when it is the user's turn: not over Jarvis's own voice, and a question is answered by touch. */
     mayHear: () => S.link === 'on' && !S.busy && !S.speaking && !J.sheets.asking,
     endHands: (why) => { if (S.hands) hands(false); if (why) J.toast(why); },
@@ -218,7 +223,7 @@
     tapped: () => (can.has('hands') ? hands(!S.hands) : J.toast('Hold the orb while you talk, then let go.')),
   };
   new ResizeObserver(() => J.app.place(false)).observe(app);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) J.app.endHands(); if (S.link === 'on' && watching) J.link.send({ type: 'view', on: !document.hidden, big: watching === 'big' }); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) J.app.endHands(); if (S.link === 'on' && watching) askView(!document.hidden); });
   document.fonts?.ready.then(() => J.app.place(false));
 
   // ---------- linking, and off we go ----------

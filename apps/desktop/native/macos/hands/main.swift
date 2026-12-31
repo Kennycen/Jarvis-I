@@ -81,6 +81,18 @@ func offLimits(_ p: CGPoint) -> Bool {
     guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(p.x), Float(p.y), &hit) == .success, let hit, AXUIElementGetPid(hit, &pid) == .success else { return false }
     return Mask.isSystem(Shot.path(pid) ?? "")
 }
+/// Whether the topmost window at this spot is one of Jarvis's own (the panel, a visual, the cameras). Not its overlay, which
+/// covers a whole screen and mostly lets clicks through: what a finger does to a card there is the page's (overlay/touch.js).
+/// Nor what jarvis-voice draws by the pointer.
+func onOwnWindow(_ p: CGPoint, _ list: [Mask.OnScreen], screens: [CGRect], app: (pid_t) -> Bool = isShell, ours: (pid_t) -> Bool = Shot.isOurs) -> Bool {
+    list.first { w in !w.system && w.bounds.contains(p) && (app(w.pid) ? !screens.contains { abs($0.width - w.bounds.width) < 3 && abs($0.height - w.bounds.height) < 3 } : !ours(w.pid)) }.map { app($0.pid) } ?? false
+}
+/// The app itself, not one of its helpers.
+func isShell(_ pid: pid_t) -> Bool { Shot.isOurs(pid) && (Shot.path(pid) as NSString?)?.lastPathComponent == "jarvis" }
+func allScreens() -> [CGRect] {
+    var ids = [CGDirectDisplayID](repeating: 0, count: 16), n: UInt32 = 0
+    return CGGetActiveDisplayList(16, &ids, &n) == .success ? ids.prefix(Int(n)).map(CGDisplayBounds) : []
+}
 let OFF_LIMITS = "Private mode is on, and that spot isn't on its app, so I left it alone."
 
 /// Fuzzy app match: "browser" finds the frontmost known browser; otherwise a case-insensitive name match.
@@ -1863,6 +1875,7 @@ case "--self-test":
     check("another app's windows are never taken", currentWindow([pw(9, 7), pw(8, 7)], pinned: pw(2, 1)) == nil)
     modeChecks(check)
     maskChecks(check)
+    streamChecks(check)
     cameraChecks(check)
     exit(bad == 0 ? 0 : 1)
 
@@ -1950,8 +1963,8 @@ case "capture":
         CGImageDestinationAddImage(dst, img, [kCGImageDestinationLossyCompressionQuality: 0.72] as CFDictionary)
         _ = CGImageDestinationFinalize(dst)
     }
-    if target == "screen" {
-        guard let px = picture({ try Shot.capture(nil, to: file, png: false, maxPx: maxPx) }) else { fail("Screen capture failed. Jarvis may need Screen Recording permission.") }
+    if target == "screen" || target == "phone" { // phone: with Jarvis' own cards and windows in it
+        guard let px = picture({ try Shot.capture(nil, to: file, png: false, maxPx: maxPx, cards: target == "phone") }) else { fail("Screen capture failed. Jarvis may need Screen Recording permission.") }
         // Its bounds (points) let the caller map pixels back.
         let d = CGDisplayBounds(CGMainDisplayID())
         makeThumb()
@@ -2000,7 +2013,10 @@ case "locate-control":
     out(["ok": true, "window": winInfo(w), "control": items[id - 1].1])
 
 case "watch":
-    Watch.screen()
+    Watch.screen(cards: args.count >= 2 && args[1] == "cards")
+
+case "stream":
+    Stream.screen()
 
 // camera [max]: one look through the camera, which is on for that long only. camera-watch: for a Live call (camera.swift).
 case "camera":
@@ -2080,6 +2096,8 @@ case "act":
     keepFront = byHand(plan)
     if let p = handSpot(plan) {
         if offLimits(p) { fail(OFF_LIMITS) }
+        // The phone shows them, and a click never reaches them from here: it would land in the app behind.
+        if Shot.only == .everything, onOwnWindow(p, Mask.windowList(), screens: allScreens()) { fail("That spot is on one of Jarvis's own windows, so nothing was clicked.") }
         let pid = appUnder(p)
         // The Dock and the menu bar's own items have no window: only the real pointer reaches them.
         if let pid, Mask.isSystem(Shot.path(pid) ?? "") { steps = steps.map { $0.merging(["real": true]) { $1 } } }

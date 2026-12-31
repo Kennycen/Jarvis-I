@@ -105,6 +105,8 @@ import { chatOfNow, listChats, readChat } from './phone/chats.mjs';
 import { createAwake } from './phone/awake.mjs';
 import { createPhoneControl } from './phone/control.mjs';
 import { createPhoneEye } from './phone/eye.mjs';
+import { createPhoneFilm, filmHelper } from './phone/film.mjs';
+import { createTouches } from './phone/touches.mjs';
 import { createFeed } from './phone/feed.mjs';
 import { takeIn } from './phone/files-in.mjs';
 import { createPhoneHand } from './phone/hand.mjs';
@@ -911,14 +913,19 @@ const PHONE_SHARED = [path.join(PHONE_PAGE, 'shared'), path.join(SIDE_DIR, '..',
 /** One picture the way a screenshot is taken: for a drawn card, and where the kept-open helper can't (phone/eye.mjs). */
 async function phoneCapture() {
   const file = path.join(os.tmpdir(), `jarvis-phone-${process.pid}-${Date.now()}.jpg`);
-  try { const res = await hands('capture', file, 'screen', '1280'); return { jpeg: await fs.readFile(file), bounds: res.bounds ?? null }; } finally { fs.unlink(file).catch(() => {}); }
+  try { const res = await hands('capture', file, MAC ? 'phone' : 'screen', '1280'); return { jpeg: await fs.readFile(file), bounds: res.bounds ?? null }; } finally { fs.unlink(file).catch(() => {}); }
 }
-const phoneEye = createPhoneEye({ open: MAC && HANDS_OK ? watchHelper(process.env.JARVIS_HANDS) : null, slow: phoneCapture });
+const phoneEye = createPhoneEye({ open: MAC && HANDS_OK ? (on) => watchHelper(process.env.JARVIS_HANDS)(on, 'phone') : null, slow: phoneCapture });
+/** The screen as video, for phones that can show it; the others, and when it fails, get phoneEye's pictures. */
+const phoneFilm = MAC && HANDS_OK ? createPhoneFilm({ open: filmHelper(process.env.JARVIS_HANDS) }) : null;
+/** A finger on one of Jarvis's own cards: the overlay's page does it. In Private mode the phone doesn't see them. */
+const phoneTouches = createTouches({ send: (m) => ui({ kind: 'touch', ...m }) });
 const phoneNote = (text) => phone.broadcast({ kind: 'notice', text });
 // By hand from the phone: neither what is typed nor where goes into the log.
 const phoneHand = createPhoneHand({
   act: (plan) => { logLine('phone_hand', { do: plan.steps[0].do }); return hands('act', JSON.stringify(plan)); },
-  bounds: () => phoneEye.bounds(), allowed: () => ({ taps: !!config.phoneTapClicks, mode: config.mode }), note: phoneNote,
+  touch: async (a) => MAC && !privateApp() && phoneTouches.at(a),
+  bounds: () => phoneFilm?.bounds() ?? phoneEye.bounds(), allowed: () => ({ taps: !!config.phoneTapClicks, mode: config.mode }), note: phoneNote,
   askPointer: async () => isYes(await ask({ placeholder: 'That spot only works with your real mouse pointer. Use it while you look at the screen from your phone?', choices: ['Allow', "Don't allow"] })),
 });
 /** A message from the phone. chat: the saved conversation it carries on with, when that isn't the one of now: then it
@@ -1034,7 +1041,7 @@ phone = createPhoneControl({
     },
     quick: phoneQuick,
     hand: (action) => phoneHand.do(action),
-    capture: (o) => phoneEye.look(o),
+    capture: (o) => phoneEye.look(o), ...(phoneFilm ? { film: phoneFilm.start } : {}),
     left: () => phoneHand.left(),
     mode: async (m) => { if (MODES.some((x) => x.id === m)) await setMode(m, { by: 'phone' }); },
     chats: () => listChats({ now: session?.kind === 'intro' ? null : session }),
@@ -3402,7 +3409,7 @@ function setPrivate(app, id) {
   instant.stop(); stopHands(); stopCommands(); controller?.abort(); asks.cancelAll();
   if (app) cameraOff();
   setPrivateApp(app); config.privateApp = privateApp(); saveConfig();
-  liveWatch?.restart(); phoneEye.restart(); // a call sees only that app from here on
+  liveWatch?.restart(); phoneEye.restart(); phoneFilm?.restart(); // a call sees only that app from here on
   agents.setPrivate(privateApp());
   voiceConfig(); menu();
   logLine('private', { on: !!app });
@@ -3418,7 +3425,7 @@ function setHidden(id, hide) {
   if (hide) { instant.stop(); stopHands(); stopCommands(); controller?.abort(); asks.cancelAll(); }
   hideApps(hide ? [...hiddenApps(), app] : hiddenApps().filter((a) => a.id !== id));
   config.hiddenApps = hiddenApps(); saveConfig();
-  liveWatch?.restart(); phoneEye.restart();
+  liveWatch?.restart(); phoneEye.restart(); phoneFilm?.restart();
   agents.setHidden(hiddenApps(), hide);
   voiceConfig(); menu();
   logLine('hidden', { on: hide, count: hiddenApps().length });
@@ -4019,6 +4026,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     addServer({ label: m.label.slice(0, 200), baseUrl: m.baseUrl.slice(0, 500), key: typeof m.key === 'string' ? m.key.trim().slice(0, 1000) : '', images: m.images === true }).catch((e) => console.error('add server', e));
   } else if (['panel_fishkey', 'panel_geminikey', 'panel_openaikey'].includes(m.type) && typeof m.key === 'string') voiceKeyLogin({ provider: m.type.slice(6, -3), given: m.key.slice(0, 1000), note: panelNote }).catch((e) => console.error('voice key', e));
   else if (m.type === 'answer') { asks.answer(m.id, m.text ?? null); phoneAsks.delete(m.id); phone?.broadcast({ kind: 'ask_done', id: m.id }); }
+  else if (m.type === 'touched') phoneTouches.said(m.id, m.on === true);
   else if (m.type === 'ui_ready') {
     retired.then((notes) => { if (notes.length) { retired = Promise.resolve([]); say(`${notes.join(' ')} Do it on the AI models page in ${PANEL}.`, 'concerned'); } });
     ui({ kind: 'sound', on: config.sound });

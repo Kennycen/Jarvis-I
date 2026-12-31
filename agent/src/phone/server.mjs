@@ -5,11 +5,11 @@
 //
 // in (phone → here):  {type:'ask',text,chat?,attach?} {type:'audio',data,mime,chat?,attach?} {type:'voice',on: phone|mac|off} {type:'answer',id,yes,text?} {type:'quick',name}
 //                     {type:'chats',q?} {type:'forget',id,q?} {type:'forget',all:true} {type:'chat',id} (null: the one of now) {type:'new'} {type:'mode',mode}
-//                     {type:'power',on:false} {type:'view',on,big?} {type:'ping',t}, and by hand (hand.mjs): {type:'tap',x,y,how?}
+//                     {type:'power',on:false} {type:'view',on,big?,video?} {type:'seen',n} {type:'ping',t}, and by hand (hand.mjs): {type:'tap',x,y,how?}
 //                     {type:'scroll',x,y,dx,dy} {type:'type',text} {type:'key',key}
 // out (here → phone): feed.mjs messages, {kind:'history',items,taps,name,state} first, {kind:'chats',items,q?}
 //                     {kind:'chat',id,title,at,now,items}, {kind:'frame',jpeg} while its screen view is on and the
-//                     screen changes, {kind:'speech'} to the phone that asked (voiceroute.mjs), {kind:'heard'}
+//                     screen changes; with video: {kind:'video',codec,desc,w,h}, then binary messages (film.mjs); {kind:'speech'} to the phone that asked (voiceroute.mjs), {kind:'heard'}
 //                     {kind:'notice'} {kind:'pong'}
 // A photo or file comes first, by POST /api/attach?name=…&photo=1 (its bytes), and waits here for the question it goes with.
 import { randomBytes } from 'node:crypto';
@@ -24,6 +24,7 @@ import { fromHere } from './here.mjs';
 import { BLOCK, checkPhoneAction } from '../safety/safety.mjs';
 import { PHONE_PORT } from './port.mjs';
 import { QUOTA_MSG } from './transcribe.mjs';
+import { createViewers } from './viewers.mjs';
 
 const OUT = new Set(['agent', 'say', 'you', 'live', 'ask', 'ask_done', 'card', 'notice', 'state']);
 const HISTORY = 50;
@@ -32,7 +33,7 @@ const MAX_AUDIO_B64 = 7 * 1024 * 1024;
 const ATTACH_MS = 10 * 60_000;
 const POLL_WAIT_MS = 25_000, POLL_GONE_MS = 60_000, PING_MS = 20_000;
 const WHOLE_MS = 1500; // a change too small to be noticed (a letter typed) shows after this at the latest
-const SLOW_SOCKET = 1.5 * 1024 * 1024; // a phone this far behind skips screen frames until it catches up
+const SLOW_SOCKET = 64 * 1024; // the last screen frame is still on its way to this phone: the next waits for it
 function readRaw(req, limit) {
   return new Promise((resolve, reject) => {
     let size = 0; const parts = [];
@@ -48,7 +49,7 @@ async function readBody(req, limit) {
 
 /**
  * hooks: { ask(text, via, { chat?, device, voice: 'phone' | 'mac' | 'off', file?: { id, name, photo, data } }), audio(buf, mime) -> Promise<string>, answer(id, yes, text?), quick(name), hand(action),
- *          capture({ fresh, big }) -> Promise<Buffer | { jpeg?, same?, wait? }>, left?(), mode?(mode), chats?(), chat?(id | null), forget?(id | null: all of them),
+ *          capture({ fresh, big }) -> Promise<Buffer | { jpeg?, same?, wait? }>, film?: film.mjs' start (without it: no video), left?(), mode?(mode), chats?(), chat?(id | null), forget?(id | null: all of them),
  *          fresh?(), off?(), phones?(count, looking), paired?(device), state?() -> object }
  * sharedDir: where the overlay's drawing of the orb and of answers is (files.mjs, nothing else from there).
  * taps(): whether phone taps click (Settings → Phone). tls: { key, cert }, or null for plain HTTP (tests only).
@@ -72,7 +73,7 @@ export async function startPhone({ port = PHONE_PORT, host = undefined, staticDi
     return { id: null, title: '', ...c, now: true, items: [...(c?.items ?? []), ...[...history.values()].filter((m) => !c?.items?.length || !(m.at <= c.at))] };
   }
   let told = '';
-  const count = () => { const n = clients.size, looking = viewing().length > 0; if (told !== (told = `${n} ${looking}`)) hooks.phones?.(n, looking); };
+  const count = () => { const n = clients.size, looking = watching().length > 0; if (told !== (told = `${n} ${looking}`)) hooks.phones?.(n, looking); };
   async function join(c) {
     clients.add(c); count();
     // First of all; what is said while it is read comes after it.
@@ -82,15 +83,16 @@ export async function startPhone({ port = PHONE_PORT, host = undefined, staticDi
     for (const [m, o] of early) if (!items.some((i) => i === m)) c.send(m, o);
     log('phone_join', { device: c.device.id, via: c.via });
   }
-  function leave(c) { if (clients.delete(c)) { log('phone_leave', { device: c.device.id, via: c.via }); frames(); } }
+  function leave(c) { film?.drop(c); if (clients.delete(c)) { log('phone_leave', { device: c.device.id, via: c.via }); frames(); } }
 
   // ---------- screen frames ----------
   let frameTimer = null, capturing = false, last = null, wholeAt = 0, looked = false;
-  const viewing = () => [...clients].filter((c) => c.view);
+  const watching = () => [...clients].filter((c) => c.view), viewing = () => watching().filter((c) => !c.video); // with video: not these pictures
+  const film = hooks.film ? createViewers({ start: hooks.film, log: (o) => log('phone_video', o), onGone: (list) => { for (const c of list) { c.video = false; c.needs = true; c.send({ kind: 'video', off: true }); } frames(); } }) : null;
   function frames() {
     count();
-    if (!viewing().length) { clearTimeout(frameTimer); frameTimer = null; last = null; if (looked) { looked = false; hooks.left?.(); } return; }
-    looked = true;
+    if (watching().length) looked = true; else if (looked) { looked = false; hooks.left?.(); }
+    if (!viewing().length) { clearTimeout(frameTimer); frameTimer = null; last = null; return; }
     if (frameTimer || capturing) return;
     frameTimer = setTimeout(tick, 0);
   }
@@ -184,7 +186,13 @@ export async function startPhone({ port = PHONE_PORT, host = undefined, staticDi
       }
       case 'new': return void (await hooks.fresh?.());
       case 'power': if (m.on === false) await hooks.off?.(); return; // switching on is the starter's (starter.mjs)
-      case 'view': c.view = m.on === true; c.big = m.big === true; c.needs = true; c.heldFor = ''; return frames();
+      case 'view':
+        c.view = m.on === true; c.big = m.big === true; c.needs = true; c.heldFor = '';
+        c.video = c.view && m.video === true && !!film && !!c.sendBytes;
+        // Already on: it only fills the phone now, or doesn't any more, and the video is the same.
+        if (!c.video) film?.drop(c); else if (!film.has(c)) film.add(c);
+        return frames();
+      case 'seen': return film?.seen(c, m.n);
       case 'ping': return c.send({ kind: 'pong', t: m.t ?? null });
       default:
     }
@@ -285,6 +293,7 @@ export async function startPhone({ port = PHONE_PORT, host = undefined, staticDi
             ws.send(JSON.stringify(msg));
             return true;
           },
+          sendBytes(buf) { if (ws.readyState !== 1) return false; ws.send(buf); return true; },
           close() { ws.terminate(); },
           ping() { try { ws.ping(); } catch {} },
         };
@@ -331,10 +340,10 @@ export async function startPhone({ port = PHONE_PORT, host = undefined, staticDi
       for (const [sid, c] of sessions) if (c.device.id === deviceId) sessions.delete(sid);
       letGo(deviceId);
     },
-    viewers: () => viewing().length,
+    viewers: () => watching().length,
     connected: () => clients.size,
     async close() {
-      clearInterval(pinger); clearTimeout(frameTimer); if (looked) hooks.left?.();
+      clearInterval(pinger); clearTimeout(frameTimer); film?.close(); if (looked) hooks.left?.();
       for (const c of [...clients]) { c.close(); clients.delete(c); }
       count();
       sessions.clear();
