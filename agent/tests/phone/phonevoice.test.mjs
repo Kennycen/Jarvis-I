@@ -37,7 +37,7 @@ process.on('exit', () => fs.rmSync(TMP, { recursive: true, force: true }));
   // What it is goes by what is in it, not by what the phone calls it.
   assert.equal(pictureType(Buffer.from([0xff, 0xd8, 0xff, 0xe0])), 'image/jpeg'); assert.equal(pictureType(Buffer.from('89504e470d0a1a0a', 'hex')), 'image/png'); assert.equal(pictureType(Buffer.from('#!/bin/sh')), null);
   const dir = path.join(TMP, 'From phone'), marks = /** @type {string[]} */ ([]);
-  const o = { dir, fit: async (/** @type {string} */ f) => { assert.equal(fs.statSync(f).mode & 0o077, 0, 'for this user only'); }, mark: async (/** @type {string} */ f) => { marks.push(f); } };
+  const o = { dir, fit: async (/** @type {string} */ f) => { if (process.platform !== 'win32') assert.equal(fs.statSync(f).mode & 0o077, 0, 'for this user only'); }, mark: async (/** @type {string} */ f) => { marks.push(f); } };
   const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
   const photo = await takeIn({ name: 'IMG.jpg', data: jpeg, photo: true }, o);
   assert.deepEqual(photo, { image: { type: 'image', mediaType: 'image/jpeg', data: jpeg.toString('base64') } }); assert.equal(fs.existsSync(dir), false, 'a photo to ask about is not kept');
@@ -45,7 +45,7 @@ process.on('exit', () => fs.rmSync(TMP, { recursive: true, force: true }));
   const a = await takeIn({ name: 'plan.pdf', data: Buffer.from('one'), photo: false }, o), b = await takeIn({ name: 'plan.pdf', data: Buffer.from('two'), photo: true }, o);
   assert.deepEqual([a.path, b.path], [path.join(dir, 'plan.pdf'), path.join(dir, 'plan 2.pdf')]);
   assert.equal(fs.readFileSync(path.join(dir, 'plan.pdf'), 'utf8'), 'one', 'never written over'); assert.deepEqual(marks, [a.path, b.path]);
-  assert.equal(fs.statSync(path.join(dir, 'plan.pdf')).mode & 0o777, 0o600, 'nothing that runs');
+  if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(dir, 'plan.pdf')).mode & 0o777, 0o600, 'nothing that runs');
   // A link where the folder should be isn't followed.
   const elsewhere = path.join(TMP, 'elsewhere'), link = path.join(TMP, 'link'); fs.mkdirSync(elsewhere); fs.symlinkSync(elsewhere, link);
   await assert.rejects(takeIn({ name: 'x.txt', data: Buffer.from('x'), photo: false }, { ...o, dir: link })); assert.deepEqual(fs.readdirSync(elsewhere), []);

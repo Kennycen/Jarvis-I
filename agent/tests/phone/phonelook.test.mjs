@@ -15,6 +15,8 @@ import { askToLetGo, createStarter } from '../../src/phone/starter.mjs';
 import { CHROME } from '../visuals/chrome.mjs';
 
 if (!CHROME) { console.log('phonelook skipped: no Chrome here'); process.exit(0); }
+// The full name of the temp folder: Chrome wouldn't start with its profile under a short one (GitHub's Windows: RUNNER~1).
+if (process.platform === 'win32') process.env.TEMP = process.env.TMP = fs.realpathSync.native(os.tmpdir());
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 let data = null;
 const store = { read: async () => (data ? JSON.parse(data) : null), write: async (o) => { data = JSON.stringify(o); } };

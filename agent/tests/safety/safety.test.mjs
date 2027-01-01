@@ -76,6 +76,11 @@ assert.equal(checkWrite('~/notes.txt', HOME, { exists: true }).level, ASK, 'over
   for (const n of ['News.pdf', 'Poster (2).png', 'fox.jpg']) assert.equal(made(`${own}/${n}`), SAFE, n);
   assert.equal(made(`${own}/News.pdf`, { exists: true }), BLOCK, 'never over another file');
   for (const p of [`${own}/run.command`, `${own}/a.html`, `${own}/a.svg`, `${own}/.zshrc`, `${own}/.pdf`, `${own}/sub/a.pdf`, `${own}/../Data/a.pdf`, `${own}/../../.ssh/a.pdf`, '/Users/x/Downloads/a.pdf', '/Users/x/Jarvis/Files2/a.pdf', 'a.pdf', '']) assert.equal(made(p), BLOCK, p);
+  // The same on Windows, where every one of them was refused until 31 December 2026: an AI picture was paid for and then not kept.
+  const win = 'C:\\Users\\x\\Jarvis\\Files', there = (p, o) => checkMade(p, win, o).level;
+  for (const n of ['News.pdf', 'Poster (2).png', 'fox.jpg']) assert.equal(there(`${win}\\${n}`), SAFE, n);
+  assert.equal(there(`${win}\\News.pdf`, { exists: true }), BLOCK, 'never over another file');
+  for (const p of [`${win}\\run.cmd`, `${win}\\.pdf`, `${win}\\sub\\a.pdf`, `${win}\\..\\Data\\a.pdf`, `${win}\\run.exe:a.pdf`, 'C:\\Users\\x\\Downloads\\a.pdf', 'D:\\Users\\x\\Jarvis\\Files\\a.pdf', '\\Users\\x\\Jarvis\\Files\\a.pdf', 'C:a.pdf', 'a.pdf', '']) assert.equal(there(p), BLOCK, p);
 }
 
 cases('open', (t) => checkOpen(t, HOME), [

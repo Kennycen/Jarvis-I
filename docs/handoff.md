@@ -232,6 +232,7 @@ Only the newest work. Older entries were taken out on 26 December 2026 and are i
 
 - **The owner asked for a release** for Windows and Mac. It has everything since 0.3.2. The steps are in [publishing](publishing.md#publish-a-release): a test build, the tag `v0.4.0`, a draft, and the owner presses Publish.
 - **Windows didn't compile since the live cameras (29 December):** `middle` moved into `above.rs`, which only Mac builds had. Fixed; `tests/platform/macmodules.test.mjs` catches that kind of mistake on a Mac.
+- **AI pictures on Windows were paid for and then not kept:** `checkMade` took every Windows path for a wrong one. Found by the test build, never in a release. It follows the other rules' forward slashes now; what it allows is the same.
 - **"What's new"** holds 50 updates at most, so the oldest (0.1.23) came out. What only works on a Mac says so.
 - **Not tried for 0.4.0:** on a Windows PC, the live cameras, the phone, the news card and an update from 0.3.2; on a Mac, a first install on macOS 27.3 (its new permission screens, see Known problems).
 
