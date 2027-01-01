@@ -4,7 +4,6 @@
 //   cp -R ../ui/. ../dist/ && cargo run --example visual_proof
 // Then it shows visuals of every kind there. Prints PASS or FAIL for each try; exits 1 on any FAIL. The controls show that the same tries do work outside the seal.
 
-#[cfg(target_os = "macos")]
 #[allow(dead_code)] // the overlay's level
 #[path = "../src/above.rs"]
 mod above;

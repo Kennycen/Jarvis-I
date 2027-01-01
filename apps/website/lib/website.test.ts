@@ -58,7 +58,7 @@ test('the list of features is the app’s own, and says which ones need a Mac', 
   vm.runInNewContext(repo('apps/desktop/ui/panel/features.js'), { window });
   const both = { model: { id: 'x' }, mode: 'background', actions: true, snap: true, macros: {}, voice: { on: true, wake: true } };
   const ids = (state: object) => [...window.JarvisFeatures!.features(state)].flatMap((g) => [...g.items].map((x) => x.id));
-  const mac = ids({ ...both, os: 'mac', camera: true, private: {}, hidden: { apps: [] }, steadyPointer: false }), windows = ids({ ...both, os: 'win' });
+  const mac = ids({ ...both, os: 'mac', camera: true, meetings: { on: false, lead: 10 }, private: {}, hidden: { apps: [] }, steadyPointer: false }), windows = ids({ ...both, os: 'win' });
   const ours = FEATURES.flatMap((g) => g.items);
   assert.deepEqual(ours.map((f) => f.id).sort(), [...mac].sort());
   assert.deepEqual(ours.filter((f) => f.mac).map((f) => f.id).sort(), mac.filter((id) => !windows.includes(id)).sort());

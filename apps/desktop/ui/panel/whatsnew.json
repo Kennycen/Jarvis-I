@@ -1,6 +1,25 @@
 {
   "updates": [
     {
+      "version": "0.4.0",
+      "date": "2026-12-31",
+      "items": [
+        { "kind": "new", "title": "Your phone is a full remote", "text": "Chat, talk hands-free, send photos and find past chats, on the same Wi-Fi." },
+        { "kind": "new", "title": "Your Mac's screen on your phone", "text": "Live video with my cards in it. Tap, scroll and type, once you allow taps. Mac only." },
+        { "kind": "new", "title": "The news, summed up", "text": "I read the articles and show them on a card with their sources. No key needed." },
+        { "kind": "new", "title": "Research", "text": "Ask me to look into something. I search, read several pages and sum them up." },
+        { "kind": "new", "title": "Live cameras of the world", "text": "Say “show me live footage around the world”, or name a place." },
+        { "kind": "new", "title": "I tell you before a meeting", "text": "Switch on Meeting alerts under Abilities, Routines. Mac only." },
+        { "kind": "new", "title": "I read more kinds of files", "text": "I look at pictures and write down recordings. On a Mac, PDF pages and videos too." },
+        { "kind": "new", "title": "PDFs and pictures", "text": "I make them and show them on a card to download. Mac only for now." },
+        { "kind": "improved", "title": "Answers as long as you need", "text": "Short for quick facts, full for summaries. Say “tell me more” for new things." },
+        { "kind": "improved", "title": "Better at searching the web", "text": "Faster, with fewer wrong pages. I can also read what is said in a YouTube video." },
+        { "kind": "fixed", "title": "My voice in Live calls", "text": "Some replies showed the words without the sound, or started over. Not any more." },
+        { "kind": "fixed", "title": "Hidden commands ask first", "text": "A command tucked inside a harmless one could run without a question. I ask now." },
+        { "kind": "improved", "title": "“No, stop” stops me", "text": "So do “wait” and “that's enough”. And I ask before delete or pay in more languages." }
+      ]
+    },
+    {
       "version": "0.3.2",
       "date": "2026-12-27",
       "items": [
@@ -525,13 +544,6 @@
       "date": "2026-11-08",
       "items": [
         { "kind": "fixed", "title": "Drawings clear on new pages", "text": "Drawings stuck around when a page was slow to read. They clear properly now." }
-      ]
-    },
-    {
-      "version": "0.1.23",
-      "date": "2026-11-08",
-      "items": [
-        { "kind": "fixed", "title": "Drawings follow the screen", "text": "When the page changes under a drawing, Roamies wipes it, in any app." }
       ]
     }
   ]

@@ -37,7 +37,7 @@ on 30 December 2026; the branches before 26 December were deleted. A test build 
 | 7n | Live cameras of the world | done (29 December), merged and installed on the owner's Mac. The owner tried it: Amsterdam and a second camera at Times Square came up empty at first; with that fixed, it works for them. The Windows window is untested |
 | 7o | Better access to the web | done, merged (29 December); the owner tried research and a video's captions: both work. Only the Escape fix hasn't been seen in real use |
 | 7p | The phone's live screen as video, with Jarvis's cards | done, installed and merged (30 December). The owner tried it on their phone: the cards show and tapping them works; 42 ms delay usually, 426 ms or more for the slowest 5% |
-| 8 | Website, installers, licence check and the first download | the website is live and 0.3.0 is published. Automatic updates (0.3.1) are merged and tried on a Mac and on GitHub's Windows PC. 0.3.1 is published (26 December). 0.3.2, the first real update for people who have it, has the Gemini and Windows fixes of 27 December: published, the latest release on GitHub. Windows users need it: the voice download of 0.3.1 is broken. The open points of the licence check are listed there |
+| 8 | Website, installers, licence check and the first download | the website is live and 0.3.0 is published. Automatic updates (0.3.1) are merged and tried on a Mac and on GitHub's Windows PC. 0.3.1 is published (26 December). 0.3.2, the first real update for people who have it, has the Gemini and Windows fixes of 27 December: published, the latest release on GitHub. Windows users need it: the voice download of 0.3.1 is broken. The open points of the licence check are listed there. **0.4.0** is being made (31 December), with everything since 28 December: see the log |
 
 The plans and designs of finished work, and the older log, are in git history. To read them: `git log --stat -- docs`, then `git show <commit>^:<file>`.
 
@@ -228,6 +228,13 @@ scripts/check.sh
 
 Only the newest work. Older entries were taken out on 26 December 2026 and are in git history: `git show eef1c49:docs/HANDOFF.md`.
 
+### 2026-12-31: Version 0.4.0
+
+- **The owner asked for a release** for Windows and Mac. It has everything since 0.3.2. The steps are in [publishing](publishing.md#publish-a-release): a test build, the tag `v0.4.0`, a draft, and the owner presses Publish.
+- **Windows didn't compile since the live cameras (29 December):** `middle` moved into `above.rs`, which only Mac builds had. Fixed; `tests/platform/macmodules.test.mjs` catches that kind of mistake on a Mac.
+- **"What's new"** holds 50 updates at most, so the oldest (0.1.23) came out. What only works on a Mac says so.
+- **Not tried for 0.4.0:** on a Windows PC, the live cameras, the phone, the news card and an update from 0.3.2; on a Mac, a first install on macOS 27.3 (its new permission screens, see Known problems).
+
 ### 2026-12-30: The phone's live screen is video now, and shows Jarvis's cards
 
 - **The owner saw** the phone 2 to 3 seconds behind the Mac, and no Jarvis cards on it.
@@ -317,7 +324,7 @@ Only the newest work. Older entries were taken out on 26 December 2026 and are i
 - **Making files:** `make_file` makes a PDF from text, a PNG from a drawing (SVG, checked: nothing in it can run or load anything), or an AI picture with the user's own OpenAI or Gemini API key, asked with the price each time.
   Files go into `~/Jarvis/Files` (`checkMade`: only new PDFs and pictures, right in that folder). That works with "Allow file edits" off too: a copy goes to Downloads only when Download on the card is clicked. The card sends its id, never a path.
   Making PDFs and drawings is for the Mac only for now, and says so. No videos: the owner left them out.
-- **Website:** its feature list follows the app's (a test checks it), so it names these too. Pushing before the next release would advertise what 0.3.2 doesn't have.
+- **Website:** its feature list follows the app's (a test checks it), so it names these too. Pushing before a release advertises what the download doesn't have yet.
 - **Not done:** a real AI picture; a whole request with a model in the installed app.
 
 ### 2026-12-28: Live calls that showed the words without the voice
@@ -341,8 +348,6 @@ Only the newest work. Older entries were taken out on 26 December 2026 and are i
 - **Why:** the owner wants Jarvis to speak up first, like in the film. Off until switched on in Abilities, Routines, which is when macOS asks about the calendar.
 - **How:** `planner/meetings.mjs` decides (pure, tested), `calendar soon` reads, `overlay/meeting-card.js` shows, `speakLine` speaks. No AI. It waits for the same quiet moment as the agents' news (`desk.quiet`).
 - **Dropped:** following up on other apps' notifications. A test app for reading them never got its permission on macOS 27.3, so whether it's possible isn't known. Don't bring it up again unless the owner does.
-- **For the next release:** add `meetings` to `apps/website/lib/features.ts` and to "What's new". It isn't there yet, because the website is live and the feature isn't.
-- **No release after 0.3.2** until the owner has bigger updates.
 
 ### 2026-12-28: Freefall's newest pull requests (#3025 to #3558) and its 0.4.0, compared with Jarvis
 
