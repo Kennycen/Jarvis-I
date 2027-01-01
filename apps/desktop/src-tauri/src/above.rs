@@ -1,16 +1,21 @@
 //! Windows that stay above another app that fills the screen, and where they open. In a file of its own because examples/visual_proof.rs
-//! loads visual.rs, which uses it, without the rest of the shell.
+//! loads visual.rs, which uses it, without the rest of the shell. Only the levels are for the Mac alone.
 
-use tauri::{AppHandle, WebviewWindow};
+use tauri::AppHandle;
+#[cfg(target_os = "macos")]
+use tauri::WebviewWindow;
 
 /// The overlay and the panel: one above the status bar.
+#[cfg(target_os = "macos")]
 pub const TOP: isize = 26;
 /// A visual, or the live cameras: under the overlay, which holds Stop and Jarvis' questions.
+#[cfg(target_os = "macos")]
 pub const VISUAL: isize = 25;
 
 /// Tauri's always-on-top is the floating level, under games' own fullscreen windows (GLFW, e.g. Minecraft, puts
 /// them at the status bar level), and only fullScreenAuxiliary windows may join another app's fullscreen Space.
 /// So: at the status bar's level or above, allowed over fullscreen apps, like the voice helper's sidekick.
+#[cfg(target_os = "macos")]
 pub fn over_fullscreen(w: &WebviewWindow, level: isize) {
     let Ok(p) = w.ns_window() else { return };
     let p = p as usize;

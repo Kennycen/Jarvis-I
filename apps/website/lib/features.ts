@@ -44,6 +44,7 @@ export const FEATURES: FeatureGroup[] = [
     { id: 'remember', name: 'Facts about you', text: 'You can see and remove everything it keeps.', say: 'Remember that I like short answers' },
     { id: 'remind', name: 'Reminders', text: 'It tells you when it’s time.', say: 'Remind me to call Mum at six' },
     { id: 'jobs', name: 'Daily jobs', text: 'They run by themselves at set times.', say: 'Every weekday at 8, sum up the tech news' },
+    { id: 'meetings', name: 'Meeting alerts', text: 'It tells you before something in your calendar starts. Off until you switch it on.', mac: true },
     { id: 'briefing', name: 'Morning briefing', text: 'What’s due today, the first time you talk.' },
     { id: 'macros', name: 'Repeated tasks', text: 'Do a task once with it, save it, then say “run” and its name.' },
     { id: 'skills', name: 'Your way of working', text: 'Say “remember how to do this” after a task.' },
