@@ -9,8 +9,8 @@ a log entry at the top of the log, and correct anything that is no longer true. 
 [Freefall](https://github.com/walidboulanouar/freefall) into this app. Later it must install like any normal program on
 Mac, Windows and Linux, for people who aren't technical.
 
-**Branch:** `main`, in the public repo (`Kennycen/Jarvis-I`). Everything is merged, the phone's live video (7p) last,
-on 30 December 2026; the branches before 26 December were deleted. A test build makes its own `build/...` branch ([how](publishing.md#try-the-windows-version)).
+**Branch:** `main`, in the public repo (`Kennycen/Jarvis-I`). Everything is merged, version 0.4.0 last,
+on 31 December 2026; the branches before 26 December were deleted. A test build makes its own `build/...` branch ([how](publishing.md#try-the-windows-version)).
 
 | Phase | What | State |
 |---|---|---|
@@ -37,7 +37,7 @@ on 30 December 2026; the branches before 26 December were deleted. A test build 
 | 7n | Live cameras of the world | done (29 December), merged and installed on the owner's Mac. The owner tried it: Amsterdam and a second camera at Times Square came up empty at first; with that fixed, it works for them. The Windows window is untested |
 | 7o | Better access to the web | done, merged (29 December); the owner tried research and a video's captions: both work. Only the Escape fix hasn't been seen in real use |
 | 7p | The phone's live screen as video, with Jarvis's cards | done, installed and merged (30 December). The owner tried it on their phone: the cards show and tapping them works; 42 ms delay usually, 426 ms or more for the slowest 5% |
-| 8 | Website, installers, licence check and the first download | the website is live and 0.3.0 is published. Automatic updates (0.3.1) are merged and tried on a Mac and on GitHub's Windows PC. 0.3.1 is published (26 December). 0.3.2, the first real update for people who have it, has the Gemini and Windows fixes of 27 December: published, the latest release on GitHub. Windows users need it: the voice download of 0.3.1 is broken. The open points of the licence check are listed there. **0.4.0** is being made (31 December), with everything since 28 December: see the log |
+| 8 | Website, installers, licence check and the first download | the website is live and 0.3.0 is published. Automatic updates (0.3.1) are merged and tried on a Mac and on GitHub's Windows PC. 0.3.1 is published (26 December). 0.3.2, the first real update for people who have it, has the Gemini and Windows fixes of 27 December: published, the latest release on GitHub. Windows users need it: the voice download of 0.3.1 is broken. The open points of the licence check are listed there. **0.4.0** is published (31 December), the latest release, with everything since 0.3.2: see the log |
 
 The plans and designs of finished work, and the older log, are in git history. To read them: `git log --stat -- docs`, then `git show <commit>^:<file>`.
 
@@ -230,12 +230,12 @@ Only the newest work. Older entries were taken out on 26 December 2026 and are i
 
 ### 2026-12-31: Version 0.4.0
 
-- **The owner asked for a release** for Windows and Mac. It has everything since 0.3.2. The steps are in [publishing](publishing.md#publish-a-release): a test build, the tag `v0.4.0`, a draft, and the owner presses Publish.
+- **The owner asked for a release** for Windows and Mac. It has everything since 0.3.2. The steps are in [publishing](publishing.md#publish-a-release): a test build, the tag `v0.4.0`, a draft. Published on 31 December, when the owner said so. The Mac app has the same certificate as 0.3.2, and the public downloads and `latest.json` were checked.
 - **Windows didn't compile since the live cameras (29 December):** `middle` moved into `above.rs`, which only Mac builds had. Fixed; `tests/platform/macmodules.test.mjs` catches that kind of mistake on a Mac.
 - **AI pictures on Windows were paid for and then not kept:** `checkMade` took every Windows path for a wrong one. Found by the test build, never in a release. It follows the other rules' forward slashes now; what it allows is the same.
 - **Windows tests on GitHub:** 246 of 247 files pass. `phonelook` can't start Chrome there ("DevTools remote debugging requires a non-default data directory"), before any page of ours loads; the full name of the temp folder instead of `RUNNER~1` didn't help. Not looked into further.
 - **"What's new"** holds 50 updates at most, so the oldest (0.1.23) came out. What only works on a Mac says so.
-- **Not tried for 0.4.0:** on a Windows PC, the live cameras, the phone, the news card and an update from 0.3.2; on a Mac, a first install on macOS 27.3 (its new permission screens, see Known problems).
+- **Not known to be tried for 0.4.0** (ask the owner): on a Windows PC, the live cameras, the phone, the news card and an update from 0.3.2; on a Mac, a first install on macOS 27.3 (its new permission screens, see Known problems).
 
 ### 2026-12-30: The phone's live screen is video now, and shows Jarvis's cards
 
